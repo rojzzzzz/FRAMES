@@ -1,0 +1,194 @@
+export type Actor = { id: string; name: string; kind: 'human' | 'agent'; [key: string]: unknown };
+export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
+export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
+export type Field = 'text' | 'geometry' | 'style';
+export type BoardObject = {
+  id: string; type: string; content: { text: string; [key: string]: unknown };
+  geometry: Geometry; style: ObjectStyle; incarnation: number; revision: number;
+  versions: Record<Field, number> & Record<string, number>;
+  provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; [key: string]: unknown };
+  [key: string]: unknown;
+};
+export type Cell = { exists: boolean; value?: unknown };
+export type Effect = {
+  target: 'object' | 'field' | 'order'; objectId?: string; field?: Field;
+  before: Cell; after: Cell; beforeVersion: number; incarnation?: number;
+  [key: string]: unknown;
+};
+export type HistoryEntry = {
+  id: string; revision: number; actorId: string; timestamp: string; kind: 'change';
+  effects: Effect[]; taskId?: string; [key: string]: unknown;
+};
+export type Board = {
+  format: 'frames-board'; version: 1; id: string; title: string;
+  revision: number; orderRevision: number; createdAt: string; updatedAt: string; ownerId: string;
+  participants: Record<string, Actor>; objects: BoardObject[]; order: string[];
+  connections: unknown[]; assets: Record<string, unknown>; tombstones: Record<string, number>;
+  history: HistoryEntry[]; extensions: Record<string, unknown>; [key: string]: unknown;
+};
+export type NewObject = Pick<BoardObject, 'id' | 'type' | 'content' | 'geometry' | 'style'> & Record<string, unknown>;
+export type Command =
+  | { type: 'create'; object: NewObject }
+  | { type: 'set'; objectId: string; field: Field; value: unknown; expected: number; incarnation: number }
+  | { type: 'delete'; objectId: string; expected: number; incarnation: number }
+  | { type: 'order'; order: string[]; expected: number };
+export type ChangeRequest = { id: string; commands: Command[] };
+export class BoardError extends Error {
+  status: number;
+  constructor(message: string, status = 400) { super(message); this.status = status; }
+}
+export const clone = <T,>(v: T): T => structuredClone(v);
+export function equal(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ak = Object.keys(a), bk = Object.keys(b);
+  return ak.length === bk.length && ak.every(k => Object.hasOwn(b, k) && equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+function record(v: unknown): v is Record<string, any> { return !!v && typeof v === 'object' && !Array.isArray(v); }
+function id(v: unknown): v is string { return typeof v === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(v); }
+function revision(v: unknown): v is number { return Number.isSafeInteger(v) && (v as number) >= 0; }
+function date(v: unknown): v is string { return typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v; }
+function geometry(v: unknown): v is Geometry {
+  return record(v) && ['x', 'y', 'width', 'height', 'rotation'].every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
+    Math.abs(v.x) <= 1e7 && Math.abs(v.y) <= 1e7 && v.width >= 64 && v.width <= 8192 && v.height >= 48 && v.height <= 8192 && v.rotation >= 0 && v.rotation < 360;
+}
+function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
+function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= 200000 && geometry(v.geometry) && style(v.style); }
+function fullObject(v: unknown, b: Board): v is BoardObject {
+  if (!newObject(v) || !revision(v.revision) || !record(v.versions)) return false;
+  const last = v.revision, versions = v.versions;
+  return last <= b.revision && revision(v.incarnation) && v.incarnation <= last &&
+    ['text', 'geometry', 'style'].every(k => revision(versions[k]) && versions[k] <= last) &&
+    record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && id(v.provenance.updatedBy) && Object.hasOwn(b.participants, v.provenance.updatedBy) && date(v.provenance.createdAt) && date(v.provenance.updatedAt);
+}
+export function parseBoard(source: string): Board {
+  const b: unknown = JSON.parse(source);
+  if (!record(b) || b.format !== 'frames-board' || b.version !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
+  if (!id(b.id) || typeof b.title !== 'string' || !revision(b.revision) || !revision(b.orderRevision) || b.orderRevision > b.revision || !date(b.createdAt) || !date(b.updatedAt) || !id(b.ownerId) || !record(b.participants) || !record(b.assets) || !record(b.extensions) || !record(b.tombstones) || !Array.isArray(b.connections) || !Array.isArray(b.objects) || !Array.isArray(b.order) || !Array.isArray(b.history)) throw new BoardError('The saved board has an invalid document structure.');
+  const board = b as Board;
+  for (const [actorId, actor] of Object.entries(board.participants)) {
+    if (!id(actorId) || !record(actor) || actor.id !== actorId || typeof actor.name !== 'string' || !actor.name || !['human', 'agent'].includes(actor.kind)) throw new BoardError('Invalid participant attribution.');
+  }
+  if (!Object.hasOwn(board.participants, board.ownerId)) throw new BoardError('The board owner is missing.');
+  const ids = new Set<string>();
+  for (const object of board.objects) {
+    if (!fullObject(object, board) || ids.has(object.id)) throw new BoardError('Invalid or duplicate board object.');
+    ids.add(object.id);
+  }
+  if (board.order.length !== ids.size || new Set(board.order).size !== ids.size || board.order.some(v => !ids.has(v))) throw new BoardError('Object stacking order does not match the board.');
+  for (const [objectId, removedAt] of Object.entries(board.tombstones)) {
+    if (!id(objectId) || !revision(removedAt) || removedAt > board.revision || ids.has(objectId)) throw new BoardError('Invalid removed-object identity.');
+  }
+  const receipts = new Set<string>();
+  for (const [index, entry] of board.history.entries()) {
+    if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !board.participants[entry.actorId] || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
+    receipts.add(entry.id);
+    for (const effect of entry.effects) {
+      if (!record(effect) || !['object', 'field', 'order'].includes(effect.target) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (effect.target !== 'order' && !id(effect.objectId)) || (effect.target === 'field' && (typeof effect.field !== 'string' || !['text', 'geometry', 'style'].includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+    }
+  }
+  if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
+  return board;
+}
+export function createBoard(title: string, actor: Actor, now = new Date().toISOString(), boardId: string = crypto.randomUUID()): Board {
+  return { format: 'frames-board', version: 1, id: boardId, title, revision: 0, orderRevision: 0, createdAt: now, updatedAt: now,
+    ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, tombstones: {}, history: [], extensions: {} };
+}
+export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
+export function valueAt(object: BoardObject, field: Field): unknown { return field === 'text' ? object.content.text : object[field]; }
+export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
+  if (field === 'text') return { ...object, content: { ...object.content, text: value as string } };
+  return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
+}
+export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString()): Board {
+  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || request.commands.length === 0 || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
+  if (board.history.some(e => e.id === request.id)) return board;
+  const touched = new Set<string>(), creates = new Set<string>();
+  for (const command of request.commands) {
+    if (!record(command) || !['create', 'set', 'delete', 'order'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (command.type === 'create') {
+      if (!newObject(command.object) || board.objects.some(o => o.id === command.object.id) || Object.hasOwn(board.tombstones, command.object.id) || creates.has(command.object.id)) throw new BoardError('Invalid or reused object identity.');
+      creates.add(command.object.id); continue;
+    }
+    if (command.type === 'order') {
+      if (!Array.isArray(command.order) || command.order.some(v => !id(v)) || command.expected !== board.orderRevision) throw new BoardError('The object order changed. Reload before changing layers.', 409);
+      if (touched.has('order')) throw new BoardError('A change contains duplicate layer operations.'); touched.add('order'); continue;
+    }
+    const object = board.objects.find(o => o.id === command.objectId);
+    if (!object || command.incarnation !== object.incarnation) throw new BoardError('This object changed or was removed. Reload to get the current board.', 409);
+    if (command.type === 'delete') {
+      if (command.expected !== object.revision) throw new BoardError('This object has newer changes. Reload before deleting it.', 409);
+      if (board.connections.some(c => record(c) && [c.source, c.target].includes(object.id))) throw new BoardError('Connected objects cannot be removed by this version.');
+    } else {
+      if (!['text', 'geometry', 'style'].includes(command.field) || command.expected !== object.versions[command.field]) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
+      if (command.field === 'text' && (typeof command.value !== 'string' || command.value.length > 200000)) throw new BoardError('Text exceeds the supported size.');
+      if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
+      if (command.field === 'style' && (!record(command.value) || Object.keys(command.value).some(k => !['fill', 'stroke', 'color'].includes(k)) || !style({ ...object.style, ...command.value }))) throw new BoardError('Invalid object style.');
+    }
+    const target = `${command.objectId}:${command.type === 'set' ? command.field : 'delete'}`;
+    if (touched.has(target)) throw new BoardError('A change contains duplicate object fields.'); touched.add(target);
+  }
+  const next = clone(board), revision = board.revision + 1;
+  const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [] };
+  function order(order: string[]) {
+    entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
+    next.order = clone(order); next.orderRevision = revision;
+  }
+  for (const command of request.commands) {
+    if (command.type === 'create') {
+      const object: BoardObject = { ...clone(command.object), incarnation: revision, revision, versions: { ...(record(command.object.versions) ? clone(command.object.versions) : {}), text: revision, geometry: revision, style: revision }, provenance: { ...(record(command.object.provenance) ? clone(command.object.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now } };
+      entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
+      next.objects.push(object); order([...next.order, object.id]);
+    } else if (command.type === 'order') order(command.order);
+    else {
+      const index = next.objects.findIndex(o => o.id === command.objectId), object = next.objects[index];
+      if (!object) throw new BoardError('An object is edited after removal in the same change.');
+      if (command.type === 'delete') {
+        entry.effects.push({ target: 'object', objectId: object.id, before: { exists: true, value: clone(object) }, after: { exists: false }, beforeVersion: object.revision, incarnation: object.incarnation });
+        next.objects.splice(index, 1); next.tombstones[object.id] = revision; order(next.order.filter(v => v !== object.id));
+      } else {
+        const updated = setLocal(object, command.field, command.value);
+        entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: object.versions[command.field], incarnation: object.incarnation });
+        updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
+        updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;
+      }
+    }
+  }
+  next.revision = revision; next.updatedAt = now; next.history.push(entry);
+  return parseBoard(serializeBoard(next));
+}
+
+// Only semantic fields cross this boundary; measurements/selection/React Flow
+// internals cannot become persistent document state.
+export function diff(base: Board, local: Board): Command[] {
+  const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id));
+  for (const object of base.objects) {
+    if (!ids.has(object.id)) commands.push({ type: 'delete', objectId: object.id, expected: object.revision, incarnation: object.incarnation });
+  }
+  for (const object of local.objects) {
+    const previous = base.objects.find(o => o.id === object.id);
+    if (!previous) commands.push({ type: 'create', object: clone(object) });
+    else {
+      for (const field of ['text', 'geometry', 'style'] as const) {
+        const before = valueAt(previous, field), after = valueAt(object, field);
+        if (!equal(before, after)) {
+          const value = field === 'text' ? after : Object.fromEntries((field === 'geometry' ? ['x', 'y', 'width', 'height', 'rotation'] : ['fill', 'stroke', 'color']).map(k => [k, (after as Record<string, unknown>)[k]]));
+          commands.push({ type: 'set', objectId: object.id, field, value, expected: previous.versions[field], incarnation: previous.incarnation });
+        }
+      }
+    }
+  }
+  const natural = base.order.filter(v => ids.has(v)).concat(local.objects.filter(o => !base.objects.some(p => p.id === o.id)).map(o => o.id));
+  if (!equal(natural, local.order)) commands.push({ type: 'order', order: clone(local.order), expected: base.orderRevision });
+  return commands;
+}
+export function overlay(board: Board, commands: Command[]): Board {
+  const local = clone(board);
+  for (const c of commands) {
+    if (c.type === 'create') { local.objects.push(clone(c.object) as BoardObject); local.order.push(c.object.id); }
+    else if (c.type === 'delete') { local.objects = local.objects.filter(o => o.id !== c.objectId); local.order = local.order.filter(id => id !== c.objectId); }
+    else if (c.type === 'order') local.order = clone(c.order);
+    else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
+  }
+  return local;
+}

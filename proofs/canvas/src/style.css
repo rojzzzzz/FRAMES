@@ -1,0 +1,39 @@
+:root { font-family: Inter, "Segoe UI", sans-serif; color: #26382f; background: #f5f6f2; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { height: 100dvh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; background: #fff; border-bottom: 1px solid #dedfd8; z-index: 5; }
+header strong { font-size: 17px; letter-spacing: 3px; }
+nav { display: flex; gap: 6px; align-items: center; }
+button { font: inherit; font-size: 13px; border: 1px solid #d7dcd7; border-radius: 6px; padding: 8px 13px; background: white; color: #26382f; cursor: pointer; }
+button:hover { background: #e9eee7; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid #2e7255; outline-offset: 2px; }
+.primary { background: #285c45; color: #fff; border-color: #285c45; }
+.primary:hover { background: #1f4c38; }
+.divider { height: 22px; border-left: 1px solid #ddd; margin: 0 8px; }
+.react-flow { flex: 1; }
+.react-flow__controls-button { padding: 5px; }
+.object { height: 100%; width: 100%; border: 1px solid #bccbc0; border-radius: 10px; background: #fff; display: flex; flex-direction: column; box-shadow: 0 3px 9px #2434260a; }
+.object-header { height: 42px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: grab; }
+.object-header button { font-size: 12px; padding: 3px 9px; }
+.note { background: #f8e9aa; border-color: #dfce86; border-radius: 2px; }
+.shape { background: #e2eee6; border-color: #9fbaa8; border-radius: 22px; }
+.section { background: #e8ede655; border: 1px dashed #a4b0a1; box-shadow: none; }
+.section .object-header { color: #61705e; }
+.content { display: block; width: 100%; flex: 1; min-height: 0; border: 0; resize: none; background: transparent; color: inherit; padding: 6px 16px 16px; font: 17px/1.5 "Segoe UI", sans-serif; }
+.document .content { font: 13px/1.6 Consolas, monospace; }
+.image-content { width: 100%; flex: 1; min-height: 0; object-fit: contain; padding: 0 10px 10px; }
+.markdown { flex: 1; min-height: 0; overflow: auto; padding: 0 22px 20px; color: #354139; font-size: 14px; line-height: 1.6; user-select: text; }
+.markdown h1 { font-size: 26px; letter-spacing: -0.7px; margin: 7px 0 14px; }
+.markdown h2 { font-size: 17px; margin-top: 22px; }
+.markdown p { margin: 10px 0; }
+.markdown code { font-family: Consolas, monospace; background: #eef2ed; border-radius: 3px; padding: 2px 4px; font-size: 12px; }
+.markdown pre { background: #eef2ed; padding: 12px; border-radius: 6px; overflow: auto; }
+.markdown table { border-collapse: collapse; width: 100%; }
+.markdown th, .markdown td { border-bottom: 1px solid #dce2da; text-align: left; padding: 7px 10px 7px 0; }
+.markdown blockquote { border-left: 3px solid #a3b6a3; margin-left: 0; padding-left: 12px; }
+.react-flow__handle { background: #587b61; width: 8px; height: 8px; }
+.react-flow__resize-control.handle { width: 9px; height: 9px; }
+[role=alert] { position: absolute; left: 24px; top: 85px; background: #fff0ed; padding: 12px; border: 1px solid #c8715d; border-radius: 6px; z-index: 10; }
+[role=alert] button { margin-left: 12px; }
+@media (max-width: 600px) { header { padding: 12px; } header strong { font-size: 13px; letter-spacing: 1px; } nav { gap: 3px; } button { padding: 7px 8px; } .divider { margin: 0 3px; } }

@@ -1,0 +1,12 @@
+﻿{
+    "name":  "@frames-app/local",
+    "version":  "0.1.0",
+    "filename":  "frames-app-local-0.1.0.tgz",
+    "size":  348445,
+    "unpackedSize":  968906,
+    "entryCount":  77,
+    "sha512":  "sha512-ae1PrnZCqjO8NnhcTsxM5O+zTvrbO1MnfJzIVKVSNEKggCdBG+5oFadCV2HqG/5savflMs7gQV3nY+44KvXjiQ==",
+    "excludedWorkingDirectories":  true,
+    "fullSource":  true,
+    "compiledServer":  true
+}

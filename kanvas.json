@@ -1,0 +1,339 @@
+{
+  "kanvas": 1,
+  "title": "FRAMES",
+  "groups": [
+    {
+      "id": "FN",
+      "name": "Foundations"
+    },
+    {
+      "id": "WB",
+      "name": "Whiteboard"
+    },
+    {
+      "id": "AG",
+      "name": "Agents"
+    },
+    {
+      "id": "DT",
+      "name": "Data"
+    },
+    {
+      "id": "RL",
+      "name": "Release"
+    },
+    {
+      "id": "DF",
+      "name": "Deferred"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "FN-01",
+      "title": "[F01] Prove canvas rendering and document fidelity",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#1](https://github.com/rojzzzzz/FRAMES/issues/1)\n\n<!-- frames-v1-ticket:F01 -->\n\n## What to build\n\nBuild a small runnable proof that a genuinely open-source canvas foundation can display editable whiteboard objects and a readable Markdown document, save their structured state, and reopen it without losing information. Use this evidence to select a candidate foundation before committing production code to it.\n\n## Acceptance criteria\n\n- [ ] A runnable browser demo includes a note, shape, bound connector, image, group, and readable Markdown document; moving and resizing them remains usable.\n- [ ] A save/reopen fixture preserves content, Markdown source, stable identities, position, size, style, ordering, grouping, connector bindings, original assets, and unfamiliar extension metadata.\n- [ ] The proposed foundation can be redistributed in an MIT-licensed, self-hosted application without requiring downstream users to acquire production license keys.\n- [ ] The demo uses normal files/assets and a versioned document boundary; it does not flatten the board into an image or discard semantic structure.\n- [ ] Record the candidate, license evidence, extension limitations, and round-trip results so a fresh implementation session can use the findings. A viable candidate is demonstrated before this ticket is complete.\n\n## Blocked by\n\nNone - no prerequisite issues.\n\n## Scope boundaries\n\nThis is a disposable technical proof, not the production application. Do not select an agent-context policy or assume a particular canvas engine is already approved.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 9, 13, 14, 40, 44, 48, 51, 52. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature.",
+      "notes": [
+        {
+          "at": "2026-11-27T14:08:49Z",
+          "by": "human",
+          "text": "Started in the board."
+        },
+        {
+          "at": "2026-11-27T14:15:08Z",
+          "by": "codex",
+          "text": "Plan: build a disposable browser proof, verify editable canvas objects and lossless document/asset round trips, and record foundation licensing and limitations."
+        },
+        {
+          "at": "2026-11-27T14:42:28Z",
+          "by": "codex",
+          "text": "The runnable proof in proofs/canvas now supports editable notes, shapes, bound connectors, original images, groups, and readable/editable Markdown. Saved JSON reopens after reload with edited geometry, source, identities, styles, order, bindings, grouping, original asset bytes, and unfamiliar metadata preserved. Verified: 3 document tests, 2 Microsoft Edge browser tests against the production build, TypeScript/build, and 126 runtime license notices. Review: run npm ci and npm run dev inside proofs/canvas, move/resize objects, edit Markdown, then Save and Open. Findings, screenshots, downloaded fixture, license evidence, and limitations: docs/planning/frames-v1/F01-canvas-proof.md. React Flow 13.0.3 is viable for this proof; collaboration and selective undo still require FN-02 before a production choice."
+        },
+        {
+          "at": "2026-11-27T14:53:48Z",
+          "by": "human",
+          "text": "Keeping in mind that the goal was to make a runnable demo, and not being pretty. It's really awesome and does the groundowork for future stages"
+        },
+        {
+          "at": "2026-11-27T14:56:38Z",
+          "by": "human",
+          "text": "Working demo, approved"
+        }
+      ],
+      "started": {
+        "at": "2026-11-27T14:15:08Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-02",
+      "title": "[F02] Prove collaborative edits and selective task undo",
+      "state": "done",
+      "group": "FN",
+      "deps": ["FN-01"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#2](https://github.com/rojzzzzz/FRAMES/issues/2)\n\n<!-- frames-v1-ticket:F02 -->\n\n## What to build\n\nExtend the canvas proof with two browser participants and a deterministic agent task. Demonstrate that delayed agent changes and undo can preserve subsequent human work. Resolve the collaboration/history approach before building the production canvas.\n\n## Acceptance criteria\n\n- [ ] Two browser clients and a deterministic test agent can change a shared document and converge on the same visible result.\n- [ ] An agent task creates or updates multiple objects, then a person edits an unrelated object and an object touched by that task.\n- [ ] Undo reverses attributable task changes where safe, retains unrelated work, and preserves conflicting later human changes with an observable unresolved result.\n- [ ] A delayed agent update cannot silently replace newer human content; the proof demonstrates the chosen conflict behavior.\n- [ ] History remains structured and attributable after save/reopen. Record the viable approach, behavioral test cases, and limits for production implementation.\n\n## Blocked by\n\n- [#1](https://github.com/rojzzzzz/FRAMES/issues/1)\n\n## Scope boundaries\n\nUse fixed synthetic instructions and no paid inference. This proof must not decide Q13. If no viable approach is demonstrated, retain this as an open blocker rather than allowing production selection to proceed.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 12, 32, 34, 35, 36, 37. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature.",
+      "notes": [
+        {
+          "at": "2026-11-28T05:57:38Z",
+          "by": "codex",
+          "text": "Plan: extend the existing proof with a local authoritative collaboration service, field-level revision checks, deterministic multi-object agent tasks, selective attributed undo, and two-browser/save-reopen evidence."
+        },
+        {
+          "at": "2026-11-28T06:15:44Z",
+          "by": "codex",
+          "text": "Two independent browser participants and the fixed test agent now converge through the shared canvas proof. Stale writes are rejected visibly; task undo reverses safe agent changes, preserves later human content/layout and unrelated work, and reports partial undo explicitly. Saved attributed history reopens and remains safely undoable, including on a fresh server. Verified: 17 document/model/HTTP tests, 4 production browser tests (including FN-01 regressions), TypeScript/build, and no browser errors in the shared scenario. Review: inside proofs/canvas run npm run shared, open two browser profiles on localhost:5174/?shared, then Run agent, edit a touched note and unrelated Markdown/layout, Apply delayed changes, Save/Open, and Undo task. Findings and screenshots: docs/planning/frames-v1/F02-collaboration-proof.md. Proposed approach: docs/adr/0001-authoritative-board-history.md. This remains an in-memory localhost proof; production persistence/sharing/runtime/capacity work and Q13 remain deferred."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T05:57:38Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "DF-01",
+      "title": "[F03] Resolve agent context selection when the user reopens Q13",
+      "state": "done",
+      "group": "DF",
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#3](https://github.com/rojzzzzz/FRAMES/issues/3)\n\n<!-- frames-v1-ticket:F03 -->\n\n> Deferred by the user. Do not start investigation or implementation until the user explicitly reopens Q13. This issue is intentionally excluded from ready-for-agent.\n\n## What to build\n\nKeep Q13 visible as a deferred product decision: how an agent receives and retrieves relevant board and project information for a request. The user explicitly asked to investigate this later. This issue must remain held until the user resumes that conversation.\n\n## Acceptance criteria\n\n- [ ] Until the user explicitly reopens Q13, this issue remains deferred and no context-policy investigation or implementation is started under it.\n- [ ] When reopened, investigate concrete context-delivery options and their implications using evidence rather than asking the user for discoverable facts.\n- [ ] Present the policy choices to the user and record their confirmed decision, including explicit attachments, automatic selection, on-demand retrieval, and treatment of project context where applicable.\n- [ ] Record observable acceptance scenarios and the context contract needed by mention dispatch, without changing the approved agent tools or permission model.\n- [ ] The resulting decision is linked from downstream mention integration. Merely recording an origin object does not count as selecting a context policy.\n\n## Blocked by\n\nNone - no prerequisite issues.\n\n## Scope boundaries\n\nHeld decision gate, not an immediately actionable implementation ticket. Proposed label: needs-info, without ready-for-agent. Do not substitute whole-board, nearby-region, or automatic project-scan defaults.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 17, 19, 20, 24. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature.",
+      "notes": [
+        {
+          "at": "2026-11-28T06:05:37Z",
+          "by": "claude-code",
+          "text": "The user reopened Q13 on 2026-11-28. Options are being put to them in the conversation."
+        },
+        {
+          "at": "2026-11-28T06:07:53Z",
+          "by": "claude-code",
+          "text": "Tentative choices (not yet confirmed; the user asked for pros and cons first, with the goal of keeping agent context as small as possible):\n- Sent with a mention: the selection, plus a board outline\n- Reading during a task: any object on the board, through the read tools\n- Project files: only through the agent's own tools"
+        },
+        {
+          "at": "2026-11-28T06:13:11Z",
+          "by": "claude-code",
+          "text": "Decided by the user: send the minimum with each mention, and let the agent fetch the rest.\n- Sent: the origin, the selection and attachments in full, plus a one-line board hint\n- On request: a capped outline, read and search over the whole board\n- Project files: only through the agent's own tools\nRecorded in docs/adr/0001-agent-context-selection.md with 9 acceptance scenarios. The PRD and the F03, F16 and index planning docs now link to it, and GitHub #3 and #16 have comments.\nTo close this: approve and accept DF-01 in the board, then close GitHub #3 and remove its needs-info label."
+        },
+        {
+          "at": "2026-11-28T06:17:56Z",
+          "by": "claude-code",
+          "text": "Plan: check every acceptance criterion against the recorded decision, link the decision from the downstream adapter tickets, check the links, then finish."
+        },
+        {
+          "at": "2026-11-28T06:18:15Z",
+          "by": "claude-code",
+          "text": "Q13 is decided and recorded. Each mention sends the origin item, the selected items and any attachments in full, plus a one-line board hint. The agent can request a capped board outline, read any item and search the board. Project files reach it only through its own tools. Agent tools and permissions are unchanged.\n\nAcceptance criteria:\n- Stayed deferred until you reopened it today\n- Options were checked against the PRD's long-lived session model and the Claude Whiteboards reference, and put to you with pros and cons\n- Your decision covers attachments, no automatic selection, on-demand reads and project files: docs/adr/0001-agent-context-selection.md\n- 9 test scenarios and the mention payload are in that ADR\n- Linked from the PRD and from the F11, F12, F13, F16 and index planning docs (all links checked), plus GitHub #3 and #16\n\nTo check: read the ADR's \"Sent with every mention\" table and its scenarios.\nAfter you accept: close GitHub #3 and remove its needs-info label. Nothing is committed yet."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T06:17:56Z",
+        "by": "claude-code"
+      }
+    },
+    {
+      "id": "FN-03",
+      "title": "[F04] Launch and reopen a project board with one Windows command",
+      "state": "done",
+      "group": "FN",
+      "deps": ["FN-02"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n<!-- frames-v1-ticket:F04 -->\n\n## What to build\n\nDeliver the first production path: after prerequisites are installed, one command inside an existing project starts a local server, opens a browser board, and lets a solo user create notes, text, and shapes whose layout survives restart.\n\n## Acceptance criteria\n\n- [ ] From a chosen project folder on Windows, one command starts FRAMES and opens its board; starting again reopens the same saved work.\n- [ ] The user can create, edit, move, resize, rotate, and layer the initial note/text/shape objects.\n- [ ] Board data is stored in the project's .frames working folder using a documented versioned format with stable object identities, attribution, timestamps, and preserved extension metadata.\n- [ ] Save/reopen tests through the running product preserve the initial content and geometry; confirmed save state is distinguishable from unsaved local state.\n- [ ] The production choices follow the validated canvas/history findings and record relevant decisions. The application does not claim to isolate agents to the project folder.\n- [ ] The initial source distribution carries the MIT license and required upstream notices; basic Windows prerequisites and startup are documented.\n- [ ] Controls and layout make the workflow understandable without taglines, helper copy, or redundant secondary labels.\n\n## Blocked by\n\n- [#2](https://github.com/rojzzzzz/FRAMES/issues/2)\n\n## Scope boundaries\n\nNo agent integration, cloud hosting, or guest authentication is introduced. Later issues extend the same shared document model rather than replacing it with independent feature-specific state.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 1, 2, 6, 7, 9, 13, 43, 44, 48, 51, 52. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature.",
+      "notes": [
+        {
+          "at": "2026-11-28T06:36:23Z",
+          "by": "codex",
+          "text": "Confirmed in conversation: user meant FN-03 / F04. Plan: implement a production semantic board and durable local service, Windows project launcher/browser opening, note/text/shape creation and geometry/layer controls, save confirmation, MIT notices, and restart acceptance tests."
+        },
+        {
+          "at": "2026-11-28T07:10:32Z",
+          "by": "codex",
+          "text": "The installed-package smoke test caught that Node refuses TypeScript under node_modules. Production now ships compiled server/domain JavaScript plus full TypeScript source and maps. The isolated Windows shim, packaged host/client and project-local storage pass. Native Chrome inspection was rejected by automatic review because the selected window was unrelated YouTube content; that inspection was stopped. Dedicated Microsoft Edge product tests and opener-URL routing checks passed."
+        },
+        {
+          "at": "2026-11-28T07:11:13Z",
+          "by": "codex",
+          "text": "Production FRAMES now starts from a chosen Windows project with one command, reopens the same live host, and restores confirmed work after restart. Notes, text and shapes support direct editing, movement, rotation-aware resizing, rotation, fill and layers. The versioned .frames/board.json preserves stable IDs, attribution, timestamps, structured history and unfamiliar metadata; Saved is confirmed only after disk replacement, and failures retain local edits for Retry. Verified: 12 domain/storage/editor/launcher tests, 3 running-product Edge tests, TypeScript/client/server builds, and an isolated installed-package Windows shim/host/storage smoke test. MIT source package and 26 runtime notices are included. Review: use frames after README setup, or run the source frames.cmd from a project folder. The FRAMES project host is running at http://127.0.0.1:57584/. Try creating/editing/transforming/layering, wait for Saved, stop the host, and start again. README.md, docs/board-format.md, docs/adr/0002-production-board-and-startup.md and docs/planning/frames-v1/F04-production-board.md document the result; desktop/mobile/restart/package evidence is under docs/evidence/F04. Native Chrome inspection was stopped after automatic review rejected an unrelated window; dedicated browser tests passed. Later collaboration/agent/sharing/recovery slices remain separate."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T06:36:23Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "WB-01",
+      "title": "[F05] Draw connected diagrams and preserve image assets",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["FN-03", "FN-04"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#5](https://github.com/rojzzzzz/FRAMES/issues/5)\n\n<!-- frames-v1-ticket:F05 -->\n\n## What to build\n\nLet a person build a useful visual board with images, arrows, editable connectors, groups, and sections, then reopen it with the same structure and original assets.\n\n## Acceptance criteria\n\n- [ ] Users can add images, connect objects into diagrams, and create and manipulate groups and sections.\n- [ ] Connectors retain their intended bindings as objects move; ordering, styling, grouping, position, size, and rotation survive reopening.\n- [ ] Images keep original asset content with stable identities and portable references rather than host-specific absolute paths.\n- [ ] The board retains creator/editor metadata and unfamiliar extension fields as rich objects are edited and saved.\n- [ ] Browser-driven save/reopen tests cover an image, nested grouping, bound connectors, and representative geometry changes.\n\n## Blocked by\n\n- [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n## Scope boundaries\n\nImages may be supplied by users or later by agents. Do not add an image-generation service or runnable embedded applications.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 9, 10, 11, 13, 44, 45, 48. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "WB-02",
+      "title": "[F06] Edit one board together with persistent participant attribution",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["FN-03", "FN-04"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#6](https://github.com/rojzzzzz/FRAMES/issues/6)\n\n<!-- frames-v1-ticket:F06 -->\n\n## What to build\n\nAllow multiple browser clients to join the same running board immediately, make live edits, and retain who created and changed the content without introducing accounts or a naming gate.\n\n## Acceptance criteria\n\n- [ ] A second browser can open the board URL and edit immediately without sign-in, approval, or completing a profile.\n- [ ] Edits from both browsers converge through the authoritative document path rather than competing whole-file writes.\n- [ ] Participants have durable local identities and display names sufficient for attribution without implying verified identity.\n- [ ] Creators, editors, timestamps, and object identities survive save/reopen; a reconnect does not duplicate accepted edits.\n- [ ] Connection loss is observable and recovery returns clients to consistent server state.\n- [ ] Multi-browser behavioral tests cover simultaneous editing, participant attribution, reconnect, and continued editing while a synthetic remote operation is applied.\n\n## Blocked by\n\n- [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n## Scope boundaries\n\nThis establishes the shared editing path. Public internet exposure is delivered separately. Do not add guest roles or invitation approval.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 4, 5, 12, 13, 34, 45. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "WB-03",
+      "title": "[F07] Join and edit through a Tailscale Funnel link",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-02"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#7](https://github.com/rojzzzzz/FRAMES/issues/7)\n\n<!-- frames-v1-ticket:F07 -->\n\n## What to build\n\nGive the host a browser-usable public board link through Tailscale Funnel as part of the one-command Windows workflow. A teammate on another network must be able to join and edit immediately.\n\n## Acceptance criteria\n\n- [ ] After one-time host-side setup, normal startup exposes the running board through Funnel and makes its sharing link available to copy.\n- [ ] A remote browser joins and edits without a Tailscale installation, account creation, or approval step.\n- [ ] Validate the chosen live collaboration transport through the actual Funnel path, including reconnect and long-running connections.\n- [ ] An unmet host prerequisite produces a specific actionable startup result without pretending the board is publicly reachable.\n- [ ] When the PC sleeps, disconnects, or stops the server, the remote client shows loss of connection; it can recover when the service returns.\n- [ ] Verify that opening the public link grants board participation without exposing an unrelated general-purpose host file browser.\n\n## Blocked by\n\n- [#6](https://github.com/rojzzzzz/FRAMES/issues/6)\n\n## Scope boundaries\n\nFunnel is the initial sharing route, not a cloud replica. Agent invocation through the link is integrated after the agent issues and Q13 gate are complete.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 3, 4, 5, 8, 12. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "WB-04",
+      "title": "[F08] Discuss board objects and mention participants",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-02"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#8](https://github.com/rojzzzzz/FRAMES/issues/8)\n\n<!-- frames-v1-ticket:F08 -->\n\n## What to build\n\nLet collaborators have persistent conversations attached to board objects and address other participants. Keep the origin, replies, and references readable in the shared board.\n\n## Acceptance criteria\n\n- [ ] A collaborator starts a conversation from a board object; another participant sees and replies to it live.\n- [ ] People can address another participant in the conversation without creating accounts or blocking editing on a profile step.\n- [ ] Conversation messages retain participant identity, timestamps, and a stable association with their origin across save/reopen.\n- [ ] Moving or deleting the origin does not silently erase the conversation or make its provenance untraceable.\n- [ ] Browser tests verify attached replies and references without requiring a global chat as the only way to find the discussion.\n\n## Blocked by\n\n- [#6](https://github.com/rojzzzzz/FRAMES/issues/6)\n\n## Scope boundaries\n\nThis provides origins for later agent tasks. It does not automatically dispatch agent mentions or decide which contextual content an agent receives.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 14, 15, 16, 41, 45. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "WB-05",
+      "title": "[F09] Read and download Markdown documents on the shared canvas",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-01", "WB-02"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#9](https://github.com/rojzzzzz/FRAMES/issues/9)\n\n<!-- frames-v1-ticket:F09 -->\n\n## What to build\n\nDisplay Markdown artifacts as resizable, readable canvas objects backed by real files. Remote browser clients can read and download the same document and its referenced board assets.\n\n## Acceptance criteria\n\n- [ ] A Markdown document renders directly on the canvas, retains its original source, and can be moved/resized without converting its contents into a screenshot.\n- [ ] A second browser can read and download the artifact through server-provided board URLs without knowing a local filesystem path.\n- [ ] Document identities, source, layout, author/editor metadata, referenced assets, and extension metadata survive save/reopen.\n- [ ] Document content remains document content: it cannot execute scripts or turn the artifact endpoint into an arbitrary host-file service.\n- [ ] Multi-browser tests exercise a research-like document with headings, links/citations, and an image; served asset bytes match the originals.\n- [ ] An externally supplied document can be added without requiring an agent or FRAMES-operated research service.\n\n## Blocked by\n\n- [#5](https://github.com/rojzzzzz/FRAMES/issues/5)\n- [#6](https://github.com/rojzzzzz/FRAMES/issues/6)\n\n## Scope boundaries\n\nThis is static rendered content. Generated interactive programs, native process spawning, and a full document-editing suite are outside this slice.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 14, 39, 40, 42, 44, 45, 48. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-01",
+      "title": "[F10] Let an independent agent client read and edit the board",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["WB-05"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#10](https://github.com/rojzzzzz/FRAMES/issues/10)\n\n<!-- frames-v1-ticket:F10 -->\n\n## What to build\n\nExpose a documented provider-independent tool contract and prove it with an independently runnable deterministic client. Its structured edits and artifacts must appear in the browser through the same document rules as human edits.\n\n## Acceptance criteria\n\n- [ ] The client can discover the intended board, inspect stable object/artifact identities, and create or change supported whiteboard content.\n- [ ] An external tool call can publish a diagram and attach an image or Markdown document, with the result readable in the browser.\n- [ ] Mutations pass through the authoritative document path, carry stable request/task attribution and revision information, and preserve unrelated or unfamiliar data.\n- [ ] Documentation covers tool capabilities, error responses, identities, mutation preconditions, and artifact handling without a dependency on a model provider.\n- [ ] The same interface can be exercised by a third adapter/client without changing the board schema or adding an inference service.\n- [ ] Public-interface-to-browser tests cover successful edits, invalid operations, artifact access, and consistent attribution.\n- [ ] The tool connection does not alter native agent tools, accounts, or permission settings.\n\n## Blocked by\n\n- [#9](https://github.com/rojzzzzz/FRAMES/issues/9)\n\n## Scope boundaries\n\nChoose and record the transport using the implementation evidence; MCP is a candidate, not a pre-approved requirement. Reading tools and receiving incoming instructions remain separate responsibilities. Use fixed test instructions and leave Q13 open.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 19, 20, 24, 26, 27, 31, 38, 48, 52. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-02",
+      "title": "[F11] Run queued tasks in dedicated board-and-agent sessions",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["WB-04", "AG-01"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#11](https://github.com/rojzzzzz/FRAMES/issues/11)\n\n<!-- frames-v1-ticket:F11 -->\n\n## What to build\n\nUsing a deterministic adapter, make one dedicated session per board and agent, attach task progress and results to their request, queue work within a session, and run different sessions in parallel.\n\n## Acceptance criteria\n\n- [ ] Stable board/agent bindings route test requests into the correct dedicated session; another board does not reuse that session.\n- [ ] Two requests for the same session run in order while requests for different agents can run concurrently.\n- [ ] Browser-visible progress distinguishes queued, active, completed, interrupted, and failed work sufficiently for users to understand the result.\n- [ ] Explanations remain attached to the origin and generated content refers back to the originating request and task.\n- [ ] Humans can keep editing while tasks execute; repeated delivery or reconnect does not duplicate accepted task dispatch.\n- [ ] Unavailable capabilities, permission denials, and runtime failures are reported without silently changing permissions or retrying external effects as though they were harmless.\n- [ ] Native session identifiers and credentials remain host runtime state rather than portable board content.\n- [ ] The adapter lifecycle contract is documented and demonstrated end to end with fixed test inputs.\n\n## Blocked by\n\n- [#8](https://github.com/rojzzzzz/FRAMES/issues/8)\n- [#10](https://github.com/rojzzzzz/FRAMES/issues/10)\n\n## Scope boundaries\n\nTest-supplied payloads are not a production context-selection default. Public contextual mention dispatch stays blocked by Q13 and [#16](https://github.com/rojzzzzz/FRAMES/issues/16).\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 21, 22, 28, 32, 33, 34, 38, 50, 52. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-03",
+      "title": "[F12] Connect Claude Code without changing its tools or permissions",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["AG-02"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#12](https://github.com/rojzzzzz/FRAMES/issues/12)\n\n<!-- frames-v1-ticket:F12 -->\n\n## What to build\n\nConnect the host's installed and authenticated Claude Code to a dedicated board session. A fixed integration request must execute through its existing tools and publish a visible result using the open board interface.\n\n## Acceptance criteria\n\n- [ ] A documented Windows integration uses the host's existing Claude Code account and supported session mechanism rather than requiring a FRAMES model subscription.\n- [ ] A fixed test request reaches the dedicated session, produces a board reply or artifact, and exposes progress and failures in the browser.\n- [ ] Use focused live smoke tests as well as deterministic lifecycle tests; demonstrate that knowing a saved conversation ID alone is not mistaken for a working instruction-delivery connection.\n- [ ] Claude Code retains its native tools, configuration, and permission policy. FRAMES does not turn a denied operation into an approved one.\n- [ ] An explicit permitted project-file change works in a disposable fixture; a discussion-only scenario produces board content without implying a file-change request.\n- [ ] Session resume, unavailable runtime, and permission-interaction behavior are documented and verified at the public interface.\n- [ ] Fixed payloads are used for integration proof; automatic contextual mentions remain gated by Q13 and [#16](https://github.com/rojzzzzz/FRAMES/issues/16).\n\n## Blocked by\n\n- [#11](https://github.com/rojzzzzz/FRAMES/issues/11)\n\n## Scope boundaries\n\nDo not attach arbitrary pre-existing terminal conversations, implement new model tools, or claim that setting the working directory is filesystem isolation.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 18, 21, 24, 25, 26, 27, 28, 29, 30, 31. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-04",
+      "title": "[F13] Connect Codex without changing its tools or permissions",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["AG-02"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#13](https://github.com/rojzzzzz/FRAMES/issues/13)\n\n<!-- frames-v1-ticket:F13 -->\n\n## What to build\n\nConnect the host's installed and authenticated Codex to a dedicated board session. A fixed integration request must execute through its existing tools and publish a visible result using the open board interface.\n\n## Acceptance criteria\n\n- [ ] A documented Windows integration uses the host's existing Codex account and supported session/control mechanism rather than requiring a FRAMES model subscription.\n- [ ] A fixed test request reaches the dedicated session, produces a board reply or artifact, and exposes progress and failures in the browser.\n- [ ] Use focused live smoke tests as well as deterministic lifecycle tests; verify actual session control rather than assuming an unrelated CLI process can be attached by its persisted conversation identifier.\n- [ ] Codex retains its native tools, configuration, and permission policy. FRAMES does not turn a denied operation into an approved one.\n- [ ] An explicit permitted project-file change works in a disposable fixture; a discussion-only scenario produces board content without implying a file-change request.\n- [ ] Session resume, unavailable runtime, and permission-interaction behavior are documented and verified at the public interface.\n- [ ] Fixed payloads are used for integration proof; automatic contextual mentions remain gated by Q13 and [#16](https://github.com/rojzzzzz/FRAMES/issues/16).\n\n## Blocked by\n\n- [#11](https://github.com/rojzzzzz/FRAMES/issues/11)\n\n## Scope boundaries\n\nDo not attach arbitrary pre-existing terminal conversations, implement new model tools, or introduce a new FRAMES-enforced filesystem sandbox.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 18, 21, 24, 25, 26, 27, 28, 29, 30, 31. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-05",
+      "title": "[F14] Preserve newer human work when agent results arrive late",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["AG-01"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#14](https://github.com/rojzzzzz/FRAMES/issues/14)\n\n<!-- frames-v1-ticket:F14 -->\n\n## What to build\n\nApply the validated concurrency approach to production agent mutations so that a delayed agent result cannot silently overwrite human work performed after the agent read the board.\n\n## Acceptance criteria\n\n- [ ] A deterministic agent reads a revision, waits while a human edits the same object, and then submits its proposed change.\n- [ ] Non-conflicting changes can be applied without overwriting newer fields; conflicting changes retain the newer human content and produce an observable unresolved outcome.\n- [ ] Unrelated objects and tasks continue to be editable while a conflict is handled.\n- [ ] Operation attribution and revision information explain which request attempted the change and survive save/reopen.\n- [ ] Public-tool-to-multi-browser tests cover the same property, different properties, deleted objects, and retry/reconnect behavior.\n- [ ] Behavior follows the [#2](https://github.com/rojzzzzz/FRAMES/issues/2) findings and remains independent of any particular model provider.\n\n## Blocked by\n\n- [#10](https://github.com/rojzzzzz/FRAMES/issues/10)\n\n## Scope boundaries\n\nThis ticket handles production stale-edit semantics. It does not restore whole-board snapshots, decide Q13, or roll back external project-file effects.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 35, 38. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-06",
+      "title": "[F15] Undo one agent task while preserving subsequent human work",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["AG-02", "AG-05"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#15](https://github.com/rojzzzzz/FRAMES/issues/15)\n\n<!-- frames-v1-ticket:F15 -->\n\n## What to build\n\nGive a collaborator one undo action for the board changes produced by an agent task, even when people and other agents have continued working.\n\n## Acceptance criteria\n\n- [ ] A single task that creates and changes several objects can be undone as one action.\n- [ ] Unrelated later changes remain intact; later human changes to affected objects are preserved rather than erased.\n- [ ] When later edits prevent a clean reversal, the UI identifies the unresolved result while retaining those edits.\n- [ ] Coverage includes diagrams, groups/connectors, Markdown objects, and image references without deleting assets still used by other content.\n- [ ] Task identities, attributed history, and undo behavior survive save/reopen for persisted board work.\n- [ ] End-to-end tests exercise interleaved human/agent changes, overlapping tasks, and deletion/recreation cases.\n- [ ] The control applies to board changes and does not imply reversal of arbitrary project-file changes or native tool side effects.\n\n## Blocked by\n\n- [#11](https://github.com/rojzzzzz/FRAMES/issues/11)\n- [#14](https://github.com/rojzzzzz/FRAMES/issues/14)\n\n## Scope boundaries\n\nImplement the semantics proven in [#2](https://github.com/rojzzzzz/FRAMES/issues/2) and the revision protection in [#14](https://github.com/rojzzzzz/FRAMES/issues/14); do not implement undo as replacing the shared board with an old snapshot.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 36, 37, 38. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "AG-07",
+      "title": "[F16] Turn shared-board agent mentions into visible work",
+      "state": "proposed",
+      "group": "AG",
+      "deps": ["DF-01", "WB-03", "AG-03", "AG-04", "AG-06"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#16](https://github.com/rojzzzzz/FRAMES/issues/16)\n\n<!-- frames-v1-ticket:F16 -->\n\n## What to build\n\nComplete the user-facing flow: a remote collaborator mentions Claude Code or Codex on an item or selection, the confirmed context contract supplies the instruction, and the agent publishes its explanation or generated content on the shared board.\n\n## Acceptance criteria\n\n- [ ] Anyone with the shared link can address either connected agent without sign-in, host approval, or a separate agent permission role.\n- [ ] Mention dispatch implements the user-confirmed [#3](https://github.com/rojzzzzz/FRAMES/issues/3) context contract and its acceptance scenarios; no implicit context policy is substituted.\n- [ ] Explanations remain attached to the request; diagrams, images, and documents appear nearby with references back to it.\n- [ ] Remote teammates can read generated research on the canvas and download its underlying artifact and available assets.\n- [ ] The workflow uses only capabilities supplied by the selected agent; missing tools or failures are visible rather than simulated by a FRAMES-operated service.\n- [ ] An explicit project-change request can use existing permitted native tools, while a research/discussion scenario does not itself request project modification.\n- [ ] Browser/public-interface tests cover guest initiation, both adapters, queued and parallel work, attribution, stale edits, and task undo.\n- [ ] A live remote smoke test proves the complete path through Funnel after prerequisites are configured.\n\n## Blocked by\n\n- [#3](https://github.com/rojzzzzz/FRAMES/issues/3)\n- [#7](https://github.com/rojzzzzz/FRAMES/issues/7)\n- [#12](https://github.com/rojzzzzz/FRAMES/issues/12)\n- [#13](https://github.com/rojzzzzz/FRAMES/issues/13)\n- [#15](https://github.com/rojzzzzz/FRAMES/issues/15)\n\n## Scope boundaries\n\nThis is blocked until the user reopens and resolves Q13. No generated interactive applications or native UI program spawning are included.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 17, 18, 19, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 39, 40, 41, 42. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "DT-01",
+      "title": "[F17] Move a complete board using a portable .frames archive",
+      "state": "proposed",
+      "group": "DT",
+      "deps": ["AG-06"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#17](https://github.com/rojzzzzz/FRAMES/issues/17)\n\n<!-- frames-v1-ticket:F17 -->\n\n## What to build\n\nLet a project owner export a consistent board snapshot and its assets as one .frames archive, then import it under a different project location without losing meaningful information or requiring the original host's accounts.\n\n## Acceptance criteria\n\n- [ ] The working representation and archive use the same documented, versioned logical schema with stable identities and package-relative asset references.\n- [ ] Export includes text and Markdown source, object structure/layout/styles, groups and bound connectors, original assets, conversations, citations, authors/editors, timestamps, task attribution, revision information, and extension metadata.\n- [ ] Reopening the working board and importing the archive preserve semantic document contents and asset bytes; serialized field ordering need not match.\n- [ ] Import into a different project location does not require original absolute paths, credentials, sharing secrets, or live agent sessions.\n- [ ] Unsupported formats or unsafe/incomplete packages are reported without silently stripping fields or overwriting unrelated project files.\n- [ ] Revision retention and asset cleanup policies are documented; export does not silently discard history required by the preservation contract.\n- [ ] Behavioral round-trip tests include a representative rich board and metadata unknown to the current editor.\n\n## Blocked by\n\n- [#15](https://github.com/rojzzzzz/FRAMES/issues/15)\n\n## Scope boundaries\n\nThe archive is a snapshot, not a second live synchronized document. Native agent credentials and machine-specific runtime state are not portable board data.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 43, 44, 45, 46, 47, 48, 50, 52. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "DT-02",
+      "title": "[F18] Recover saved boards and interrupted agent work after restart",
+      "state": "proposed",
+      "group": "DT",
+      "deps": ["AG-03", "AG-04", "AG-05"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#18](https://github.com/rojzzzzz/FRAMES/issues/18)\n\n<!-- frames-v1-ticket:F18 -->\n\n## What to build\n\nRecover the last confirmed persisted board after host or process interruption and make the state of interrupted agent requests truthful. Resume supported sessions without replaying uncertain external work automatically.\n\n## Acceptance criteria\n\n- [ ] Interrupt board and asset writes, restart the service, and reopen the last confirmed persisted revision without corrupted content or references to incomplete assets.\n- [ ] Recovery records, visible revision history, and native agent transcripts have distinct responsibilities and do not overwrite one another.\n- [ ] Dedicated board/agent bindings reconnect or resume using supported Claude Code and Codex mechanisms when native session data remains available.\n- [ ] Interrupted, queued, and completed tasks remain distinguishable; recovery does not present uncertain work as completed or dispatch accepted requests twice.\n- [ ] When automatic continuation cannot be established safely, expose the interrupted state and preserve available progress rather than automatically repeating project-changing tool effects.\n- [ ] Recoverable metadata and original asset integrity survive restart; credentials and sharing secrets remain outside portable board content.\n- [ ] Fault-injection tests use the running server and public interfaces, with focused live checks for both runtime integrations.\n\n## Blocked by\n\n- [#12](https://github.com/rojzzzzz/FRAMES/issues/12)\n- [#13](https://github.com/rojzzzzz/FRAMES/issues/13)\n- [#14](https://github.com/rojzzzzz/FRAMES/issues/14)\n\n## Scope boundaries\n\nNo always-on availability is promised while the host is off, and no exactly-once guarantee is asserted for arbitrary external tool effects.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 8, 21, 28, 33, 35, 44, 45, 49, 50. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "RL-01",
+      "title": "[F19] Verify the Windows release with 10 people and 2–3 agents",
+      "state": "proposed",
+      "group": "RL",
+      "deps": ["AG-07", "DT-01", "DT-02", "WB-06"],
+      "at": "2026-11-27T05:54:15Z",
+      "by": "codex",
+      "desc": "GitHub issue: [#19](https://github.com/rojzzzzz/FRAMES/issues/19)\n\n<!-- frames-v1-ticket:F19 -->\n\n## What to build\n\nDemonstrate that a new Windows host can install and operate the complete v1 workflow and that the stated collaboration target works through Funnel. Publish reproducible setup, integration, format, and capacity documentation with the MIT distribution.\n\n## Acceptance criteria\n\n- [ ] From a clean supported Windows environment, documented initial prerequisites lead to one-command project startup and a usable sharing link.\n- [ ] Establish and record host hardware, supported browser versions, a representative board fixture, workload, and numeric responsiveness thresholds before assessing the capacity run.\n- [ ] Validate 10 connected collaborators and 2–3 active agents through Funnel while people edit and read generated documents; record latency and failures against the agreed thresholds.\n- [ ] Exercise the complete workflow with live Claude Code and Codex adapters plus an independent deterministic adapter for the third-agent/conformance scenario.\n- [ ] Verify remote artifact delivery, rich export/import, reconnect, recovery, stale-edit protection, and task undo under the representative workload.\n- [ ] Document supported agent setup and extension contracts, storage/format compatibility, MIT licensing and upstream notices, and host-online availability.\n- [ ] Resolve failures against the existing acceptance criteria; propose separate scope changes rather than silently relaxing the product requirements.\n\n## Blocked by\n\n- [#16](https://github.com/rojzzzzz/FRAMES/issues/16)\n- [#17](https://github.com/rojzzzzz/FRAMES/issues/17)\n- [#18](https://github.com/rojzzzzz/FRAMES/issues/18)\n\n## Scope boundaries\n\nThis is the integrated release/capacity proof after the individual slices pass their own tests, not a substitute for testing each slice. No Linux/macOS host release or hosted cloud service is included.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 1, 2, 3, 4, 5, 7, 8, 12, 18, 19, 32, 34, 39, 44, 46, 47, 49, 51, 52, 53. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+    },
+    {
+      "id": "WB-06",
+      "title": "Visual, GUI and UX check",
+      "state": "todo",
+      "group": "WB",
+      "deps": ["AG-07"],
+      "at": "2026-11-28T06:14:42Z",
+      "by": "human",
+      "desc": "# Visual, UI and UX check\n\nBefore starting to prepare for release we have to make sure that all the functionalities are as expected and the GUI is visually appealing.\n\n## Visual and UI\n\nOur goal is to have a really pretty and friendly UI. It must be very pretty so anyone, independently can use it\n\n## UX\n\nMake sure that the existing functions work correctly, are actually useful and make sure that nothing is missing"
+    },
+    {
+      "id": "FN-04",
+      "title": "Foundations Testing",
+      "state": "proposed",
+      "group": "FN",
+      "deps": ["FN-03"],
+      "at": "2026-11-28T06:39:49Z",
+      "by": "human",
+      "desc": "Test all the work done in the foundations. Run unit, integrated, end-to-end, and edge-case testings"
+    }
+  ]
+}

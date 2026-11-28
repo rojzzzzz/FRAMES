@@ -1,1 +1,10 @@
 .venv/
+node_modules/
+dist/
+test-results/
+playwright-report/
+.frames/
+.scratch/
+kanvas.json.lock
+*.tmp
+.claude/settings.local.json

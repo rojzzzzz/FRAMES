@@ -1,0 +1,20 @@
+.shared-workspace { flex: 1; min-height: 0; display: flex; }
+.shared-workspace > .react-flow { min-width: 0; }
+.shared-workspace aside { width: 310px; flex-shrink: 0; background: #fff; border-left: 1px solid #dedfd8; overflow: auto; padding: 22px 18px; }
+.shared-workspace h2 { font-size: 14px; margin: 0 0 16px; }
+.shared-workspace h2:not(:first-child) { margin-top: 26px; }
+.presence { font-size: 13px; margin-right: 14px; }
+button:disabled { opacity: .45; cursor: default; }
+.task { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid #e9ece6; font-size: 13px; }
+.task-status { align-self: flex-start; background: #e4efe5; padding: 4px 7px; border-radius: 4px; }
+.task-status.partial { background: #fff0ce; color: #795013; }
+.conflicts, .history { list-style: none; padding: 0; margin: 0; }
+.conflicts li { padding: 12px; border: 1px solid #e5c98b; border-radius: 6px; background: #fffaf0; font-size: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.conflicts p { line-height: 1.5; }
+.conflicts dl { margin: 0; }
+.conflicts dt { font-weight: 600; margin-top: 8px; }
+.conflicts dd { margin: 4px 0 0; white-space: pre-wrap; }
+.history li { font-size: 12px; line-height: 1.6; padding: 12px 0; border-bottom: 1px solid #e9ece6; }
+.history li span { display: block; }
+aside summary { font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 26px; }
+@media (max-width: 1000px) { header { flex-wrap: wrap; gap: 10px; } nav { flex-wrap: wrap; } .shared-workspace aside { width: 260px; } }

@@ -1,0 +1,21 @@
+{
+  "name": "@frames-app/local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "A persistent project-local whiteboard for Windows.",
+  "engines": { "node": ">=24" },
+  "bin": { "frames": "bin/frames.mjs" },
+  "files": ["bin", "src", "scripts", "tests", "dist", "index.html", "vite.config.ts", "tsconfig.json", "tsconfig.server.json", "vitest.config.ts", "playwright.config.ts", "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "docs"],
+  "scripts": {
+    "build": "node scripts/notices.mjs && tsc --noEmit && tsc -p tsconfig.server.json && vite build && node scripts/package-notices.mjs",
+    "start": "node bin/frames.mjs",
+    "test": "npm run build && vitest run",
+    "test:browser": "npm run build && playwright test",
+    "test:all": "npm run build && vitest run && playwright test",
+    "prepack": "npm run build"
+  },
+  "dependencies": { "@xyflow/react": "13.0.3", "react": "19.3.1", "react-dom": "19.3.1" },
+  "devDependencies": { "@playwright/test": "1.65.1", "@types/node": "26.6.11", "@types/react": "19.3.3", "@types/react-dom": "19.3.0", "typescript": "7.0.2", "vite": "8.4.0", "vitest": "5.1.2" }
+}

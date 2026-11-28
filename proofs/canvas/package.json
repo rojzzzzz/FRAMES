@@ -1,0 +1,32 @@
+{
+  "name": "frames-canvas-proof",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "npm run notices && tsc --noEmit && vite build && node scripts/package-notices.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
+    "shared": "npm run build && node server/index.ts",
+    "test": "vitest run",
+    "test:browser": "npm run build && playwright test",
+    "notices": "node scripts/notices.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "13.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

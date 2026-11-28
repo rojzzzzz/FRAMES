@@ -1,0 +1,36 @@
+import { it, expect } from 'vitest';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ProjectStore, writeAtomic } from '../src/server/store';
+import { cleanup, object, project } from './helpers';
+
+it('acknowledges changes only after durable replacement, and retains the old state on write failure', async () => {
+  const folder = await project('Store '); let fail = false;
+  try {
+    const store = await ProjectStore.open(folder, async (file, board) => { if (fail) throw new Error('disk failure'); await writeAtomic(file, board); });
+    const initial = store.read(), request = { id: 'create-note', commands: [{ type: 'create' as const, object: object('note') }] };
+    fail = true; await expect(store.change(request)).rejects.toThrow('Could not save');
+    expect(store.read()).toEqual(initial); expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(initial);
+    fail = false; const confirmed = await store.change(request);
+    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(confirmed);
+    expect((await ProjectStore.open(folder)).read()).toEqual(confirmed);
+    expect(await store.change(request)).toEqual(confirmed);
+  } finally { await cleanup(folder); }
+});
+it('serializes saves so overlapping requests cannot lose unrelated objects', async () => {
+  const folder = await project('Concurrent store ');
+  try {
+    const store = await ProjectStore.open(folder);
+    await Promise.all([store.change({ id: 'a', commands: [{ type: 'create', object: object('a') }] }), store.change({ id: 'b', commands: [{ type: 'create', object: object('b') }] })]);
+    expect(store.read().order).toEqual(['a', 'b']); expect(store.read().history).toHaveLength(2);
+    expect((await ProjectStore.open(folder)).read()).toEqual(store.read());
+  } finally { await cleanup(folder); }
+});
+it('leaves an incompatible/corrupt saved file intact instead of replacing it with an empty board', async () => {
+  const folder = await project('Corrupt board ');
+  try {
+    await ProjectStore.open(folder); const file = join(folder, '.frames', 'board.json'), source = '{"format":"frames-board","version":999}';
+    await writeFile(file, source); await expect(ProjectStore.open(folder)).rejects.toThrow('compatible FRAMES');
+    expect(await readFile(file, 'utf8')).toBe(source);
+  } finally { await cleanup(folder); }
+});

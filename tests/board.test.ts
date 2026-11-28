@@ -1,0 +1,61 @@
+import { describe, it, expect } from 'vitest';
+import { applyRequest, clone, createBoard, diff, parseBoard, serializeBoard, setLocal } from '../src/domain/board';
+import { bounds, resizeGeometry } from '../src/client/geometry';
+import { object } from './helpers';
+
+const actor = { id: 'host-1', name: 'Host', kind: 'human' as const, extensions: { unknown: true } };
+const fresh = () => createBoard('Project café', actor);
+describe('versioned semantic document', () => {
+  it('preserves extension metadata and original identity while journaling content, transforms and layers', () => {
+    const base = fresh(); base.extensions = { vendor: { future: [null, 0, false, 'ñ'] } }; base.unknownTop = { keep: true }; base.assets = { original: { file: 'assets/original.bin', future: 7 } };
+    const note = object('note-1'); note.content.future = { citation: 'preserve' }; note.geometry.future = [1, 2]; note.style.future = { token: 'warm' }; note.provenance = { unknownCreatorMetadata: { origin: 9 } };
+    let board = applyRequest(base, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id);
+    const original = clone(board.objects[0]);
+    board = applyRequest(board, { id: 'edit', commands: [
+      { type: 'set', objectId: 'note-1', field: 'text', expected: original.versions.text, incarnation: original.incarnation, value: 'Human text · café' },
+      { type: 'set', objectId: 'note-1', field: 'geometry', expected: original.versions.geometry, incarnation: original.incarnation, value: { x: -20, y: 340, width: 350, height: 210, rotation: 45 } },
+      { type: 'order', order: ['shape-1', 'note-1'], expected: board.orderRevision }
+    ] }, actor.id);
+    expect(parseBoard(serializeBoard(board))).toEqual(board);
+    expect(board.extensions).toEqual(base.extensions); expect(board.unknownTop).toEqual(base.unknownTop); expect(board.assets).toEqual(base.assets);
+    expect(board.objects[0].content.future).toEqual(note.content.future); expect(board.objects[0].geometry.future).toEqual(note.geometry.future);
+    expect(board.objects[0].style.future).toEqual(note.style.future); expect(board.objects[0].provenance.unknownCreatorMetadata).toEqual({ origin: 9 });
+    expect(board.objects[0].provenance.createdAt).toBe(original.provenance.createdAt); expect(board.objects[0].id).toBe(original.id);
+    expect(board.history[1]).toMatchObject({ actorId: actor.id, revision: 2, effects: [{ target: 'field', before: { value: 'Original · 日本語' }, after: { value: 'Human text · café' } }, {}, { target: 'order' }] });
+    expect(board.order).toEqual(['shape-1', 'note-1']);
+    expect(applyRequest(board, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id)).toEqual(board);
+  });
+  it('rejects a stale field atomically while accepting independent content and geometry', () => {
+    const base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id), note = base.objects[0];
+    const geometry = { type: 'set' as const, objectId: note.id, field: 'geometry' as const, expected: note.versions.geometry, incarnation: note.incarnation, value: { x: 400 } };
+    const changed = applyRequest(base, { id: 'human', commands: [{ type: 'set', objectId: note.id, field: 'text', expected: note.versions.text, incarnation: note.incarnation, value: 'Newer human work' }] }, actor.id);
+    const independent = applyRequest(changed, { id: 'move', commands: [geometry] }, actor.id);
+    expect(independent.objects[0].content.text).toBe('Newer human work'); expect(independent.objects[0].geometry.x).toBe(400);
+    const before = clone(independent);
+    expect(() => applyRequest(independent, { id: 'stale', commands: [{ ...geometry, expected: independent.objects[0].versions.geometry, value: { y: 800 } }, { type: 'set', objectId: note.id, field: 'text', expected: 1, incarnation: note.incarnation, value: 'Stale overwrite' }] }, actor.id)).toThrow('newer');
+    expect(independent).toEqual(before);
+  });
+  it('keeps removed identities tombstoned and rejects incompatible or invalid saved data', () => {
+    let board = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+    board = applyRequest(board, { id: 'delete', commands: [{ type: 'delete', objectId: 'note', expected: 1, incarnation: 1 }] }, actor.id);
+    expect(board.order).toEqual([]); expect(board.tombstones.note).toBe(2);
+    expect(() => applyRequest(board, { id: 'reuse', commands: [{ type: 'create', object: object('note') }] }, actor.id)).toThrow('identity');
+    for (const damage of [(b: any) => b.version = 2, (b: any) => b.order = ['missing'], (b: any) => b.revision = 500, (b: any) => b.history[0].effects[0].after = { exists: true }]) {
+      const broken = clone(board); damage(broken); expect(() => parseBoard(JSON.stringify(broken))).toThrow();
+    }
+  });
+  it('diffs only semantic fields and keeps unknown fields out of client updates', () => {
+    const base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+    const local = clone(base); local.objects[0] = setLocal(local.objects[0], 'geometry', { rotation: 30 });
+    const commands = diff(base, local); expect(commands).toHaveLength(1); expect(commands[0]).toMatchObject({ type: 'set', field: 'geometry', value: { rotation: 30 } });
+    expect(Object.keys((commands[0] as any).value)).toEqual(['x', 'y', 'width', 'height', 'rotation']);
+  });
+});
+it('resizes rotated objects without moving the opposite corner and bounds their visual extents', () => {
+  for (const rotation of [0, 45, 90, 270]) for (const sx of [-1, 1] as const) for (const sy of [-1, 1] as const) {
+    const start = { x: 100, y: 90, width: 240, height: 180, rotation }, next = resizeGeometry(start, 32, 25, sx, sy), angle = rotation * Math.PI / 180;
+    const anchor = (g: typeof start) => ({ x: g.x + g.width / 2 - sx * g.width / 2 * Math.cos(angle) + sy * g.height / 2 * Math.sin(angle), y: g.y + g.height / 2 - sx * g.width / 2 * Math.sin(angle) - sy * g.height / 2 * Math.cos(angle) });
+    expect(anchor(next).x).toBeCloseTo(anchor(start).x, 8); expect(anchor(next).y).toBeCloseTo(anchor(start).y, 8);
+    const box = bounds([{ geometry: next }]); expect(box.width).toBeGreaterThanOrEqual(120); expect(box.height).toBeGreaterThanOrEqual(80);
+  }
+});

@@ -1,0 +1,19 @@
+import type { Geometry } from '../domain/board';
+export const normalizeRotation = (degrees: number) => ((degrees % 360) + 360) % 360;
+export function resizeGeometry(start: Geometry, dx: number, dy: number, sx: -1 | 1, sy: -1 | 1): Geometry {
+  const angle = start.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+  const width = Math.max(120, Math.min(8192, start.width + sx * (c * dx + s * dy)));
+  const height = Math.max(80, Math.min(8192, start.height + sy * (-s * dx + c * dy)));
+  const localX = sx * (width - start.width) / 2, localY = sy * (height - start.height) / 2;
+  return { ...start, x: start.x + (start.width - width) / 2 + c * localX - s * localY,
+    y: start.y + (start.height - height) / 2 + s * localX + c * localY, width, height };
+}
+export function bounds(objects: { geometry: Geometry }[]) {
+  if (!objects.length) return { x: 0, y: 0, width: 1, height: 1 };
+  const boxes = objects.map(({ geometry: g }) => {
+    const a = g.rotation * Math.PI / 180, w = Math.abs(Math.cos(a) * g.width) + Math.abs(Math.sin(a) * g.height), h = Math.abs(Math.sin(a) * g.width) + Math.abs(Math.cos(a) * g.height);
+    return { x: g.x + g.width / 2 - w / 2, y: g.y + g.height / 2 - h / 2, right: g.x + g.width / 2 + w / 2, bottom: g.y + g.height / 2 + h / 2 };
+  });
+  const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));
+  return { x, y, width: Math.max(...boxes.map(b => b.right)) - x, height: Math.max(...boxes.map(b => b.bottom)) - y };
+}

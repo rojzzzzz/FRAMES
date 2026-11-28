@@ -1,0 +1,242 @@
+{
+  "format": "frames-canvas-proof",
+  "version": 1,
+  "id": "board-fidelity-01",
+  "viewport": {
+    "x": 115.99999999999989,
+    "y": 152.79203539823004,
+    "zoom": 1.0707964601769913
+  },
+  "extensions": {
+    "unknown.vendor/v7": {
+      "opaque": [
+        null,
+        false,
+        0,
+        "ñ → 日本語"
+      ],
+      "nested": {
+        "future": true
+      }
+    }
+  },
+  "provenance": {
+    "creator": "fixture-author",
+    "revision": 17,
+    "createdAt": "2026-11-27T14:00:00Z"
+  },
+  "nodes": [
+    {
+      "id": "section-research",
+      "type": "section",
+      "position": {
+        "x": 10.272727272727273,
+        "y": 10.272727272727273
+      },
+      "style": {
+        "width": 620,
+        "height": 500,
+        "zIndex": -1
+      },
+      "data": {
+        "title": "Research",
+        "unknown.vendor": {
+          "collapsed": false
+        }
+      },
+      "extensions": {
+        "group-policy": [
+          "keep",
+          7
+        ]
+      },
+      "measured": {
+        "width": 636,
+        "height": 513
+      },
+      "selected": false,
+      "dragging": false,
+      "width": 636,
+      "height": 513,
+      "resizing": false
+    },
+    {
+      "id": "note-question",
+      "type": "note",
+      "parentId": "section-research",
+      "extent": "parent",
+      "position": {
+        "x": 40.272727272727266,
+        "y": 72.27272727272728
+      },
+      "style": {
+        "width": 245,
+        "height": 174
+      },
+      "data": {
+        "title": "Question",
+        "text": "Edited note · ñ",
+        "future": {
+          "votes": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "provenance": {
+        "creator": "human-1",
+        "revision": 2
+      },
+      "measured": {
+        "width": 261,
+        "height": 187
+      },
+      "selected": false,
+      "dragging": false,
+      "width": 261,
+      "height": 187,
+      "resizing": false
+    },
+    {
+      "id": "shape-answer",
+      "type": "shape",
+      "parentId": "section-research",
+      "extent": "parent",
+      "position": {
+        "x": 365.27272727272725,
+        "y": 87.27272727272727
+      },
+      "style": {
+        "width": 225,
+        "height": 145,
+        "backgroundColor": "#e2eee6"
+      },
+      "data": {
+        "title": "Approach",
+        "text": "Edited shape"
+      },
+      "unknownTopLevel": {
+        "number": 42
+      },
+      "measured": {
+        "width": 241,
+        "height": 158
+      },
+      "selected": false,
+      "dragging": false,
+      "width": 241,
+      "height": 158,
+      "resizing": false
+    },
+    {
+      "id": "image-architecture",
+      "type": "image",
+      "parentId": "section-research",
+      "extent": "parent",
+      "position": {
+        "x": 90.27272727272728,
+        "y": 290.27272727272725
+      },
+      "style": {
+        "width": 450,
+        "height": 185
+      },
+      "data": {
+        "title": "Architecture",
+        "assetId": "asset-architecture",
+        "crop": null
+      },
+      "measured": {
+        "width": 466,
+        "height": 198
+      },
+      "selected": false,
+      "dragging": false,
+      "width": 466,
+      "height": 198,
+      "resizing": false
+    },
+    {
+      "id": "document-findings",
+      "type": "document",
+      "position": {
+        "x": 700.2727272727273,
+        "y": 10.272727272727273
+      },
+      "style": {
+        "width": 440,
+        "height": 585
+      },
+      "data": {
+        "title": "findings.md",
+        "text": "# Edited findings\n\n**Preserved** source · 日本語\n\n- one\n- two\n",
+        "citations": [
+          {
+            "url": "https://reactflow.dev",
+            "title": "React Flow"
+          }
+        ],
+        "conversation": [
+          {
+            "id": "comment-1",
+            "author": "human-1",
+            "text": "Keep the original source."
+          }
+        ]
+      },
+      "measured": {
+        "width": 456,
+        "height": 598
+      },
+      "selected": true,
+      "dragging": false,
+      "width": 456,
+      "height": 598,
+      "resizing": false
+    }
+  ],
+  "edges": [
+    {
+      "id": "connector-question-answer",
+      "source": "note-question",
+      "target": "shape-answer",
+      "sourceHandle": "out",
+      "targetHandle": "in",
+      "type": "smoothstep",
+      "label": "preserve",
+      "markerEnd": {
+        "type": "arrowclosed",
+        "color": "#587b61"
+      },
+      "style": {
+        "stroke": "#587b61",
+        "strokeWidth": 2
+      },
+      "data": {
+        "future-routing": {
+          "waypoints": [
+            [
+              280,
+              150
+            ]
+          ]
+        }
+      },
+      "revision": 4
+    }
+  ],
+  "assets": {
+    "asset-architecture": {
+      "name": "architecture.svg",
+      "mime": "image/svg+xml",
+      "base64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMjQwIiB2aWV3Qm94PSIwIDAgNDgwIDI0MCI+PHJlY3Qgd2lkdGg9IjQ4MCIgaGVpZ2h0PSIyNDAiIHJ4PSIxNiIgZmlsbD0iI2U2ZjBlYiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NjE0OSIgc3Ryb2tlLXdpZHRoPSIzIj48cmVjdCB4PSIzMiIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxyZWN0IHg9IjMyOCIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxwYXRoIGQ9Ik0xNTIgMTIwSDMyOG0tMTYtMTAgMTYgMTAtMTYgMTAiLz48L2c+PGcgZmlsbD0iIzFkNDkzNiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjAiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjx0ZXh0IHg9IjkyIiB5PSIxMjciPkJvYXJkPC90ZXh0Pjx0ZXh0IHg9IjM4OCIgeT0iMTI3Ij5Eb2N1bWVudDwvdGV4dD48L2c+PC9zdmc+Cg==",
+      "extensions": {
+        "original-profile": "sRGB",
+        "unknown": [
+          1,
+          2
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,96 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
+import { cleanup, object, project, repository, startHost } from '../helpers';
+
+const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
+const evidence = join(repository, 'docs', 'evidence', 'F04');
+async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
+async function number(page: Page, label: string, value: number) { await page.getByRole('spinbutton', { name: label, exact: true }).fill(String(value)); }
+async function drag(page: Page, x: number, y: number, dx: number, dy: number) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 12 }); await page.mouse.up(); }
+async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
+  await page.getByRole('button', { name: type, exact: true }).click();
+  const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!;
+  await selected.getByRole('textbox', { name: `${type} text`, exact: true }).fill(text); return id;
+}
+test('create, edit, move, resize, rotate and layer survive a full Windows host restart', async ({ page, browser }) => {
+  const folder = await project('Product café '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(host.url); await saved(page); await mkdir(evidence, { recursive: true }); await page.screenshot({ path: join(evidence, 'empty-desktop.png') });
+    const note = await add(page, 'Note', 'Decisions stay with the project.\nCafé · 日本語'); await number(page, 'X', 100); await number(page, 'Y', 100);
+    const text = await add(page, 'Text', 'A shared place to think'); await number(page, 'X', 470); await number(page, 'Y', 110); await number(page, 'Width', 410); await number(page, 'Height', 130);
+    const shape = await add(page, 'Shape', 'Preserve content, layout and history'); await number(page, 'X', 360); await number(page, 'Y', 390); await number(page, 'Width', 280); await number(page, 'Height', 180); await saved(page);
+    const rotate = (await node(page, shape).getByRole('button', { name: 'Rotate object', exact: true }).boundingBox())!, rect = (await node(page, shape).boundingBox())!;
+    const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, start = { x: rotate.x + rotate.width / 2, y: rotate.y + rotate.height / 2 };
+    const vx = start.x - center.x, vy = start.y - center.y, angle = Math.PI / 4;
+    await drag(page, start.x, start.y, center.x + vx * Math.cos(angle) - vy * Math.sin(angle) - start.x, center.y + vx * Math.sin(angle) + vy * Math.cos(angle) - start.y);
+    await saved(page); let current = await board(page, host.url); expect(current.objects.find(o => o.id === shape)!.geometry.rotation).toBeGreaterThan(40);
+    const beforeSize = current.objects.find(o => o.id === shape)!.geometry;
+    const resize = (await node(page, shape).getByRole('button', { name: 'Resize right bottom', exact: true }).boundingBox())!;
+    const radians = beforeSize.rotation * Math.PI / 180;
+    await drag(page, resize.x + resize.width / 2, resize.y + resize.height / 2, Math.cos(radians) * 50 - Math.sin(radians) * 30, Math.sin(radians) * 50 + Math.cos(radians) * 30);
+    await saved(page); current = await board(page, host.url);
+    expect(current.objects.find(o => o.id === shape)!.geometry.width).toBeGreaterThan(beforeSize.width + 40); expect(current.objects.find(o => o.id === shape)!.geometry.height).toBeGreaterThan(beforeSize.height + 20);
+    const beforeMove = current.objects.find(o => o.id === shape)!.geometry, grip = (await node(page, shape).locator('.object-grip').boundingBox())!;
+    await drag(page, grip.x + grip.width / 2, grip.y + grip.height / 2, 42, 24); await saved(page);
+    current = await board(page, host.url); expect(current.objects.find(o => o.id === shape)!.geometry.x).toBeGreaterThan(beforeMove.x + 30);
+    await page.getByRole('button', { name: 'Send backward' }).click(); await saved(page); expect((await board(page, host.url)).order).toEqual([note, shape, text]);
+    await page.getByRole('button', { name: 'Bring forward' }).click(); await saved(page);
+    await node(page, note).locator('.object-grip').click(); await page.getByRole('button', { name: 'Bring forward' }).click(); await saved(page);
+    const confirmed = await board(page, host.url); expect(confirmed.order).toEqual([text, note, shape]);
+    expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'))).toEqual(confirmed);
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
+    expect(await board(page, host.url)).toEqual(confirmed);
+    await expect(node(page, note).getByRole('textbox')).toHaveValue('Decisions stay with the project.\nCafé · 日本語');
+    for (const id of confirmed.order) expect(await node(page, id).evaluate(el => Number(getComputedStyle(el).zIndex))).toBe(confirmed.order.indexOf(id));
+    await node(page, shape).locator('.object-grip').click(); await page.screenshot({ path: join(evidence, 'board-desktop.png') });
+    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await mobile.goto(host.url); await saved(mobile); await node(mobile, note).locator('.object-grip').click();
+      expect(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      for (const name of ['Note', 'Text', 'Shape']) await expect(mobile.getByRole('button', { name, exact: true })).toBeVisible();
+      await expect(mobile.getByRole('spinbutton', { name: 'Rotation', exact: true })).toBeVisible();
+      await mobile.screenshot({ path: join(evidence, 'board-mobile.png') });
+    } finally { await mobile.close(); }
+    expect(errors).toEqual([]);
+    await writeFile(join(evidence, 'board-after-restart.json'), serializeBoard(confirmed));
+    await writeFile(join(evidence, 'browser-result.json'), JSON.stringify({ verifiedAt: new Date().toISOString(), browser: browser.version(), platform: process.platform, restarted: true, stableIdentities: confirmed.objects.map(o => o.id), pageErrors: errors }, null, 2) + '\n');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+test('distinguishes unsaved, saving and confirmed state and retains local work through a failed save', async ({ page }) => {
+  const folder = await project('Save state '), host = await startHost(folder); let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; }); let held = true;
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.route('**/api/commands', async route => { if (held) { held = false; await gate; } await route.continue(); });
+    const id = await add(page, 'Note', 'Waiting for confirmation'); await expect(page.getByRole('status')).toHaveText('Unsaved');
+    await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByRole('status')).toHaveText('Saving…');
+    expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8')).objects).toHaveLength(0);
+    release(); await saved(page); await page.unroute('**/api/commands');
+    let fail = true;
+    await page.route('**/api/commands', async route => { if (fail) { fail = false; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Disk unavailable. Retry to save your changes.' }) }); } else await route.continue(); });
+    await node(page, id).getByRole('textbox').fill('Still local after failure'); await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('Not saved'); await expect(node(page, id).getByRole('textbox')).toHaveValue('Still local after failure');
+    expect((await board(page, host.url)).objects[0].content.text).toBe('Waiting for confirmation');
+    await page.getByRole('button', { name: 'Retry', exact: true }).click(); await saved(page);
+    expect((await board(page, host.url)).objects[0].content.text).toBe('Still local after failure');
+  } finally { release(); await host.stop(); await cleanup(folder); }
+});
+test('preserves unfamiliar metadata through running-product edits and restart', async ({ page }) => {
+  const folder = await project('Extensions '); await mkdir(join(folder, '.frames'));
+  const actor = { id: 'host-fixture', name: 'Host', kind: 'human' as const, future: { retain: true } };
+  const base = createBoard('Extension board', actor); base.extensions = { 'unknown.vendor/v7': { values: [false, 0, null, 'ñ'] } }; base.unknownRoot = { retain: true };
+  const note = object('extension-note'); note.content.future = { citation: 'source' }; note.geometry.future = { originalUnits: 'px' }; note.style.future = [1, 2, 3]; note.provenance = { future: { authorTrail: ['x'] } };
+  const seed = applyRequest(base, { id: 'seed', commands: [{ type: 'create', object: note }] }, actor.id); await writeFile(join(folder, '.frames', 'board.json'), serializeBoard(seed));
+  let host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page); await node(page, note.id).locator('.object-grip').click();
+    await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await number(page, 'Width', 330); await number(page, 'Rotation', 30); await saved(page);
+    const confirmed = await board(page, host.url), result = confirmed.objects[0];
+    expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed.unknownRoot).toEqual(seed.unknownRoot); expect(confirmed.participants).toEqual(seed.participants);
+    expect(result.content.future).toEqual(note.content.future); expect(result.geometry.future).toEqual(note.geometry.future); expect(result.style.future).toEqual(note.style.future); expect(result.provenance.future).toEqual({ authorTrail: ['x'] });
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page); expect(await board(page, host.url)).toEqual(confirmed);
+  } finally { await host.stop(); await cleanup(folder); }
+});
