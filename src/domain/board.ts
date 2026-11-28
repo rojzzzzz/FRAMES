@@ -315,6 +315,9 @@ export function setConnectionLocal(connection: Connection, field: ConnectionFiel
 // internals cannot become persistent document state.
 export function diff(base: Board, local: Board): Command[] {
   const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
+  for (const [assetId, asset] of Object.entries(local.assets)) {
+    if (!Object.hasOwn(base.assets, assetId)) commands.push({ type: 'asset', asset: { id: asset.id, mediaType: asset.mediaType, size: asset.size, name: asset.name } });
+  }
   for (const connection of base.connections) {
     if (!links.has(connection.id)) commands.push({ type: 'disconnect', connectionId: connection.id, expected: connection.revision, incarnation: connection.incarnation });
   }
