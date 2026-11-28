@@ -27,10 +27,9 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .canvas-object.note { border-radius: 2px; border: 0; box-shadow: 0 3px 8px #26382f12; }
 .canvas-object.text { border-radius: 2px; }
 .canvas-object.is-selected { outline: 1.5px solid var(--focus); }
-.object-grip { height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #58694f; cursor: grab; user-select: none; touch-action: none; }
-.object-grip svg { width: 15px; height: 19px; transform: rotate(90deg); }
-.object-text { border: 0; outline: 0; border-radius: inherit; background: transparent; padding: 3px 18px 18px; width: 100%; flex: 1; min-height: 0; font-size: 18px; line-height: 1.45; resize: none; }
+.object-text { border: 0; outline: 0; border-radius: inherit; background: transparent; padding: 18px; width: 100%; flex: 1; min-height: 0; font-size: 18px; line-height: 1.45; resize: none; }
 .object-text:focus-visible { outline: none; }
+.object-text:not(.is-editing), .section-title:not(.is-editing) { pointer-events: none; user-select: none; }
 .canvas-object:focus-within { outline: 1.5px solid var(--focus); }
 .canvas-object.text .object-text { font-size: 24px; padding-inline: 12px; }
 .resize { position: absolute; padding: 0; min-height: 24px; width: 24px; height: 24px; border: 0; background: transparent; transform: translate(-50%, -50%); touch-action: none; z-index: 3; }
@@ -62,14 +61,11 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .save-error button { flex-shrink: 0; }
 .canvas-object.image { border-radius: 2px; overflow: visible; }
 .canvas-object.image img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
-.canvas-object.image .object-grip { position: absolute; inset: 0 0 auto; z-index: 2; background: #ffffffd9; border-radius: 2px 2px 0 0; opacity: 0; transition: opacity .12s; }
-.react-flow__node:hover .canvas-object.image .object-grip, .canvas-object.image.is-selected .object-grip { opacity: 1; }
 .canvas-object.group { border: 1.5px dashed; border-radius: 10px; }
-.canvas-object.group .object-grip { width: 32px; border-radius: 8px 0 8px 0; background: #ffffffd9; }
 .canvas-object.section { border-width: 1px; border-style: solid; border-radius: 10px; }
-.canvas-object.section .object-grip { height: 44px; justify-content: flex-start; gap: 6px; padding-left: 10px; }
-.section-title { field-sizing: content; min-width: 3ch; max-width: calc(100% - 48px); margin-right: 10px; border: 0; background: transparent; font-size: 15px; font-weight: 600; padding: 4px 6px; border-radius: 4px; }
-.section-title:hover, .section-title:focus { background: #ffffffb3; outline: none; }
+.section-heading { height: 44px; flex-shrink: 0; display: flex; align-items: center; padding-left: 10px; }
+.section-title { field-sizing: content; min-width: 3ch; max-width: calc(100% - 20px); margin-right: 10px; border: 0; background: transparent; font-size: 15px; font-weight: 600; padding: 4px 6px; border-radius: 4px; }
+.section-title.is-editing { background: #ffffffb3; outline: none; }
 .react-flow__handle.connector-handle { width: 11px; height: 11px; background: white; border: 1.5px solid var(--focus); opacity: 0; transition: opacity .12s; }
 .react-flow__node:hover .connector-handle, .react-flow__node.selected .connector-handle, .react-flow__handle.connector-handle.connectingfrom, .react-flow__handle.connector-handle.connectingto, .react-flow.connecting .connector-handle { opacity: 1; }
 .react-flow__edge-textbg { fill: #f5f6f2; }

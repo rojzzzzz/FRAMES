@@ -5,6 +5,7 @@ import { cleanup, project, startHost } from '../helpers';
 const status = (page: Page) => page.getByRole('status');
 const note = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const text = (page: Page, id: string) => note(page, id).getByRole('textbox', { name: 'Note text' });
+async function write(page: Page, id: string, value: string) { await note(page, id).dblclick(); await text(page, id).fill(value); }
 const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true }).click();
 
 async function addNote(page: Page, value: string, x: number) {
@@ -43,10 +44,10 @@ test('two browsers edit immediately and converge with distinct attribution that 
     host = await startHost(folder);
     await Promise.all([first.goto(host.url), second.goto(host.url)]);
     expect(await readBoard(first, host.url)).toEqual(created);
-    await text(second, firstId).fill('Edited after restart');
+    await write(second, firstId, 'Edited after restart');
     await save(second);
     await expect(text(first, firstId)).toHaveValue('Edited after restart');
-    await note(first, firstId).locator('.object-grip').click();
+    await note(first, firstId).click();
     await expect(first.getByRole('complementary', { name: 'Object properties' })).toContainText(firstActor.name);
     await expect(first.getByRole('complementary', { name: 'Object properties' })).toContainText(secondActor.name);
     const edited = await readBoard(first, host.url);
@@ -86,11 +87,11 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
       if (disconnected) await route.abort();
       else await route.continue();
     });
-    await text(first, id).fill('Committed before the reply was lost');
+    await write(first, id, 'Committed before the reply was lost');
     await save(first);
     await expect(status(first)).toHaveText('Disconnected');
     await expect(text(second, id)).toHaveValue('Committed before the reply was lost');
-    await text(first, id).fill('Draft during interruption');
+    await write(first, id, 'Draft during interruption');
 
     const current = (await readBoard(second, host.url)).objects.find(object => object.id === id)!;
     const remote = await request.post(host.url + 'api/commands', { data: {
@@ -100,7 +101,7 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
       }],
     } satisfies ChangeRequest });
     expect(remote.status()).toBe(200);
-    await note(second, id).locator('.object-grip').click();
+    await note(second, id).click();
     await expect(second.getByRole('spinbutton', { name: 'X', exact: true })).toHaveValue('330');
     const secondId = await addNote(second, 'Another collaborator kept working', 650);
     await expect(status(second)).toHaveText('Saved');
@@ -109,7 +110,7 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
     await expect(status(first)).toHaveText('Saved');
     await expect(text(second, id)).toHaveValue('Draft during interruption');
     await expect(text(first, secondId)).toHaveValue('Another collaborator kept working');
-    await note(first, id).locator('.object-grip').click();
+    await note(first, id).click();
     await expect(first.getByRole('spinbutton', { name: 'X', exact: true })).toHaveValue('330');
     const board = await readBoard(first, host.url);
     expect(attempts).toHaveLength(3);
@@ -140,8 +141,8 @@ test('a newer remote edit survives a local draft made while another field is sav
     await first.getByRole('spinbutton', { name: 'Width', exact: true }).fill('280');
     await save(first);
     await expect(status(first)).toHaveText('Saving…');
-    await text(first, id).fill('Local text draft');
-    await text(second, id).fill('Newer remote text');
+    await write(first, id, 'Local text draft');
+    await write(second, id, 'Newer remote text');
     await save(second);
     await expect(status(second)).toHaveText('Saved');
     release();
@@ -181,7 +182,7 @@ test('a host restart retries a save whose acknowledgement fails after the connec
       await held;
       await route.abort();
     });
-    await text(page, id).fill('Saved during the interruption');
+    await write(page, id, 'Saved during the interruption');
     await save(page);
     await committed;
     await host.stop();

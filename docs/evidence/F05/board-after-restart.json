@@ -1,28 +1,28 @@
 {
   "format": "frames-board",
   "version": 1,
-  "id": "322830f6-7152-440e-88eb-c6f3c742df86",
-  "title": "Diagram café m6tX2A",
+  "id": "c2747579-2178-47d6-8532-cf82e670233c",
+  "title": "Diagram café ddLXG6",
   "revision": 9,
   "orderRevision": 7,
-  "createdAt": "2026-11-28T14:53:10.546Z",
-  "updatedAt": "2026-11-28T14:53:19.855Z",
-  "ownerId": "7008cea6-11ed-4351-87af-ea82c5c18235",
+  "createdAt": "2026-11-28T17:32:57.150Z",
+  "updatedAt": "2026-11-28T17:33:06.952Z",
+  "ownerId": "5666609c-6e9f-4dde-86a0-d3181b7fb3c2",
   "participants": {
-    "7008cea6-11ed-4351-87af-ea82c5c18235": {
-      "id": "7008cea6-11ed-4351-87af-ea82c5c18235",
+    "5666609c-6e9f-4dde-86a0-d3181b7fb3c2": {
+      "id": "5666609c-6e9f-4dde-86a0-d3181b7fb3c2",
       "name": "Host",
       "kind": "human"
     },
-    "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa": {
-      "id": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+    "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948": {
+      "id": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
       "name": "Collaborator 1",
       "kind": "human"
     }
   },
   "objects": [
     {
-      "id": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+      "id": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
       "type": "image",
       "content": {
         "text": "architecture.svg",
@@ -30,7 +30,7 @@
       },
       "geometry": {
         "x": 1025,
-        "y": 465,
+        "y": 502.5,
         "width": 400,
         "height": 200,
         "rotation": 30
@@ -40,7 +40,7 @@
         "stroke": "transparent",
         "color": "#26382f"
       },
-      "parent": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+      "parent": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
       "incarnation": 1,
       "revision": 8,
       "versions": {
@@ -50,14 +50,14 @@
         "parent": 7
       },
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:11.511Z",
-        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "updatedAt": "2026-11-28T14:53:18.701Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:32:58.236Z",
+        "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "updatedAt": "2026-11-28T17:33:05.799Z"
       }
     },
     {
-      "id": "13da56de-39ff-434a-808b-c734144e16f9",
+      "id": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
       "type": "note",
       "content": {
         "text": "Request"
@@ -83,15 +83,15 @@
         "parent": 4
       },
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:12.726Z",
-        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "updatedAt": "2026-11-28T14:53:14.882Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:32:59.627Z",
+        "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "updatedAt": "2026-11-28T17:33:01.889Z"
       },
-      "parent": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+      "parent": "93b6db39-3c43-40dd-a733-fbf8f1851061"
     },
     {
-      "id": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+      "id": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
       "type": "shape",
       "content": {
         "text": "Response"
@@ -117,15 +117,15 @@
         "parent": 4
       },
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:12.726Z",
-        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "updatedAt": "2026-11-28T14:53:14.882Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:32:59.627Z",
+        "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "updatedAt": "2026-11-28T17:33:01.889Z"
       },
-      "parent": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+      "parent": "93b6db39-3c43-40dd-a733-fbf8f1851061"
     },
     {
-      "id": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+      "id": "93b6db39-3c43-40dd-a733-fbf8f1851061",
       "type": "group",
       "content": {
         "text": ""
@@ -142,7 +142,7 @@
         "stroke": "#9aa79f",
         "color": "#4f6357"
       },
-      "parent": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+      "parent": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
       "incarnation": 4,
       "revision": 5,
       "versions": {
@@ -152,21 +152,21 @@
         "parent": 5
       },
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:14.882Z",
-        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "updatedAt": "2026-11-28T14:53:15.771Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:33:01.889Z",
+        "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "updatedAt": "2026-11-28T17:33:02.783Z"
       }
     },
     {
-      "id": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+      "id": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
       "type": "section",
       "content": {
         "text": "Section"
       },
       "geometry": {
         "x": 128,
-        "y": 378,
+        "y": 377,
         "width": 1400,
         "height": 760,
         "rotation": 0
@@ -186,30 +186,30 @@
         "parent": 5
       },
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:15.771Z",
-        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "updatedAt": "2026-11-28T14:53:19.855Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:33:02.783Z",
+        "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "updatedAt": "2026-11-28T17:33:06.952Z"
       }
     }
   ],
   "order": [
-    "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
-    "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-    "13da56de-39ff-434a-808b-c734144e16f9",
-    "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
-    "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+    "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
+    "93b6db39-3c43-40dd-a733-fbf8f1851061",
+    "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+    "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
+    "7224e6ed-59dc-43cf-bdda-a86941eb4e54"
   ],
   "connections": [
     {
-      "id": "798ead81-50ed-42ea-83c2-85ff815500a2",
+      "id": "56df9b6d-2408-42cb-890a-c505c17c5d32",
       "ends": {
         "source": {
-          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "objectId": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
           "handle": "right"
         },
         "target": {
-          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "objectId": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
           "handle": "left"
         }
       },
@@ -226,10 +226,10 @@
         "style": 3
       },
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:13.852Z",
-        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "updatedAt": "2026-11-28T14:53:13.852Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:33:00.819Z",
+        "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "updatedAt": "2026-11-28T17:33:00.819Z"
       }
     }
   ],
@@ -241,18 +241,18 @@
       "name": "architecture.svg",
       "path": "assets/5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef.svg",
       "provenance": {
-        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-        "createdAt": "2026-11-28T14:53:11.511Z"
+        "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+        "createdAt": "2026-11-28T17:32:58.236Z"
       }
     }
   },
   "tombstones": {},
   "history": [
     {
-      "id": "76b0abd0-5312-4261-a2ee-d1bdbfd4a4e7",
+      "id": "9611ae02-4d3c-4c6a-8185-ef1863f9da8a",
       "revision": 1,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:11.511Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:32:58.236Z",
       "kind": "change",
       "effects": [
         {
@@ -270,8 +270,8 @@
               "name": "architecture.svg",
               "path": "assets/5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef.svg",
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:11.511Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:32:58.236Z"
               }
             }
           },
@@ -279,14 +279,14 @@
         },
         {
           "target": "object",
-          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "objectId": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
           "before": {
             "exists": false
           },
           "after": {
             "exists": true,
             "value": {
-              "id": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "id": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
               "type": "image",
               "content": {
                 "text": "architecture.svg",
@@ -314,10 +314,10 @@
                 "parent": 1
               },
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:11.511Z",
-                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "updatedAt": "2026-11-28T14:53:11.511Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:32:58.236Z",
+                "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "updatedAt": "2026-11-28T17:32:58.236Z"
               }
             }
           },
@@ -332,7 +332,7 @@
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54"
             ]
           },
           "beforeVersion": 0
@@ -340,15 +340,15 @@
       ]
     },
     {
-      "id": "db2e570c-b63d-4eae-b436-6f0b0412a0a0",
+      "id": "7762cb01-96cc-4af8-b9f1-02c73bbe7b79",
       "revision": 2,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:12.726Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:32:59.627Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "objectId": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -375,14 +375,14 @@
         },
         {
           "target": "object",
-          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "objectId": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
           "before": {
             "exists": false
           },
           "after": {
             "exists": true,
             "value": {
-              "id": "13da56de-39ff-434a-808b-c734144e16f9",
+              "id": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
               "type": "note",
               "content": {
                 "text": "Request"
@@ -408,10 +408,10 @@
                 "parent": 2
               },
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:12.726Z",
-                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "updatedAt": "2026-11-28T14:53:12.726Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:32:59.627Z",
+                "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "updatedAt": "2026-11-28T17:32:59.627Z"
               }
             }
           },
@@ -422,28 +422,28 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "13da56de-39ff-434a-808b-c734144e16f9"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf"
             ]
           },
           "beforeVersion": 1
         },
         {
           "target": "object",
-          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "objectId": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
           "before": {
             "exists": false
           },
           "after": {
             "exists": true,
             "value": {
-              "id": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "id": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
               "type": "shape",
               "content": {
                 "text": "Response"
@@ -469,10 +469,10 @@
                 "parent": 2
               },
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:12.726Z",
-                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "updatedAt": "2026-11-28T14:53:12.726Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:32:59.627Z",
+                "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "updatedAt": "2026-11-28T17:32:59.627Z"
               }
             }
           },
@@ -483,16 +483,16 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "13da56de-39ff-434a-808b-c734144e16f9"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d"
             ]
           },
           "beforeVersion": 2
@@ -500,29 +500,29 @@
       ]
     },
     {
-      "id": "883360df-c1e4-4a66-ba2c-4dc516ee68f5",
+      "id": "b4e027bb-6245-499c-af04-d3cbba7d4668",
       "revision": 3,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:13.852Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:00.819Z",
       "kind": "change",
       "effects": [
         {
           "target": "connection",
-          "connectionId": "798ead81-50ed-42ea-83c2-85ff815500a2",
+          "connectionId": "56df9b6d-2408-42cb-890a-c505c17c5d32",
           "before": {
             "exists": false
           },
           "after": {
             "exists": true,
             "value": {
-              "id": "798ead81-50ed-42ea-83c2-85ff815500a2",
+              "id": "56df9b6d-2408-42cb-890a-c505c17c5d32",
               "ends": {
                 "source": {
-                  "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+                  "objectId": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
                   "handle": "right"
                 },
                 "target": {
-                  "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+                  "objectId": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
                   "handle": "left"
                 }
               },
@@ -539,10 +539,10 @@
                 "style": 3
               },
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:13.852Z",
-                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "updatedAt": "2026-11-28T14:53:13.852Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:33:00.819Z",
+                "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "updatedAt": "2026-11-28T17:33:00.819Z"
               }
             }
           },
@@ -551,15 +551,15 @@
       ]
     },
     {
-      "id": "be8fd1bc-cf5a-4502-a6f9-1b9b47cca19c",
+      "id": "30ce10fe-7df9-4241-b3e7-6d7d5b1bc8fd",
       "revision": 4,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:14.882Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:01.889Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "objectId": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -586,7 +586,7 @@
         },
         {
           "target": "field",
-          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "objectId": "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
           "field": "parent",
           "before": {
             "exists": true,
@@ -594,14 +594,14 @@
           },
           "after": {
             "exists": true,
-            "value": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+            "value": "93b6db39-3c43-40dd-a733-fbf8f1851061"
           },
           "beforeVersion": 2,
           "incarnation": 2
         },
         {
           "target": "field",
-          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "objectId": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -628,7 +628,7 @@
         },
         {
           "target": "field",
-          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "objectId": "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
           "field": "parent",
           "before": {
             "exists": true,
@@ -636,21 +636,21 @@
           },
           "after": {
             "exists": true,
-            "value": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+            "value": "93b6db39-3c43-40dd-a733-fbf8f1851061"
           },
           "beforeVersion": 2,
           "incarnation": 2
         },
         {
           "target": "object",
-          "objectId": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+          "objectId": "93b6db39-3c43-40dd-a733-fbf8f1851061",
           "before": {
             "exists": false
           },
           "after": {
             "exists": true,
             "value": {
-              "id": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "id": "93b6db39-3c43-40dd-a733-fbf8f1851061",
               "type": "group",
               "content": {
                 "text": ""
@@ -677,10 +677,10 @@
                 "parent": 4
               },
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:14.882Z",
-                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "updatedAt": "2026-11-28T14:53:14.882Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:33:01.889Z",
+                "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "updatedAt": "2026-11-28T17:33:01.889Z"
               }
             }
           },
@@ -691,18 +691,18 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061"
             ]
           },
           "beforeVersion": 2
@@ -712,19 +712,19 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d"
             ]
           },
           "beforeVersion": 4
@@ -732,15 +732,15 @@
       ]
     },
     {
-      "id": "bd2da814-c14c-41e9-a3b4-e46ea49878ec",
+      "id": "6c3db21c-8da4-4325-acaa-c6aa1d2bfdba",
       "revision": 5,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:15.771Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:02.783Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+          "objectId": "93b6db39-3c43-40dd-a733-fbf8f1851061",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -767,7 +767,7 @@
         },
         {
           "target": "field",
-          "objectId": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+          "objectId": "93b6db39-3c43-40dd-a733-fbf8f1851061",
           "field": "parent",
           "before": {
             "exists": true,
@@ -775,21 +775,21 @@
           },
           "after": {
             "exists": true,
-            "value": "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+            "value": "c5de4a39-3727-432c-a3c6-1bb4dcff045d"
           },
           "beforeVersion": 4,
           "incarnation": 4
         },
         {
           "target": "object",
-          "objectId": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+          "objectId": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
           "before": {
             "exists": false
           },
           "after": {
             "exists": true,
             "value": {
-              "id": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+              "id": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
               "type": "section",
               "content": {
                 "text": "Section"
@@ -816,10 +816,10 @@
                 "parent": 5
               },
               "provenance": {
-                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "createdAt": "2026-11-28T14:53:15.771Z",
-                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-                "updatedAt": "2026-11-28T14:53:15.771Z"
+                "createdBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "createdAt": "2026-11-28T17:33:02.783Z",
+                "updatedBy": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+                "updatedAt": "2026-11-28T17:33:02.783Z"
               }
             }
           },
@@ -830,20 +830,20 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
-              "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
+              "c5de4a39-3727-432c-a3c6-1bb4dcff045d"
             ]
           },
           "beforeVersion": 4
@@ -853,21 +853,21 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
-              "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
+              "c5de4a39-3727-432c-a3c6-1bb4dcff045d"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d"
             ]
           },
           "beforeVersion": 5
@@ -875,15 +875,15 @@
       ]
     },
     {
-      "id": "d70429f6-d862-45d1-a6b5-2beba52abbfd",
+      "id": "672efaa3-d754-4122-90a9-ce057d0ed79e",
       "revision": 6,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:16.667Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:03.704Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+          "objectId": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -911,15 +911,15 @@
       ]
     },
     {
-      "id": "c2f799e4-70d8-45f3-ad53-c1022fac22f4",
+      "id": "a00977d1-a098-4650-ab01-3989bbbc3f9f",
       "revision": 7,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:17.811Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:04.883Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "objectId": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -935,7 +935,7 @@
             "exists": true,
             "value": {
               "x": 1025,
-              "y": 465,
+              "y": 502.5,
               "width": 320,
               "height": 200,
               "rotation": 0
@@ -946,7 +946,7 @@
         },
         {
           "target": "field",
-          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "objectId": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
           "field": "parent",
           "before": {
             "exists": true,
@@ -954,7 +954,7 @@
           },
           "after": {
             "exists": true,
-            "value": "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+            "value": "c5de4a39-3727-432c-a3c6-1bb4dcff045d"
           },
           "beforeVersion": 1,
           "incarnation": 1
@@ -964,21 +964,21 @@
           "before": {
             "exists": true,
             "value": [
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
-              "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
+              "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d"
             ]
           },
           "after": {
             "exists": true,
             "value": [
-              "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
-              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
-              "13da56de-39ff-434a-808b-c734144e16f9",
-              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
-              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+              "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
+              "93b6db39-3c43-40dd-a733-fbf8f1851061",
+              "cd7b0ec5-c918-45c2-9bab-3072c8de8edf",
+              "c9fbc578-43b3-4d99-a0ae-7643c7141e1d",
+              "7224e6ed-59dc-43cf-bdda-a86941eb4e54"
             ]
           },
           "beforeVersion": 5
@@ -986,21 +986,21 @@
       ]
     },
     {
-      "id": "aa3089b7-d5d4-4b0d-8d82-e6381d7cc0f5",
+      "id": "a6925c9b-3b78-480d-b4a1-0f47daa2c41f",
       "revision": 8,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:18.701Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:05.799Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "objectId": "7224e6ed-59dc-43cf-bdda-a86941eb4e54",
           "field": "geometry",
           "before": {
             "exists": true,
             "value": {
               "x": 1025,
-              "y": 465,
+              "y": 502.5,
               "width": 320,
               "height": 200,
               "rotation": 0
@@ -1010,7 +1010,7 @@
             "exists": true,
             "value": {
               "x": 1025,
-              "y": 465,
+              "y": 502.5,
               "width": 400,
               "height": 200,
               "rotation": 30
@@ -1022,15 +1022,15 @@
       ]
     },
     {
-      "id": "211c5988-b3b1-4e3b-afda-518a857964ec",
+      "id": "dc891224-df01-4f42-81d1-12a53ebf4a94",
       "revision": 9,
-      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
-      "timestamp": "2026-11-28T14:53:19.855Z",
+      "actorId": "browser-fe510b81a76153166a19fcd689149e764d09cebb36b239ffc5aa4400108ca948",
+      "timestamp": "2026-11-28T17:33:06.952Z",
       "kind": "change",
       "effects": [
         {
           "target": "field",
-          "objectId": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+          "objectId": "c5de4a39-3727-432c-a3c6-1bb4dcff045d",
           "field": "geometry",
           "before": {
             "exists": true,
@@ -1046,7 +1046,7 @@
             "exists": true,
             "value": {
               "x": 128,
-              "y": 378,
+              "y": 377,
               "width": 1400,
               "height": 760,
               "rotation": 0

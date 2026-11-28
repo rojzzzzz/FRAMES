@@ -41,7 +41,8 @@ The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops 
 ## Use the board
 
 - **Note**, **Text** and **Shape** create an object at the current canvas center. Start typing directly in it.
-- Drag its grip to move it. Select it to show corner resize controls and the rotation handle. Rotated resizing keeps the opposite corner fixed. Hold Shift while rotating to snap to 15 degrees.
+- Double-click a note, shape or text, or a section title, to type in it. Selecting a focused object and pressing Enter does the same. Escape or clicking away ends typing.
+- Press anywhere on an object and drag to move it. Select it to show corner resize controls and the rotation handle. Rotated resizing keeps the opposite corner fixed. Hold Shift while rotating to snap to 15 degrees.
 - The properties panel provides exact position, size and rotation, fill color and **Backward** / **Forward** layer controls. Selected objects keep their actual layer order.
 - **Fit board** includes the visual bounds of rotated objects. Zoom controls and canvas panning keep large layouts reachable.
 - Changes save automatically after editing pauses or a gesture ends. **Save** sends them immediately. **Unsaved**, **Saving…**, **Saved** and **Not saved** describe actual confirmation state. Failed saves retain the local edits; use **Retry**. Closing with unconfirmed changes triggers the browser's native warning.
