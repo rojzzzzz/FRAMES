@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, Controls, useReactFlow, useViewport, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { clone, parseBoard, type BoardObject, type Geometry } from '../domain/board';
+import { clone, OBJECT_SIZE_LIMITS, parseBoard, type BoardObject, type Geometry } from '../domain/board';
 import { Editor } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import '@xyflow/react/dist/style.css';
@@ -125,8 +125,8 @@ function App({ editor }: { editor: Editor }) {
         <div className="geometry-fields">
           <NumberField label="X" value={object.geometry.x} min={-1e7} max={1e7} onChange={x => editor.update(object.id, 'geometry', { x })}/>
           <NumberField label="Y" value={object.geometry.y} min={-1e7} max={1e7} onChange={y => editor.update(object.id, 'geometry', { y })}/>
-          <NumberField label="Width" value={object.geometry.width} min={120} max={8192} onChange={width => editor.update(object.id, 'geometry', { width })}/>
-          <NumberField label="Height" value={object.geometry.height} min={80} max={8192} onChange={height => editor.update(object.id, 'geometry', { height })}/>
+          <NumberField label="Width" value={object.geometry.width} {...OBJECT_SIZE_LIMITS.width} onChange={width => editor.update(object.id, 'geometry', { width })}/>
+          <NumberField label="Height" value={object.geometry.height} {...OBJECT_SIZE_LIMITS.height} onChange={height => editor.update(object.id, 'geometry', { height })}/>
           <NumberField label="Rotation" value={object.geometry.rotation} step={15} min={0} max={359.99} onChange={rotation => editor.update(object.id, 'geometry', { rotation: normalizeRotation(rotation) })}/>
           {object.type !== 'text' && <label>Fill<select aria-label="Fill" value={object.style.fill} onChange={e => editor.update(object.id, 'style', { fill: e.target.value })}>
             <option value="#f6e8a6">Yellow</option><option value="#e2eee6">Green</option><option value="#ffffff">White</option><option value="#f5dcd6">Rose</option><option value="#dce8f5">Blue</option>

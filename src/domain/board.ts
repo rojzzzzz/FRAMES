@@ -1,5 +1,9 @@
 export type Actor = { id: string; name: string; kind: 'human' | 'agent'; [key: string]: unknown };
 export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
+export const OBJECT_SIZE_LIMITS = {
+  width: { min: 64, max: 8192 },
+  height: { min: 48, max: 8192 },
+} as const;
 export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
 export type Field = 'text' | 'geometry' | 'style';
 export type BoardObject = {
@@ -49,8 +53,11 @@ function id(v: unknown): v is string { return typeof v === 'string' && /^[a-zA-Z
 function revision(v: unknown): v is number { return Number.isSafeInteger(v) && (v as number) >= 0; }
 function date(v: unknown): v is string { return typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v; }
 function geometry(v: unknown): v is Geometry {
+  const { width, height } = OBJECT_SIZE_LIMITS;
   return record(v) && ['x', 'y', 'width', 'height', 'rotation'].every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
-    Math.abs(v.x) <= 1e7 && Math.abs(v.y) <= 1e7 && v.width >= 64 && v.width <= 8192 && v.height >= 48 && v.height <= 8192 && v.rotation >= 0 && v.rotation < 360;
+    Math.abs(v.x) <= 1e7 && Math.abs(v.y) <= 1e7 &&
+    v.width >= width.min && v.width <= width.max && v.height >= height.min && v.height <= height.max &&
+    v.rotation >= 0 && v.rotation < 360;
 }
 function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
 function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= 200000 && geometry(v.geometry) && style(v.style); }
