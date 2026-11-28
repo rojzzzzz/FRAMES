@@ -1,0 +1,51 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Board } from '../../src/domain/board';
+import { SHAPE_KINDS } from '../../src/client/shapes';
+import { cleanup, project, repository, startHost } from '../helpers';
+
+const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
+async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
+async function number(page: Page, label: string, value: number) { await page.getByRole('spinbutton', { name: label, exact: true }).fill(String(value)); }
+const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+test('all thirteen shapes can be placed, resized, labelled, connected and reopened after a restart', async ({ page }) => {
+  const folder = await project('Shape library '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(host.url); await saved(page);
+    const ids: string[] = []; await mkdir(join(repository, 'docs', 'evidence', 'WB-10'), { recursive: true });
+    for (const [i, kind] of SHAPE_KINDS.entries()) {
+      await page.getByRole('button', { name: 'Shape', exact: true }).click();
+      if (i === 0) await page.screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-menu.png'), clip: { x: 420, y: 70, width: 600, height: 260 } });
+      await page.getByRole('menuitem', { name: kind.name, exact: true }).click();
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!; ids.push(id);
+      await selected.getByRole('textbox', { name: 'Shape text', exact: true }).fill(kind.name);
+      await number(page, 'X', 40 + i % 5 * 230); await number(page, 'Y', 120 + Math.floor(i / 5) * 220);
+      await number(page, 'Width', 180); await number(page, 'Height', 130);
+      await expect(node(page, id).locator('svg.shape-outline')).toHaveAttribute('viewBox', '0 0 180 130');
+    }
+    await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 900 } }); await saved(page);
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const from = center((await node(page, ids[i]).locator('.react-flow__handle[data-handleid="right"]').boundingBox())!);
+      const to = center((await node(page, ids[i + 1]).locator('.react-flow__handle[data-handleid="left"]').boundingBox())!);
+      await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up();
+    }
+    await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 900 } }); await saved(page);
+    const confirmed = await board(page, host.url);
+    expect(confirmed.connections.map(c => [c.ends.source.objectId, c.ends.target.objectId])).toEqual(ids.slice(1).map((id, i) => [ids[i], id]));
+    expect(ids.map(id => confirmed.objects.find(o => o.id === id))).toEqual(SHAPE_KINDS.map(kind => expect.objectContaining({ type: 'shape', content: { text: kind.name, shape: kind.id }, geometry: expect.objectContaining({ width: 180, height: 130 }) })));
+
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
+    expect(await board(page, host.url)).toEqual(confirmed);
+    for (const [i, kind] of SHAPE_KINDS.entries()) {
+      await expect(node(page, ids[i]).locator('.canvas-object')).toHaveAttribute('data-shape', kind.id);
+      await expect(node(page, ids[i]).getByRole('textbox', { name: 'Shape text', exact: true })).toHaveValue(kind.name);
+    }
+    await expect(page.locator('.react-flow__edge')).toHaveCount(12);
+    await page.screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-library.png') });
+    expect(errors).toEqual([]);
+  } finally { await host.stop(); await cleanup(folder); }
+});

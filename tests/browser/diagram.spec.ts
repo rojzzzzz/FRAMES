@@ -17,6 +17,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 async function add(page: Page, type: 'Note' | 'Shape', text: string, x: number, y: number) {
   await page.getByRole('button', { name: type, exact: true }).click();
+  if (type === 'Shape') await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
   const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!;
   await selected.getByRole('textbox', { name: `${type} text`, exact: true }).fill(text); await number(page, 'X', x); await number(page, 'Y', y); return id;
 }

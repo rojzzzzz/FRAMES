@@ -12,6 +12,7 @@ async function number(page: Page, label: string, value: number) { await page.get
 async function drag(page: Page, x: number, y: number, dx: number, dy: number) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 12 }); await page.mouse.up(); }
 async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
   await page.getByRole('button', { name: type, exact: true }).click();
+  if (type === 'Shape') await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
   const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!;
   await selected.getByRole('textbox', { name: `${type} text`, exact: true }).fill(text); return id;
 }

@@ -56,6 +56,10 @@ Types are `note`, `text`, `shape`, `image`, `group` and `section`. Geometry uses
 
 Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
 
+## Shapes
+
+A `shape` object names its outline in `content.shape`: `rectangle`, `circle`, `pill`, `diamond`, `rounded`, `hexagon`, `parallelogram`, `cylinder`, `horizontal-cylinder`, `document`, `cloud`, `person` or `table`. The outline stretches to the object's width and height and uses its style's `fill` and `stroke`; `content.text` is its label. A shape without a kind, or with one this version does not know, draws as a rectangle and keeps its saved kind.
+
 ## Groups and sections
 
 `group` and `section` objects are containers. Any object may set `parent` to a container's ID; containers may nest. A missing or `null` parent means the object sits directly on the canvas. A contained object's `x`/`y` are relative to its container's top-left corner, so moving a container changes only the container. Container rotation is kept but does not rotate its contents; the editor does not offer it. The authority rejects a parent that is missing, is not a container or would create a cycle, and rejects removing a container that still holds objects. `parent` has its own field revision; objects saved before containers existed have neither, and their parent revision is their `incarnation`.
