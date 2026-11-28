@@ -168,22 +168,64 @@
     {
       "id": "WB-01",
       "title": "[F05] Draw connected diagrams and preserve image assets",
-      "state": "proposed",
+      "state": "done",
       "group": "WB",
       "deps": ["FN-03", "FN-04"],
       "at": "2026-11-27T05:54:15Z",
       "by": "codex",
-      "desc": "GitHub issue: [#5](https://github.com/rojzzzzz/FRAMES/issues/5)\n\n<!-- frames-v1-ticket:F05 -->\n\n## What to build\n\nLet a person build a useful visual board with images, arrows, editable connectors, groups, and sections, then reopen it with the same structure and original assets.\n\n## Acceptance criteria\n\n- [ ] Users can add images, connect objects into diagrams, and create and manipulate groups and sections.\n- [ ] Connectors retain their intended bindings as objects move; ordering, styling, grouping, position, size, and rotation survive reopening.\n- [ ] Images keep original asset content with stable identities and portable references rather than host-specific absolute paths.\n- [ ] The board retains creator/editor metadata and unfamiliar extension fields as rich objects are edited and saved.\n- [ ] Browser-driven save/reopen tests cover an image, nested grouping, bound connectors, and representative geometry changes.\n\n## Blocked by\n\n- [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n## Scope boundaries\n\nImages may be supplied by users or later by agents. Do not add an image-generation service or runnable embedded applications.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 9, 10, 11, 13, 44, 45, 48. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+      "desc": "GitHub issue: [#5](https://github.com/rojzzzzz/FRAMES/issues/5)\n\n<!-- frames-v1-ticket:F05 -->\n\n## What to build\n\nLet a person build a useful visual board with images, arrows, editable connectors, groups, and sections, then reopen it with the same structure and original assets.\n\n## Acceptance criteria\n\n- [ ] Users can add images, connect objects into diagrams, and create and manipulate groups and sections.\n- [ ] Connectors retain their intended bindings as objects move; ordering, styling, grouping, position, size, and rotation survive reopening.\n- [ ] Images keep original asset content with stable identities and portable references rather than host-specific absolute paths.\n- [ ] The board retains creator/editor metadata and unfamiliar extension fields as rich objects are edited and saved.\n- [ ] Browser-driven save/reopen tests cover an image, nested grouping, bound connectors, and representative geometry changes.\n\n## Blocked by\n\n- [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n## Scope boundaries\n\nImages may be supplied by users or later by agents. Do not add an image-generation service or runnable embedded applications.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 9, 10, 11, 13, 44, 45, 48. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature.",
+      "notes": [
+        {
+          "at": "2026-11-28T14:22:32Z",
+          "by": "claude-code",
+          "text": "Plan: images stored as content-addressed files under .frames/assets with portable relative references; bound connectors in the board's connections collection; groups and sections as container objects with a parent field (nested allowed). Test-first at four seams: board document rules, editor, host asset endpoints, and a browser save/restart test. Work happens on branch t3/wb01-diagrams-images."
+        },
+        {
+          "at": "2026-11-28T14:24:02Z",
+          "by": "claude-code",
+          "text": "The human confirmed the test seams: document rules, editor, host asset endpoints, and one browser save/restart test."
+        },
+        {
+          "at": "2026-11-28T14:54:33Z",
+          "by": "claude-code",
+          "text": "You can now build diagrams on the board: images, connectors, groups and sections. A diagram reopens after a restart with the same structure and the original image files. Merged in PR #31.\n\nTo try it:\n- **Image** in the toolbar, or paste or drop a picture onto the board.\n- Hover an object and drag from a side dot to another object to connect them. Click a connector to change its arrows, colour or label.\n- Shift-click several objects, then **Group**. **Section** wraps the selection in a titled area. Drag objects into or out of a section to add or remove them.\n\nImages are stored with their original bytes in `.frames/assets/`. The board refers to them by content hash and a relative path, never by a folder on this PC.\n\nVerified with 46 unit tests and 11 browser tests, all passing, including WB-02's collaboration tests. A new browser test builds a diagram with an image, a group inside a section and a connector, restarts the host, and checks the board and the image bytes. Screenshot: `docs/evidence/F05/diagram-desktop.png`.\n\nPlease check:\n- Known limits: connectors attach to an object's unrotated sides, and groups and sections can't be rotated.\n- Deleting a group or section also deletes everything inside it. Use **Ungroup** to keep a group's contents."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T14:22:32Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "WB-02",
       "title": "[F06] Edit one board together with persistent participant attribution",
-      "state": "proposed",
+      "state": "done",
       "group": "WB",
       "deps": ["FN-03", "FN-04"],
       "at": "2026-11-27T05:54:15Z",
       "by": "codex",
-      "desc": "GitHub issue: [#6](https://github.com/rojzzzzz/FRAMES/issues/6)\n\n<!-- frames-v1-ticket:F06 -->\n\n## What to build\n\nAllow multiple browser clients to join the same running board immediately, make live edits, and retain who created and changed the content without introducing accounts or a naming gate.\n\n## Acceptance criteria\n\n- [ ] A second browser can open the board URL and edit immediately without sign-in, approval, or completing a profile.\n- [ ] Edits from both browsers converge through the authoritative document path rather than competing whole-file writes.\n- [ ] Participants have durable local identities and display names sufficient for attribution without implying verified identity.\n- [ ] Creators, editors, timestamps, and object identities survive save/reopen; a reconnect does not duplicate accepted edits.\n- [ ] Connection loss is observable and recovery returns clients to consistent server state.\n- [ ] Multi-browser behavioral tests cover simultaneous editing, participant attribution, reconnect, and continued editing while a synthetic remote operation is applied.\n\n## Blocked by\n\n- [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n## Scope boundaries\n\nThis establishes the shared editing path. Public internet exposure is delivered separately. Do not add guest roles or invitation approval.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 4, 5, 12, 13, 34, 45. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature."
+      "desc": "GitHub issue: [#6](https://github.com/rojzzzzz/FRAMES/issues/6)\n\n<!-- frames-v1-ticket:F06 -->\n\n## What to build\n\nAllow multiple browser clients to join the same running board immediately, make live edits, and retain who created and changed the content without introducing accounts or a naming gate.\n\n## Acceptance criteria\n\n- [ ] A second browser can open the board URL and edit immediately without sign-in, approval, or completing a profile.\n- [ ] Edits from both browsers converge through the authoritative document path rather than competing whole-file writes.\n- [ ] Participants have durable local identities and display names sufficient for attribution without implying verified identity.\n- [ ] Creators, editors, timestamps, and object identities survive save/reopen; a reconnect does not duplicate accepted edits.\n- [ ] Connection loss is observable and recovery returns clients to consistent server state.\n- [ ] Multi-browser behavioral tests cover simultaneous editing, participant attribution, reconnect, and continued editing while a synthetic remote operation is applied.\n\n## Blocked by\n\n- [#4](https://github.com/rojzzzzz/FRAMES/issues/4)\n\n## Scope boundaries\n\nThis establishes the shared editing path. Public internet exposure is delivered separately. Do not add guest roles or invitation approval.\n\n## PRD coverage\n\nFRAMES v1 PRD, user stories 4, 5, 12, 13, 34, 45. Story references identify relevant scope and validation; they do not claim that this draft or a technical proof completes the production feature.",
+      "notes": [
+        {
+          "at": "2026-11-28T14:20:33Z",
+          "by": "codex",
+          "text": "Plan: Test first through the two-browser workflow specified in issue #6. Extend the board authority with participant identity, live convergence, and safe reconnection."
+        },
+        {
+          "at": "2026-11-28T14:31:31Z",
+          "by": "codex",
+          "text": "Two browser profiles converge and keep distinct attribution after a restart. Regression tests cover a lost save acknowledgement, a newer remote edit while a local save is pending, and reconnecting at the same URL before the old request reports failure."
+        },
+        {
+          "at": "2026-11-28T14:33:18Z",
+          "by": "codex",
+          "text": "Open the same local board in two browser profiles to edit together. Select an object to see its creator and last editor. Open tabs recover pending saves when the host returns at the same URL. All 38 production tests passed on Windows, including nine Edge tests. Merged in https://github.com/rojzzzzz/FRAMES/pull/30."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T14:20:33Z",
+        "by": "codex"
+      }
     },
     {
       "id": "WB-03",
@@ -328,12 +370,323 @@
     {
       "id": "FN-04",
       "title": "Foundations Testing",
-      "state": "proposed",
+      "state": "done",
       "group": "FN",
-      "deps": ["FN-03"],
+      "deps": ["FN-03", "FN-05", "FN-06", "FN-07", "FN-08", "FN-09", "FN-11", "FN-10"],
       "at": "2026-11-28T06:39:49Z",
       "by": "human",
-      "desc": "Test all the work done in the foundations. Run unit, integrated, end-to-end, and edge-case testings"
+      "desc": "Test all the work done in the foundations. Run unit, integrated, end-to-end, and edge-case testings",
+      "notes": [
+        {
+          "at": "2026-11-28T14:13:34Z",
+          "by": "agent",
+          "text": "Plan: Run the existing foundation unit, integration, Windows launcher, browser, and proof suites from current main. Investigate boundary failures using test-driven development."
+        },
+        {
+          "at": "2026-11-28T14:18:02Z",
+          "by": "codex",
+          "text": "All 55 automated tests passed on Windows 11, including 9 Edge end-to-end tests and the real Windows launcher. The installed package saved and reopened a board, and the SVG fixture matched its Git blob. The verification report is merged in PR #29. Review the coverage and results at https://github.com/rojzzzzz/FRAMES/pull/29."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T14:13:34Z",
+        "by": "agent"
+      }
+    },
+    {
+      "id": "FN-05",
+      "title": "Recover when the host rejects a save",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Bug found auditing FN-03. When the host refuses a save as invalid (for example, pasting more than 200,000 characters into a note), Retry and Save resend the same refused change forever. The board stays \"Not saved\" and every later edit is stuck behind it until a reload throws the work away.\n\nDone when:\n- A refused save shows why, and the user can fix the content (for example, shorten the text) and save successfully without reloading\n- Edits made after a temporary failure (host briefly unreachable) save again once the host answers, without losing the retry of the lost request\n- Covered by editor tests and one browser test through the running product",
+      "notes": [
+        {
+          "at": "2026-11-28T07:35:13Z",
+          "by": "codex",
+          "text": "Plan: distinguish definitively rejected changes from retryable transport/host failures, preserve unconfirmed local edits and lost-request receipt identity, then verify corrected content and post-failure edits with editor and running-product browser tests."
+        },
+        {
+          "at": "2026-11-28T07:41:04Z",
+          "by": "human",
+          "text": "Started in the board."
+        },
+        {
+          "at": "2026-11-28T07:41:38Z",
+          "by": "codex",
+          "text": "Verify save recovery through the editor and running product."
+        },
+        {
+          "at": "2026-11-28T13:54:49Z",
+          "by": "codex",
+          "text": "PR #23 merged. Correct an oversized note and save without reloading. After a temporary failure, a new edit triggers a retry of the same request before later edits save. Verified with 17 editor and product unit tests and 4 browser tests."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T07:41:38Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-06",
+      "title": "Reclaim a stale host lock after a crash",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Bug found auditing FN-03. If FRAMES is killed or the PC crashes and Windows later gives the old process number to another program, `frames` refuses to start and tells the user to delete .frames/server.lock by hand. The spec says starting again reopens the same saved work.\n\nDone when:\n- A lock left by a dead host is reclaimed even when its process number now belongs to another program, and the board opens\n- A second launch while a host is still starting or running still reuses that host and never starts a second one\n- Covered by startup tests for: dead process, reused process number, live host",
+      "notes": [
+        {
+          "at": "2026-11-28T07:41:38Z",
+          "by": "codex",
+          "text": "Test startup with a dead host, reused process number, and live host."
+        },
+        {
+          "at": "2026-11-28T13:57:45Z",
+          "by": "codex",
+          "text": "PR #25 merged. FRAMES reclaims stale locks even when Windows reuses the process number. Concurrent launches share one host. Windows verification passed 19 Vitest tests and 4 Edge tests, including four simultaneous launches after a forced kill."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T07:41:38Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-07",
+      "title": "Accept every object size the board format allows",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Bug found auditing FN-03. The board format allows objects down to 64 by 48, but the resize handles and the Width/Height fields stop at 120 by 80. An object that small (for example, one an agent creates later) jumps to 120 wide on the first resize, and the fields can't show its real size.\n\nDone when the editor and the board format share one set of size limits, a saved 64 by 48 object resizes smoothly from its real size, and a test covers it.",
+      "notes": [
+        {
+          "at": "2026-11-28T07:41:39Z",
+          "by": "codex",
+          "text": "Test resizing a saved minimum-size object through the editor."
+        },
+        {
+          "at": "2026-11-28T13:55:34Z",
+          "by": "codex",
+          "text": "PR #24 merged. A saved 64 by 48 object shows its actual dimensions and resizes from that size with handles or the Width and Height fields. Verified with 12 Vitest tests and 4 Edge browser tests on Windows."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T07:41:39Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-08",
+      "title": "Keep original asset bytes identical on Windows checkouts",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Bug found running the FN-01 proof's checks: 2 of its 20 tests fail on this PC. With Git's Windows line-ending conversion on, checking out the repository rewrites the sample SVG, so the \"original asset bytes\" no longer match. The same will hit image assets in WB-01 and archives in DT-01.\n\nDone when a .gitattributes keeps fixtures, evidence and asset files byte-for-byte, a fresh Windows clone passes all proof and product tests, and docs/board-format.md says how a project should keep .frames assets unaltered in its own Git.",
+      "notes": [
+        {
+          "at": "2026-11-28T07:41:40Z",
+          "by": "codex",
+          "text": "Test asset byte preservation in a fresh Windows checkout."
+        },
+        {
+          "at": "2026-11-28T13:54:08Z",
+          "by": "codex",
+          "text": "PR #22 merged. A fresh Windows checkout with core.autocrlf=true preserved all 18 protected files and passed 21 proof tests and 15 product tests. Review the Git rules and the downstream setup example in the board format docs."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T07:41:40Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-09",
+      "title": "Answer bad page addresses with Not found",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Small bug found auditing FN-03. A malformed address (such as /%E0) or a folder address (such as /assets/) makes the host answer \"503 unavailable\" with an internal message instead of Not found. An oversized save can also drop the connection instead of returning its \"too large\" reply.\n\nDone when those requests get 404 or 413 replies with a clear message, covered by HTTP tests.",
+      "notes": [
+        {
+          "at": "2026-11-28T14:01:36Z",
+          "by": "codex",
+          "text": "User requested implementation in chat. A GPT-6.2 Sol subagent is working in a separate worktree."
+        },
+        {
+          "at": "2026-11-28T14:09:18Z",
+          "by": "codex",
+          "text": "PR #27 merged. Bad page addresses return 404 and oversized saves return a clear 413. Verified on Windows with 27 Vitest tests and 5 Playwright tests. Ready for review."
+        },
+        {
+          "at": "2026-11-28T14:11:54Z",
+          "by": "codex",
+          "text": "Implementation merged. Moving to review for acceptance."
+        },
+        {
+          "at": "2026-11-28T14:11:54Z",
+          "by": "codex",
+          "text": "Merged into main and verified. The user accepted the work in chat."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T14:11:54Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-10",
+      "title": "Fix stale decision links and ADR statuses",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Records drifted after FN-02, FN-03 and DF-01 were accepted:\n- GitHub #16 still says it is blocked until Q13 is resolved, and doesn't link the decision\n- GitHub #3's closing comments point to docs/adr/0001-agent-context-selection.md, which doesn't exist (the decision is ADR 0003)\n- ADR 0001 still says \"pending FN-02 review\"; ADR 0002 says \"pending task review\"\n- ADR 0003 records the choice but not the options compared, which #3 asked for\n\nDone when those records are current and every link resolves.",
+      "notes": [
+        {
+          "at": "2026-11-28T14:01:37Z",
+          "by": "codex",
+          "text": "User requested implementation in chat. A GPT-6.2 Sol subagent is working in a separate worktree."
+        },
+        {
+          "at": "2026-11-28T14:06:11Z",
+          "by": "codex",
+          "text": "PR #26 merged. ADR statuses and Q13 options are current. Updated issue #16 and three existing comments on issues #3 and #16. Verified the saved edits and the ADR link on main. Ready for review."
+        },
+        {
+          "at": "2026-11-28T14:11:55Z",
+          "by": "codex",
+          "text": "Implementation merged. Moving to review for acceptance."
+        },
+        {
+          "at": "2026-11-28T14:11:55Z",
+          "by": "codex",
+          "text": "Merged into main and verified. The user accepted the work in chat."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T14:11:55Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "FN-11",
+      "title": "Test the real Windows launch path",
+      "state": "done",
+      "group": "FN",
+      "at": "2026-11-28T07:26:57Z",
+      "by": "claude-code",
+      "desc": "Gaps in behavioral test coverage found auditing FN-03. Every test bypasses the parts the user actually runs:\n- The repository's frames.cmd is never run\n- Opening the browser on Windows is never exercised: tests replace it or pass --no-open\n- Who changed an object and when is checked only at the domain level, never through the running product\n\nDone when tests cover each of these through the real command and host. This overlaps FN-04 Foundations Testing; it could become part of it.",
+      "notes": [
+        {
+          "at": "2026-11-28T14:01:38Z",
+          "by": "codex",
+          "text": "User requested implementation in chat. A GPT-6.2 Sol subagent is working in a separate worktree."
+        },
+        {
+          "at": "2026-11-28T14:10:52Z",
+          "by": "codex",
+          "text": "PR #28 merged. Windows tests cover frames.cmd, opening the correct board in the default browser, and object attribution and timestamps across a restart. With FN-09 and FN-10 included, 29 Vitest and 5 Playwright tests passed. Ready for review."
+        },
+        {
+          "at": "2026-11-28T14:11:56Z",
+          "by": "codex",
+          "text": "Implementation merged. Moving to review for acceptance."
+        },
+        {
+          "at": "2026-11-28T14:11:56Z",
+          "by": "codex",
+          "text": "Merged into main and verified. The user accepted the work in chat."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T14:11:56Z",
+        "by": "codex"
+      }
+    },
+    {
+      "id": "WB-07",
+      "title": "Move any object by dragging it; edit text on double-click",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-01"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "Pressing anywhere on a note, shape, text, image, group or section and dragging moves it, including images inside a section. The grip bar goes. Double-click a note, shape or text (or a section title) to type; Escape or clicking away ends editing.\n\nDone when: every object type moves by its body, an image inside a section can be dragged out and back, and text editing only starts on double-click."
+    },
+    {
+      "id": "WB-08",
+      "title": "Copy, paste and duplicate objects",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-01"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "Ctrl+C / Ctrl+V copies the selected objects (with their contents and the connectors between them) and pastes them offset next to the originals. Ctrl+D duplicates. Copying an image pastes that same image, never an older picture left in the Windows clipboard. Pasting a picture copied from another app still adds it as a new image.\n\nDone when: copying an image and pasting gives the same image, groups and sections paste with their contents, and the copy survives a restart."
+    },
+    {
+      "id": "WB-09",
+      "title": "Right-click menu replaces the side panel",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-01"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "The side panel with X, Y, width, height and rotation goes. Right-clicking an object, a selection or a connector opens a menu: Bring to front, Bring forward, Send backward, Send to back, Copy, Duplicate, Group / Ungroup, colour, Delete. Connectors: arrow ends, colour, label, Delete. Who created and edited an object shows at the bottom of its menu.\n\nDone when: there is no side panel and everything it did is reachable by right-click."
+    },
+    {
+      "id": "WB-10",
+      "title": "Shape library: 13 shapes",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-01"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "Choosing Shape opens a grid of: rectangle, circle, pill, diamond, rounded square, hexagon, parallelogram, cylinder, horizontal cylinder, document, cloud, person and table. Each draws as a crisp outline that stretches with resize, holds text and takes connectors. The kind is saved with the board.\n\nDone when: all 13 can be placed, resized, labelled, connected and reopen after a restart."
+    },
+    {
+      "id": "WB-11",
+      "title": "Bottom toolbar with select, hand, text, section, note, pen, shapes and stickers",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-10"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "A single floating toolbar at the bottom of the board, in this order: Select (V), Hand (H) for panning, Text (T), Section (S), Sticky note (N), Pen (P), Shapes (R, opens the shape grid), Stickers (E), Image. With Hand, dragging pans the board; with Select, dragging on empty board draws a selection box. Comments and chat get their buttons when WB-04 and AG-07 land.\n\nDone when: every tool works from its button and its key, and the old top toolbar is gone."
+    },
+    {
+      "id": "WB-12",
+      "title": "Pen drawing",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-11"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "With the Pen tool, dragging on the board draws a smooth freehand stroke that is saved as one object: it can be selected, moved, resized, recoloured, copied and deleted like the others.\n\nDone when: strokes draw smoothly, stay sharp at any zoom and reopen after a restart."
+    },
+    {
+      "id": "WB-13",
+      "title": "Stickers",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-11"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "The Stickers tool opens a small emoji picker; choosing one places it on the board as an object that can be moved, resized, rotated, copied and deleted.\n\nDone when: stickers place, scale crisply and reopen after a restart."
+    },
+    {
+      "id": "WB-14",
+      "title": "Sections look like titled frames",
+      "state": "proposed",
+      "group": "WB",
+      "deps": ["WB-07"],
+      "at": "2026-11-28T16:59:27Z",
+      "by": "claude-code",
+      "desc": "A section is a rounded, thinly outlined area with a faint fill, and its title sits just above its top-left corner rather than inside a header bar. Double-click the title to rename. Dragging the title or the empty inside moves the section.\n\nDone when: sections match that look on desktop and phone and still hold, move and save their contents."
     }
   ]
 }
