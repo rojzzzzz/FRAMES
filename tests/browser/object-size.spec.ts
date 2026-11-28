@@ -25,10 +25,7 @@ test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page
       await page.goto(host.url);
       const canvasObject = page.locator(`.react-flow__node[data-id="${note.id}"]`);
       await canvasObject.click();
-      const width = page.getByRole('spinbutton', { name: 'Width', exact: true });
-      const height = page.getByRole('spinbutton', { name: 'Height', exact: true });
-      await expect(width).toHaveValue('64');
-      await expect(height).toHaveValue('48');
+      const drawn = async () => { const b = (await canvasObject.locator('.canvas-object').boundingBox())!; return [Math.round(b.width / 2.5), Math.round(b.height / 2.5)]; };
 
       // A single small object is fitted at the editor's maximum zoom of 2.5.
       await expect.poll(async () => (await canvasObject.boundingBox())?.width).toBe(160);
@@ -39,18 +36,13 @@ test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 5, y + 5);
-      await expect(width).toHaveValue('66');
-      await expect(height).toHaveValue('50');
+      await expect.poll(drawn).toEqual([66, 50]);
       await page.mouse.move(x + 15, y + 10);
       await page.mouse.up();
 
       await expect(page.getByRole('status')).toHaveText('Saved');
       expect(await savedGeometry()).toEqual({ ...note.geometry, width: 70, height: 52 });
 
-      await width.fill('64');
-      await height.fill('48');
-      await expect.poll(savedGeometry).toEqual(note.geometry);
-      await expect(page.getByRole('status')).toHaveText('Saved');
     } finally {
       await host.stop();
     }

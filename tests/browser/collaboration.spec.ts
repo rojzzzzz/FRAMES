@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Board, ChangeRequest } from '../../src/domain/board';
 import { cleanup, project, startHost } from '../helpers';
+import { moveTo, resizeTo } from './canvas';
 
 const status = (page: Page) => page.getByRole('status');
 const note = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -8,12 +9,13 @@ const text = (page: Page, id: string) => note(page, id).getByRole('textbox', { n
 async function write(page: Page, id: string, value: string) { await note(page, id).dblclick(); await text(page, id).fill(value); }
 const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true }).click();
 
-async function addNote(page: Page, value: string, x: number) {
+async function addNote(page: Page, url: string, value: string, x: number) {
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   const selected = page.locator('.react-flow__node.selected');
   await selected.getByRole('textbox', { name: 'Note text' }).fill(value);
-  await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(String(x));
-  return (await selected.getAttribute('data-id'))!;
+  const id = (await selected.getAttribute('data-id'))!;
+  await moveTo(page, url, id, { x });
+  return id;
 }
 
 async function readBoard(page: Page, url: string): Promise<Board> {
@@ -29,7 +31,8 @@ test('two browsers edit immediately and converge with distinct attribution that 
   try {
     await Promise.all([first.goto(host.url), second.goto(host.url)]);
     await Promise.all([expect(status(first)).toHaveText('Saved'), expect(status(second)).toHaveText('Saved')]);
-    const [firstId, secondId] = await Promise.all([addNote(first, 'First browser', 130), addNote(second, 'Second browser', 470)]);
+    // One after the other: both notes start in the middle of the view, and each browser moves its own note out of the way.
+    const firstId = await addNote(first, host.url, 'First browser', 130), secondId = await addNote(second, host.url, 'Second browser', 470);
     await Promise.all([expect(status(first)).toHaveText('Saved'), expect(status(second)).toHaveText('Saved')]);
     await expect(text(second, firstId)).toHaveValue('First browser');
     await expect(text(first, secondId)).toHaveValue('Second browser');
@@ -47,9 +50,10 @@ test('two browsers edit immediately and converge with distinct attribution that 
     await write(second, firstId, 'Edited after restart');
     await save(second);
     await expect(text(first, firstId)).toHaveValue('Edited after restart');
-    await note(first, firstId).click();
-    await expect(first.getByRole('complementary', { name: 'Object properties' })).toContainText(firstActor.name);
-    await expect(first.getByRole('complementary', { name: 'Object properties' })).toContainText(secondActor.name);
+    await note(first, firstId).click({ button: 'right' });
+    await expect(first.getByRole('menu')).toContainText(`Created by ${firstActor.name}`);
+    await expect(first.getByRole('menu')).toContainText(`Edited by ${secondActor.name}`);
+    await first.keyboard.press('Escape');
     const edited = await readBoard(first, host.url);
     const updated = edited.objects.find(object => object.id === firstId)!;
     expect(updated.provenance).toMatchObject({
@@ -71,7 +75,7 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
   const attempts: string[] = [];
   try {
     await first.goto(host.url);
-    const id = await addNote(first, 'Before interruption', 130);
+    const id = await addNote(first, host.url, 'Before interruption', 130);
     await expect(status(first)).toHaveText('Saved');
     await second.goto(host.url);
     await expect(text(second, id)).toHaveValue('Before interruption');
@@ -101,22 +105,20 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
       }],
     } satisfies ChangeRequest });
     expect(remote.status()).toBe(200);
-    await note(second, id).click();
-    await expect(second.getByRole('spinbutton', { name: 'X', exact: true })).toHaveValue('330');
-    const secondId = await addNote(second, 'Another collaborator kept working', 650);
+    await expect(note(second, id)).toHaveCSS('transform', /, 330, /);
+    const secondId = await addNote(second, host.url, 'Another collaborator kept working', 650);
     await expect(status(second)).toHaveText('Saved');
 
     disconnected = false;
     await expect(status(first)).toHaveText('Saved');
     await expect(text(second, id)).toHaveValue('Draft during interruption');
     await expect(text(first, secondId)).toHaveValue('Another collaborator kept working');
-    await note(first, id).click();
-    await expect(first.getByRole('spinbutton', { name: 'X', exact: true })).toHaveValue('330');
+    await expect(note(first, id)).toHaveCSS('transform', /, 330, /);
     const board = await readBoard(first, host.url);
     expect(attempts).toHaveLength(3);
     expect(attempts[1]).toBe(attempts[0]);
     expect(board.history.filter(entry => entry.id === attempts[0])).toHaveLength(1);
-    expect(board.history).toHaveLength(5);
+    expect(board.history).toHaveLength(7);
   } finally {
     await second.close();
     await host.stop();
@@ -132,13 +134,16 @@ test('a newer remote edit survives a local draft made while another field is sav
   const held = new Promise<void>(resolve => { release = resolve; });
   try {
     await first.goto(host.url);
-    const id = await addNote(first, 'Shared baseline', 130);
+    const id = await addNote(first, host.url, 'Shared baseline', 130);
     await expect(status(first)).toHaveText('Saved');
     await second.goto(host.url);
     await expect(text(second, id)).toHaveValue('Shared baseline');
 
     await first.route('**/api/commands', async route => { await held; await route.continue(); });
-    await first.getByRole('spinbutton', { name: 'Width', exact: true }).fill('280');
+    await note(first, id).click();
+    const corner = (await note(first, id).getByRole('button', { name: 'Resize right bottom', exact: true }).boundingBox())!;
+    await first.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2); await first.mouse.down();
+    await first.mouse.move(corner.x + corner.width / 2 + 40, corner.y + corner.height / 2, { steps: 8 }); await first.mouse.up();
     await save(first);
     await expect(status(first)).toHaveText('Saving…');
     await write(first, id, 'Local text draft');
@@ -151,7 +156,7 @@ test('a newer remote edit survives a local draft made while another field is sav
     await expect(text(first, id)).toHaveValue('Local text draft');
     const board = await readBoard(second, host.url);
     expect(board.objects[0]).toMatchObject({ content: { text: 'Newer remote text' }, geometry: { width: 280 } });
-    expect(board.history).toHaveLength(3);
+    expect(board.history).toHaveLength(4);
   } finally {
     release();
     await second.close();
@@ -171,7 +176,7 @@ test('a host restart retries a save whose acknowledgement fails after the connec
   let attempts = 0;
   try {
     await page.goto(host.url);
-    const id = await addNote(page, 'Before the interrupted save', 130);
+    const id = await addNote(page, host.url, 'Before the interrupted save', 130);
     await expect(status(page)).toHaveText('Saved');
     const polling = /\/api\/board\?/;
     await page.route('**/api/commands', async route => {
@@ -195,7 +200,7 @@ test('a host restart retries a save whose acknowledgement fails after the connec
     expect(attempts).toBe(2);
     const board = await readBoard(page, host.url);
     expect(board.objects[0].content.text).toBe('Saved during the interruption');
-    expect(board.history).toHaveLength(2);
+    expect(board.history).toHaveLength(3);
   } finally {
     release();
     await host.stop();

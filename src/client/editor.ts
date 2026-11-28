@@ -170,6 +170,12 @@ export class Editor {
     if (objects.length) this.changed({ ...board, objects: [...board.objects, ...objects], order: [...board.order, ...objects.map(o => o.id)], connections: [...board.connections, ...connections] });
     return { roots, missing };
   }
+  /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
+  arrange(ids: string[], to: 'front' | 'back') {
+    const board = this.state.board, moving = new Set(ids.flatMap(id => subtree(board, id)));
+    const kept = board.order.filter(id => !moving.has(id)), moved = board.order.filter(id => moving.has(id));
+    this.changed({ ...board, order: to === 'front' ? [...kept, ...moved] : [...moved, ...kept] });
+  }
   layer(id: string, direction: -1 | 1) {
     const order = [...this.state.board.order], index = order.indexOf(id), destination = index + direction;
     if (index < 0 || destination < 0 || destination >= order.length) return;

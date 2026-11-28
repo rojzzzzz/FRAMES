@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
 import { cleanup, object, project, repository, startHost } from '../helpers';
+import { menuItem, moveTo, resizeTo, rotateTo, zoomIn, zoomOut } from './canvas';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const evidence = join(repository, 'docs', 'evidence', 'F05');
@@ -12,14 +13,13 @@ const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" hei
 const sha = createHash('sha256').update(svg).digest('hex');
 async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
-async function number(page: Page, label: string, value: number) { await page.getByRole('spinbutton', { name: label, exact: true }).fill(String(value)); }
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 14 }); await page.mouse.up(); }
 const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
-async function add(page: Page, type: 'Note' | 'Shape', text: string, x: number, y: number) {
+async function add(page: Page, url: string, type: 'Note' | 'Shape', text: string, x: number, y: number) {
   await page.getByRole('button', { name: type, exact: true }).click();
   if (type === 'Shape') await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
   const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!;
-  await selected.getByRole('textbox', { name: `${type} text`, exact: true }).fill(text); await number(page, 'X', x); await number(page, 'Y', y); return id;
+  await selected.getByRole('textbox', { name: `${type} text`, exact: true }).fill(text); await moveTo(page, url, id, { x, y }); return id;
 }
 
 test('an image, nested groups and bound connectors survive edits and a host restart', async ({ page }) => {
@@ -31,28 +31,30 @@ test('an image, nested groups and bound connectors survive edits and a host rest
     await (await chooser).setFiles({ name: 'architecture.svg', mimeType: 'image/svg+xml', buffer: svg });
     const image = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await expect(node(page, image).getByRole('img')).toHaveJSProperty('complete', true); await saved(page);
-    await number(page, 'X', 900); await number(page, 'Y', 80);
+    await moveTo(page, host.url, image, { x: 900, y: 80 });
 
-    const a = await add(page, 'Note', 'Request', 120, 420), b = await add(page, 'Shape', 'Response', 520, 420); await saved(page);
+    const a = await add(page, host.url, 'Note', 'Request', 120, 420), b = await add(page, host.url, 'Shape', 'Response', 520, 420); await saved(page);
     await drag(page, center((await node(page, a).locator('.react-flow__handle[data-handleid="right"]').boundingBox())!), center((await node(page, b).locator('.react-flow__handle[data-handleid="left"]').boundingBox())!));
     await saved(page);
     let current = await board(page, host.url);
     expect(current.connections.map(c => [c.ends.source.objectId, c.ends.source.handle, c.ends.target.objectId, c.ends.target.handle])).toEqual([[a, 'right', b, 'left']]);
 
     await node(page, a).click(); await node(page, b).click({ modifiers: ['Shift'] });
-    await page.getByRole('button', { name: 'Group', exact: true }).click(); await saved(page);
+    await menuItem(page, node(page, b), 'Group'); await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click(); await saved(page);
     current = await board(page, host.url);
     const group = current.objects.find(o => o.type === 'group')!.id, section = current.objects.find(o => o.type === 'section')!.id;
     expect(Object.fromEntries(current.objects.map(o => [o.id, o.parent ?? null]))).toEqual({ [image]: null, [a]: group, [b]: group, [group]: section, [section]: null });
 
-    await number(page, 'Width', 1400); await number(page, 'Height', 760); await saved(page);
+    await zoomOut(page, 3); await resizeTo(page, host.url, section, 1400, 760);
     const area = (await node(page, section).boundingBox())!, picture = (await node(page, image).boundingBox())!, body = center(picture);
     const target = { x: area.x + area.width - picture.width / 2 - 40, y: area.y + area.height - picture.height / 2 - 40 };
     await drag(page, body, target); await saved(page);
     expect((await board(page, host.url)).objects.find(o => o.id === image)!.parent).toBe(section);
-    await number(page, 'Width', 400); await number(page, 'Rotation', 30); await saved(page);
+    const picture2 = (await board(page, host.url)).objects.find(o => o.id === image)!.geometry;
+    await resizeTo(page, host.url, image, 400, picture2.height); await rotateTo(page, image, 30);
 
+    await zoomIn(page, 3);
     const path = () => page.locator('.react-flow__edge path.react-flow__edge-path').getAttribute('d'), beforeMove = await path();
     const before = (await node(page, a).boundingBox())!, header = center((await node(page, section).locator('.section-heading').boundingBox())!);
     await drag(page, header, { x: header.x + 60, y: header.y + 40 }); await saved(page);
@@ -62,7 +64,8 @@ test('an image, nested groups and bound connectors survive edits and a host rest
 
     const confirmed = await board(page, host.url);
     expect(confirmed.assets[sha]).toMatchObject({ path: `assets/${sha}.svg`, mediaType: 'image/svg+xml', size: svg.length, name: 'architecture.svg' });
-    expect(confirmed.objects.find(o => o.id === image)).toMatchObject({ content: { assetId: sha }, geometry: { width: 400, rotation: 30 } });
+    expect(confirmed.objects.find(o => o.id === image)).toMatchObject({ content: { assetId: sha }, geometry: { rotation: 30 } });
+    expect(confirmed.objects.find(o => o.id === image)!.geometry.width).toBeCloseTo(400, -1);
     expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'))).toEqual(confirmed);
 
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
@@ -94,12 +97,13 @@ test('rich objects keep unfamiliar fields and attribution through browser edits'
   const host = await startHost(folder);
   try {
     await page.goto(host.url); await saved(page);
-    await node(page, 'section').click(); await number(page, 'X', 140); await saved(page);
-    await page.locator('.react-flow__edge-textbg').click();
-    await page.getByRole('combobox', { name: 'Arrow', exact: true }).selectOption('both'); await saved(page);
+    await moveTo(page, host.url, 'section', { x: 140 });
+    await page.locator('.react-flow__edge-textbg').click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitemradio', { name: 'Both' }).click(); await page.keyboard.press('Escape'); await saved(page);
     const confirmed = await board(page, host.url), at = (id: string) => confirmed.objects.find(o => o.id === id)!;
     expect(confirmed.assets[sha].future).toEqual({ colorProfile: 'srgb' });
-    expect(at('section')).toMatchObject({ vendor: { lane: 2 }, geometry: { x: 140 }, provenance: { createdBy: actor.id, createdAt: seed.updatedAt } });
+    expect(at('section').geometry.x).toBeCloseTo(140, -1);
+    expect(at('section')).toMatchObject({ vendor: { lane: 2 }, provenance: { createdBy: actor.id, createdAt: seed.updatedAt } });
     expect(at('image').content.citation).toBe('figure 1');
     expect(confirmed.connections[0]).toMatchObject({ future: { weight: 3 }, ends: { routing: 'future' }, style: { arrow: 'both', dash: [4, 2] }, label: 'shows', provenance: { createdAt: seed.updatedAt } });
     expect(confirmed.connections[0].provenance.updatedAt).not.toBe(seed.updatedAt);

@@ -2,13 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
+import { menuItem, moveTo, resizeTo } from './canvas';
 import { cleanup, object, project, repository, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const evidence = join(repository, 'docs', 'evidence', 'F04');
 async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
-async function number(page: Page, label: string, value: number) { await page.getByRole('spinbutton', { name: label, exact: true }).fill(String(value)); }
 async function drag(page: Page, x: number, y: number, dx: number, dy: number) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 12 }); await page.mouse.up(); }
 async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
   await page.getByRole('button', { name: type, exact: true }).click();
@@ -20,9 +20,9 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
   const folder = await project('Product café '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
     await page.goto(host.url); await saved(page); await mkdir(evidence, { recursive: true }); await page.screenshot({ path: join(evidence, 'empty-desktop.png') });
-    const note = await add(page, 'Note', 'Decisions stay with the project.\nCafé · 日本語'); await number(page, 'X', 100); await number(page, 'Y', 100);
-    const text = await add(page, 'Text', 'A shared place to think'); await number(page, 'X', 470); await number(page, 'Y', 110); await number(page, 'Width', 410); await number(page, 'Height', 130);
-    const shape = await add(page, 'Shape', 'Preserve content, layout and history'); await number(page, 'X', 360); await number(page, 'Y', 390); await number(page, 'Width', 280); await number(page, 'Height', 180); await saved(page);
+    const note = await add(page, 'Note', 'Decisions stay with the project.\nCafé · 日本語'); await moveTo(page, host.url, note, { x: 100, y: 100 });
+    const text = await add(page, 'Text', 'A shared place to think'); await moveTo(page, host.url, text, { x: 470, y: 110 }); await resizeTo(page, host.url, text, 410, 130);
+    const shape = await add(page, 'Shape', 'Preserve content, layout and history'); await moveTo(page, host.url, shape, { x: 360, y: 390 }); await resizeTo(page, host.url, shape, 280, 180);
     const rotate = (await node(page, shape).getByRole('button', { name: 'Rotate object', exact: true }).boundingBox())!, rect = (await node(page, shape).boundingBox())!;
     const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, start = { x: rotate.x + rotate.width / 2, y: rotate.y + rotate.height / 2 };
     const vx = start.x - center.x, vy = start.y - center.y, angle = Math.PI / 4;
@@ -37,9 +37,9 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
     const beforeMove = current.objects.find(o => o.id === shape)!.geometry, body = (await node(page, shape).boundingBox())!;
     await drag(page, body.x + body.width / 2, body.y + body.height / 2, 42, 24); await saved(page);
     current = await board(page, host.url); expect(current.objects.find(o => o.id === shape)!.geometry.x).toBeGreaterThan(beforeMove.x + 30);
-    await page.getByRole('button', { name: 'Send backward' }).click(); await saved(page); expect((await board(page, host.url)).order).toEqual([note, shape, text]);
-    await page.getByRole('button', { name: 'Bring forward' }).click(); await saved(page);
-    await node(page, note).click(); await page.getByRole('button', { name: 'Bring forward' }).click(); await saved(page);
+    await menuItem(page, node(page, shape), 'Send backward'); await saved(page); expect((await board(page, host.url)).order).toEqual([note, shape, text]);
+    await menuItem(page, node(page, shape), 'Bring forward'); await saved(page);
+    await menuItem(page, node(page, note), 'Bring forward'); await saved(page);
     const confirmed = await board(page, host.url); expect(confirmed.order).toEqual([text, note, shape]);
     expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'))).toEqual(confirmed);
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
@@ -52,7 +52,9 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
       await mobile.goto(host.url); await saved(mobile); await node(mobile, note).click();
       expect(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       for (const name of ['Note', 'Text', 'Shape']) await expect(mobile.getByRole('button', { name, exact: true })).toBeVisible();
-      await expect(mobile.getByRole('spinbutton', { name: 'Rotation', exact: true })).toBeVisible();
+      await node(mobile, note).click({ button: 'right' });
+      const menu = (await mobile.getByRole('menu').boundingBox())!;
+      expect(menu.x).toBeGreaterThanOrEqual(0); expect(menu.x + menu.width).toBeLessThanOrEqual(390); expect(menu.y + menu.height).toBeLessThanOrEqual(844);
       await mobile.screenshot({ path: join(evidence, 'board-mobile.png') });
     } finally { await mobile.close(); }
     expect(errors).toEqual([]);
@@ -88,7 +90,7 @@ test('preserves unfamiliar metadata through running-product edits and restart', 
   let host = await startHost(folder);
   try {
     await page.goto(host.url); await saved(page); await node(page, note.id).click();
-    await node(page, note.id).dblclick(); await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await number(page, 'Width', 330); await number(page, 'Rotation', 30); await saved(page);
+    await node(page, note.id).dblclick(); await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await resizeTo(page, host.url, note.id, 330, 180);
     const confirmed = await board(page, host.url), result = confirmed.objects[0];
     expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed.unknownRoot).toEqual(seed.unknownRoot); expect(confirmed.participants[actor.id]).toEqual(seed.participants[actor.id]);
     expect(result.content.future).toEqual(note.content.future); expect(result.geometry.future).toEqual(note.geometry.future); expect(result.style.future).toEqual(note.style.future); expect(result.provenance.future).toEqual({ authorTrail: ['x'] });

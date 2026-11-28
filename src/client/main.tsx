@@ -5,6 +5,8 @@ import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, sh
 import { Editor, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
+import { Choices, ContextMenu, MenuItem, Separator, Swatches } from './menu';
+import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import '@xyflow/react/dist/style.css';
 import './style.css';
@@ -86,10 +88,12 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   let body;
   if (object.type === 'image') body = <img src={previews.get(assetId) ?? `/api/assets/${assetId}`} alt={object.content.text} draggable={false}/>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
+  else if (kind === 'table') body = <TableBody object={object} editing={editing}/>;
   else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
+  const outlined = kind && kind !== 'table';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...kind ? {} : { background: object.style.fill, borderColor: object.style.stroke } }}>
-      {kind && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={object.style.fill} stroke={object.style.stroke} strokeWidth={1.5}/>}
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...outlined ? {} : { background: object.style.fill, borderColor: object.style.stroke } }}>
+      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={object.style.fill} stroke={object.style.stroke} strokeWidth={1.5}/>}
       {body}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
@@ -97,6 +101,32 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   </>;
 }
 const nodeTypes = { boardObject: CanvasObject };
+/** A table's cells: each takes text after a double-click on it, and Tab moves between them while typing. */
+function TableBody({ object, editing }: { object: BoardObject; editing: boolean }) {
+  const editor = useContext(Editing), startTyping = useContext(Typing), grid = useRef<HTMLDivElement>(null), [active, setActive] = useState<[number, number]>([0, 0]);
+  const cells = readTable(object.content.text), editable = editing ? 'is-editing nodrag nopan nowheel' : '';
+  useEffect(() => {
+    const field = grid.current?.querySelector<HTMLTextAreaElement>(`[data-row="${active[0]}"][data-column="${active[1]}"] textarea`);
+    if (editing && field && document.activeElement !== field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
+  }, [editing, active]);
+  return <div ref={grid} className="table-grid" style={{ gridTemplateColumns: `repeat(${cells[0].length}, minmax(0, 1fr))` }}
+    onDoubleClick={e => { const cell = cellAt(e.target); if (cell) setActive(cell); }}
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) startTyping(id => id === object.id ? null : id); }}>
+    {cells.map((row, r) => row.map((value, c) => <div key={`${r}:${c}`} className={`table-cell ${r === 0 ? 'is-header' : ''} ${r === cells.length - 1 ? 'is-last-row' : ''} ${c === row.length - 1 ? 'is-last-column' : ''}`} data-row={r} data-column={c}>
+      <textarea value={value} readOnly={!editing} tabIndex={editing ? 0 : -1} className={`object-text ${editable}`} aria-label={`Row ${r + 1}, column ${c + 1}`} onFocus={() => setActive([r, c])}
+        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }}
+        onChange={e => editor.update(object.id, 'text', writeTable(editTable(cells, { type: 'set', row: r, column: c, text: e.target.value })))}/>
+    </div>))}
+  </div>;
+}
+/** The table cell an event happened in, as [row, column]. */
+function cellAt(target: EventTarget | null): [number, number] | undefined {
+  const cell = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-row]');
+  return cell ? [Number(cell.dataset.row), Number(cell.dataset.column)] : undefined;
+}
+const FILLS: [string, string][] = [['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], ['#ffffff', 'White'], ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist']];
+const STROKES: [string, string][] = [['#4f6357', 'Moss'], ['#26382f', 'Ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue']];
+type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number] } | { type: 'connector'; id: string } | { type: 'canvas' };
 function ShapeSvg({ kind, width, height, className, fill, stroke, strokeWidth }: { kind: ShapeKind; width: number; height: number; className?: string; fill: string; stroke: string; strokeWidth: number }) {
   const outline = shapeOutline(kind, width, height);
   return <svg className={className} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
@@ -127,14 +157,6 @@ function ShapeMenu({ onPick }: { onPick: (kind: ShapeKind) => void }) {
       </button>)}
     </div>}
   </div>;
-}
-function NumberField({ label, value, onChange, min, max, step = 1 }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }) {
-  const [draft, setDraft] = useState(String(Math.round(value * 100) / 100));
-  useEffect(() => { setDraft(String(Math.round(value * 100) / 100)); }, [value]);
-  return <label>{label}<input type="number" value={draft} min={min} max={max} step={step} onChange={e => {
-    setDraft(e.target.value); const n = Number(e.target.value);
-    if (e.target.value && Number.isFinite(n) && (min === undefined || n >= min) && (max === undefined || n <= max)) onChange(n);
-  }} onBlur={() => setDraft(String(Math.round(value * 100) / 100))}/></label>;
 }
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
 function nodesFor(board: Board, selected: string[], editing: string | null): ObjectNode[] {
@@ -169,8 +191,8 @@ function App({ editor }: { editor: Editor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
-  const live = selected.filter(id => board.objects.some(o => o.id === id)), object = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
-  const connection = board.connections.find(c => c.id === edge);
+  const live = selected.filter(id => board.objects.some(o => o.id === id));
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => { if (editor.hasUnsaved()) e.preventDefault(); };
@@ -199,7 +221,7 @@ function App({ editor }: { editor: Editor }) {
     };
   }, [editor]);
   /** Each paste of the same copy lands one step further along, so copies never hide each other. */
-  const pastes = useRef(0);
+  const pastes = useRef(0), lastClip = useRef<Clip | null>(null);
   function place(clip: Clip, step: number) {
     const { roots, missing } = editor.paste(clip, { x: 24 * step, y: 24 * step });
     if (roots.length) choose(roots);
@@ -211,7 +233,7 @@ function App({ editor }: { editor: Editor }) {
     const copy = (e: ClipboardEvent) => {
       // Text highlighted on the page keeps the browser's copy.
       if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
-      const clip = copyObjects(board, live); e.preventDefault(); pastes.current = 0;
+      const clip = copyObjects(board, live); e.preventDefault(); pastes.current = 0; lastClip.current = clip;
       e.clipboardData.setData(CLIP_TYPE, writeClip(clip));
       e.clipboardData.setData('text/plain', clip.objects.map(o => o.content.text).filter(Boolean).join('\n'));
     };
@@ -276,9 +298,71 @@ function App({ editor }: { editor: Editor }) {
       editor.reparent(id, target?.id ?? null);
     }
   }
-  function remove() { for (const id of live) editor.remove(id); choose([]); }
+  function remove(ids: string[]) { for (const id of ids) editor.remove(id); choose([]); }
+  /** Opens the menu for objects, keeping a selection the pointer is on, or selecting the object under it. */
+  function openObjectMenu(e: { preventDefault(): void; clientX: number; clientY: number; target: EventTarget | null }, id: string) {
+    e.preventDefault();
+    const ids = live.includes(id) ? live : [id];
+    choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined } });
+  }
+  /** Inserts or deletes table rows and columns; the table grows or shrinks with them so its cells keep their size. */
+  function editCells(o: BoardObject, edit: TableEdit) {
+    const cells = readTable(o.content.text), next = editTable(cells, edit), { width, height } = OBJECT_SIZE_LIMITS;
+    const clamp = (v: number, limit: { min: number; max: number }) => Math.min(limit.max, Math.max(limit.min, Math.round(v)));
+    editor.update(o.id, 'text', writeTable(next));
+    editor.update(o.id, 'geometry', { width: clamp(o.geometry.width * next[0].length / cells[0].length, width), height: clamp(o.geometry.height * next.length / cells.length, height) });
+  }
+  function objectMenu(ids: string[], cell?: [number, number]) {
+    const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
+    const colourable = objects.filter(o => !['text', 'image', 'group'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
+    const run = (action: () => void) => () => { action(); setMenu(null); };
+    /** Moves one layer, unless the neighbour it would pass is also being moved: selected objects keep their order among themselves. */
+    const step = (id: string, direction: -1 | 1) => { const order = editor.getSnapshot().board.order; if (!ids.includes(order[order.indexOf(id) + direction])) editor.layer(id, direction); };
+    const table = single && single.type === 'shape' && shapeKind(single) === 'table' && cell ? readTable(single.content.text) : undefined;
+    const name = (actor: string) => board.participants[actor]?.name ?? 'Someone';
+    return <>
+      <MenuItem onSelect={run(() => editor.arrange(ids, 'front'))}>Bring to front</MenuItem>
+      <MenuItem onSelect={run(() => [...byOrder].reverse().forEach(id => step(id, 1)))}>Bring forward</MenuItem>
+      <MenuItem onSelect={run(() => byOrder.forEach(id => step(id, -1)))}>Send backward</MenuItem>
+      <MenuItem onSelect={run(() => editor.arrange(ids, 'back'))}>Send to back</MenuItem>
+      <Separator/>
+      <MenuItem onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}>Copy</MenuItem>
+      <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
+      <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
+      {(ids.length > 1 || single?.type === 'group') && <><Separator/>
+        {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}
+        {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
+      </>}
+      {single && table && cell && <><Separator/>
+        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-row', at: cell[0] }))}>Insert row above</MenuItem>
+        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-row', at: cell[0] + 1 }))}>Insert row below</MenuItem>
+        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-column', at: cell[1] }))}>Insert column left</MenuItem>
+        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-column', at: cell[1] + 1 }))}>Insert column right</MenuItem>
+        <MenuItem disabled={table.length < 2} onSelect={run(() => editCells(single, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
+        <MenuItem disabled={table[0].length < 2} onSelect={run(() => editCells(single, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
+      </>}
+      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={FILLS} value={single?.style.fill} onSelect={fill => { for (const o of colourable) editor.update(o.id, 'style', { fill }); setMenu(null); }}/></>}
+      <Separator/>
+      <MenuItem danger onSelect={run(() => remove(ids))}>Delete</MenuItem>
+      {single && single.revision > 0 && <div className="object-attribution">
+        <time dateTime={single.provenance.createdAt} title={new Date(single.provenance.createdAt).toLocaleString()}>Created by {name(single.provenance.createdBy)}</time>
+        {(single.provenance.updatedBy !== single.provenance.createdBy || single.provenance.updatedAt !== single.provenance.createdAt) &&
+          <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
+      </div>}
+    </>;
+  }
+  function connectorMenu(id: string) {
+    const c = board.connections.find(x => x.id === id); if (!c) return null;
+    return <>
+      <Choices label="Arrow" options={[['none', 'None'], ['end', 'End'], ['both', 'Both']]} value={c.style.arrow} onSelect={arrow => editor.updateConnection(id, 'style', { arrow })}/>
+      <Swatches label="Colour" colors={STROKES} value={c.style.stroke} onSelect={stroke => editor.updateConnection(id, 'style', { stroke })}/>
+      <input className="menu-label" aria-label="Label" placeholder="Label" value={c.label} maxLength={1000} onChange={e => editor.updateConnection(id, 'label', e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') setMenu(null); }}/>
+      <Separator/>
+      <MenuItem danger onSelect={() => { editor.disconnect(id); selectEdge(null); setMenu(null); }}>Delete</MenuItem>
+    </>;
+  }
   function fit() { if (board.objects.length) void flow.current?.fitBounds(bounds(board.objects.map(o => ({ geometry: editor.absolute(o.id) }))), { padding: '14%', duration: 180 }); }
-  const arrow = connection?.style.arrow ?? 'end';
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
@@ -289,6 +373,10 @@ function App({ editor }: { editor: Editor }) {
     <section className="board-surface" aria-label="Board canvas" onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
       if (e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
+      if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+        const box = (e.target as HTMLElement).getBoundingClientRect();
+        openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
+      }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         connectionMode={ConnectionMode.Loose} edgesReconnectable deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
@@ -299,6 +387,10 @@ function App({ editor }: { editor: Editor }) {
         }}
         onNodeDoubleClick={(e, n) => { const o = n.data.object; if (typeable(o, e.target)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
+        onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
+        onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
+        onEdgeContextMenu={(e, link) => { e.preventDefault(); selectEdge(link.id); select([]); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'connector', id: link.id } }); }}
+        onPaneContextMenu={e => { if (!lastClip.current) return; e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'canvas' } }); }}
         onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }} onPaneClick={() => { select([]); selectEdge(null); }}
         onNodesChange={changes => {
           let next = live;
@@ -318,46 +410,10 @@ function App({ editor }: { editor: Editor }) {
         <input ref={picker} type="file" hidden accept={Object.keys(ASSET_TYPES).join(',')} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void addImage(file); }}/>
         <span className="separator"/><button aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></button>
       </nav>
-      {object && <aside className="properties" aria-label="Object properties">
-        <div className="properties-heading"><strong>{nameOf(object)}</strong><button className="icon-button" aria-label="Close properties" onClick={() => choose([])}><Icon name="close"/></button></div>
-        <div className="geometry-fields">
-          <NumberField label="X" value={object.geometry.x} min={-1e7} max={1e7} onChange={x => editor.update(object.id, 'geometry', { x })}/>
-          <NumberField label="Y" value={object.geometry.y} min={-1e7} max={1e7} onChange={y => editor.update(object.id, 'geometry', { y })}/>
-          <NumberField label="Width" value={object.geometry.width} {...OBJECT_SIZE_LIMITS.width} onChange={width => editor.update(object.id, 'geometry', { width })}/>
-          <NumberField label="Height" value={object.geometry.height} {...OBJECT_SIZE_LIMITS.height} onChange={height => editor.update(object.id, 'geometry', { height })}/>
-          {!isContainer(object) && <NumberField label="Rotation" value={object.geometry.rotation} step={15} min={0} max={359.99} onChange={rotation => editor.update(object.id, 'geometry', { rotation: normalizeRotation(rotation) })}/>}
-          {!['text', 'image', 'group'].includes(object.type) && <label>Fill<select aria-label="Fill" value={object.style.fill} onChange={e => editor.update(object.id, 'style', { fill: e.target.value })}>
-            <option value="#f6e8a6">Yellow</option><option value="#e2eee6">Green</option><option value="#ffffff">White</option><option value="#f5dcd6">Rose</option><option value="#dce8f5">Blue</option><option value="#f3f5f1">Mist</option>
-          </select></label>}
-        </div>
-        {object.revision > 0 && <div className="object-attribution">
-          <time dateTime={object.provenance.createdAt} title={new Date(object.provenance.createdAt).toLocaleString()}>
-            Created by {board.participants[object.provenance.createdBy].name}
-          </time>
-          {(object.provenance.updatedBy !== object.provenance.createdBy || object.provenance.updatedAt !== object.provenance.createdAt) && <time dateTime={object.provenance.updatedAt} title={new Date(object.provenance.updatedAt).toLocaleString()}>
-            Edited by {board.participants[object.provenance.updatedBy].name}
-          </time>}
-        </div>}
-        <div className="layer-tools"><button aria-label="Send backward" disabled={board.order[0] === object.id} onClick={() => editor.layer(object.id, -1)}><Icon name="backward"/>Backward</button><button aria-label="Bring forward" disabled={board.order.at(-1) === object.id} onClick={() => editor.layer(object.id, 1)}><Icon name="forward"/>Forward</button></div>
-        {object.type === 'group' && <button className="wide-action" onClick={() => { editor.ungroup(object.id); choose([]); }}><Icon name="ungroup"/>Ungroup</button>}
-        <button className="delete-object" onClick={remove}><Icon name="delete"/>Delete</button>
-      </aside>}
-      {live.length > 1 && <aside className="properties" aria-label="Selection">
-        <div className="properties-heading"><strong>{live.length} objects</strong><button className="icon-button" aria-label="Close properties" onClick={() => choose([])}><Icon name="close"/></button></div>
-        <button className="wide-action" onClick={() => { const id = editor.group(live); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); }}><Icon name="group"/>Group</button>
-        <button className="delete-object" onClick={remove}><Icon name="delete"/>Delete</button>
-      </aside>}
-      {connection && !live.length && <aside className="properties" aria-label="Connector properties">
-        <div className="properties-heading"><strong>Connector</strong><button className="icon-button" aria-label="Close properties" onClick={() => selectEdge(null)}><Icon name="close"/></button></div>
-        <div className="geometry-fields">
-          <label>Arrow<select aria-label="Arrow" value={arrow} onChange={e => editor.updateConnection(connection.id, 'style', { arrow: e.target.value })}><option value="end">End</option><option value="both">Both</option><option value="none">None</option></select></label>
-          <label>Color<select aria-label="Color" value={connection.style.stroke} onChange={e => editor.updateConnection(connection.id, 'style', { stroke: e.target.value })}>
-            {[['#4f6357', 'Moss'], ['#26382f', 'Ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue']].concat([[connection.style.stroke, 'Custom']]).filter(([v], i, all) => all.findIndex(([w]) => w === v) === i).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
-          </select></label>
-          <label className="span">Label<input aria-label="Label" value={connection.label} maxLength={1000} onChange={e => editor.updateConnection(connection.id, 'label', e.target.value)}/></label>
-        </div>
-        <button className="delete-object" onClick={() => { editor.disconnect(connection.id); selectEdge(null); }}><Icon name="delete"/>Delete</button>
-      </aside>}
+      {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
+        {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
+          <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
+      </ContextMenu>}
     </section>
   </main></Typing.Provider></Editing.Provider>;
 }
