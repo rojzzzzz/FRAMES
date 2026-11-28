@@ -59,7 +59,10 @@ it('pastes the same picture, and leaves out pictures the board does not have', a
   const other = setup();
   try { expect(other.editor.paste(clip, { x: 24, y: 24 })).toEqual({ roots: [], missing: 1 }); } finally { other.editor.dispose(); }
 });
-it('ignores clipboard text that is not a FRAMES copy', () => {
+it('ignores clipboard text that is not a valid FRAMES copy', () => {
   expect(readClip('hello')).toBeUndefined();
   expect(readClip('{"format":"something-else"}')).toBeUndefined();
+  const clip = copyObjects(setup(diagram).editor.getSnapshot().board, ['a']);
+  expect(readClip(JSON.stringify({ ...clip, objects: [{ ...clip.objects[0], geometry: undefined }] }))).toBeUndefined();
+  expect(readClip(JSON.stringify({ ...clip, connections: [{ id: 'x' }] }))).toBeUndefined();
 });

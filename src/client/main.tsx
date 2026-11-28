@@ -203,13 +203,14 @@ function App({ editor }: { editor: Editor }) {
   function place(clip: Clip, step: number) {
     const { roots, missing } = editor.paste(clip, { x: 24 * step, y: 24 * step });
     if (roots.length) choose(roots);
-    setNotice(missing ? `${missing === 1 ? 'A picture' : `${missing} pictures`} from another board could not be pasted.` : '');
+    if (missing) setNotice(`${missing === 1 ? 'A picture' : `${missing} pictures`} from another board could not be pasted.`);
   }
   useEffect(() => {
     // Typing fields keep the browser's own copy and paste.
     const typing = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly]), textarea:not([readonly])');
     const copy = (e: ClipboardEvent) => {
-      if (typing(e.target) || !live.length || !e.clipboardData) return;
+      // Text highlighted on the page keeps the browser's copy.
+      if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
       const clip = copyObjects(board, live); e.preventDefault(); pastes.current = 0;
       e.clipboardData.setData(CLIP_TYPE, writeClip(clip));
       e.clipboardData.setData('text/plain', clip.objects.map(o => o.content.text).filter(Boolean).join('\n'));

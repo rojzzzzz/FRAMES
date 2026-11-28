@@ -1,20 +1,16 @@
-import { clone, CONTAINER_TYPES, subtree, type Board, type BoardObject, type Connection } from '../domain/board';
+import { canvasGeometry, clone, CONTAINER_TYPES, isNewConnection, isNewObject, subtree, type Board, type BoardObject, type Connection } from '../domain/board';
 
+type Point = { x: number; y: number };
 /** Copied objects, with everything inside them and the connectors between them. */
 export type Clip = {
   format: 'frames-clip'; version: 1;
   objects: BoardObject[]; connections: Connection[];
   /** Canvas position of each copied top-level object, used when its container is not on the board it is pasted into. */
-  canvas: Record<string, { x: number; y: number }>;
+  canvas: Record<string, Point>;
 };
 /** The clipboard type FRAMES writes, next to plain text, so a FRAMES copy replaces any picture left on the clipboard. */
 export const CLIP_TYPE = 'application/x-frames-clip+json';
 
-function canvasPosition(board: Board, object: BoardObject) {
-  let { x, y } = object.geometry;
-  for (let parent = board.objects.find(o => o.id === object.parent); parent; parent = board.objects.find(o => o.id === parent!.parent)) { x += parent.geometry.x; y += parent.geometry.y; }
-  return { x, y };
-}
 /** Copies the objects `ids`, each once even when it sits inside another copied object, in their stacking order. */
 export function copyObjects(board: Board, ids: string[]): Clip {
   const chosen = new Set(ids.filter(id => board.objects.some(o => o.id === id)));
@@ -22,13 +18,15 @@ export function copyObjects(board: Board, ids: string[]): Clip {
   const copied = new Set(roots.flatMap(id => subtree(board, id)));
   const objects = board.order.filter(id => copied.has(id)).map(id => clone(board.objects.find(o => o.id === id)!));
   const connections = board.connections.filter(c => copied.has(c.ends.source.objectId) && copied.has(c.ends.target.objectId)).map(clone);
-  return { format: 'frames-clip', version: 1, objects, connections, canvas: Object.fromEntries(roots.map(id => [id, canvasPosition(board, board.objects.find(o => o.id === id)!)])) };
+  return { format: 'frames-clip', version: 1, objects, connections, canvas: Object.fromEntries(roots.map(id => { const { x, y } = canvasGeometry(board, id); return [id, { x, y }]; })) };
 }
 export const writeClip = (clip: Clip) => JSON.stringify(clip);
 export function readClip(text: string): Clip | undefined {
   try {
     const clip = JSON.parse(text);
-    return clip?.format === 'frames-clip' && clip.version === 1 && Array.isArray(clip.objects) && Array.isArray(clip.connections) && clip.canvas && typeof clip.canvas === 'object' ? clip : undefined;
+    const valid = clip?.format === 'frames-clip' && clip.version === 1 && Array.isArray(clip.objects) && clip.objects.every(isNewObject) &&
+      Array.isArray(clip.connections) && clip.connections.every(isNewConnection) && !!clip.canvas && typeof clip.canvas === 'object';
+    return valid ? clip : undefined;
   } catch { return undefined; }
 }
 
@@ -36,13 +34,13 @@ export function readClip(text: string): Clip | undefined {
  * New objects and connectors for pasting `clip` into `board`, moved by `offset`. A top-level object goes back into the container it was copied
  * from when that container is on the board, and onto the canvas otherwise. Pictures the board has no file for are left out and counted in `missing`.
  */
-export function pasteClip(board: Board, clip: Clip, offset: { x: number; y: number }) {
+export function pasteClip(board: Board, clip: Clip, offset: Point) {
   const has = (o: BoardObject) => o.type !== 'image' || (typeof o.content.assetId === 'string' && Object.hasOwn(board.assets, o.content.assetId));
   const kept = clip.objects.filter(has), ids = new Map<string, string>(kept.map(o => [o.id, crypto.randomUUID()])), now = new Date().toISOString();
   const fresh = { incarnation: 0, revision: 0, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
   const roots: string[] = [];
   const objects = kept.map((o): BoardObject => {
-    const copy = clone(o), id = ids.get(o.id)!, versions = Object.fromEntries(Object.keys(o.versions).map(k => [k, 0])) as BoardObject['versions'];
+    const copy = clone(o), id = ids.get(o.id)!, versions = { text: 0, geometry: 0, style: 0 };
     let parent = o.parent ? ids.get(o.parent) ?? null : null, { x, y } = copy.geometry;
     if (!o.parent || !ids.has(o.parent)) {
       roots.push(id);

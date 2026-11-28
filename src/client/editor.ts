@@ -1,4 +1,4 @@
-import { assetPath, BoardError, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 
@@ -109,12 +109,7 @@ export class Editor {
       connections: board.connections.filter(c => !gone.has(c.ends.source.objectId) && !gone.has(c.ends.target.objectId)) });
   }
   /** Canvas position of an object, adding the positions of the containers it sits in. */
-  absolute(id: string): Geometry {
-    const byId = new Map(this.state.board.objects.map(o => [o.id, o])), object = byId.get(id)!;
-    let { x, y } = object.geometry;
-    for (let parent = object.parent; parent; parent = byId.get(parent)?.parent) { x += byId.get(parent)!.geometry.x; y += byId.get(parent)!.geometry.y; }
-    return { ...object.geometry, x, y };
-  }
+  absolute(id: string): Geometry { return canvasGeometry(this.state.board, id); }
   /** Moves an object into a container (or onto the canvas with `null`) without moving it on screen. */
   reparent(id: string, parent: string | null) {
     const board = this.state.board, object = board.objects.find(o => o.id === id);
