@@ -13,6 +13,9 @@ Never work on `main` directly. For every task:
 
 ## Agent skills
 
+### Implementing tasks
+Every task that changes code goes through the `implement` skill, test-first with the `tdd` skill (Matt Pocock's skills). Do not skip them for small fixes.
+
 ### Kanvas
 Plan and track work on the Kanvas board; follow `.agents/skills/kanvas/SKILL.md`.
 
