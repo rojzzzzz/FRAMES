@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
+import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReactFlow, Background, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
+import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
@@ -19,9 +19,13 @@ const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) 
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
 const previews = new Map<string, string>();
-type IconName = 'note' | 'text' | 'shape' | 'image' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate';
+type IconName = 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate';
 function Icon({ name }: { name: IconName }) {
   const paths = {
+    select: <path d="m5 3 14 10-7 1-3 7z"/>,
+    hand: <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.6l-3.6-5a1.6 1.6 0 0 1 2.5-2z"/>,
+    pen: <path d="m4 20 1-5L16 4a2.8 2.8 0 0 1 4 4L9 19zM14 6l4 4M5 15l4 4"/>,
+    stickers: <><path d="M13 21H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v5z"/><path d="M13 21v-5a3 3 0 0 1 3-3h5M8 8h.01M16 8h.01M8 13c1 1.3 2.5 1.6 4 .8"/></>,
     note: <><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h4M8 12h8M8 16h5"/></>,
     text: <><path d="M4 4h16M12 4v16M8 20h8M4 4v4M20 4v4"/></>,
     shape: <rect x="4" y="4" width="16" height="16" rx="3"/>,
@@ -133,29 +137,72 @@ function ShapeSvg({ kind, width, height, className, fill, stroke, strokeWidth }:
     <path d={outline.body}/>{outline.details && <path d={outline.details} fill="none"/>}
   </svg>;
 }
+const BOARD_TOOLS = [
+  { id: 'select', label: 'Select', key: 'V' },
+  { id: 'hand', label: 'Hand', key: 'H' },
+  { id: 'text', label: 'Text', key: 'T' },
+  { id: 'section', label: 'Section', key: 'S' },
+  { id: 'note', label: 'Note', key: 'N' },
+  { id: 'pen', label: 'Pen', key: 'P' },
+  { id: 'shape', label: 'Shape', key: 'R' },
+  { id: 'stickers', label: 'Stickers', key: 'E' },
+  { id: 'image', label: 'Image', key: 'I' },
+] as const;
+type BoardTool = typeof BOARD_TOOLS[number]['id'];
+type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'stickers'>;
+const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
 const MENU_COLUMNS = 5;
 /** The Shape tool: a grid of every kind, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
-function ShapeMenu({ onPick }: { onPick: (kind: ShapeKind) => void }) {
-  const [open, setOpen] = useState(false), tool = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null);
+function ShapeMenu({ open, onClose, onPick, trigger }: { open: boolean; onClose: () => void; onPick: (kind: ShapeKind) => void; trigger: ReactNode }) {
+  const tool = useRef<HTMLDivElement>(null);
+  const restoreFocus = () => tool.current?.querySelector('button')?.focus();
   useEffect(() => {
     if (!open) return;
-    const outside = (e: PointerEvent) => { if (!tool.current?.contains(e.target as Element)) setOpen(false); };
+    const outside = (e: PointerEvent) => { if (!tool.current?.contains(e.target as Element)) onClose(); };
     document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
-  }, [open]);
+  }, [open, onClose]);
   function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
     const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: MENU_COLUMNS, ArrowUp: -MENU_COLUMNS } as Record<string, number>)[e.key];
-    if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); toggle.current?.focus(); }
-    else if (e.key === 'Tab') setOpen(false);
+    if (e.key === 'Escape') { e.stopPropagation(); onClose(); restoreFocus(); }
+    else if (e.key === 'Tab') { restoreFocus(); onClose(); }
     else if (step) { e.preventDefault(); items[Math.min(items.length - 1, Math.max(0, at + step))]?.focus(); }
   }
-  return <div className="shape-tool" ref={tool}>
-    <button ref={toggle} aria-label="Shape" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}><Icon name="shape"/><span className="tool-label">Shape</span></button>
-    {open && <div className="shape-menu" role="menu" aria-label="Shapes" onKeyDown={keys}>
-      {SHAPE_PICKER.map((kind, i) => <button key={kind.id} role="menuitem" aria-label={kind.name} tabIndex={i === 0 ? 0 : -1} autoFocus={i === 0} onClick={() => { setOpen(false); onPick(kind.id); }}>
+  return <div ref={tool}>
+    {trigger}
+    {open && <div className="shape-menu" role="menu" aria-label="Shapes" {...{ focusgroup: 'none' }} onKeyDown={keys}>
+      {SHAPE_PICKER.map((kind, i) => <button key={kind.id} role="menuitem" aria-label={kind.name} tabIndex={-1} autoFocus={i === 0} onClick={() => onPick(kind.id)}>
         <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>
       </button>)}
     </div>}
+  </div>;
+}
+function BoardToolbar({ mode, shapeOpen, onTool, onCloseShapes, onPickShape }: {
+  mode: BoardMode; shapeOpen: boolean; onTool: (tool: BoardTool) => void; onCloseShapes: () => void; onPickShape: (kind: ShapeKind) => void;
+}) {
+  const [tabTool, setTabTool] = useState<BoardTool>('select');
+  function moveToolbarFocus(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    if (nativeToolbarFocus || !target.matches('[data-board-tool]')) return;
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-board-tool]'));
+    const index = buttons.findIndex(button => button === target);
+    const direction = getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1;
+    const next = {
+      ArrowLeft: (index + buttons.length - direction) % buttons.length,
+      ArrowRight: (index + buttons.length + direction) % buttons.length,
+      Home: 0, End: buttons.length - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault(); buttons[next]?.focus();
+  }
+  return <div className="board-tools" role="toolbar" aria-label="Board tools" {...{ focusgroup: 'toolbar wrap' }} onKeyDown={moveToolbarFocus}>
+    {BOARD_TOOLS.map(({ id, label, key }) => {
+      const isMode = id === 'select' || id === 'hand' || id === 'pen' || id === 'stickers';
+      const trigger = <button key={id} type="button" data-board-tool={id} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={key}
+        aria-pressed={isMode ? mode === id : undefined} aria-haspopup={id === 'shape' ? 'menu' : undefined} aria-expanded={id === 'shape' ? shapeOpen : undefined}
+        tabIndex={nativeToolbarFocus || tabTool === id ? 0 : -1} onFocus={() => setTabTool(id)} onClick={() => onTool(id)}><Icon name={id}/></button>;
+      return id === 'shape' ? <ShapeMenu key={id} trigger={trigger} open={shapeOpen} onClose={onCloseShapes} onPick={onPickShape}/> : trigger;
+    })}
   </div>;
 }
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
@@ -190,10 +237,35 @@ const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries
 function App({ editor }: { editor: Editor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
+  const [mode, setMode] = useState<BoardMode>('select');
+  const [shapeOpen, setShapeOpen] = useState(false);
+  const closeShapes = useCallback(() => setShapeOpen(false), []);
+  const isSelecting = mode === 'select';
+  const boardPointers = useRef(new Set<number>());
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
+  function setBoardMode(next: BoardMode) {
+    setMode(next);
+    if (next !== 'select') {
+      select([]); selectEdge(null); startTyping(null);
+    }
+  }
+  function runTool(id: BoardTool) {
+    setMenu(null);
+    if (id === 'shape') {
+      setShapeOpen(open => !open);
+      return;
+    }
+    closeShapes();
+    switch (id) {
+      case 'select': case 'hand': case 'pen': case 'stickers': setBoardMode(id); break;
+      case 'note': case 'text': setBoardMode('select'); add(id); break;
+      case 'section': setBoardMode('select'); section(); break;
+      case 'image': picker.current?.click(); break;
+    }
+  }
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => { if (editor.hasUnsaved()) e.preventDefault(); };
     const controller = new AbortController();
@@ -220,6 +292,18 @@ function App({ editor }: { editor: Editor }) {
       editor.dispose();
     };
   }, [editor]);
+  useEffect(() => {
+    const release = (e: PointerEvent) => { boardPointers.current.delete(e.pointerId); };
+    const clear = () => boardPointers.current.clear();
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      window.removeEventListener('blur', clear);
+    };
+  }, []);
   /** Each paste of the same copy lands one step further along, so copies never hide each other. */
   const pastes = useRef(0), lastClip = useRef<Clip | null>(null);
   function place(clip: Clip, step: number) {
@@ -244,12 +328,19 @@ function App({ editor }: { editor: Editor }) {
       const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
       if (files.length) { e.preventDefault(); for (const file of files) void addImage(file); }
     };
-    const duplicate = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'd' || typing(e.target) || !live.length) return;
-      e.preventDefault(); place(copyObjects(board, live), 1);
+    const keys = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === 'd' && live.length) {
+        e.preventDefault(); place(copyObjects(board, live), 1);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && !boardPointers.current.size) {
+        const shortcut = BOARD_TOOLS.find(tool => tool.key.toLowerCase() === key);
+        if (shortcut) { e.preventDefault(); runTool(shortcut.id); }
+        else if (key === 'escape' && !isSelecting) runTool('select');
+      }
     };
-    window.addEventListener('copy', copy); window.addEventListener('paste', paste); window.addEventListener('keydown', duplicate);
-    return () => { window.removeEventListener('copy', copy); window.removeEventListener('paste', paste); window.removeEventListener('keydown', duplicate); };
+    window.addEventListener('copy', copy); window.addEventListener('paste', paste); window.addEventListener('keydown', keys);
+    return () => { window.removeEventListener('copy', copy); window.removeEventListener('paste', paste); window.removeEventListener('keydown', keys); };
   });
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
   function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
@@ -370,28 +461,31 @@ function App({ editor }: { editor: Editor }) {
     </div></header>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
-    <section className="board-surface" aria-label="Board canvas" onKeyDown={e => {
+    <section className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => { boardPointers.current.add(e.pointerId); }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
-      if (e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
+      if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
       if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
         const box = (e.target as HTMLElement).getBoundingClientRect();
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
-        connectionMode={ConnectionMode.Loose} edgesReconnectable deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
+        className={mode === 'hand' ? 'hand-tool' : undefined} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
+        nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
+        connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
         onReconnect={(old, c) => {
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (typeable(o, e.target)) startTyping(o.id); }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && typeable(o, e.target)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
         onEdgeContextMenu={(e, link) => { e.preventDefault(); selectEdge(link.id); select([]); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'connector', id: link.id } }); }}
         onPaneContextMenu={e => { if (!lastClip.current) return; e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'canvas' } }); }}
-        onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }} onPaneClick={() => { select([]); selectEdge(null); }}
+        onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }}
+        onPaneClick={() => { select([]); selectEdge(null); }}
         onNodesChange={changes => {
           let next = live;
           for (const c of changes) {
@@ -400,16 +494,17 @@ function App({ editor }: { editor: Editor }) {
           }
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
-        <Background color="#d5dbd2" gap={24}/><Controls showInteractive={false} showFitView={false}/>
+        <Background color="#d5dbd2" gap={24}/>
+        <Controls showInteractive={false} showFitView={false}>
+          <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
+        </Controls>
       </ReactFlow>
-      <nav className="creation-tools" aria-label="Create objects">
-        {(['note', 'text'] as const).map(type => <button key={type} aria-label={names[type]} onClick={() => add(type)}><Icon name={type}/><span className="tool-label">{names[type]}</span></button>)}
-        <ShapeMenu onPick={kind => add('shape', kind)}/>
-        <button aria-label="Image" onClick={() => picker.current?.click()}><Icon name="image"/><span className="tool-label">Image</span></button>
-        <button aria-label="Section" onClick={section}><Icon name="section"/><span className="tool-label">Section</span></button>
-        <input ref={picker} type="file" hidden accept={Object.keys(ASSET_TYPES).join(',')} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void addImage(file); }}/>
-        <span className="separator"/><button aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></button>
-      </nav>
+      <BoardToolbar mode={mode} shapeOpen={shapeOpen} onTool={runTool} onCloseShapes={closeShapes}
+        onPickShape={kind => { closeShapes(); setBoardMode('select'); add('shape', kind); }}/>
+      <input ref={picker} type="file" hidden accept={Object.keys(ASSET_TYPES).join(',')} onChange={e => {
+        const file = e.target.files?.[0]; e.target.value = '';
+        if (file) { setBoardMode('select'); void addImage(file); }
+      }}/>
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
