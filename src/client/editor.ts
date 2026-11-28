@@ -73,8 +73,10 @@ export class Editor {
   update(id: string, field: Field, value: unknown) {
     this.changed({ ...this.state.board, objects: this.state.board.objects.map(o => o.id === id ? setLocal(o, field, value) : o) });
   }
-  add(object: BoardObject) {
-    this.changed({ ...this.state.board, objects: [...this.state.board.objects, object], order: [...this.state.board.order, object.id] });
+  /** Adds an object in front, or at `index` in the back-to-front order. */
+  add(object: BoardObject, index = this.state.board.order.length) {
+    const order = [...this.state.board.order]; order.splice(index, 0, object.id);
+    this.changed({ ...this.state.board, objects: [...this.state.board.objects, object], order });
   }
   /** Removes an object together with its contents and every connector attached to them. */
   remove(id: string) {
@@ -100,14 +102,14 @@ export class Editor {
     }
     this.changed({ ...board, order, objects: board.objects.map(o => o.id === id ? { ...o, parent, geometry: { ...o.geometry, x: own.x - origin.x, y: own.y - origin.y } } : o) });
   }
-  /** Wraps objects that share a container in a new group placed behind them. Returns the group's ID. */
-  group(ids: string[]): string | undefined {
+  /** Wraps objects that share a container in a new group or section placed behind them. Returns its ID. */
+  group(ids: string[], type: 'group' | 'section' = 'group'): string | undefined {
     const board = this.state.board, members = board.objects.filter(o => ids.includes(o.id));
     const parent = members[0]?.parent ?? null;
     if (!members.length || members.some(o => (o.parent ?? null) !== parent)) return undefined;
-    const box = bounds(members), padding = 24, id = crypto.randomUUID();
-    const geometry = { x: box.x - padding, y: box.y - padding, width: box.width + padding * 2, height: box.height + padding * 2, rotation: 0 };
-    const container = newObject(board, id, 'group', geometry, parent);
+    const box = bounds(members), padding = 24, top = type === 'section' ? 56 : padding, id = crypto.randomUUID();
+    const geometry = { x: box.x - padding, y: box.y - top, width: box.width + padding * 2, height: box.height + padding + top, rotation: 0 };
+    const container = newObject(board, id, type, geometry, parent);
     const first = Math.min(...members.map(o => board.order.indexOf(o.id))), order = [...board.order];
     order.splice(first, 0, id);
     this.changed({ ...board, order, objects: [...board.objects.map(o => ids.includes(o.id) ? { ...o, parent: id, geometry: { ...o.geometry, x: o.geometry.x - geometry.x, y: o.geometry.y - geometry.y } } : o), container] });
@@ -127,6 +129,9 @@ export class Editor {
       incarnation: 0, revision: 0, versions: { ends: 0, label: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
     this.changed({ ...board, connections: [...board.connections, connection] });
     return id;
+  }
+  disconnect(id: string) {
+    this.changed({ ...this.state.board, connections: this.state.board.connections.filter(c => c.id !== id) });
   }
   updateConnection(id: string, field: ConnectionField, value: unknown) {
     this.changed({ ...this.state.board, connections: this.state.board.connections.map(c => c.id === id ? setConnectionLocal(c, field, value) : c) });

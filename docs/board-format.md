@@ -23,7 +23,8 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `ownerId`, `participants` | Persistent actor identities and attribution; the initial solo actor is Host |
 | `objects` | Addressable semantic board objects |
 | `order` | Object IDs, back to front; contains every active object exactly once |
-| `connections`, `assets` | Reserved structured collections retained by this slice for later connections/assets |
+| `connections` | Connectors between objects, back to front |
+| `assets` | Original image files the board references, keyed by content hash |
 | `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
 | `history` | Ordered, attributed semantic changes |
 | `extensions` | Integration metadata |
@@ -51,9 +52,49 @@ Unfamiliar fields are retained at the root and inside objects, content, geometry
 }
 ```
 
-Initial types are `note`, `text` and `shape`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields.
+Types are `note`, `text`, `shape`, `image`, `group` and `section`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields.
 
 Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
+
+## Groups and sections
+
+`group` and `section` objects are containers. Any object may set `parent` to a container's ID; containers may nest. A missing or `null` parent means the object sits directly on the canvas. A contained object's `x`/`y` are relative to its container's top-left corner, so moving a container changes only the container. Container rotation is kept but does not rotate its contents; the editor does not offer it. The authority rejects a parent that is missing, is not a container or would create a cycle, and rejects removing a container that still holds objects. `parent` has its own field revision; objects saved before containers existed have neither, and their parent revision is their `incarnation`.
+
+A section's `content.text` is its title. Groups have no text.
+
+## Connectors
+
+```json
+{
+  "id": "connector-example",
+  "ends": {
+    "source": { "objectId": "object-a", "handle": "right" },
+    "target": { "objectId": "object-b", "handle": "left" }
+  },
+  "label": "depends on",
+  "style": { "stroke": "#4f6357", "arrow": "end" },
+  "incarnation": 3, "revision": 3,
+  "versions": { "ends": 3, "label": 3, "style": 3 },
+  "provenance": { "createdBy": "…", "createdAt": "…", "updatedBy": "…", "updatedAt": "…" }
+}
+```
+
+A connector binds to object identities and a side (`top`, `right`, `bottom`, `left`), never to coordinates, so it follows its objects as they move. `arrow` is `none`, `end` or `both`; labels hold up to 1,000 characters. `ends`, `label` and `style` have separate field revisions. Every connector must join two different objects on the board: removing an object requires removing its connectors in the same change. Connectors and objects share one identity and tombstone space. Connectors attach to the sides of an object's unrotated box.
+
+## Images and assets
+
+An `image` object names its file in `content.assetId`. The file lives at `.frames/assets/<sha256>.<ext>` with its original bytes:
+
+```json
+"assets": {
+  "<sha256>": { "id": "<sha256>", "mediaType": "image/png", "size": 48213, "name": "diagram.png",
+    "path": "assets/<sha256>.png", "provenance": { "createdBy": "…", "createdAt": "…" } }
+}
+```
+
+The ID is the SHA-256 of the bytes, so identical images share one file and an asset's identity never changes. `path` is relative to `.frames` and is derived from the ID and type; `name` keeps only the file name, never the folder it came from. Accepted types are PNG, JPEG, GIF, WebP and SVG, up to 25 MB.
+
+`POST /api/assets` takes the raw bytes with the image's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`, stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board only through an `asset` command, usually in the same change that creates the image. The host checks that the file is present with the recorded size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset; SVG files are served sandboxed so they cannot run as pages.
 
 ## Commands and history
 
@@ -62,13 +103,17 @@ Object identities are stable across saves and restarts. `incarnation` identifies
 | Command | Payload |
 | --- | --- |
 | `create` | New semantic `object` |
-| `set` | `objectId`, `field` (`text`, `geometry`, `style`), `value`, `expected` field revision, `incarnation` |
+| `set` | `objectId`, `field` (`text`, `geometry`, `style`, `parent`), `value`, `expected` field revision, `incarnation` |
 | `delete` | `objectId`, `expected` object revision, `incarnation` |
 | `order` | Complete back-to-front `order`, `expected` order revision |
+| `asset` | Uploaded `asset` (`id`, `mediaType`, `size`, `name`); a no-op when already registered |
+| `connect` | New `connection` (`id`, `ends`, `label`, `style`) |
+| `set-connection` | `connectionId`, `field` (`ends`, `label`, `style`), `value`, `expected` field revision, `incarnation` |
+| `disconnect` | `connectionId`, `expected` connector revision, `incarnation` |
 
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns its confirmed state without applying again, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries, while preserving edits typed during an in-flight save.
 
-Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object/field/order targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field and asset targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
 
 Batch atomicity in this initial solo slice ensures that a resize/layer gesture is not saved halfway when a precondition fails. The proof's selective conflict/undo behavior remains the basis for later agent-specific operations; this slice does not expose agent tasks or claim to deliver F14/F15.
 
