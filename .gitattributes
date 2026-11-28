@@ -1,0 +1,5 @@
+# Preserve original bytes in fixtures, evidence, assets and portable archives.
+**/fixtures/** -text
+**/evidence/** -text
+**/assets/** -text
+*.frames -text
