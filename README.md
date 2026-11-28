@@ -67,6 +67,8 @@ npm run test:all
 
 This builds the application, runs domain/storage/editor/Windows-launcher tests and drives the running product in Microsoft Edge. Browser tests create projects under `.scratch/product-tests`, use automatically assigned ports and stop their own hosts. They cover creation, direct editing, movement, rotated resizing, rotation, layer changes, save-state transitions, failure/retry, metadata preservation and real process restart. Desktop/mobile screenshots and a saved board are under [docs/evidence/F04](docs/evidence/F04).
 
+On Windows, the launcher tests run the repository's `frames.cmd` and verify object attribution and timestamps through the host across a restart. The default-browser check needs an interactive Windows desktop and a browser that exposes its tabs through Windows UI Automation, such as Chrome or Edge. It opens and closes the tab for its temporary board.
+
 ```powershell
 npm pack
 ```
