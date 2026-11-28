@@ -7,7 +7,7 @@ const actor = { id: 'host-1', name: 'Host', kind: 'human' as const, extensions: 
 const fresh = () => createBoard('Project café', actor);
 describe('versioned semantic document', () => {
   it('preserves extension metadata and original identity while journaling content, transforms and layers', () => {
-    const base = fresh(); base.extensions = { vendor: { future: [null, 0, false, 'ñ'] } }; base.unknownTop = { keep: true }; base.assets = { original: { file: 'assets/original.bin', future: 7 } };
+    const base = fresh(); base.extensions = { vendor: { future: [null, 0, false, 'ñ'] } }; base.unknownTop = { keep: true }; const sha = 'b'.repeat(64); base.assets = { [sha]: { id: sha, mediaType: 'image/png', size: 9, name: 'original.png', path: `assets/${sha}.png`, provenance: { createdBy: actor.id, createdAt: base.createdAt }, future: 7 } };
     const note = object('note-1'); note.content.future = { citation: 'preserve' }; note.geometry.future = [1, 2]; note.style.future = { token: 'warm' }; note.provenance = { unknownCreatorMetadata: { origin: 9 } };
     let board = applyRequest(base, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id);
     const original = clone(board.objects[0]);

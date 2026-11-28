@@ -10,6 +10,27 @@ const link = (id: string, source: string, target: string) => ({
 });
 const twoNotes = () => apply(createBoard('Diagram', actor), { type: 'create', object: object('a') }, { type: 'create', object: object('b') });
 
+describe('image assets', () => {
+  const sha = 'a'.repeat(64);
+  const asset = { id: sha, mediaType: 'image/png', size: 68, name: 'C:\\Users\\someone\\Desktop\\diagram.png' };
+  const image = { ...object('image', 'image'), content: { text: 'Architecture', assetId: sha } };
+  it('registers an asset with a portable relative reference that images can use', () => {
+    const board = parseBoard(serializeBoard(apply(createBoard('Diagram', actor), { type: 'asset', asset: { ...asset, future: true } }, { type: 'create', object: image })));
+    expect(board.assets[sha]).toEqual({ id: sha, mediaType: 'image/png', size: 68, name: 'diagram.png', path: `assets/${sha}.png`, future: true, provenance: { createdBy: actor.id, createdAt: board.updatedAt } });
+    expect(board.objects[0].content).toEqual({ text: 'Architecture', assetId: sha });
+    expect(apply(board, { type: 'asset', asset })).toMatchObject({ assets: board.assets });
+  });
+  it('rejects images without a registered asset and assets that are not portable images', () => {
+    expect(() => apply(createBoard('Diagram', actor), { type: 'create', object: image })).toThrow('image');
+    for (const bad of [{ ...asset, id: 'not-a-hash' }, { ...asset, mediaType: 'text/html' }, { ...asset, size: -1 }, { ...asset, path: 'C:/elsewhere.png' }]) {
+      expect(() => apply(createBoard('Diagram', actor), { type: 'asset', asset: bad })).toThrow();
+    }
+    const damaged = JSON.parse(serializeBoard(apply(createBoard('Diagram', actor), { type: 'asset', asset })));
+    damaged.assets[sha].path = 'C:\\Users\\someone\\board\\asset.png';
+    expect(() => parseBoard(JSON.stringify(damaged))).toThrow();
+  });
+});
+
 describe('groups and sections', () => {
   const container = (id: string, type: 'group' | 'section', parent?: string) => ({ ...object(id, type), ...(parent ? { parent } : {}) });
   const nested = () => apply(createBoard('Diagram', actor),
