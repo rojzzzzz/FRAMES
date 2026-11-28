@@ -10,6 +10,40 @@ const link = (id: string, source: string, target: string) => ({
 });
 const twoNotes = () => apply(createBoard('Diagram', actor), { type: 'create', object: object('a') }, { type: 'create', object: object('b') });
 
+describe('groups and sections', () => {
+  const container = (id: string, type: 'group' | 'section', parent?: string) => ({ ...object(id, type), ...(parent ? { parent } : {}) });
+  const nested = () => apply(createBoard('Diagram', actor),
+    { type: 'create', object: container('section', 'section') },
+    { type: 'create', object: container('group', 'group', 'section') },
+    { type: 'create', object: { ...object('note'), parent: 'group' } });
+  it('nests objects in groups inside sections and keeps the structure after reopening', () => {
+    const board = parseBoard(serializeBoard(nested()));
+    expect(board.objects.map(o => [o.id, o.parent ?? null])).toEqual([['section', null], ['group', 'section'], ['note', 'group']]);
+    const note = board.objects.find(o => o.id === 'note')!;
+    const moved = apply(board, { type: 'set', objectId: 'note', field: 'parent', value: 'section', expected: note.versions.parent, incarnation: note.incarnation });
+    expect(moved.objects.find(o => o.id === 'note')).toMatchObject({ parent: 'section', provenance: { updatedBy: actor.id } });
+    const out = apply(moved, { type: 'set', objectId: 'note', field: 'parent', value: null, expected: moved.revision, incarnation: note.incarnation });
+    expect(out.objects.find(o => o.id === 'note')!.parent).toBeNull();
+  });
+  it('only places objects in existing containers without cycles or orphans', () => {
+    const board = nested(), at = (id: string) => board.objects.find(o => o.id === id)!;
+    const parent = (objectId: string, value: unknown) => ({ type: 'set' as const, objectId, field: 'parent' as const, value, expected: at(objectId).versions.parent, incarnation: at(objectId).incarnation });
+    expect(() => apply(board, parent('group', 'note'))).toThrow('group or section');
+    expect(() => apply(board, parent('section', 'group'))).toThrow('group or section');
+    expect(() => apply(board, parent('note', 'missing'))).toThrow('group or section');
+    expect(() => apply(board, { type: 'delete', objectId: 'group', expected: at('group').revision, incarnation: at('group').incarnation })).toThrow('group or section');
+    const ungrouped = apply(board, parent('note', 'section'), { type: 'delete', objectId: 'group', expected: at('group').revision, incarnation: at('group').incarnation });
+    expect(ungrouped.objects.map(o => o.id)).toEqual(['section', 'note']);
+  });
+  it('reads earlier boards without container fields as top-level objects', () => {
+    const board = apply(createBoard('Diagram', actor), { type: 'create', object: object('note') }), legacy = JSON.parse(serializeBoard(board));
+    delete legacy.objects[0].versions.parent; delete legacy.objects[0].parent;
+    const reopened = parseBoard(JSON.stringify(legacy)), note = reopened.objects[0];
+    const grouped = apply(reopened, { type: 'create', object: container('group', 'group') }, { type: 'set', objectId: 'note', field: 'parent', value: 'group', expected: note.incarnation, incarnation: note.incarnation });
+    expect(grouped.objects.find(o => o.id === 'note')!.parent).toBe('group');
+  });
+});
+
 describe('connectors', () => {
   it('binds a connector to object identities so it survives moves and reopening', () => {
     let board = apply(twoNotes(), { type: 'connect', connection: { ...link('a-b', 'a', 'b'), future: { keep: 1 } } });
