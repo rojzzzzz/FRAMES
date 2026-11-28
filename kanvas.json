@@ -230,7 +230,7 @@
     {
       "id": "WB-03",
       "title": "[F07] Join and edit through a Tailscale Funnel link",
-      "state": "proposed",
+      "state": "todo",
       "group": "WB",
       "deps": ["WB-02"],
       "at": "2026-11-27T05:54:15Z",
@@ -611,12 +611,28 @@
     {
       "id": "WB-07",
       "title": "Move any object by dragging it; edit text on double-click",
-      "state": "proposed",
+      "state": "done",
       "group": "WB",
       "deps": ["WB-01"],
       "at": "2026-11-28T16:59:27Z",
       "by": "claude-code",
-      "desc": "Pressing anywhere on a note, shape, text, image, group or section and dragging moves it, including images inside a section. The grip bar goes. Double-click a note, shape or text (or a section title) to type; Escape or clicking away ends editing.\n\nDone when: every object type moves by its body, an image inside a section can be dragged out and back, and text editing only starts on double-click."
+      "desc": "Pressing anywhere on a note, shape, text, image, group or section and dragging moves it, including images inside a section. The grip bar goes. Double-click a note, shape or text (or a section title) to type; Escape or clicking away ends editing.\n\nDone when: every object type moves by its body, an image inside a section can be dragged out and back, and text editing only starts on double-click.",
+      "notes": [
+        {
+          "at": "2026-11-28T17:04:11Z",
+          "by": "claude-code",
+          "text": "Plan: make every object body a drag handle (remove the grip bar), let images inside sections drag out and back, and gate text editing behind double-click with Escape/click-away to end."
+        },
+        {
+          "at": "2026-11-28T17:34:20Z",
+          "by": "claude-code",
+          "text": "Every object now moves when you press anywhere on it and drag. The grip bar is gone. Text is typed only after a double-click. Merged in PR #33.\n- Try it: drag a note, shape, text, image, group or section by its middle. Drag an image out of a section and back in; it leaves the section and rejoins it.\n- Double-click a note, shape or text to type. For a section, double-click its title. Escape or clicking away stops typing. Enter on a focused object also starts typing.\n- New notes, shapes and text still open ready to type.\n- To decide: double-clicking an image or a group does nothing for now.\nVerified with a new browser test for each of these, plus the full suite."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T17:04:11Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "WB-08",
@@ -641,12 +657,28 @@
     {
       "id": "WB-10",
       "title": "Shape library: 13 shapes",
-      "state": "proposed",
+      "state": "review",
       "group": "WB",
       "deps": ["WB-01"],
       "at": "2026-11-28T16:59:27Z",
       "by": "claude-code",
-      "desc": "Choosing Shape opens a grid of: rectangle, circle, pill, diamond, rounded square, hexagon, parallelogram, cylinder, horizontal cylinder, document, cloud, person and table. Each draws as a crisp outline that stretches with resize, holds text and takes connectors. The kind is saved with the board.\n\nDone when: all 13 can be placed, resized, labelled, connected and reopen after a restart."
+      "desc": "Choosing Shape opens a grid of: rectangle, circle, pill, diamond, rounded square, hexagon, parallelogram, cylinder, horizontal cylinder, document, cloud, person and table. Each draws as a crisp outline that stretches with resize, holds text and takes connectors. The kind is saved with the board.\n\nDone when: all 13 can be placed, resized, labelled, connected and reopen after a restart.",
+      "notes": [
+        {
+          "at": "2026-11-28T17:43:25Z",
+          "by": "claude-code",
+          "text": "Plan: add a shape kind to the domain shape object, a 13-shape picker in the client, SVG outlines that stretch with the node, tests first."
+        },
+        {
+          "at": "2026-11-28T18:02:44Z",
+          "by": "claude-code",
+          "text": "Shape now opens a grid of all 13 shapes. Each one draws as a crisp outline that stretches with resize, holds centered text and takes connectors. The kind is saved with the board and comes back after a restart. Merged in PR #34.\n- To try it: click Shape, pick a shape (arrow keys and Enter also work), type, resize, connect, then restart FRAMES.\n- Shapes that already existed keep their rounded-square look. A new circle or rounded square starts square.\n- Known limit: connectors attach to the four sides of the object's box. On a parallelogram, cloud or document the arrow can stop a few pixels short of the outline.\n- Verified: an outline unit test, plus a browser test that places, resizes, labels and connects all 13 shapes, restarts the host and checks they reopen. The full suites pass. Restart tests sometimes fail with the Windows host-lock error tracked in FN-12, and pass on rerun."
+        }
+      ],
+      "started": {
+        "at": "2026-11-28T17:43:25Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "WB-11",
@@ -687,6 +719,15 @@
       "at": "2026-11-28T16:59:27Z",
       "by": "claude-code",
       "desc": "A section is a rounded, thinly outlined area with a faint fill, and its title sits just above its top-left corner rather than inside a header bar. Double-click the title to rename. Dragging the title or the empty inside moves the section.\n\nDone when: sections match that look on desktop and phone and still hold, move and save their contents."
+    },
+    {
+      "id": "FN-12",
+      "title": "Stop the host lock from failing to start on Windows",
+      "state": "proposed",
+      "group": "FN",
+      "at": "2026-11-28T17:34:21Z",
+      "by": "claude-code",
+      "desc": "About 1 in 13 browser test runs, the host fails to start on Windows with \"EPERM: operation not permitted, rename server.lock.pending -> server.lock\". It already retries 8 times. Done when the host starts reliably over 50 back-to-back starts, or the failure gives a clear message and a retry."
     }
   ]
 }
