@@ -1,20 +1,17 @@
-import type { BoardObject } from '../domain/board';
+import type { ShapeKind } from '../domain/board';
 
-/** The shapes the Shape picker offers, in picker order, with the size of their picker icon. A shape object names its kind in `content.shape`. */
-export const SHAPE_KINDS = [
-  { id: 'rectangle', name: 'Rectangle', icon: [30, 20] }, { id: 'circle', name: 'Circle', icon: [22, 22] }, { id: 'pill', name: 'Pill', icon: [32, 16] },
-  { id: 'diamond', name: 'Diamond', icon: [28, 22] }, { id: 'rounded', name: 'Rounded square', icon: [22, 22] }, { id: 'hexagon', name: 'Hexagon', icon: [28, 22] },
-  { id: 'parallelogram', name: 'Parallelogram', icon: [30, 20] }, { id: 'cylinder', name: 'Cylinder', icon: [22, 24] }, { id: 'horizontal-cylinder', name: 'Horizontal cylinder', icon: [30, 20] },
-  { id: 'document', name: 'Document', icon: [28, 22] }, { id: 'cloud', name: 'Cloud', icon: [30, 22] }, { id: 'person', name: 'Person', icon: [22, 24] }, { id: 'table', name: 'Table', icon: [28, 22] }
-] as const;
-export type ShapeKind = typeof SHAPE_KINDS[number]['id'];
-const known = new Set<string>(SHAPE_KINDS.map(k => k.id));
-
-/** Shapes saved before the library, or of a kind this version does not know, draw as rectangles. */
-export function shapeKind(object: Pick<BoardObject, 'content'>): ShapeKind {
-  const kind = object.content.shape;
-  return typeof kind === 'string' && known.has(kind) ? kind as ShapeKind : 'rectangle';
-}
+type Size = { width: number; height: number };
+const icon = (width: number, height: number): Size => ({ width, height });
+/** The Shape picker, in the board's kind order, with each kind's name and icon size. */
+export const SHAPE_PICKER: readonly { id: ShapeKind; name: string; icon: Size }[] = [
+  { id: 'rectangle', name: 'Rectangle', icon: icon(30, 20) }, { id: 'circle', name: 'Circle', icon: icon(22, 22) }, { id: 'pill', name: 'Pill', icon: icon(32, 16) },
+  { id: 'diamond', name: 'Diamond', icon: icon(28, 22) }, { id: 'rounded', name: 'Rounded square', icon: icon(22, 22) }, { id: 'hexagon', name: 'Hexagon', icon: icon(28, 22) },
+  { id: 'parallelogram', name: 'Parallelogram', icon: icon(30, 20) }, { id: 'cylinder', name: 'Cylinder', icon: icon(22, 24) }, { id: 'horizontal-cylinder', name: 'Horizontal cylinder', icon: icon(30, 20) },
+  { id: 'document', name: 'Document', icon: icon(28, 22) }, { id: 'cloud', name: 'Cloud', icon: icon(30, 22) }, { id: 'person', name: 'Person', icon: icon(22, 24) }, { id: 'table', name: 'Table', icon: icon(28, 22) }
+];
+export const shapeName = (kind: ShapeKind) => SHAPE_PICKER.find(k => k.id === kind)!.name;
+/** The size a new shape is placed at: circles and rounded squares start square. */
+export const shapeSize = (kind: ShapeKind): Size => kind === 'circle' || kind === 'rounded' ? { width: 180, height: 180 } : { width: 240, height: 180 };
 
 /**
  * The outline of a shape in a `width` × `height` box, in the box's own pixels, so corners and curves stay crisp at any size.
@@ -35,29 +32,29 @@ export function shapeOutline(kind: ShapeKind, width: number, height: number): { 
     case 'pill': return { body: rounded(Math.min(W, H) / 2), details: '' };
     case 'rounded': return { body: rounded(Math.min(16, W / 4, H / 4)), details: '' };
     case 'diamond': return { body: polygon([cx, T], [R, cy], [cx, B], [L, cy]), details: '' };
-    case 'hexagon': { const k = Math.min(W / 4, H / 2); return { body: polygon([L + k, T], [R - k, T], [R, cy], [R - k, B], [L + k, B], [L, cy]), details: '' }; }
-    case 'parallelogram': { const k = Math.min(W / 4, H / 2); return { body: polygon([L + k, T], [R, T], [R - k, B], [L, B]), details: '' }; }
+    case 'hexagon': { const point = Math.min(W / 4, H / 2); return { body: polygon([L + point, T], [R - point, T], [R, cy], [R - point, B], [L + point, B], [L, cy]), details: '' }; }
+    case 'parallelogram': { const slant = Math.min(W / 4, H / 2); return { body: polygon([L + slant, T], [R, T], [R - slant, B], [L, B]), details: '' }; }
     case 'cylinder': {
-      const rx = W / 2, e = Math.min(H * 0.15, W * 0.25);
-      return { body: `M${p(L, T + e)} ${arc(rx, e, cx, T)} ${arc(rx, e, R, T + e)} L${p(R, B - e)} ${arc(rx, e, cx, B)} ${arc(rx, e, L, B - e)} Z`,
-        details: `M${p(L, T + e)} ${arc(rx, e, cx, T + 2 * e, false)} ${arc(rx, e, R, T + e, false)}` };
+      const rx = W / 2, rim = Math.min(H * 0.15, W * 0.25);
+      return { body: `M${p(L, T + rim)} ${arc(rx, rim, cx, T)} ${arc(rx, rim, R, T + rim)} L${p(R, B - rim)} ${arc(rx, rim, cx, B)} ${arc(rx, rim, L, B - rim)} Z`,
+        details: `M${p(L, T + rim)} ${arc(rx, rim, cx, T + 2 * rim, false)} ${arc(rx, rim, R, T + rim, false)}` };
     }
     case 'horizontal-cylinder': {
-      const ry = H / 2, e = Math.min(W * 0.15, H * 0.25);
-      return { body: `M${p(L + e, T)} L${p(R - e, T)} ${arc(e, ry, R, cy)} ${arc(e, ry, R - e, B)} L${p(L + e, B)} ${arc(e, ry, L, cy)} ${arc(e, ry, L + e, T)} Z`,
-        details: `M${p(R - e, T)} ${arc(e, ry, R - 2 * e, cy, false)} ${arc(e, ry, R - e, B, false)}` };
+      const ry = H / 2, rim = Math.min(W * 0.15, H * 0.25);
+      return { body: `M${p(L + rim, T)} L${p(R - rim, T)} ${arc(rim, ry, R, cy)} ${arc(rim, ry, R - rim, B)} L${p(L + rim, B)} ${arc(rim, ry, L, cy)} ${arc(rim, ry, L + rim, T)} Z`,
+        details: `M${p(R - rim, T)} ${arc(rim, ry, R - 2 * rim, cy, false)} ${arc(rim, ry, R - rim, B, false)}` };
     }
     case 'document': {
-      const a = Math.min(H * 0.12, 22);
-      return { body: `M${p(L, T)} L${p(R, T)} L${p(R, B - a)} C${p(R - W * 0.4, B - 2 * a)} ${p(L + W * 0.4, B)} ${p(L, B - a)} Z`, details: '' };
+      const wave = Math.min(H * 0.12, 22);
+      return { body: `M${p(L, T)} L${p(R, T)} L${p(R, B - wave)} C${p(R - W * 0.4, B - 2 * wave)} ${p(L + W * 0.4, B)} ${p(L, B - wave)} Z`, details: '' };
     }
     case 'cloud': {
       const u = (x: number, y: number) => p(L + x * W, T + y * H);
       return { body: `M${u(.22, .92)} C${u(.06, .92)} ${u(0, .76)} ${u(.08, .62)} C${u(0, .46)} ${u(.1, .3)} ${u(.26, .32)} C${u(.28, .1)} ${u(.5, 0)} ${u(.64, .16)} C${u(.76, .04)} ${u(.98, .14)} ${u(.94, .4)} C${u(1, .5)} ${u(1, .86)} ${u(.8, .9)} C${u(.72, 1)} ${u(.32, 1)} ${u(.22, .92)} Z`, details: '' };
     }
     case 'person': {
-      const r = Math.min(W * 0.2, H * 0.2), top = T + 2 * r + H * 0.06, k = Math.min(W / 2, B - top) * 0.6;
-      return { body: `${ellipse(cx, T + r, r, r)} M${p(L, B)} L${p(L, top + k)} ${arc(k, k, L + k, top)} L${p(R - k, top)} ${arc(k, k, R, top + k)} L${p(R, B)} Z`, details: '' };
+      const head = Math.min(W * 0.2, H * 0.2), top = T + 2 * head + H * 0.06, shoulder = Math.min(W / 2, B - top) * 0.6;
+      return { body: `${ellipse(cx, T + head, head, head)} M${p(L, B)} L${p(L, top + shoulder)} ${arc(shoulder, shoulder, L + shoulder, top)} L${p(R - shoulder, top)} ${arc(shoulder, shoulder, R, top + shoulder)} L${p(R, B)} Z`, details: '' };
     }
     case 'table': {
       const header = T + Math.min(40, H * 0.3);

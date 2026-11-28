@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
-import { SHAPE_KINDS, shapeKind, shapeOutline } from '../src/client/shapes';
+import { SHAPE_KINDS, shapeKind } from '../src/domain/board';
+import { SHAPE_PICKER, shapeOutline, shapeSize } from '../src/client/shapes';
 
 /** Every point a path passes through or bends towards: line ends, curve controls and arc ends. */
 function points(paths: string[]) {
@@ -16,11 +17,15 @@ const extent = (paths: string[]) => {
   return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 };
 
-it('offers the thirteen shapes in picker order', () => {
-  expect(SHAPE_KINDS.map(k => k.name)).toEqual(['Rectangle', 'Circle', 'Pill', 'Diamond', 'Rounded square', 'Hexagon', 'Parallelogram', 'Cylinder', 'Horizontal cylinder', 'Document', 'Cloud', 'Person', 'Table']);
-  expect(new Set(SHAPE_KINDS.map(k => k.id)).size).toBe(13);
+it('offers every kind the board knows, in picker order', () => {
+  expect(SHAPE_PICKER.map(k => k.name)).toEqual(['Rectangle', 'Circle', 'Pill', 'Diamond', 'Rounded square', 'Hexagon', 'Parallelogram', 'Cylinder', 'Horizontal cylinder', 'Document', 'Cloud', 'Person', 'Table']);
+  expect(SHAPE_PICKER.map(k => k.id)).toEqual([...SHAPE_KINDS]);
 });
-it.each(SHAPE_KINDS.map(k => k.id))('%s fills its box and stretches with it', kind => {
+it('places circles and rounded squares square, and other shapes wide', () => {
+  expect(shapeSize('circle')).toEqual({ width: 180, height: 180 }); expect(shapeSize('rounded')).toEqual({ width: 180, height: 180 });
+  expect(shapeSize('cloud')).toEqual({ width: 240, height: 180 });
+});
+it.each([...SHAPE_KINDS])('%s fills its box and stretches with it', kind => {
   for (const [width, height] of [[240, 180], [480, 90], [64, 300]]) {
     const outline = shapeOutline(kind, width, height), paths = [outline.body, outline.details], box = extent(paths);
     expect(outline.body).toMatch(/^M/);
@@ -30,9 +35,9 @@ it.each(SHAPE_KINDS.map(k => k.id))('%s fills its box and stretches with it', ki
     expect(box.right).toBeGreaterThan(width - 3); expect(box.bottom).toBeGreaterThan(height - 3);
   }
 });
-it('draws shapes saved before the library, or of an unknown kind, as rectangles', () => {
+it('draws shapes saved before the library, or of an unknown kind, as rounded squares, as shapes always looked', () => {
   const base = { id: 's', type: 'shape', content: { text: '' } };
-  expect(shapeKind(base)).toBe('rectangle');
-  expect(shapeKind({ ...base, content: { text: '', shape: 'teapot' } })).toBe('rectangle');
+  expect(shapeKind(base)).toBe('rounded');
+  expect(shapeKind({ ...base, content: { text: '', shape: 'teapot' } })).toBe('rounded');
   expect(shapeKind({ ...base, content: { text: '', shape: 'cloud' } })).toBe('cloud');
 });

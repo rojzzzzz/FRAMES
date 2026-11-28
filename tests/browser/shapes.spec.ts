@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Board } from '../../src/domain/board';
-import { SHAPE_KINDS } from '../../src/client/shapes';
+import { SHAPE_PICKER as SHAPE_KINDS } from '../../src/client/shapes';
 import { cleanup, project, repository, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -47,5 +47,21 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
     await expect(page.locator('.react-flow__edge')).toHaveCount(12);
     await page.screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-library.png') });
     expect(errors).toEqual([]);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the shape menu works by keyboard and closes when you go elsewhere', async ({ page }) => {
+  const folder = await project('Shape menu '); const host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    const toggle = page.getByRole('button', { name: 'Shape', exact: true }), menu = page.getByRole('menu', { name: 'Shapes' });
+    await toggle.click(); await expect(page.getByRole('menuitem', { name: 'Rectangle' })).toBeFocused();
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await expect(page.getByRole('menuitem', { name: 'Parallelogram' })).toBeFocused();
+    await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); await expect(toggle).toBeFocused();
+    await toggle.click(); await page.getByRole('button', { name: 'Note', exact: true }).click(); await expect(menu).toHaveCount(0);
+    await toggle.click(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+    await expect(page.locator('.react-flow__node.selected .canvas-object')).toHaveAttribute('data-shape', 'circle');
+    await expect(page.getByRole('spinbutton', { name: 'Height', exact: true })).toHaveValue('180');
+    await expect(page.getByRole('spinbutton', { name: 'Width', exact: true })).toHaveValue('180');
   } finally { await host.stop(); await cleanup(folder); }
 });

@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, type Board, type BoardObject, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind } from '../domain/board';
 import { Editor, newObject, subtree } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
-import { SHAPE_KINDS, shapeKind, shapeOutline, type ShapeKind } from './shapes';
+import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
@@ -12,7 +12,7 @@ type ObjectNode = Node<{ object: BoardObject; editing: boolean }, 'boardObject'>
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section' };
 /** What people call an object: a shape goes by its kind. */
-const nameOf = (o: BoardObject) => o.type === 'shape' ? SHAPE_KINDS.find(k => k.id === shapeKind(o))!.name : names[o.type] ?? 'Object';
+const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
 const previews = new Map<string, string>();
@@ -86,12 +86,9 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   if (object.type === 'image') body = <img src={previews.get(assetId) ?? `/api/assets/${assetId}`} alt={object.content.text} draggable={false}/>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
   else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
-  const { width, height } = object.geometry, outline = kind && shapeOutline(kind, width, height);
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...outline ? {} : { background: object.style.fill, borderColor: object.style.stroke } }}>
-      {outline && <svg className="shape-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill={object.style.fill} stroke={object.style.stroke} strokeWidth="1.5" strokeLinejoin="round">
-        <path d={outline.body}/>{outline.details && <path d={outline.details} fill="none"/>}
-      </svg>}
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...kind ? {} : { background: object.style.fill, borderColor: object.style.stroke } }}>
+      {kind && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={object.style.fill} stroke={object.style.stroke} strokeWidth={1.5}/>}
       {body}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
@@ -99,6 +96,37 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   </>;
 }
 const nodeTypes = { boardObject: CanvasObject };
+function ShapeSvg({ kind, width, height, className, fill, stroke, strokeWidth }: { kind: ShapeKind; width: number; height: number; className?: string; fill: string; stroke: string; strokeWidth: number }) {
+  const outline = shapeOutline(kind, width, height);
+  return <svg className={className} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
+    <path d={outline.body}/>{outline.details && <path d={outline.details} fill="none"/>}
+  </svg>;
+}
+const MENU_COLUMNS = 5;
+/** The Shape tool: a grid of every kind, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
+function ShapeMenu({ onPick }: { onPick: (kind: ShapeKind) => void }) {
+  const [open, setOpen] = useState(false), tool = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!tool.current?.contains(e.target as Element)) setOpen(false); };
+    document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
+  }, [open]);
+  function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: MENU_COLUMNS, ArrowUp: -MENU_COLUMNS } as Record<string, number>)[e.key];
+    if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); toggle.current?.focus(); }
+    else if (e.key === 'Tab') setOpen(false);
+    else if (step) { e.preventDefault(); items[Math.min(items.length - 1, Math.max(0, at + step))]?.focus(); }
+  }
+  return <div className="shape-tool" ref={tool}>
+    <button ref={toggle} aria-label="Shape" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}><Icon name="shape"/><span className="tool-label">Shape</span></button>
+    {open && <div className="shape-menu" role="menu" aria-label="Shapes" onKeyDown={keys}>
+      {SHAPE_PICKER.map((kind, i) => <button key={kind.id} role="menuitem" aria-label={kind.name} tabIndex={i === 0 ? 0 : -1} autoFocus={i === 0} onClick={() => { setOpen(false); onPick(kind.id); }}>
+        <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>
+      </button>)}
+    </div>}
+  </div>;
+}
 function NumberField({ label, value, onChange, min, max, step = 1 }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }) {
   const [draft, setDraft] = useState(String(Math.round(value * 100) / 100));
   useEffect(() => { setDraft(String(Math.round(value * 100) / 100)); }, [value]);
@@ -138,7 +166,7 @@ async function imageSize(url: string) {
 const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg']]));
 function App({ editor }: { editor: Editor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
-  const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState(''), [shapes, showShapes] = useState(false);
+  const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
   const live = selected.filter(id => board.objects.some(o => o.id === id)), object = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
   const connection = board.connections.find(c => c.id === edge);
@@ -180,8 +208,8 @@ function App({ editor }: { editor: Editor }) {
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
   function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
     const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22, now = new Date().toISOString();
-    showShapes(false);
-    const next: BoardObject = { id, type, content: shape ? { text: '', shape } : { text: '' }, geometry: { x: point.x - 120 + offset, y: point.y - 90 + offset, width: 240, height: type === 'text' ? 120 : 180, rotation: 0 },
+    const size = shape ? shapeSize(shape) : { width: 240, height: type === 'text' ? 120 : 180 };
+    const next: BoardObject = { id, type, content: shape ? { text: '', shape } : { text: '' }, geometry: { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 },
       style: { fill: type === 'note' ? '#f6e8a6' : type === 'shape' ? '#e2eee6' : 'transparent', stroke: type === 'shape' ? '#8ba593' : 'transparent', color: '#26382f' },
       incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
     editor.add(next); choose([id]); startTyping(id);
@@ -247,7 +275,7 @@ function App({ editor }: { editor: Editor }) {
         }}
         onNodeDoubleClick={(e, n) => { const o = n.data.object; if (typeable(o, e.target)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
-        onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }} onPaneClick={() => { select([]); selectEdge(null); showShapes(false); }}
+        onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }} onPaneClick={() => { select([]); selectEdge(null); }}
         onNodesChange={changes => {
           let next = live;
           for (const c of changes) {
@@ -260,15 +288,7 @@ function App({ editor }: { editor: Editor }) {
       </ReactFlow>
       <nav className="creation-tools" aria-label="Create objects">
         {(['note', 'text'] as const).map(type => <button key={type} aria-label={names[type]} onClick={() => add(type)}><Icon name={type}/><span className="tool-label">{names[type]}</span></button>)}
-        <div className="shape-tool">
-          <button aria-label="Shape" aria-haspopup="menu" aria-expanded={shapes} onClick={() => showShapes(open => !open)}><Icon name="shape"/><span className="tool-label">Shape</span></button>
-          {shapes && <div className="shape-menu" role="menu" aria-label="Shapes" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); showShapes(false); } }}>
-            {SHAPE_KINDS.map((kind, i) => { const [w, h] = kind.icon, icon = shapeOutline(kind.id, w, h);
-              return <button key={kind.id} role="menuitem" aria-label={kind.name} title={kind.name} autoFocus={i === 0} onClick={() => add('shape', kind.id)}>
-                <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d={icon.body}/>{icon.details && <path d={icon.details}/>}</svg>
-              </button>; })}
-          </div>}
-        </div>
+        <ShapeMenu onPick={kind => add('shape', kind)}/>
         <button aria-label="Image" onClick={() => picker.current?.click()}><Icon name="image"/><span className="tool-label">Image</span></button>
         <button aria-label="Section" onClick={section}><Icon name="section"/><span className="tool-label">Section</span></button>
         <input ref={picker} type="file" hidden accept={Object.keys(ASSET_TYPES).join(',')} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void addImage(file); }}/>
