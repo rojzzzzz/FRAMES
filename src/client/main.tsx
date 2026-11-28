@@ -80,13 +80,35 @@ function NumberField({ label, value, onChange, min, max, step = 1 }: { label: st
   }} onBlur={() => setDraft(String(Math.round(value * 100) / 100))}/></label>;
 }
 function App({ editor }: { editor: Editor }) {
-  const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, status } = state;
+  const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string | null>(null);
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null);
   const object = board.objects.find(o => o.id === selected);
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => { if (editor.hasUnsaved()) e.preventDefault(); };
-    window.addEventListener('beforeunload', before); return () => { window.removeEventListener('beforeunload', before); editor.dispose(); };
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function sync() {
+      const { id, revision } = editor.getSnapshot().board;
+      let reachable = false;
+      try {
+        const query = new URLSearchParams({ board: id, after: String(revision) });
+        const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
+      } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
+      if (!controller.signal.aborted) {
+        editor.setConnected(reachable);
+        timer = setTimeout(sync, 750);
+      }
+    }
+    timer = setTimeout(sync, 750);
+    window.addEventListener('beforeunload', before);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener('beforeunload', before);
+      editor.dispose();
+    };
   }, [editor]);
   function add(type: 'note' | 'text' | 'shape') {
     const point = flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
@@ -101,10 +123,10 @@ function App({ editor }: { editor: Editor }) {
     selected: o.id === selected, zIndex: board.order.indexOf(o.id), dragHandle: '.object-grip', ariaLabel: `${names[o.type] ?? 'Object'} ${o.content.text.slice(0, 70)}` }));
   return <Editing.Provider value={editor}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
-      <span role="status" data-state={status}>{({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status]}</span>
-      <button className="primary" disabled={status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
+      <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
+      <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
-    {state.error && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
+    {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
     <section className="board-surface" aria-label="Board canvas">
       <ReactFlow<ObjectNode> nodes={nodes} edges={[]} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null} minZoom={0.15} maxZoom={2.5}
@@ -132,6 +154,14 @@ function App({ editor }: { editor: Editor }) {
             <option value="#f6e8a6">Yellow</option><option value="#e2eee6">Green</option><option value="#ffffff">White</option><option value="#f5dcd6">Rose</option><option value="#dce8f5">Blue</option>
           </select></label>}
         </div>
+        {object.revision > 0 && <div className="object-attribution">
+          <time dateTime={object.provenance.createdAt} title={new Date(object.provenance.createdAt).toLocaleString()}>
+            Created by {board.participants[object.provenance.createdBy].name}
+          </time>
+          {(object.provenance.updatedBy !== object.provenance.createdBy || object.provenance.updatedAt !== object.provenance.createdAt) && <time dateTime={object.provenance.updatedAt} title={new Date(object.provenance.updatedAt).toLocaleString()}>
+            Edited by {board.participants[object.provenance.updatedBy].name}
+          </time>}
+        </div>}
         <div className="layer-tools"><button aria-label="Send backward" disabled={board.order[0] === object.id} onClick={() => editor.layer(object.id, -1)}><Icon name="backward"/>Backward</button><button aria-label="Bring forward" disabled={board.order.at(-1) === object.id} onClick={() => editor.layer(object.id, 1)}><Icon name="forward"/>Forward</button></div>
         <button className="delete-object" onClick={() => { editor.remove(object.id); select(null); }}><Icon name="delete"/>Delete</button>
       </aside>}

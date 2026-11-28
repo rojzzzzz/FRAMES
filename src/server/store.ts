@@ -37,10 +37,22 @@ export class ProjectStore {
     return new ProjectStore(project, board, writer);
   }
   read(): Board { return clone(this.current); }
+  get boardId(): string { return this.current.id; }
+  get revision(): number { return this.current.revision; }
   idle(): Promise<void> { return this.chain; }
-  change(request: ChangeRequest): Promise<Board> {
+  change(request: ChangeRequest, participantId?: string): Promise<Board> {
     const operation = this.chain.then(async () => {
-      const next = applyRequest(this.current, request, this.current.ownerId);
+      const actorId = participantId ?? this.current.ownerId;
+      let board = this.current;
+      if (!Object.hasOwn(board.participants, actorId)) {
+        const names = new Set(Object.values(board.participants).map(actor => actor.name));
+        let number = Object.keys(board.participants).length;
+        while (names.has(`Collaborator ${number}`)) number++;
+        board = { ...board, participants: {
+          ...board.participants, [actorId]: { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
+        } };
+      }
+      const next = applyRequest(board, request, actorId);
       if (next !== this.current) {
         try { await this.writer(this.file, next); }
         catch { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.'); }

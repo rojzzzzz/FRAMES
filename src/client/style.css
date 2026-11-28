@@ -52,6 +52,8 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .geometry-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
 .geometry-fields label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; font-weight: 500; }
 .geometry-fields input, .geometry-fields select { min-width: 0; width: 100%; border: 1px solid var(--line); background: #fafbf8; border-radius: 5px; height: 34px; padding: 6px 8px; font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.object-attribution { display: grid; gap: 4px; margin-top: 14px; color: #4e6251; font-size: 12px; overflow-wrap: anywhere; }
+[data-state=disconnected] { color: #8d4032; }
 .layer-tools { display: flex; gap: 6px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 .layer-tools button { flex: 1; padding: 7px 5px; gap: 5px; font-size: 12px; }
 .layer-tools svg { width: 17px; height: 17px; }
