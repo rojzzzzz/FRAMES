@@ -102,7 +102,8 @@ function newAsset(v: unknown): v is NewAsset {
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
   return newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && date(v.provenance.createdAt);
 }
-const portableName = (name: string) => name.split(/[\\/]/).pop()!;
+/** A file name without any host folder, e.g. `C:\Users\me\a.png` becomes `a.png`. */
+export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
 const imageMessage = 'An image must use an asset registered on this board.';
 const missingImage = (board: Board) => board.objects.some(o => o.type === 'image' && (typeof o.content.assetId !== 'string' || !Object.hasOwn(board.assets, o.content.assetId)));
 function provenance(v: unknown, b: Board): boolean {
