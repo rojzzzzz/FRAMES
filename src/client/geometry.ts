@@ -1,9 +1,10 @@
-import type { Geometry } from '../domain/board';
+import { OBJECT_SIZE_LIMITS, type Geometry } from '../domain/board';
 export const normalizeRotation = (degrees: number) => ((degrees % 360) + 360) % 360;
 export function resizeGeometry(start: Geometry, dx: number, dy: number, sx: -1 | 1, sy: -1 | 1): Geometry {
   const angle = start.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
-  const width = Math.max(120, Math.min(8192, start.width + sx * (c * dx + s * dy)));
-  const height = Math.max(80, Math.min(8192, start.height + sy * (-s * dx + c * dy)));
+  const limits = OBJECT_SIZE_LIMITS;
+  const width = Math.max(limits.width.min, Math.min(limits.width.max, start.width + sx * (c * dx + s * dy)));
+  const height = Math.max(limits.height.min, Math.min(limits.height.max, start.height + sy * (-s * dx + c * dy)));
   const localX = sx * (width - start.width) / 2, localY = sy * (height - start.height) / 2;
   return { ...start, x: start.x + (start.width - width) / 2 + c * localX - s * localY,
     y: start.y + (start.height - height) / 2 + s * localX + c * localY, width, height };
