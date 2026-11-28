@@ -1,0 +1,76 @@
+# FRAMES
+
+A project-local whiteboard for Windows. Notes, text and shapes are saved with the project in `.frames/board.json`.
+
+## Set up
+
+Install **Node.js 24 LTS or newer** with npm. Then, in the FRAMES Git checkout:
+
+```powershell
+npm ci
+npm run build
+npm install --global .
+```
+
+Open a new terminal if the `frames` command is not on your PATH yet. The source checkout also includes `frames.cmd`, which works without global installation.
+
+## Open a project board
+
+Run this inside any existing project folder:
+
+```powershell
+frames
+```
+
+The local server starts and opens the board in your default browser. Run it again to reopen the same board. While the original host is running, another invocation opens that host instead of starting a second writer.
+
+From a source checkout without global installation:
+
+```powershell
+& "C:\path\to\FRAMES\frames.cmd"
+```
+
+Run that command with your terminal's current directory set to the project you want to use. An explicit project path also works:
+
+```powershell
+frames "C:\Projects\My project"
+```
+
+The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops the host. A free local port is chosen automatically. `frames --port 5300` requests a fixed port, and `frames --no-open` starts without opening a browser.
+
+## Use the board
+
+- **Note**, **Text** and **Shape** create an object at the current canvas center. Start typing directly in it.
+- Drag its grip to move it. Select it to show corner resize controls and the rotation handle. Rotated resizing keeps the opposite corner fixed. Hold Shift while rotating to snap to 15 degrees.
+- The properties panel provides exact position, size and rotation, fill color and **Backward** / **Forward** layer controls. Selected objects keep their actual layer order.
+- **Fit board** includes the visual bounds of rotated objects. Zoom controls and canvas panning keep large layouts reachable.
+- Changes save automatically after editing pauses or a gesture ends. **Save** sends them immediately. **Unsaved**, **Saving…**, **Saved** and **Not saved** describe actual confirmation state. Failed saves retain the local edits; use **Retry**. Closing with unconfirmed changes triggers the browser's native warning.
+
+Starting after a stop reads the same project file and preserves content, object identities, layout, rotation, layers, attribution, timestamps and unfamiliar extension metadata. A corrupt or unsupported saved file stops startup with an actionable error instead of creating an empty replacement.
+
+The board is served only on localhost. This initial production slice does not connect agent runtimes or implement guest sharing. The project folder determines board storage and future working context; it does not isolate or confine agents to that folder.
+
+## Storage and decisions
+
+- [Versioned working document](docs/board-format.md)
+- [Production canvas, history and startup decision](docs/adr/0002-production-board-and-startup.md)
+- [F04 delivery and verification](docs/planning/frames-v1/F04-production-board.md)
+- [Product requirements](docs/PRD.md)
+
+The disposable [canvas proofs](proofs/canvas/README.md) remain separate from the production source. They demonstrated the rendering/fidelity and collaboration/selective-undo approach used to choose the production boundaries. Future collaboration and agent features extend the same semantic board, rather than persisting canvas-library state.
+
+## Verify and distribute
+
+```powershell
+npm run test:all
+```
+
+This builds the application, runs domain/storage/editor/Windows-launcher tests and drives the running product in Microsoft Edge. Browser tests create projects under `.scratch/product-tests`, use automatically assigned ports and stop their own hosts. They cover creation, direct editing, movement, rotated resizing, rotation, layer changes, save-state transitions, failure/retry, metadata preservation and real process restart. Desktop/mobile screenshots and a saved board are under [docs/evidence/F04](docs/evidence/F04).
+
+```powershell
+npm pack
+```
+
+This builds a source distribution with the CLI, complete production client/server/domain source, build scripts, tests, compiled server JavaScript, bundled client, schema documentation, MIT license and original upstream notices. Installed packages run JavaScript; TypeScript and source maps remain available for development. The distribution excludes project boards, host locks, temporary test projects and the disposable proof implementation. Install the resulting local `.tgz` with `npm install --global <file>`; no registry publishing is needed. To rebuild an unpacked npm package, first run `npm install --include=dev` (npm omits the Git checkout's lockfile), then `npm run build`.
+
+FRAMES code is [MIT licensed](LICENSE). Bundled third-party code retains its [original notices](THIRD_PARTY_NOTICES.txt), also included in the built client. The initial foundation is the public MIT-licensed React Flow core; no production license key or hosted canvas service is required.

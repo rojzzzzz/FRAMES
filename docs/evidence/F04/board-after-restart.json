@@ -1,0 +1,510 @@
+{
+  "format": "frames-board",
+  "version": 1,
+  "id": "c602c5f8-f4a8-4f3a-ba9c-60fe035761b2",
+  "title": "Product café OQOFGS",
+  "revision": 7,
+  "orderRevision": 7,
+  "createdAt": "2026-11-28T07:08:28.567Z",
+  "updatedAt": "2026-11-28T07:08:37.709Z",
+  "ownerId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+  "participants": {
+    "70d1b95b-0faa-4543-a4e3-ddc138f7ca38": {
+      "id": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "name": "Host",
+      "kind": "human"
+    }
+  },
+  "objects": [
+    {
+      "id": "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+      "type": "note",
+      "content": {
+        "text": "Decisions stay with the project.\nCafé · 日本語"
+      },
+      "geometry": {
+        "x": 100,
+        "y": 100,
+        "width": 240,
+        "height": 180,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "#f6e8a6",
+        "stroke": "transparent",
+        "color": "#26382f"
+      },
+      "incarnation": 1,
+      "revision": 1,
+      "versions": {
+        "text": 1,
+        "geometry": 1,
+        "style": 1
+      },
+      "provenance": {
+        "createdBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+        "createdAt": "2026-11-28T07:08:31.611Z",
+        "updatedBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+        "updatedAt": "2026-11-28T07:08:31.611Z"
+      }
+    },
+    {
+      "id": "21802ca7-9838-4419-b83b-72f2cf7c9348",
+      "type": "text",
+      "content": {
+        "text": "A shared place to think"
+      },
+      "geometry": {
+        "x": 470,
+        "y": 110,
+        "width": 410,
+        "height": 130,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "transparent",
+        "stroke": "transparent",
+        "color": "#26382f"
+      },
+      "incarnation": 1,
+      "revision": 1,
+      "versions": {
+        "text": 1,
+        "geometry": 1,
+        "style": 1
+      },
+      "provenance": {
+        "createdBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+        "createdAt": "2026-11-28T07:08:31.611Z",
+        "updatedBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+        "updatedAt": "2026-11-28T07:08:31.611Z"
+      }
+    },
+    {
+      "id": "ad3c9263-f827-4671-bf86-030d3803688f",
+      "type": "shape",
+      "content": {
+        "text": "Preserve content, layout and history"
+      },
+      "geometry": {
+        "x": 380.0710700510448,
+        "y": 425.28427663886396,
+        "width": 330.0000107768166,
+        "height": 209.99998920274084,
+        "rotation": 45
+      },
+      "style": {
+        "fill": "#e2eee6",
+        "stroke": "#8ba593",
+        "color": "#26382f"
+      },
+      "incarnation": 1,
+      "revision": 4,
+      "versions": {
+        "text": 1,
+        "geometry": 4,
+        "style": 1
+      },
+      "provenance": {
+        "createdBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+        "createdAt": "2026-11-28T07:08:31.611Z",
+        "updatedBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+        "updatedAt": "2026-11-28T07:08:35.008Z"
+      }
+    }
+  ],
+  "order": [
+    "21802ca7-9838-4419-b83b-72f2cf7c9348",
+    "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+    "ad3c9263-f827-4671-bf86-030d3803688f"
+  ],
+  "connections": [],
+  "assets": {},
+  "tombstones": {},
+  "history": [
+    {
+      "id": "2b4b8f2e-3b8b-4213-b171-43df7e9beb1e",
+      "revision": 1,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:31.611Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "object",
+          "objectId": "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "type": "note",
+              "content": {
+                "text": "Decisions stay with the project.\nCafé · 日本語"
+              },
+              "geometry": {
+                "x": 100,
+                "y": 100,
+                "width": 240,
+                "height": 180,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "#f6e8a6",
+                "stroke": "transparent",
+                "color": "#26382f"
+              },
+              "incarnation": 1,
+              "revision": 1,
+              "versions": {
+                "text": 1,
+                "geometry": 1,
+                "style": 1
+              },
+              "provenance": {
+                "createdBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+                "createdAt": "2026-11-28T07:08:31.611Z",
+                "updatedBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+                "updatedAt": "2026-11-28T07:08:31.611Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": []
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a"
+            ]
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "object",
+          "objectId": "21802ca7-9838-4419-b83b-72f2cf7c9348",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "21802ca7-9838-4419-b83b-72f2cf7c9348",
+              "type": "text",
+              "content": {
+                "text": "A shared place to think"
+              },
+              "geometry": {
+                "x": 470,
+                "y": 110,
+                "width": 410,
+                "height": 130,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "transparent",
+                "stroke": "transparent",
+                "color": "#26382f"
+              },
+              "incarnation": 1,
+              "revision": 1,
+              "versions": {
+                "text": 1,
+                "geometry": 1,
+                "style": 1
+              },
+              "provenance": {
+                "createdBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+                "createdAt": "2026-11-28T07:08:31.611Z",
+                "updatedBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+                "updatedAt": "2026-11-28T07:08:31.611Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348"
+            ]
+          },
+          "beforeVersion": 1
+        },
+        {
+          "target": "object",
+          "objectId": "ad3c9263-f827-4671-bf86-030d3803688f",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "ad3c9263-f827-4671-bf86-030d3803688f",
+              "type": "shape",
+              "content": {
+                "text": "Preserve content, layout and history"
+              },
+              "geometry": {
+                "x": 360,
+                "y": 390,
+                "width": 280,
+                "height": 180,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "#e2eee6",
+                "stroke": "#8ba593",
+                "color": "#26382f"
+              },
+              "incarnation": 1,
+              "revision": 1,
+              "versions": {
+                "text": 1,
+                "geometry": 1,
+                "style": 1
+              },
+              "provenance": {
+                "createdBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+                "createdAt": "2026-11-28T07:08:31.611Z",
+                "updatedBy": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+                "updatedAt": "2026-11-28T07:08:31.611Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348",
+              "ad3c9263-f827-4671-bf86-030d3803688f"
+            ]
+          },
+          "beforeVersion": 1
+        }
+      ]
+    },
+    {
+      "id": "7941468b-6a16-4320-9494-a1bee7a55f26",
+      "revision": 2,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:32.757Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "ad3c9263-f827-4671-bf86-030d3803688f",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 360,
+              "y": 390,
+              "width": 280,
+              "height": 180,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 360,
+              "y": 390,
+              "width": 280,
+              "height": 180,
+              "rotation": 45
+            }
+          },
+          "beforeVersion": 1,
+          "incarnation": 1
+        }
+      ]
+    },
+    {
+      "id": "45cdbd9a-302c-481e-902b-b2fd83128201",
+      "revision": 3,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:33.933Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "ad3c9263-f827-4671-bf86-030d3803688f",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 360,
+              "y": 390,
+              "width": 280,
+              "height": 180,
+              "rotation": 45
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 342.0710700510448,
+              "y": 403.28427663886396,
+              "width": 330.0000107768166,
+              "height": 209.99998920274084,
+              "rotation": 45
+            }
+          },
+          "beforeVersion": 2,
+          "incarnation": 1
+        }
+      ]
+    },
+    {
+      "id": "0b8f99cc-0124-472e-8426-9425a969e701",
+      "revision": 4,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:35.008Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "ad3c9263-f827-4671-bf86-030d3803688f",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 342.0710700510448,
+              "y": 403.28427663886396,
+              "width": 330.0000107768166,
+              "height": 209.99998920274084,
+              "rotation": 45
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 380.0710700510448,
+              "y": 425.28427663886396,
+              "width": 330.0000107768166,
+              "height": 209.99998920274084,
+              "rotation": 45
+            }
+          },
+          "beforeVersion": 3,
+          "incarnation": 1
+        }
+      ]
+    },
+    {
+      "id": "27a786b6-48cb-417a-97a4-31a2cfdec5f6",
+      "revision": 5,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:35.898Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348",
+              "ad3c9263-f827-4671-bf86-030d3803688f"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "ad3c9263-f827-4671-bf86-030d3803688f",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348"
+            ]
+          },
+          "beforeVersion": 1
+        }
+      ]
+    },
+    {
+      "id": "e52ca5fb-0fc4-4c86-977e-e228fc1be4c0",
+      "revision": 6,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:36.771Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "ad3c9263-f827-4671-bf86-030d3803688f",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348",
+              "ad3c9263-f827-4671-bf86-030d3803688f"
+            ]
+          },
+          "beforeVersion": 5
+        }
+      ]
+    },
+    {
+      "id": "62097afe-946c-42da-9493-7071dd089013",
+      "revision": 7,
+      "actorId": "70d1b95b-0faa-4543-a4e3-ddc138f7ca38",
+      "timestamp": "2026-11-28T07:08:37.709Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "21802ca7-9838-4419-b83b-72f2cf7c9348",
+              "ad3c9263-f827-4671-bf86-030d3803688f"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "21802ca7-9838-4419-b83b-72f2cf7c9348",
+              "e2c1bc87-40c7-43d5-b69f-805deeef0c5a",
+              "ad3c9263-f827-4671-bf86-030d3803688f"
+            ]
+          },
+          "beforeVersion": 6
+        }
+      ]
+    }
+  ],
+  "extensions": {}
+}

@@ -1,0 +1,72 @@
+# FRAMES working document, version 1
+
+The working file is `<project>/.frames/board.json`, UTF-8 JSON with `format: "frames-board"` and `version: 1`. This is the production semantic boundary; no React Flow nodes, measurements, selection flags or callbacks are persisted. The future portable `.frames` archive will carry this model and its assets, not a second feature-specific document.
+
+## Board
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `title` | Stable board identity and initial project-folder name |
+| `revision`, `orderRevision` | Committed history position and last stacking-order write |
+| `createdAt`, `updatedAt` | UTC ISO timestamps |
+| `ownerId`, `participants` | Persistent actor identities and attribution; the initial solo actor is Host |
+| `objects` | Addressable semantic board objects |
+| `order` | Object IDs, back to front; contains every active object exactly once |
+| `connections`, `assets` | Reserved structured collections retained by this slice for later connections/assets |
+| `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
+| `history` | Ordered, attributed semantic changes |
+| `extensions` | Integration metadata |
+
+Unfamiliar fields are retained at the root and inside objects, content, geometry, style, provenance, actors, assets and history. Edits merge known semantic fields into the existing record; they do not rebuild the document from visible canvas objects. Unknown object types retain their common content/geometry and render with the basic object adapter.
+
+## Object
+
+```json
+{
+  "id": "object-example",
+  "type": "note",
+  "content": { "text": "A note" },
+  "geometry": { "x": 100, "y": 100, "width": 240, "height": 180, "rotation": 0 },
+  "style": { "fill": "#f6e8a6", "stroke": "transparent", "color": "#26382f" },
+  "incarnation": 1,
+  "revision": 1,
+  "versions": { "text": 1, "geometry": 1, "style": 1 },
+  "provenance": {
+    "createdBy": "actor-example",
+    "createdAt": "2026-11-28T00:00:00.000Z",
+    "updatedBy": "actor-example",
+    "updatedAt": "2026-11-28T00:00:00.000Z"
+  }
+}
+```
+
+Initial types are `note`, `text` and `shape`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields.
+
+Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
+
+## Commands and history
+
+`POST /api/commands` accepts `{ "id": "unique-request-id", "commands": [...] }`. These are internal initial application operations, not the complete F10 public tool contract.
+
+| Command | Payload |
+| --- | --- |
+| `create` | New semantic `object` |
+| `set` | `objectId`, `field` (`text`, `geometry`, `style`), `value`, `expected` field revision, `incarnation` |
+| `delete` | `objectId`, `expected` object revision, `incarnation` |
+| `order` | Complete back-to-front `order`, `expected` order revision |
+
+The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns its confirmed state without applying again, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries, while preserving edits typed during an in-flight save.
+
+Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object/field/order targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+
+Batch atomicity in this initial solo slice ensures that a resize/layer gesture is not saved halfway when a precondition fails. The proof's selective conflict/undo behavior remains the basis for later agent-specific operations; this slice does not expose agent tasks or claim to deliver F14/F15.
+
+## Persistence and host state
+
+The service serializes saves, writes the complete candidate to a unique temporary file in `.frames`, flushes that file, then renames it over `board.json` on the same volume. It publishes the new in-memory state and returns success only after replacement succeeds. Failed writes retain the prior committed file and server state. This is tested for normal restarts and write failures; power-loss recovery and recovery UX are F18 work.
+
+`.frames/server.lock` contains the current host PID, instance identity and local URL. It is ephemeral host state, not board content. Another launch verifies the running instance and opens it. A lock belonging to a terminated PID is reclaimed. The host chooses an available local port by default, keeping different projects independent.
+
+`GET /api/board` reads the committed document. `GET /api/host` identifies the local host for repeated startup. Static serving is limited to the built client; the project folder is not a general file server.
+
+Unknown format versions and malformed documents stop startup. The parser validates object geometry, identities, actor references, ordering, tombstones and structured history shape. It does not authenticate edited files or claim that history is a signed audit log. JSON extension values use JavaScript's JSON number/value model. Credentials and runtime/session connections are not introduced in this slice.

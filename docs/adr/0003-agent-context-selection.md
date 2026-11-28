@@ -1,0 +1,62 @@
+# ADR 0003 — Agent context selection (Q13)
+
+Status: Accepted by the user, 2026-11-28. Resolves Q13 / F03 ([#3](https://github.com/rojzzzzz/FRAMES/issues/3)).
+
+## Context
+
+Each board/agent pair has one long-lived agent session, and requests to it queue in the same conversation (PRD stories 21 and 33). Whatever FRAMES sends with a mention stays in that session for every later request, so context sent on each mention keeps accumulating. The user's main constraint is to keep agent context as small as possible.
+
+Everyone with the board link can already see the whole board, so letting the agent read any board object exposes nothing new. Project files are on the host. The agent already works in the project folder through its own tools and permissions, and FRAMES must not widen those permissions.
+
+## Decision
+
+FRAMES sends the minimum with a mention. The agent fetches everything else when it needs it.
+
+### Sent with every mention
+
+| Field | Content |
+| --- | --- |
+| Request | Stable request ID, request text, requesting participant, addressed agent |
+| Origin | Full content of the object the mention is attached to |
+| Selection | Full content of the selected objects, within the selection budget |
+| Attachments | Full content of board objects or board artifacts a collaborator explicitly attached, including Markdown source |
+| Board hint | One line: board revision, object count and section names, capped (for example `rev 418 · 112 objects · 6 sections: Roadmap, Risks, … +2 more`) |
+
+If the selection is over the budget, the remaining selected objects are sent as outline entries (ID, type, title). The payload says the selection was truncated. The budget is a documented constant, set and measured in F16.
+
+### Available on request through the board tool contract (F10)
+
+- **Board outline:** IDs, types, titles, section membership and connections. No object bodies. Paged, with a capped page size.
+- **Read objects:** full content of any objects by ID, from the current board.
+- **Search board:** text search over the current board, returning outline entries and a capped result count.
+
+All results are size-capped and paged. Reads include the revision so later edits can carry stale-edit preconditions (F14).
+
+### Never sent by FRAMES
+
+- The whole board, a full outline, or a nearby or connected region, unless the agent asks for it.
+- Earlier conversation turns. The dedicated session already holds them.
+- Project files or a summary of the project. The agent reads project files with its own tools and its existing permissions. Attachments are limited to board objects and board artifacts, so a remote collaborator cannot push host files into a request.
+
+## Consequences
+
+- A self-contained request costs only the origin, the selection, the attachments and about one line.
+- When the agent needs more, it makes one extra tool call, and that content enters the session only then.
+- Agents need clear instructions that the outline, read and search tools exist. F16 adds this to the instructions each adapter delivers.
+- Whether a request uses project files depends on the request and the agent. FRAMES does not try to guess which files are relevant.
+
+## Acceptance scenarios
+
+1. **Self-contained request:** Mention an agent on one sticky note. The payload contains that note, the request and the board hint, and no other object bodies.
+2. **Following related work:** Mention an agent on a shape that has a connector to a note outside the selection. The agent finds the note through the outline or search tools and reads it. The payload itself did not contain the note.
+3. **Explicit attachment:** Attach a Markdown artifact to a mention. Its source is in the payload.
+4. **Repeated mentions:** Send several mentions to the same agent session. No payload contains a full outline or a whole board. Each payload is the origin, the selection, the attachments and the hint.
+5. **Oversized selection:** Select more than the budget allows. Bodies fit within the budget, the rest are listed as outline entries, and the truncation is flagged. The agent can read the rest by ID.
+6. **Hint cap:** On a board with many sections, the hint stays within its cap and reports how many sections were left out.
+7. **Project files:** Ask about a project file from the board. The payload contains no project file content. The agent reads the file with its own tools under its existing permissions, and a denial is reported on the board.
+8. **Remote attachment boundary:** A remote collaborator can attach board objects and board artifacts but cannot attach host files.
+9. **Bounded reads:** Outline, read and search results respect their caps and page with a continuation, so even a large board never arrives in one response.
+
+## Not covered
+
+The exact selection budget, hint cap and page sizes are set and measured in F16 against the capacity fixture (PRD scenario 15). Agent tools and the permission model stay as the PRD approved them.

@@ -1,0 +1,54 @@
+{
+  "format": "frames-canvas-proof",
+  "version": 1,
+  "id": "board-fidelity-01",
+  "viewport": { "x": 35, "y": 30, "zoom": 0.9 },
+  "extensions": { "unknown.vendor/v7": { "opaque": [null, false, 0, "ñ → 日本語"], "nested": { "future": true } } },
+  "provenance": { "creator": "fixture-author", "revision": 17, "createdAt": "2026-11-27T14:00:00Z" },
+  "nodes": [
+    {
+      "id": "section-research", "type": "section", "position": { "x": 0, "y": 0 },
+      "style": { "width": 620, "height": 500, "zIndex": -1 },
+      "data": { "title": "Research", "unknown.vendor": { "collapsed": false } },
+      "extensions": { "group-policy": ["keep", 7] }
+    },
+    {
+      "id": "note-question", "type": "note", "parentId": "section-research", "extent": "parent",
+      "position": { "x": 30, "y": 62 }, "style": { "width": 245, "height": 174 },
+      "data": { "title": "Question", "text": "Can the board keep its meaning when we save it?", "future": { "votes": ["a", "b"] } },
+      "provenance": { "creator": "human-1", "revision": 2 }
+    },
+    {
+      "id": "shape-answer", "type": "shape", "parentId": "section-research", "extent": "parent",
+      "position": { "x": 355, "y": 77 }, "style": { "width": 225, "height": 145, "backgroundColor": "#e2eee6" },
+      "data": { "title": "Approach", "text": "Keep objects, source files, and relationships." },
+      "unknownTopLevel": { "number": 42 }
+    },
+    {
+      "id": "image-architecture", "type": "image", "parentId": "section-research", "extent": "parent",
+      "position": { "x": 80, "y": 280 }, "style": { "width": 450, "height": 185 },
+      "data": { "title": "Architecture", "assetId": "asset-architecture", "crop": null }
+    },
+    {
+      "id": "document-findings", "type": "document", "position": { "x": 690, "y": 0 },
+      "style": { "width": 440, "height": 585 },
+      "data": {
+        "title": "findings.md",
+        "text": "# A board with memory\n\nA document should stay **readable** and editable beside the work that inspired it.\n\n## What survives\n\n- Stable object identities\n- Positions, sizes, and styles\n- Connections and groups\n- Original files and unfamiliar metadata\n\n| Object | Representation |\n| --- | --- |\n| Note | Editable text |\n| Image | Original bytes |\n| Document | Markdown source |\n\n```json\n{ \"version\": 1, \"preserve\": true }\n```\n\n> Structure is part of the content.\n\nUnicode survives too: café · ñ · 日本語.\n",
+        "citations": [{ "url": "https://reactflow.dev", "title": "React Flow" }],
+        "conversation": [{ "id": "comment-1", "author": "human-1", "text": "Keep the original source." }]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "connector-question-answer", "source": "note-question", "target": "shape-answer",
+      "sourceHandle": "out", "targetHandle": "in", "type": "smoothstep", "label": "preserve",
+      "markerEnd": { "type": "arrowclosed", "color": "#587b61" }, "style": { "stroke": "#587b61", "strokeWidth": 2 },
+      "data": { "future-routing": { "waypoints": [[280, 150]] } }, "revision": 4
+    }
+  ],
+  "assets": {
+    "asset-architecture": { "name": "architecture.svg", "mime": "image/svg+xml", "base64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMjQwIiB2aWV3Qm94PSIwIDAgNDgwIDI0MCI+PHJlY3Qgd2lkdGg9IjQ4MCIgaGVpZ2h0PSIyNDAiIHJ4PSIxNiIgZmlsbD0iI2U2ZjBlYiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NjE0OSIgc3Ryb2tlLXdpZHRoPSIzIj48cmVjdCB4PSIzMiIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxyZWN0IHg9IjMyOCIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxwYXRoIGQ9Ik0xNTIgMTIwSDMyOG0tMTYtMTAgMTYgMTAtMTYgMTAiLz48L2c+PGcgZmlsbD0iIzFkNDkzNiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjAiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjx0ZXh0IHg9IjkyIiB5PSIxMjciPkJvYXJkPC90ZXh0Pjx0ZXh0IHg9IjM4OCIgeT0iMTI3Ij5Eb2N1bWVudDwvdGV4dD48L2c+PC9zdmc+Cg==", "extensions": { "original-profile": "sRGB", "unknown": [1, 2] } }
+  }
+}

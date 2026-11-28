@@ -1,0 +1,22 @@
+{
+  "verifiedAt": "2026-11-28T07:08:57.142Z",
+  "node": "v24.20.0",
+  "windowsShim": true,
+  "packagedHost": true,
+  "independentProjectFolder": true,
+  "persistedBoard": true,
+  "requiredFiles": [
+    "src/client/main.tsx",
+    "src/domain/board.ts",
+    "src/server/host.ts",
+    "scripts/notices.mjs",
+    "dist/server/host.js",
+    "dist/domain/board.js",
+    "dist/client/index.html",
+    "dist/client/LICENSE",
+    "dist/client/THIRD_PARTY_NOTICES.txt",
+    "docs/board-format.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.txt"
+  ]
+}

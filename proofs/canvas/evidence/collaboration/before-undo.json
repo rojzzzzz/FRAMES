@@ -1,0 +1,723 @@
+{
+  "format": "frames-collaboration-proof",
+  "version": 1,
+  "revision": 5,
+  "baseBoard": {
+    "format": "frames-canvas-proof",
+    "version": 1,
+    "id": "board-fidelity-01",
+    "viewport": {
+      "x": 35,
+      "y": 30,
+      "zoom": 0.9
+    },
+    "extensions": {
+      "unknown.vendor/v7": {
+        "opaque": [
+          null,
+          false,
+          0,
+          "ñ → 日本語"
+        ],
+        "nested": {
+          "future": true
+        }
+      }
+    },
+    "provenance": {
+      "creator": "fixture-author",
+      "revision": 17,
+      "createdAt": "2026-11-27T14:00:00Z"
+    },
+    "nodes": [
+      {
+        "id": "section-research",
+        "type": "section",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "style": {
+          "width": 620,
+          "height": 500,
+          "zIndex": -1
+        },
+        "data": {
+          "title": "Research",
+          "unknown.vendor": {
+            "collapsed": false
+          }
+        },
+        "extensions": {
+          "group-policy": [
+            "keep",
+            7
+          ]
+        }
+      },
+      {
+        "id": "note-question",
+        "type": "note",
+        "parentId": "section-research",
+        "extent": "parent",
+        "position": {
+          "x": 30,
+          "y": 62
+        },
+        "style": {
+          "width": 245,
+          "height": 174
+        },
+        "data": {
+          "title": "Question",
+          "text": "Can the board keep its meaning when we save it?",
+          "future": {
+            "votes": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        "provenance": {
+          "creator": "human-1",
+          "revision": 2
+        }
+      },
+      {
+        "id": "shape-answer",
+        "type": "shape",
+        "parentId": "section-research",
+        "extent": "parent",
+        "position": {
+          "x": 355,
+          "y": 77
+        },
+        "style": {
+          "width": 225,
+          "height": 145,
+          "backgroundColor": "#e2eee6"
+        },
+        "data": {
+          "title": "Approach",
+          "text": "Keep objects, source files, and relationships."
+        },
+        "unknownTopLevel": {
+          "number": 42
+        }
+      },
+      {
+        "id": "image-architecture",
+        "type": "image",
+        "parentId": "section-research",
+        "extent": "parent",
+        "position": {
+          "x": 80,
+          "y": 280
+        },
+        "style": {
+          "width": 450,
+          "height": 185
+        },
+        "data": {
+          "title": "Architecture",
+          "assetId": "asset-architecture",
+          "crop": null
+        }
+      },
+      {
+        "id": "document-findings",
+        "type": "document",
+        "position": {
+          "x": 690,
+          "y": 0
+        },
+        "style": {
+          "width": 440,
+          "height": 585
+        },
+        "data": {
+          "title": "findings.md",
+          "text": "# A board with memory\n\nA document should stay **readable** and editable beside the work that inspired it.\n\n## What survives\n\n- Stable object identities\n- Positions, sizes, and styles\n- Connections and groups\n- Original files and unfamiliar metadata\n\n| Object | Representation |\n| --- | --- |\n| Note | Editable text |\n| Image | Original bytes |\n| Document | Markdown source |\n\n```json\n{ \"version\": 1, \"preserve\": true }\n```\n\n> Structure is part of the content.\n\nUnicode survives too: café · ñ · 日本語.\n",
+          "citations": [
+            {
+              "url": "https://reactflow.dev",
+              "title": "React Flow"
+            }
+          ],
+          "conversation": [
+            {
+              "id": "comment-1",
+              "author": "human-1",
+              "text": "Keep the original source."
+            }
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "connector-question-answer",
+        "source": "note-question",
+        "target": "shape-answer",
+        "sourceHandle": "out",
+        "targetHandle": "in",
+        "type": "smoothstep",
+        "label": "preserve",
+        "markerEnd": {
+          "type": "arrowclosed",
+          "color": "#587b61"
+        },
+        "style": {
+          "stroke": "#587b61",
+          "strokeWidth": 2
+        },
+        "data": {
+          "future-routing": {
+            "waypoints": [
+              [
+                280,
+                150
+              ]
+            ]
+          }
+        },
+        "revision": 4
+      }
+    ],
+    "assets": {
+      "asset-architecture": {
+        "name": "architecture.svg",
+        "mime": "image/svg+xml",
+        "base64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMjQwIiB2aWV3Qm94PSIwIDAgNDgwIDI0MCI+PHJlY3Qgd2lkdGg9IjQ4MCIgaGVpZ2h0PSIyNDAiIHJ4PSIxNiIgZmlsbD0iI2U2ZjBlYiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NjE0OSIgc3Ryb2tlLXdpZHRoPSIzIj48cmVjdCB4PSIzMiIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxyZWN0IHg9IjMyOCIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxwYXRoIGQ9Ik0xNTIgMTIwSDMyOG0tMTYtMTAgMTYgMTAtMTYgMTAiLz48L2c+PGcgZmlsbD0iIzFkNDkzNiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjAiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjx0ZXh0IHg9IjkyIiB5PSIxMjciPkJvYXJkPC90ZXh0Pjx0ZXh0IHg9IjM4OCIgeT0iMTI3Ij5Eb2N1bWVudDwvdGV4dD48L2c+PC9zdmc+Cg==",
+        "extensions": {
+          "original-profile": "sRGB",
+          "unknown": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  "board": {
+    "format": "frames-canvas-proof",
+    "version": 1,
+    "id": "board-fidelity-01",
+    "viewport": {
+      "x": 35,
+      "y": 30,
+      "zoom": 0.9
+    },
+    "extensions": {
+      "unknown.vendor/v7": {
+        "opaque": [
+          null,
+          false,
+          0,
+          "ñ → 日本語"
+        ],
+        "nested": {
+          "future": true
+        }
+      }
+    },
+    "provenance": {
+      "creator": "fixture-author",
+      "revision": 17,
+      "createdAt": "2026-11-27T14:00:00Z"
+    },
+    "nodes": [
+      {
+        "id": "section-research",
+        "type": "section",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "style": {
+          "width": 620,
+          "height": 500,
+          "zIndex": -1
+        },
+        "data": {
+          "title": "Research",
+          "unknown.vendor": {
+            "collapsed": false
+          }
+        },
+        "extensions": {
+          "group-policy": [
+            "keep",
+            7
+          ]
+        }
+      },
+      {
+        "id": "note-question",
+        "type": "note",
+        "parentId": "section-research",
+        "extent": "parent",
+        "position": {
+          "x": 30,
+          "y": 62
+        },
+        "style": {
+          "width": 245,
+          "height": 174
+        },
+        "data": {
+          "title": "Question",
+          "text": "Human note retained · 日本語",
+          "future": {
+            "votes": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        "provenance": {
+          "creator": "human-1",
+          "revision": 2
+        }
+      },
+      {
+        "id": "shape-answer",
+        "type": "shape",
+        "parentId": "section-research",
+        "extent": "parent",
+        "position": {
+          "x": 376.41052631578947,
+          "y": 98.41052631578948
+        },
+        "style": {
+          "width": 225,
+          "height": 145,
+          "backgroundColor": "#e2eee6"
+        },
+        "data": {
+          "title": "Verified approach",
+          "text": "Agent: field revisions protect human work."
+        },
+        "unknownTopLevel": {
+          "number": 42
+        }
+      },
+      {
+        "id": "image-architecture",
+        "type": "image",
+        "parentId": "section-research",
+        "extent": "parent",
+        "position": {
+          "x": 80,
+          "y": 280
+        },
+        "style": {
+          "width": 450,
+          "height": 185
+        },
+        "data": {
+          "title": "Architecture",
+          "assetId": "asset-architecture",
+          "crop": null
+        }
+      },
+      {
+        "id": "document-findings",
+        "type": "document",
+        "position": {
+          "x": 690,
+          "y": 0
+        },
+        "style": {
+          "width": 440,
+          "height": 585
+        },
+        "data": {
+          "title": "findings.md",
+          "text": "# Human document\n\nUnrelated work survives.\n",
+          "citations": [
+            {
+              "url": "https://reactflow.dev",
+              "title": "React Flow"
+            }
+          ],
+          "conversation": [
+            {
+              "id": "comment-1",
+              "author": "human-1",
+              "text": "Keep the original source."
+            }
+          ]
+        }
+      },
+      {
+        "id": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954-result",
+        "type": "note",
+        "position": {
+          "x": 35,
+          "y": 550
+        },
+        "style": {
+          "width": 290,
+          "height": 160
+        },
+        "data": {
+          "title": "Agent result",
+          "text": "Agent-created result: preserve meaning, not pixels."
+        },
+        "provenance": {
+          "actorId": "synthetic-agent",
+          "taskId": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "connector-question-answer",
+        "source": "note-question",
+        "target": "shape-answer",
+        "sourceHandle": "out",
+        "targetHandle": "in",
+        "type": "smoothstep",
+        "label": "preserve",
+        "markerEnd": {
+          "type": "arrowclosed",
+          "color": "#587b61"
+        },
+        "style": {
+          "stroke": "#587b61",
+          "strokeWidth": 2
+        },
+        "data": {
+          "future-routing": {
+            "waypoints": [
+              [
+                280,
+                150
+              ]
+            ]
+          }
+        },
+        "revision": 4
+      }
+    ],
+    "assets": {
+      "asset-architecture": {
+        "name": "architecture.svg",
+        "mime": "image/svg+xml",
+        "base64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMjQwIiB2aWV3Qm94PSIwIDAgNDgwIDI0MCI+PHJlY3Qgd2lkdGg9IjQ4MCIgaGVpZ2h0PSIyNDAiIHJ4PSIxNiIgZmlsbD0iI2U2ZjBlYiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NjE0OSIgc3Ryb2tlLXdpZHRoPSIzIj48cmVjdCB4PSIzMiIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxyZWN0IHg9IjMyOCIgeT0iNzUiIHdpZHRoPSIxMjAiIGhlaWdodD0iOTAiIHJ4PSIxMiIvPjxwYXRoIGQ9Ik0xNTIgMTIwSDMyOG0tMTYtMTAgMTYgMTAtMTYgMTAiLz48L2c+PGcgZmlsbD0iIzFkNDkzNiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjAiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjx0ZXh0IHg9IjkyIiB5PSIxMjciPkJvYXJkPC90ZXh0Pjx0ZXh0IHg9IjM4OCIgeT0iMTI3Ij5Eb2N1bWVudDwvdGV4dD48L2c+PC9zdmc+Cg==",
+        "extensions": {
+          "original-profile": "sRGB",
+          "unknown": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  "versions": {
+    "[\"node\",\"note-question\",\"data\",\"text\"]": 2,
+    "[\"node\",\"note-question\"]": 2,
+    "[\"node\",\"shape-answer\",\"data\",\"text\"]": 1,
+    "[\"node\",\"shape-answer\"]": 5,
+    "[\"node\",\"task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954-result\"]": 1,
+    "[\"node\",\"document-findings\",\"data\",\"text\"]": 3,
+    "[\"node\",\"document-findings\"]": 3,
+    "[\"node\",\"shape-answer\",\"position\"]": 4,
+    "[\"node\",\"shape-answer\",\"data\",\"title\"]": 5
+  },
+  "incarnations": {
+    "[\"node\",\"task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954-result\"]": 1
+  },
+  "history": [
+    {
+      "id": "b3dcff2e-3640-4c5d-a1fa-4fa55ce87954",
+      "revision": 1,
+      "kind": "task",
+      "actor": {
+        "id": "synthetic-agent",
+        "name": "Test agent",
+        "kind": "agent"
+      },
+      "timestamp": "2026-11-28T06:14:49.671Z",
+      "changes": [
+        {
+          "target": {
+            "kind": "node",
+            "id": "note-question",
+            "path": [
+              "data",
+              "text"
+            ]
+          },
+          "expected": 0,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": "Agent: preserve structured objects."
+          },
+          "before": {
+            "exists": true,
+            "value": "Can the board keep its meaning when we save it?"
+          },
+          "beforeVersion": 0,
+          "writtenAt": 1
+        },
+        {
+          "target": {
+            "kind": "node",
+            "id": "shape-answer",
+            "path": [
+              "data",
+              "text"
+            ]
+          },
+          "expected": 0,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": "Agent: field revisions protect human work."
+          },
+          "before": {
+            "exists": true,
+            "value": "Keep objects, source files, and relationships."
+          },
+          "beforeVersion": 0,
+          "writtenAt": 1
+        },
+        {
+          "target": {
+            "kind": "node",
+            "id": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954-result",
+            "path": []
+          },
+          "expected": 0,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954-result",
+              "type": "note",
+              "position": {
+                "x": 35,
+                "y": 550
+              },
+              "style": {
+                "width": 290,
+                "height": 160
+              },
+              "data": {
+                "title": "Agent result",
+                "text": "Agent-created result: preserve meaning, not pixels."
+              },
+              "provenance": {
+                "actorId": "synthetic-agent",
+                "taskId": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954"
+              }
+            }
+          },
+          "before": {
+            "exists": false
+          },
+          "beforeVersion": 0,
+          "writtenAt": 1
+        }
+      ],
+      "conflicts": [],
+      "taskId": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954"
+    },
+    {
+      "id": "4a05312d-8699-4fd8-8a16-266b7496dfb1",
+      "revision": 2,
+      "kind": "edit",
+      "actor": {
+        "id": "3e9d5d2c-986b-4846-8da2-c5f89623b2e8",
+        "name": "Bob",
+        "kind": "human"
+      },
+      "timestamp": "2026-11-28T06:14:50.310Z",
+      "changes": [
+        {
+          "target": {
+            "kind": "node",
+            "id": "note-question",
+            "path": [
+              "data",
+              "text"
+            ]
+          },
+          "expected": 1,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": "Human note retained · 日本語"
+          },
+          "before": {
+            "exists": true,
+            "value": "Agent: preserve structured objects."
+          },
+          "beforeVersion": 1,
+          "writtenAt": 2
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "954766f2-3020-4d2d-b621-472ff839b4bc",
+      "revision": 3,
+      "kind": "edit",
+      "actor": {
+        "id": "7156aa0b-e8a2-4d80-8982-d6c0d09b9fd6",
+        "name": "Alice",
+        "kind": "human"
+      },
+      "timestamp": "2026-11-28T06:14:50.649Z",
+      "changes": [
+        {
+          "target": {
+            "kind": "node",
+            "id": "document-findings",
+            "path": [
+              "data",
+              "text"
+            ]
+          },
+          "expected": 0,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": "# Human document\n\nUnrelated work survives.\n"
+          },
+          "before": {
+            "exists": true,
+            "value": "# A board with memory\n\nA document should stay **readable** and editable beside the work that inspired it.\n\n## What survives\n\n- Stable object identities\n- Positions, sizes, and styles\n- Connections and groups\n- Original files and unfamiliar metadata\n\n| Object | Representation |\n| --- | --- |\n| Note | Editable text |\n| Image | Original bytes |\n| Document | Markdown source |\n\n```json\n{ \"version\": 1, \"preserve\": true }\n```\n\n> Structure is part of the content.\n\nUnicode survives too: café · ñ · 日本語.\n"
+          },
+          "beforeVersion": 0,
+          "writtenAt": 3
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "8668e45e-b53b-400f-9ea8-2fd712d83a8e",
+      "revision": 4,
+      "kind": "edit",
+      "actor": {
+        "id": "3e9d5d2c-986b-4846-8da2-c5f89623b2e8",
+        "name": "Bob",
+        "kind": "human"
+      },
+      "timestamp": "2026-11-28T06:14:51.012Z",
+      "changes": [
+        {
+          "target": {
+            "kind": "node",
+            "id": "shape-answer",
+            "path": [
+              "position"
+            ]
+          },
+          "expected": 0,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 376.41052631578947,
+              "y": 98.41052631578948
+            }
+          },
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 355,
+              "y": 77
+            }
+          },
+          "beforeVersion": 0,
+          "writtenAt": 4
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "cdf19811-ae98-4b8f-90bd-9889f4650c8b",
+      "revision": 5,
+      "kind": "release",
+      "actor": {
+        "id": "synthetic-agent",
+        "name": "Test agent",
+        "kind": "agent"
+      },
+      "timestamp": "2026-11-28T06:14:51.539Z",
+      "changes": [
+        {
+          "target": {
+            "kind": "node",
+            "id": "shape-answer",
+            "path": [
+              "data",
+              "title"
+            ]
+          },
+          "expected": 0,
+          "incarnation": 0,
+          "after": {
+            "exists": true,
+            "value": "Verified approach"
+          },
+          "before": {
+            "exists": true,
+            "value": "Approach"
+          },
+          "beforeVersion": 0,
+          "writtenAt": 5
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "cdf19811-ae98-4b8f-90bd-9889f4650c8b:0",
+          "target": {
+            "kind": "node",
+            "id": "note-question",
+            "path": [
+              "data",
+              "text"
+            ]
+          },
+          "reason": "The field changed after this work was prepared.",
+          "expected": 1,
+          "actual": 2,
+          "current": {
+            "exists": true,
+            "value": "Human note retained · 日本語"
+          },
+          "proposed": {
+            "exists": true,
+            "value": "Delayed agent: replace the earlier note."
+          },
+          "taskId": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954"
+        }
+      ],
+      "taskId": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-b3dcff2e-3640-4c5d-a1fa-4fa55ce87954",
+      "actor": {
+        "id": "synthetic-agent",
+        "name": "Test agent",
+        "kind": "agent"
+      },
+      "requestedBy": {
+        "id": "7156aa0b-e8a2-4d80-8982-d6c0d09b9fd6",
+        "name": "Alice",
+        "kind": "human"
+      },
+      "label": "Preserve board meaning",
+      "status": "complete",
+      "pending": []
+    }
+  ]
+}
