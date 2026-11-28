@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { Editor } from '../src/client/editor';
-import { applyRequest, clone, createBoard } from '../src/domain/board';
+import { applyRequest, clone, createBoard, type ChangeRequest } from '../src/domain/board';
 import { object } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
@@ -28,6 +28,66 @@ it('retains local work after a lost acknowledgement and retries the same receipt
   try {
     editor.update('note', 'text', 'kept locally'); await editor.save();
     expect(editor.getSnapshot().status).toBe('error'); expect(editor.getSnapshot().board.objects[0].content.text).toBe('kept locally');
-    await editor.save(); expect(editor.getSnapshot().status).toBe('saved'); expect(ids[0]).toBe(ids[1]); expect(authority.revision).toBe(2);
+    editor.update('note', 'text', 'edited after the lost acknowledgement'); editor.update('note', 'geometry', { rotation: 25 });
+    await editor.save(); expect(editor.getSnapshot().status).toBe('saved'); expect(ids[0]).toBe(ids[1]); expect(ids[2]).not.toBe(ids[0]); expect(authority.revision).toBe(3);
+    expect(authority.objects[0].content.text).toBe('edited after the lost acknowledgement'); expect(authority.objects[0].geometry.rotation).toBe(25);
+  } finally { editor.dispose(); }
+});
+it.each(['existing', 'new'] as const)('saves corrected content after the host rejects an invalid %s note', async kind => {
+  let authority = kind === 'existing' ? initial() : createBoard('Project', actor);
+  const requests: ChangeRequest[] = [];
+  const editor = new Editor(authority, async request => {
+    requests.push(clone(request)); authority = applyRequest(authority, request, actor.id); return clone(authority);
+  });
+  try {
+    if (kind === 'new') editor.add(initial().objects[0]);
+    editor.update('note', 'text', 'x'.repeat(200_001));
+    editor.update('note', 'geometry', { x: 420 });
+    await editor.save();
+    expect(editor.getSnapshot().status).toBe('error'); expect(editor.hasUnsaved()).toBe(true);
+    expect(editor.getSnapshot().error).toContain('200,000');
+    editor.update('note', 'text', 'Corrected without reloading');
+    await editor.save();
+    expect(editor.getSnapshot().status).toBe('saved'); expect(editor.hasUnsaved()).toBe(false);
+    expect(authority.objects[0].content.text).toBe('Corrected without reloading'); expect(authority.objects[0].geometry.x).toBe(420);
+    expect(requests[1].id).not.toBe(requests[0].id); expect(authority.history).toHaveLength(kind === 'existing' ? 2 : 1);
+  } finally { editor.dispose(); }
+});
+it('saves a correction made while an invalid request is still awaiting rejection', async () => {
+  const invalidText = 'x'.repeat(200_001);
+  let authority = initial(), release!: () => void;
+  const editor = new Editor(authority, async request => {
+    if (request.commands.some(c => c.type === 'set' && c.value === invalidText)) {
+      await new Promise<void>(resolve => { release = resolve; });
+    }
+    authority = applyRequest(authority, request, actor.id); return clone(authority);
+  });
+  try {
+    editor.update('note', 'text', invalidText); const saving = editor.save();
+    editor.update('note', 'text', 'Fixed while waiting'); release(); await saving;
+    expect(editor.getSnapshot().status).toBe('saved'); expect(authority.objects[0].content.text).toBe('Fixed while waiting');
+  } finally { editor.dispose(); }
+});
+it('recognizes work restored to its confirmed value after a rejected change', async () => {
+  let authority = initial(), calls = 0;
+  const editor = new Editor(authority, async request => { calls++; authority = applyRequest(authority, request, actor.id); return clone(authority); });
+  try {
+    const original = authority.objects[0].content.text;
+    editor.update('note', 'text', 'x'.repeat(200_001)); await editor.save();
+    editor.update('note', 'text', original); await editor.save();
+    expect(editor.getSnapshot().status).toBe('saved'); expect(editor.hasUnsaved()).toBe(false); expect(calls).toBe(1);
+  } finally { editor.dispose(); }
+});
+it('retries an unreachable-host request before saving edits made after the failure', async () => {
+  let authority = initial(), offline = true; const requests: ChangeRequest[] = [];
+  const editor = new Editor(authority, async request => {
+    requests.push(clone(request)); if (offline) { offline = false; throw new TypeError('Failed to fetch'); }
+    authority = applyRequest(authority, request, actor.id); return clone(authority);
+  });
+  try {
+    editor.update('note', 'text', 'Prepared offline'); await editor.save();
+    editor.update('note', 'text', 'Edited after failure'); await editor.save();
+    expect(editor.getSnapshot().status).toBe('saved'); expect(authority.objects[0].content.text).toBe('Edited after failure');
+    expect(requests[1]).toEqual(requests[0]); expect(requests[2].id).not.toBe(requests[0].id);
   } finally { editor.dispose(); }
 });
