@@ -38,7 +38,7 @@ test('an image, nested groups and bound connectors survive edits and a host rest
     let current = await board(page, host.url);
     expect(current.connections.map(c => [c.ends.source.objectId, c.ends.source.handle, c.ends.target.objectId, c.ends.target.handle])).toEqual([[a, 'right', b, 'left']]);
 
-    await node(page, a).locator('.object-grip').click(); await node(page, b).locator('.object-grip').click({ modifiers: ['Shift'] });
+    await node(page, a).click(); await node(page, b).click({ modifiers: ['Shift'] });
     await page.getByRole('button', { name: 'Group', exact: true }).click(); await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click(); await saved(page);
     current = await board(page, host.url);
@@ -46,14 +46,14 @@ test('an image, nested groups and bound connectors survive edits and a host rest
     expect(Object.fromEntries(current.objects.map(o => [o.id, o.parent ?? null]))).toEqual({ [image]: null, [a]: group, [b]: group, [group]: section, [section]: null });
 
     await number(page, 'Width', 1400); await number(page, 'Height', 760); await saved(page);
-    const area = (await node(page, section).boundingBox())!, picture = (await node(page, image).boundingBox())!, grip = center((await node(page, image).locator('.object-grip').boundingBox())!);
-    const target = { x: area.x + area.width - picture.width / 2 - 40, y: area.y + area.height - picture.height / 2 - 40 }, from = center(picture);
-    await drag(page, grip, { x: grip.x + target.x - from.x, y: grip.y + target.y - from.y }); await saved(page);
+    const area = (await node(page, section).boundingBox())!, picture = (await node(page, image).boundingBox())!, body = center(picture);
+    const target = { x: area.x + area.width - picture.width / 2 - 40, y: area.y + area.height - picture.height / 2 - 40 };
+    await drag(page, body, target); await saved(page);
     expect((await board(page, host.url)).objects.find(o => o.id === image)!.parent).toBe(section);
     await number(page, 'Width', 400); await number(page, 'Rotation', 30); await saved(page);
 
     const path = () => page.locator('.react-flow__edge path.react-flow__edge-path').getAttribute('d'), beforeMove = await path();
-    const before = (await node(page, a).boundingBox())!, header = center((await node(page, section).locator('.object-grip').boundingBox())!);
+    const before = (await node(page, a).boundingBox())!, header = center((await node(page, section).locator('.section-heading').boundingBox())!);
     await drag(page, header, { x: header.x + 60, y: header.y + 40 }); await saved(page);
     const after = (await node(page, a).boundingBox())!;
     expect(after.x - before.x).toBeCloseTo(60, -1); expect(after.y - before.y).toBeCloseTo(40, -1);
@@ -93,7 +93,7 @@ test('rich objects keep unfamiliar fields and attribution through browser edits'
   const host = await startHost(folder);
   try {
     await page.goto(host.url); await saved(page);
-    await node(page, 'section').locator('.object-grip').click(); await number(page, 'X', 140); await saved(page);
+    await node(page, 'section').click(); await number(page, 'X', 140); await saved(page);
     await page.locator('.react-flow__edge-textbg').click();
     await page.getByRole('combobox', { name: 'Arrow', exact: true }).selectOption('both'); await saved(page);
     const confirmed = await board(page, host.url), at = (id: string) => confirmed.objects.find(o => o.id === id)!;

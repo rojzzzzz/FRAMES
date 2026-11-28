@@ -24,7 +24,7 @@ test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page
       };
       await page.goto(host.url);
       const canvasObject = page.locator(`.react-flow__node[data-id="${note.id}"]`);
-      await canvasObject.locator('.object-grip').click();
+      await canvasObject.click();
       const width = page.getByRole('spinbutton', { name: 'Width', exact: true });
       const height = page.getByRole('spinbutton', { name: 'Height', exact: true });
       await expect(width).toHaveValue('64');

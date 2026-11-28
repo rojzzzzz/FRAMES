@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, type Board, type BoardObject, type Geometry, type Handle, type NewAsset } from '../domain/board';
@@ -7,13 +7,13 @@ import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject }, 'boardObject'>;
-const Editing = createContext<Editor>(null!);
+type ObjectNode = Node<{ object: BoardObject; editing: boolean }, 'boardObject'>;
+const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section' };
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
 const previews = new Map<string, string>();
-type IconName = 'note' | 'text' | 'shape' | 'image' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'grip';
+type IconName = 'note' | 'text' | 'shape' | 'image' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate';
 function Icon({ name }: { name: IconName }) {
   const paths = {
     note: <><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h4M8 12h8M8 16h5"/></>,
@@ -28,8 +28,7 @@ function Icon({ name }: { name: IconName }) {
     delete: <><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></>,
     forward: <><path d="m12 3 6 4-6 4-6-4zM4 12l8 5 8-5M4 17l8 5 8-5"/></>,
     backward: <><path d="m12 13 6 4-6 4-6-4zM4 7l8 5 8-5M4 2l8 5 8-5"/></>,
-    rotate: <><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></>,
-    grip: <><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01"/></>
+    rotate: <><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></>
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
@@ -69,18 +68,21 @@ function Rotate({ object }: { object: BoardObject }) {
   }} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}><Icon name="rotate"/></button>;
 }
 const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
+/** Notes, shapes and text type anywhere on their body; a section types only in its title. */
+const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : !['image', 'group'].includes(o.type);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
-  const editor = useContext(Editing), object = data.object, text = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (selected && !object.content.text) text.current?.focus(); }, []);
+  const editor = useContext(Editing), startTyping = useContext(Typing), { object, editing } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = names[object.type] ?? 'Object', assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
+  // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
+  const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: () => startTyping(id => id === object.id ? null : id),
+    onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); field.current?.blur(); } },
+    onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
+  const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
-  if (object.type === 'image') body = <><div className="object-grip" title="Move image"><Icon name="grip"/></div>
-    <img src={previews.get(assetId) ?? `/api/assets/${assetId}`} alt={object.content.text} draggable={false}/></>;
-  else if (object.type === 'group') body = <div className="object-grip" title="Move group"><Icon name="grip"/></div>;
-  else if (object.type === 'section') body = <div className="object-grip"><Icon name="grip"/>
-    <input className="section-title nodrag" aria-label="Section title" value={object.content.text} onChange={e => editor.update(object.id, 'text', e.target.value)}/></div>;
-  else body = <><div className="object-grip" title={`Move ${name}`}><Icon name="grip"/></div>
-    <textarea ref={text} className="object-text nodrag nopan nowheel" aria-label={`${name} text`} value={object.content.text} onChange={e => editor.update(object.id, 'text', e.target.value)}/></>;
+  if (object.type === 'image') body = <img src={previews.get(assetId) ?? `/api/assets/${assetId}`} alt={object.content.text} draggable={false}/>;
+  else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
+  else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
   return <>
     <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} style={{ transform: `rotate(${object.geometry.rotation}deg)`, background: object.style.fill, color: object.style.color, borderColor: object.style.stroke }}>
       {body}
@@ -99,13 +101,13 @@ function NumberField({ label, value, onChange, min, max, step = 1 }: { label: st
   }} onBlur={() => setDraft(String(Math.round(value * 100) / 100))}/></label>;
 }
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-function nodesFor(board: Board, selected: string[]): ObjectNode[] {
+function nodesFor(board: Board, selected: string[], editing: string | null): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
-      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), dragHandle: '.object-grip', ariaLabel: `${names[o.type] ?? 'Object'} ${o.content.text.slice(0, 70)}` });
+    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
+      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${names[o.type] ?? 'Object'} ${o.content.text.slice(0, 70)}` });
   };
   board.order.forEach(visit);
   return nodes;
@@ -129,7 +131,7 @@ async function imageSize(url: string) {
 const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg']]));
 function App({ editor }: { editor: Editor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
-  const [selected, select] = useState<string[]>([]), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
+  const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
   const live = selected.filter(id => board.objects.some(o => o.id === id)), object = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
   const connection = board.connections.find(c => c.id === edge);
@@ -174,7 +176,7 @@ function App({ editor }: { editor: Editor }) {
     const next: BoardObject = { id, type, content: { text: '' }, geometry: { x: point.x - 120 + offset, y: point.y - 90 + offset, width: 240, height: type === 'text' ? 120 : 180, rotation: 0 },
       style: { fill: type === 'note' ? '#f6e8a6' : type === 'shape' ? '#e2eee6' : 'transparent', stroke: type === 'shape' ? '#8ba593' : 'transparent', color: '#26382f' },
       incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
-    editor.add(next); choose([id]);
+    editor.add(next); choose([id]); startTyping(id);
   }
   function section() {
     const wrapped = live.length ? editor.group(live, 'section') : undefined;
@@ -217,21 +219,25 @@ function App({ editor }: { editor: Editor }) {
   function remove() { for (const id of live) editor.remove(id); choose([]); }
   function fit() { if (board.objects.length) void flow.current?.fitBounds(bounds(board.objects.map(o => ({ geometry: editor.absolute(o.id) }))), { padding: '14%', duration: 180 }); }
   const arrow = connection?.style.arrow ?? 'end';
-  return <Editing.Provider value={editor}><main>
+  return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
-    <section className="board-surface" aria-label="Board canvas" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> nodes={nodesFor(board, live)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+    <section className="board-surface" aria-label="Board canvas" onKeyDown={e => {
+      const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
+      if (e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
+    }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
+      <ReactFlow<ObjectNode> nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         connectionMode={ConnectionMode.Loose} edgesReconnectable deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
         onReconnect={(old, c) => {
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (typeable(o, e.target)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }} onPaneClick={() => { select([]); selectEdge(null); }}
         onNodesChange={changes => {
@@ -292,7 +298,7 @@ function App({ editor }: { editor: Editor }) {
         <button className="delete-object" onClick={() => { editor.disconnect(connection.id); selectEdge(null); }}><Icon name="delete"/>Delete</button>
       </aside>}
     </section>
-  </main></Editing.Provider>;
+  </main></Typing.Provider></Editing.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
 root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong><span role="status">Opening…</span></header></main>);
