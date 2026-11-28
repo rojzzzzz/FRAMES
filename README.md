@@ -40,7 +40,8 @@ The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops 
 
 ## Use the board
 
-- **Note**, **Text** and **Shape** create an object at the current canvas center. Start typing directly in it.
+- **Note** and **Text** create an object at the current canvas center. **Shape** opens a grid of 13 shapes to choose from. Start typing directly in the new object.
+- **Ctrl+C** and **Ctrl+V** copy and paste the selected objects, with everything inside them and the connectors between them. **Ctrl+D** duplicates them. A copied image pastes as the same image; a picture copied in another app pastes as a new image.
 - Double-click a note, shape or text, or a section title, to type in it. Selecting a focused object and pressing Enter does the same. Escape or clicking away ends typing.
 - Press anywhere on an object and drag to move it. Select it to show corner resize controls and the rotation handle. Rotated resizing keeps the opposite corner fixed. Hold Shift while rotating to snap to 15 degrees.
 - The properties panel provides exact position, size and rotation, fill color and **Backward** / **Forward** layer controls. Selected objects keep their actual layer order.

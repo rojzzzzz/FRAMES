@@ -1,5 +1,6 @@
-import { assetPath, BoardError, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
+import { pasteClip, type Clip } from './clipboard';
 
 export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text: string }> = {
   note: { text: '', style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } },
@@ -13,12 +14,6 @@ export function newObject(board: Board, id: string, type: string, geometry: Geom
   const now = new Date().toISOString(), defaults = OBJECT_DEFAULTS[type] ?? OBJECT_DEFAULTS.shape;
   return { id, type, content: { text: defaults.text }, geometry, style: clone(defaults.style), parent, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },
     provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
-}
-/** An object followed by everything nested inside it. */
-export function subtree(board: Board, id: string): string[] {
-  const ids = [id];
-  for (let i = 0; i < ids.length; i++) for (const o of board.objects) if (o.parent === ids[i]) ids.push(o.id);
-  return ids;
 }
 
 export type EditorState = { board: Board; status: 'saved' | 'unsaved' | 'saving' | 'error'; connected: boolean; error: string; conflict: boolean };
@@ -114,12 +109,7 @@ export class Editor {
       connections: board.connections.filter(c => !gone.has(c.ends.source.objectId) && !gone.has(c.ends.target.objectId)) });
   }
   /** Canvas position of an object, adding the positions of the containers it sits in. */
-  absolute(id: string): Geometry {
-    const byId = new Map(this.state.board.objects.map(o => [o.id, o])), object = byId.get(id)!;
-    let { x, y } = object.geometry;
-    for (let parent = object.parent; parent; parent = byId.get(parent)?.parent) { x += byId.get(parent)!.geometry.x; y += byId.get(parent)!.geometry.y; }
-    return { ...object.geometry, x, y };
-  }
+  absolute(id: string): Geometry { return canvasGeometry(this.state.board, id); }
   /** Moves an object into a container (or onto the canvas with `null`) without moving it on screen. */
   reparent(id: string, parent: string | null) {
     const board = this.state.board, object = board.objects.find(o => o.id === id);
@@ -173,6 +163,12 @@ export class Editor {
     const registered: Asset = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
     this.changed({ ...board, assets: { ...board.assets, [asset.id]: board.assets[asset.id] ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
     return id;
+  }
+  /** Pastes a copy as new objects moved by `offset`. Returns the new top-level objects and how many pictures were left out. */
+  paste(clip: Clip, offset: { x: number; y: number }): { roots: string[]; missing: number } {
+    const board = this.state.board, { objects, connections, roots, missing } = pasteClip(board, clip, offset);
+    if (objects.length) this.changed({ ...board, objects: [...board.objects, ...objects], order: [...board.order, ...objects.map(o => o.id)], connections: [...board.connections, ...connections] });
+    return { roots, missing };
   }
   layer(id: string, direction: -1 | 1) {
     const order = [...this.state.board.order], index = order.indexOf(id), destination = index + direction;

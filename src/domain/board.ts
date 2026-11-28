@@ -76,6 +76,19 @@ export class BoardError extends Error {
   status: number;
   constructor(message: string, status = 400) { super(message); this.status = status; }
 }
+/** An object followed by everything nested inside it. */
+export function subtree(board: Board, id: string): string[] {
+  const ids = [id];
+  for (let i = 0; i < ids.length; i++) for (const o of board.objects) if (o.parent === ids[i]) ids.push(o.id);
+  return ids;
+}
+/** An object's geometry in canvas coordinates, adding the positions of the containers it sits in. */
+export function canvasGeometry(board: Board, id: string): Geometry {
+  const byId = new Map(board.objects.map(o => [o.id, o])), object = byId.get(id)!;
+  let { x, y } = object.geometry;
+  for (let parent = object.parent; parent; parent = byId.get(parent)?.parent) { x += byId.get(parent)!.geometry.x; y += byId.get(parent)!.geometry.y; }
+  return { ...object.geometry, x, y };
+}
 export const clone = <T,>(v: T): T => structuredClone(v);
 export function equal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -95,13 +108,15 @@ function geometry(v: unknown): v is Geometry {
     v.rotation >= 0 && v.rotation < 360;
 }
 function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
-function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH && geometry(v.geometry) && style(v.style) && (v.parent === undefined || v.parent === null || id(v.parent)); }
+/** Whether `v` is a valid object to create, as a `create` command carries it. */
+export function isNewObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH && geometry(v.geometry) && style(v.style) && (v.parent === undefined || v.parent === null || id(v.parent)); }
 const handles = ['top', 'right', 'bottom', 'left'];
 function endpoint(v: unknown): v is Endpoint { return record(v) && id(v.objectId) && handles.includes(v.handle); }
 function ends(v: unknown): v is ConnectionEnds { return record(v) && endpoint(v.source) && endpoint(v.target) && v.source.objectId !== v.target.objectId; }
 function connectionStyle(v: unknown): v is ConnectionStyle { return record(v) && typeof v.stroke === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.stroke) && ['none', 'end', 'both'].includes(v.arrow); }
 function label(v: unknown): v is string { return typeof v === 'string' && v.length <= MAX_LABEL_LENGTH; }
-function newConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
+/** Whether `v` is a valid connector to create, as a `connect` command carries it. */
+export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
 function newAsset(v: unknown): v is NewAsset {
   return record(v) && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
     Number.isSafeInteger(v.size) && v.size > 0 && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
@@ -122,10 +137,10 @@ function clocks(v: Record<string, any>, b: Board, fields: readonly string[]): bo
   const last = v.revision, versions = v.versions;
   return last <= b.revision && revision(v.incarnation) && v.incarnation <= last && fields.every(k => revision(versions[k]) && versions[k] <= last) && provenance(v.provenance, b);
 }
-function fullConnection(v: unknown, b: Board): v is Connection { return newConnection(v) && clocks(v, b, CONNECTION_FIELDS); }
+function fullConnection(v: unknown, b: Board): v is Connection { return isNewConnection(v) && clocks(v, b, CONNECTION_FIELDS); }
 function optionalClock(v: BoardObject, field: string): boolean { return v.versions[field] === undefined || (revision(v.versions[field]) && v.versions[field] <= v.revision); }
 function fullObject(v: unknown, b: Board): v is BoardObject {
-  return newObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent');
+  return isNewObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent');
 }
 export function parseBoard(source: string): Board {
   const b: unknown = JSON.parse(source);
@@ -208,7 +223,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'create') {
       if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
-      if (!newObject(command.object) || used(command.object.id)) throw new BoardError('Invalid or reused object identity.');
+      if (!isNewObject(command.object) || used(command.object.id)) throw new BoardError('Invalid or reused object identity.');
       creates.add(command.object.id); continue;
     }
     if (command.type === 'asset') {
@@ -216,7 +231,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       continue;
     }
     if (command.type === 'connect') {
-      if (!newConnection(command.connection) || used(command.connection.id)) throw new BoardError('Invalid or reused connector identity.');
+      if (!isNewConnection(command.connection) || used(command.connection.id)) throw new BoardError('Invalid or reused connector identity.');
       creates.add(command.connection.id); continue;
     }
     if (command.type === 'order') {

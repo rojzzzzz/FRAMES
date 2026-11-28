@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind } from '../domain/board';
-import { Editor, newObject, subtree } from './editor';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind } from '../domain/board';
+import { Editor, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
+import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import '@xyflow/react/dist/style.css';
 import './style.css';
@@ -197,13 +198,36 @@ function App({ editor }: { editor: Editor }) {
       editor.dispose();
     };
   }, [editor]);
+  /** Each paste of the same copy lands one step further along, so copies never hide each other. */
+  const pastes = useRef(0);
+  function place(clip: Clip, step: number) {
+    const { roots, missing } = editor.paste(clip, { x: 24 * step, y: 24 * step });
+    if (roots.length) choose(roots);
+    if (missing) setNotice(`${missing === 1 ? 'A picture' : `${missing} pictures`} from another board could not be pasted.`);
+  }
   useEffect(() => {
+    // Typing fields keep the browser's own copy and paste.
+    const typing = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly]), textarea:not([readonly])');
+    const copy = (e: ClipboardEvent) => {
+      // Text highlighted on the page keeps the browser's copy.
+      if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
+      const clip = copyObjects(board, live); e.preventDefault(); pastes.current = 0;
+      e.clipboardData.setData(CLIP_TYPE, writeClip(clip));
+      e.clipboardData.setData('text/plain', clip.objects.map(o => o.content.text).filter(Boolean).join('\n'));
+    };
     const paste = (e: ClipboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('input, textarea')) return;
+      if (typing(e.target)) return;
+      const clip = readClip(e.clipboardData?.getData(CLIP_TYPE) ?? '');
+      if (clip) { e.preventDefault(); place(clip, ++pastes.current); return; }
       const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
       if (files.length) { e.preventDefault(); for (const file of files) void addImage(file); }
     };
-    window.addEventListener('paste', paste); return () => window.removeEventListener('paste', paste);
+    const duplicate = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'd' || typing(e.target) || !live.length) return;
+      e.preventDefault(); place(copyObjects(board, live), 1);
+    };
+    window.addEventListener('copy', copy); window.addEventListener('paste', paste); window.addEventListener('keydown', duplicate);
+    return () => { window.removeEventListener('copy', copy); window.removeEventListener('paste', paste); window.removeEventListener('keydown', duplicate); };
   });
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
   function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
