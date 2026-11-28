@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { once } from 'node:events';
+import type { Readable } from 'node:stream';
 import type { NewObject } from '../src/domain/board';
 
 export const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -18,6 +19,9 @@ export function object(id: string = crypto.randomUUID(), type = 'note'): NewObje
 }
 export async function startHost(folder: string, extra: string[] = [], entrypoint = join(repository, 'bin', 'frames.mjs')) {
   const child = spawn(process.execPath, [entrypoint, '--no-open', ...extra], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  return waitForHost(child, () => { child.kill('SIGTERM'); });
+}
+export async function waitForHost(child: ChildProcessByStdio<null, Readable, Readable>, terminate: () => void | Promise<void>) {
   let stdout = '', stderr = '';
   const ready = new Promise<string>((resolveReady, reject) => {
     const timeout = setTimeout(() => reject(new Error(`Host did not start. ${stdout} ${stderr}`)), 12000);
@@ -26,7 +30,12 @@ export async function startHost(folder: string, extra: string[] = [], entrypoint
     child.once('error', error => { clearTimeout(timeout); reject(error); });
     child.once('exit', code => { clearTimeout(timeout); if (!stdout.match(/FRAMES http:/)) reject(new Error(`Host exited ${code}: ${stderr}`)); });
   });
-  const stop = async () => { if (child.exitCode !== null || child.signalCode !== null) return; const exited = once(child, 'exit'); child.kill('SIGTERM'); await exited; };
+  const stop = async () => {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    const exited = once(child, 'exit');
+    await terminate();
+    await exited;
+  };
   try { return { child, url: await ready, stop, output: () => stdout, error: () => stderr }; }
   catch (error) { await stop(); throw error; }
 }
