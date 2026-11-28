@@ -2,6 +2,17 @@
 
 The working file is `<project>/.frames/board.json`, UTF-8 JSON with `format: "frames-board"` and `version: 1`. This is the production semantic boundary; no React Flow nodes, measurements, selection flags or callbacks are persisted. The future portable `.frames` archive will carry this model and its assets, not a second feature-specific document.
 
+## Tracking assets in Git
+
+Add these rules to the project repository's root `.gitattributes` before staging files from `.frames/assets/` or portable `.frames` archives.
+
+```gitattributes
+**/.frames/assets/** -text
+*.frames -text
+```
+
+Git preserves the original bytes on staging and checkout, including text-based assets such as SVGs when `core.autocrlf` is enabled. If Git has already changed an asset's bytes, restore the original before staging it again.
+
 ## Board
 
 | Field | Meaning |
