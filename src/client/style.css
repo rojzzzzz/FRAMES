@@ -60,6 +60,23 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .delete-object { margin-top: 12px; color: #8d4032; width: 100%; border-color: transparent; }
 .save-error { position: absolute; top: 76px; left: 20px; right: 20px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; background: #fff3e4; color: #754519; border: 1px solid #c9a46c; border-radius: 8px; font-size: 13px; }
 .save-error button { flex-shrink: 0; }
+.canvas-object.image { border-radius: 2px; overflow: visible; }
+.canvas-object.image img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
+.canvas-object.image .object-grip { position: absolute; inset: 0 0 auto; z-index: 2; background: #ffffffd9; border-radius: 2px 2px 0 0; opacity: 0; transition: opacity .12s; }
+.react-flow__node:hover .canvas-object.image .object-grip, .canvas-object.image.is-selected .object-grip { opacity: 1; }
+.canvas-object.group { border: 1.5px dashed; border-radius: 10px; }
+.canvas-object.group .object-grip { width: 32px; border-radius: 8px 0 8px 0; background: #ffffffd9; }
+.canvas-object.section { border-width: 1px; border-style: solid; border-radius: 10px; }
+.canvas-object.section .object-grip { height: 44px; justify-content: flex-start; gap: 6px; padding-left: 10px; }
+.section-title { field-sizing: content; min-width: 3ch; max-width: calc(100% - 48px); margin-right: 10px; border: 0; background: transparent; font-size: 15px; font-weight: 600; padding: 4px 6px; border-radius: 4px; }
+.section-title:hover, .section-title:focus { background: #ffffffb3; outline: none; }
+.react-flow__handle.connector-handle { width: 11px; height: 11px; background: white; border: 1.5px solid var(--focus); opacity: 0; transition: opacity .12s; }
+.react-flow__node:hover .connector-handle, .react-flow__node.selected .connector-handle, .react-flow__handle.connector-handle.connectingfrom, .react-flow__handle.connector-handle.connectingto, .react-flow.connecting .connector-handle { opacity: 1; }
+.react-flow__edge-textbg { fill: #f5f6f2; }
+.react-flow__edge-text { font-size: 13px; fill: #26382f; }
+.react-flow__edge.selected .react-flow__edge-path { stroke-width: 3 !important; }
+.wide-action { margin-top: 12px; width: 100%; }
+.geometry-fields .span { grid-column: 1 / -1; }
 .react-flow__controls-button { padding: 5px; min-height: 28px; width: 28px; border-radius: 0; }
 .react-flow__node:focus-visible { outline: 2px solid var(--focus); }
 @media (max-width: 800px) {
@@ -78,6 +95,7 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
   .primary { padding-inline: 12px; }
   .creation-tools { top: 12px; white-space: nowrap; max-width: calc(100% - 24px); }
   .creation-tools button { padding-inline: 10px; }
+  .tool-label { display: none; }
   .properties { left: 12px; right: 12px; bottom: 12px; width: auto; }
   .geometry-fields { grid-template-columns: repeat(3, 1fr); }
   .properties-heading { margin-bottom: 8px; }

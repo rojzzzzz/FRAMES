@@ -1,0 +1,1062 @@
+{
+  "format": "frames-board",
+  "version": 1,
+  "id": "322830f6-7152-440e-88eb-c6f3c742df86",
+  "title": "Diagram café m6tX2A",
+  "revision": 9,
+  "orderRevision": 7,
+  "createdAt": "2026-11-28T14:53:10.546Z",
+  "updatedAt": "2026-11-28T14:53:19.855Z",
+  "ownerId": "7008cea6-11ed-4351-87af-ea82c5c18235",
+  "participants": {
+    "7008cea6-11ed-4351-87af-ea82c5c18235": {
+      "id": "7008cea6-11ed-4351-87af-ea82c5c18235",
+      "name": "Host",
+      "kind": "human"
+    },
+    "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa": {
+      "id": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "name": "Collaborator 1",
+      "kind": "human"
+    }
+  },
+  "objects": [
+    {
+      "id": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+      "type": "image",
+      "content": {
+        "text": "architecture.svg",
+        "assetId": "5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef"
+      },
+      "geometry": {
+        "x": 1025,
+        "y": 465,
+        "width": 400,
+        "height": 200,
+        "rotation": 30
+      },
+      "style": {
+        "fill": "transparent",
+        "stroke": "transparent",
+        "color": "#26382f"
+      },
+      "parent": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+      "incarnation": 1,
+      "revision": 8,
+      "versions": {
+        "text": 1,
+        "geometry": 8,
+        "style": 1,
+        "parent": 7
+      },
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:11.511Z",
+        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "updatedAt": "2026-11-28T14:53:18.701Z"
+      }
+    },
+    {
+      "id": "13da56de-39ff-434a-808b-c734144e16f9",
+      "type": "note",
+      "content": {
+        "text": "Request"
+      },
+      "geometry": {
+        "x": 24,
+        "y": 24,
+        "width": 240,
+        "height": 180,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "#f6e8a6",
+        "stroke": "transparent",
+        "color": "#26382f"
+      },
+      "incarnation": 2,
+      "revision": 4,
+      "versions": {
+        "text": 2,
+        "geometry": 4,
+        "style": 2,
+        "parent": 4
+      },
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:12.726Z",
+        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "updatedAt": "2026-11-28T14:53:14.882Z"
+      },
+      "parent": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+    },
+    {
+      "id": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+      "type": "shape",
+      "content": {
+        "text": "Response"
+      },
+      "geometry": {
+        "x": 424,
+        "y": 24,
+        "width": 240,
+        "height": 180,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "#e2eee6",
+        "stroke": "#8ba593",
+        "color": "#26382f"
+      },
+      "incarnation": 2,
+      "revision": 4,
+      "versions": {
+        "text": 2,
+        "geometry": 4,
+        "style": 2,
+        "parent": 4
+      },
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:12.726Z",
+        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "updatedAt": "2026-11-28T14:53:14.882Z"
+      },
+      "parent": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+    },
+    {
+      "id": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+      "type": "group",
+      "content": {
+        "text": ""
+      },
+      "geometry": {
+        "x": 24,
+        "y": 56,
+        "width": 688,
+        "height": 228,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "transparent",
+        "stroke": "#9aa79f",
+        "color": "#4f6357"
+      },
+      "parent": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+      "incarnation": 4,
+      "revision": 5,
+      "versions": {
+        "text": 4,
+        "geometry": 5,
+        "style": 4,
+        "parent": 5
+      },
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:14.882Z",
+        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "updatedAt": "2026-11-28T14:53:15.771Z"
+      }
+    },
+    {
+      "id": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+      "type": "section",
+      "content": {
+        "text": "Section"
+      },
+      "geometry": {
+        "x": 128,
+        "y": 378,
+        "width": 1400,
+        "height": 760,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "#f3f5f1",
+        "stroke": "#c9d2c6",
+        "color": "#26382f"
+      },
+      "parent": null,
+      "incarnation": 5,
+      "revision": 9,
+      "versions": {
+        "text": 5,
+        "geometry": 9,
+        "style": 5,
+        "parent": 5
+      },
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:15.771Z",
+        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "updatedAt": "2026-11-28T14:53:19.855Z"
+      }
+    }
+  ],
+  "order": [
+    "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+    "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+    "13da56de-39ff-434a-808b-c734144e16f9",
+    "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+    "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+  ],
+  "connections": [
+    {
+      "id": "798ead81-50ed-42ea-83c2-85ff815500a2",
+      "ends": {
+        "source": {
+          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "handle": "right"
+        },
+        "target": {
+          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "handle": "left"
+        }
+      },
+      "label": "",
+      "style": {
+        "stroke": "#4f6357",
+        "arrow": "end"
+      },
+      "incarnation": 3,
+      "revision": 3,
+      "versions": {
+        "ends": 3,
+        "label": 3,
+        "style": 3
+      },
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:13.852Z",
+        "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "updatedAt": "2026-11-28T14:53:13.852Z"
+      }
+    }
+  ],
+  "assets": {
+    "5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef": {
+      "id": "5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef",
+      "mediaType": "image/svg+xml",
+      "size": 205,
+      "name": "architecture.svg",
+      "path": "assets/5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef.svg",
+      "provenance": {
+        "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+        "createdAt": "2026-11-28T14:53:11.511Z"
+      }
+    }
+  },
+  "tombstones": {},
+  "history": [
+    {
+      "id": "76b0abd0-5312-4261-a2ee-d1bdbfd4a4e7",
+      "revision": 1,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:11.511Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "asset",
+          "assetId": "5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef",
+              "mediaType": "image/svg+xml",
+              "size": 205,
+              "name": "architecture.svg",
+              "path": "assets/5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef.svg",
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:11.511Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "object",
+          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "type": "image",
+              "content": {
+                "text": "architecture.svg",
+                "assetId": "5e07932ca8e38a532dc12f60e6319e529ad426c3079d642e6cf7a19633d6e8ef"
+              },
+              "geometry": {
+                "x": 560,
+                "y": 334,
+                "width": 320,
+                "height": 200,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "transparent",
+                "stroke": "transparent",
+                "color": "#26382f"
+              },
+              "parent": null,
+              "incarnation": 1,
+              "revision": 1,
+              "versions": {
+                "text": 1,
+                "geometry": 1,
+                "style": 1,
+                "parent": 1
+              },
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:11.511Z",
+                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "updatedAt": "2026-11-28T14:53:11.511Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": []
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+            ]
+          },
+          "beforeVersion": 0
+        }
+      ]
+    },
+    {
+      "id": "db2e570c-b63d-4eae-b436-6f0b0412a0a0",
+      "revision": 2,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:12.726Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 560,
+              "y": 334,
+              "width": 320,
+              "height": 200,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 900,
+              "y": 80,
+              "width": 320,
+              "height": 200,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 1,
+          "incarnation": 1
+        },
+        {
+          "target": "object",
+          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "13da56de-39ff-434a-808b-c734144e16f9",
+              "type": "note",
+              "content": {
+                "text": "Request"
+              },
+              "geometry": {
+                "x": 120,
+                "y": 420,
+                "width": 240,
+                "height": 180,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "#f6e8a6",
+                "stroke": "transparent",
+                "color": "#26382f"
+              },
+              "incarnation": 2,
+              "revision": 2,
+              "versions": {
+                "text": 2,
+                "geometry": 2,
+                "style": 2,
+                "parent": 2
+              },
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:12.726Z",
+                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "updatedAt": "2026-11-28T14:53:12.726Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "13da56de-39ff-434a-808b-c734144e16f9"
+            ]
+          },
+          "beforeVersion": 1
+        },
+        {
+          "target": "object",
+          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "type": "shape",
+              "content": {
+                "text": "Response"
+              },
+              "geometry": {
+                "x": 520,
+                "y": 420,
+                "width": 240,
+                "height": 180,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "#e2eee6",
+                "stroke": "#8ba593",
+                "color": "#26382f"
+              },
+              "incarnation": 2,
+              "revision": 2,
+              "versions": {
+                "text": 2,
+                "geometry": 2,
+                "style": 2,
+                "parent": 2
+              },
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:12.726Z",
+                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "updatedAt": "2026-11-28T14:53:12.726Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "13da56de-39ff-434a-808b-c734144e16f9"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+            ]
+          },
+          "beforeVersion": 2
+        }
+      ]
+    },
+    {
+      "id": "883360df-c1e4-4a66-ba2c-4dc516ee68f5",
+      "revision": 3,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:13.852Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "connection",
+          "connectionId": "798ead81-50ed-42ea-83c2-85ff815500a2",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "798ead81-50ed-42ea-83c2-85ff815500a2",
+              "ends": {
+                "source": {
+                  "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+                  "handle": "right"
+                },
+                "target": {
+                  "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+                  "handle": "left"
+                }
+              },
+              "label": "",
+              "style": {
+                "stroke": "#4f6357",
+                "arrow": "end"
+              },
+              "incarnation": 3,
+              "revision": 3,
+              "versions": {
+                "ends": 3,
+                "label": 3,
+                "style": 3
+              },
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:13.852Z",
+                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "updatedAt": "2026-11-28T14:53:13.852Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        }
+      ]
+    },
+    {
+      "id": "be8fd1bc-cf5a-4502-a6f9-1b9b47cca19c",
+      "revision": 4,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:14.882Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 120,
+              "y": 420,
+              "width": 240,
+              "height": 180,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 24,
+              "y": 24,
+              "width": 240,
+              "height": 180,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 2,
+          "incarnation": 2
+        },
+        {
+          "target": "field",
+          "objectId": "13da56de-39ff-434a-808b-c734144e16f9",
+          "field": "parent",
+          "before": {
+            "exists": true,
+            "value": null
+          },
+          "after": {
+            "exists": true,
+            "value": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+          },
+          "beforeVersion": 2,
+          "incarnation": 2
+        },
+        {
+          "target": "field",
+          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 520,
+              "y": 420,
+              "width": 240,
+              "height": 180,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 424,
+              "y": 24,
+              "width": 240,
+              "height": 180,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 2,
+          "incarnation": 2
+        },
+        {
+          "target": "field",
+          "objectId": "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+          "field": "parent",
+          "before": {
+            "exists": true,
+            "value": null
+          },
+          "after": {
+            "exists": true,
+            "value": "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+          },
+          "beforeVersion": 2,
+          "incarnation": 2
+        },
+        {
+          "target": "object",
+          "objectId": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "type": "group",
+              "content": {
+                "text": ""
+              },
+              "geometry": {
+                "x": 96,
+                "y": 396,
+                "width": 688,
+                "height": 228,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "transparent",
+                "stroke": "#9aa79f",
+                "color": "#4f6357"
+              },
+              "parent": null,
+              "incarnation": 4,
+              "revision": 4,
+              "versions": {
+                "text": 4,
+                "geometry": 4,
+                "style": 4,
+                "parent": 4
+              },
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:14.882Z",
+                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "updatedAt": "2026-11-28T14:53:14.882Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+            ]
+          },
+          "beforeVersion": 2
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+            ]
+          },
+          "beforeVersion": 4
+        }
+      ]
+    },
+    {
+      "id": "bd2da814-c14c-41e9-a3b4-e46ea49878ec",
+      "revision": 5,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:15.771Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 96,
+              "y": 396,
+              "width": 688,
+              "height": 228,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 24,
+              "y": 56,
+              "width": 688,
+              "height": 228,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 4,
+          "incarnation": 4
+        },
+        {
+          "target": "field",
+          "objectId": "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+          "field": "parent",
+          "before": {
+            "exists": true,
+            "value": null
+          },
+          "after": {
+            "exists": true,
+            "value": "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+          },
+          "beforeVersion": 4,
+          "incarnation": 4
+        },
+        {
+          "target": "object",
+          "objectId": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+              "type": "section",
+              "content": {
+                "text": "Section"
+              },
+              "geometry": {
+                "x": 72,
+                "y": 340,
+                "width": 736,
+                "height": 308,
+                "rotation": 0
+              },
+              "style": {
+                "fill": "#f3f5f1",
+                "stroke": "#c9d2c6",
+                "color": "#26382f"
+              },
+              "parent": null,
+              "incarnation": 5,
+              "revision": 5,
+              "versions": {
+                "text": 5,
+                "geometry": 5,
+                "style": 5,
+                "parent": 5
+              },
+              "provenance": {
+                "createdBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "createdAt": "2026-11-28T14:53:15.771Z",
+                "updatedBy": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+                "updatedAt": "2026-11-28T14:53:15.771Z"
+              }
+            }
+          },
+          "beforeVersion": 0
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+            ]
+          },
+          "beforeVersion": 4
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+            ]
+          },
+          "beforeVersion": 5
+        }
+      ]
+    },
+    {
+      "id": "d70429f6-d862-45d1-a6b5-2beba52abbfd",
+      "revision": 6,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:16.667Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 72,
+              "y": 340,
+              "width": 736,
+              "height": 308,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 72,
+              "y": 340,
+              "width": 1400,
+              "height": 760,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 5,
+          "incarnation": 5
+        }
+      ]
+    },
+    {
+      "id": "c2f799e4-70d8-45f3-ad53-c1022fac22f4",
+      "revision": 7,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:17.811Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 900,
+              "y": 80,
+              "width": 320,
+              "height": 200,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 1025,
+              "y": 465,
+              "width": 320,
+              "height": 200,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 2,
+          "incarnation": 1
+        },
+        {
+          "target": "field",
+          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "field": "parent",
+          "before": {
+            "exists": true,
+            "value": null
+          },
+          "after": {
+            "exists": true,
+            "value": "264f65fe-f126-40c6-bd48-3aaeb1011fbd"
+          },
+          "beforeVersion": 1,
+          "incarnation": 1
+        },
+        {
+          "target": "order",
+          "before": {
+            "exists": true,
+            "value": [
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+              "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f"
+            ]
+          },
+          "after": {
+            "exists": true,
+            "value": [
+              "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+              "f099dd4b-f3b3-4ce9-831f-97d0936246c1",
+              "13da56de-39ff-434a-808b-c734144e16f9",
+              "24ebffaf-8ca3-4460-9a2d-81f51a9fe87f",
+              "e42df7c0-1f2c-41b3-ba39-3828b6f410f2"
+            ]
+          },
+          "beforeVersion": 5
+        }
+      ]
+    },
+    {
+      "id": "aa3089b7-d5d4-4b0d-8d82-e6381d7cc0f5",
+      "revision": 8,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:18.701Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "e42df7c0-1f2c-41b3-ba39-3828b6f410f2",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 1025,
+              "y": 465,
+              "width": 320,
+              "height": 200,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 1025,
+              "y": 465,
+              "width": 400,
+              "height": 200,
+              "rotation": 30
+            }
+          },
+          "beforeVersion": 7,
+          "incarnation": 1
+        }
+      ]
+    },
+    {
+      "id": "211c5988-b3b1-4e3b-afda-518a857964ec",
+      "revision": 9,
+      "actorId": "browser-f1e42238295bf72ce94b6ae2348154f884da8bf8be6dad8b89995a0d3434d2aa",
+      "timestamp": "2026-11-28T14:53:19.855Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "field",
+          "objectId": "264f65fe-f126-40c6-bd48-3aaeb1011fbd",
+          "field": "geometry",
+          "before": {
+            "exists": true,
+            "value": {
+              "x": 72,
+              "y": 340,
+              "width": 1400,
+              "height": 760,
+              "rotation": 0
+            }
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "x": 128,
+              "y": 378,
+              "width": 1400,
+              "height": 760,
+              "rotation": 0
+            }
+          },
+          "beforeVersion": 6,
+          "incarnation": 5
+        }
+      ]
+    }
+  ],
+  "extensions": {}
+}

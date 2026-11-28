@@ -1,14 +1,51 @@
-import { BoardError, clone, diff, overlay, parseBoard, setLocal, type Board, type BoardObject, type ChangeRequest, type Command, type Effect, type Field } from '../domain/board';
+import { assetPath, BoardError, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { bounds } from './geometry';
+
+export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text: string }> = {
+  note: { text: '', style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } },
+  text: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
+  shape: { text: '', style: { fill: '#e2eee6', stroke: '#8ba593', color: '#26382f' } },
+  image: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
+  group: { text: '', style: { fill: 'transparent', stroke: '#9aa79f', color: '#4f6357' } },
+  section: { text: 'Section', style: { fill: '#f3f5f1', stroke: '#c9d2c6', color: '#26382f' } }
+};
+export function newObject(board: Board, id: string, type: string, geometry: Geometry, parent: string | null): BoardObject {
+  const now = new Date().toISOString(), defaults = OBJECT_DEFAULTS[type] ?? OBJECT_DEFAULTS.shape;
+  return { id, type, content: { text: defaults.text }, geometry, style: clone(defaults.style), parent, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },
+    provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
+}
+/** An object followed by everything nested inside it. */
+export function subtree(board: Board, id: string): string[] {
+  const ids = [id];
+  for (let i = 0; i < ids.length; i++) for (const o of board.objects) if (o.parent === ids[i]) ids.push(o.id);
+  return ids;
+}
 
 export type EditorState = { board: Board; status: 'saved' | 'unsaved' | 'saving' | 'error'; connected: boolean; error: string; conflict: boolean };
 export type Transport = (request: ChangeRequest) => Promise<Board>;
 const rejectedStatuses = new Set([400, 413, 415]);
 const retryMessage = 'The board could not be saved. Retry to save your changes.';
 
+/** Objects a draft command needs to still exist: a connector's ends, or an object's new container. */
+function references(command: Command): unknown[] {
+  if (command.type === 'connect') return [command.connection.ends.source.objectId, command.connection.ends.target.objectId];
+  if (command.type === 'set-connection' && command.field === 'ends') return Object.values(command.value as Record<string, { objectId?: unknown }>).map(end => end?.objectId);
+  if (command.type === 'create') return [command.object.parent];
+  if (command.type === 'set' && command.field === 'parent') return [command.value];
+  return [];
+}
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'order') return effect.target === 'order';
+  // Registering an asset twice is harmless: the host keeps the first record.
+  if (command.type === 'asset') return false;
+  if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
+  if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
+    const id = command.type === 'connect' ? command.connection.id : command.connectionId;
+    if (!effect.target.startsWith('connection') || effect.connectionId !== id) return false;
+    return command.type !== 'set-connection' || effect.target === 'connection' || effect.field === command.field;
+  }
   const id = command.type === 'create' ? command.object.id : command.objectId;
-  if (effect.objectId !== id) return false;
+  if (!['object', 'field'].includes(effect.target) || effect.objectId !== id) return false;
   return command.type !== 'set' || effect.target === 'object' || effect.field === command.field;
 }
 
@@ -65,11 +102,77 @@ export class Editor {
   update(id: string, field: Field, value: unknown) {
     this.changed({ ...this.state.board, objects: this.state.board.objects.map(o => o.id === id ? setLocal(o, field, value) : o) });
   }
-  add(object: BoardObject) {
-    this.changed({ ...this.state.board, objects: [...this.state.board.objects, object], order: [...this.state.board.order, object.id] });
+  /** Adds an object in front, or at `index` in the back-to-front order. */
+  add(object: BoardObject, index = this.state.board.order.length) {
+    const order = [...this.state.board.order]; order.splice(index, 0, object.id);
+    this.changed({ ...this.state.board, objects: [...this.state.board.objects, object], order });
   }
+  /** Removes an object together with its contents and every connector attached to them. */
   remove(id: string) {
-    this.changed({ ...this.state.board, objects: this.state.board.objects.filter(o => o.id !== id), order: this.state.board.order.filter(v => v !== id) });
+    const board = this.state.board, gone = new Set(subtree(board, id));
+    this.changed({ ...board, objects: board.objects.filter(o => !gone.has(o.id)), order: board.order.filter(v => !gone.has(v)),
+      connections: board.connections.filter(c => !gone.has(c.ends.source.objectId) && !gone.has(c.ends.target.objectId)) });
+  }
+  /** Canvas position of an object, adding the positions of the containers it sits in. */
+  absolute(id: string): Geometry {
+    const byId = new Map(this.state.board.objects.map(o => [o.id, o])), object = byId.get(id)!;
+    let { x, y } = object.geometry;
+    for (let parent = object.parent; parent; parent = byId.get(parent)?.parent) { x += byId.get(parent)!.geometry.x; y += byId.get(parent)!.geometry.y; }
+    return { ...object.geometry, x, y };
+  }
+  /** Moves an object into a container (or onto the canvas with `null`) without moving it on screen. */
+  reparent(id: string, parent: string | null) {
+    const board = this.state.board, object = board.objects.find(o => o.id === id);
+    if (!object || (object.parent ?? null) === parent || (parent && subtree(board, id).includes(parent))) return;
+    const own = this.absolute(id), origin = parent ? this.absolute(parent) : { x: 0, y: 0 };
+    let order = board.order;
+    if (parent && order.indexOf(id) < order.indexOf(parent)) {
+      const moving = new Set(subtree(board, id)); order = [...order.filter(v => !moving.has(v)), ...order.filter(v => moving.has(v))];
+    }
+    this.changed({ ...board, order, objects: board.objects.map(o => o.id === id ? { ...o, parent, geometry: { ...o.geometry, x: own.x - origin.x, y: own.y - origin.y } } : o) });
+  }
+  /** Wraps objects that share a container in a new group or section placed behind them. Returns its ID. */
+  group(ids: string[], type: 'group' | 'section' = 'group'): string | undefined {
+    const board = this.state.board, members = board.objects.filter(o => ids.includes(o.id));
+    const parent = members[0]?.parent ?? null;
+    if (!members.length || members.some(o => (o.parent ?? null) !== parent)) return undefined;
+    const box = bounds(members), padding = 24, top = type === 'section' ? 56 : padding, id = crypto.randomUUID();
+    const geometry = { x: box.x - padding, y: box.y - top, width: box.width + padding * 2, height: box.height + padding + top, rotation: 0 };
+    const container = newObject(board, id, type, geometry, parent);
+    const first = Math.min(...members.map(o => board.order.indexOf(o.id))), order = [...board.order];
+    order.splice(first, 0, id);
+    this.changed({ ...board, order, objects: [...board.objects.map(o => ids.includes(o.id) ? { ...o, parent: id, geometry: { ...o.geometry, x: o.geometry.x - geometry.x, y: o.geometry.y - geometry.y } } : o), container] });
+    return id;
+  }
+  /** Removes a group and leaves its contents where they are. */
+  ungroup(id: string) {
+    const board = this.state.board, container = board.objects.find(o => o.id === id);
+    if (!container || container.type !== 'group') return;
+    const { x, y } = container.geometry, parent = container.parent ?? null;
+    this.changed({ ...board, order: board.order.filter(v => v !== id), connections: board.connections.filter(c => c.ends.source.objectId !== id && c.ends.target.objectId !== id),
+      objects: board.objects.filter(o => o.id !== id).map(o => o.parent === id ? { ...o, parent, geometry: { ...o.geometry, x: o.geometry.x + x, y: o.geometry.y + y } } : o) });
+  }
+  connect(source: string, target: string, sourceHandle: Handle = 'right', targetHandle: Handle = 'left'): string {
+    const id = crypto.randomUUID(), now = new Date().toISOString(), board = this.state.board;
+    const connection: Connection = { id, ends: { source: { objectId: source, handle: sourceHandle }, target: { objectId: target, handle: targetHandle } }, label: '', style: { stroke: '#4f6357', arrow: 'end' },
+      incarnation: 0, revision: 0, versions: { ends: 0, label: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
+    this.changed({ ...board, connections: [...board.connections, connection] });
+    return id;
+  }
+  disconnect(id: string) {
+    this.changed({ ...this.state.board, connections: this.state.board.connections.filter(c => c.id !== id) });
+  }
+  updateConnection(id: string, field: ConnectionField, value: unknown) {
+    this.changed({ ...this.state.board, connections: this.state.board.connections.map(c => c.id === id ? setConnectionLocal(c, field, value) : c) });
+  }
+  /** Adds an image object for an uploaded asset, registering the asset in the same save. */
+  addImage(asset: NewAsset, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
+    const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString();
+    const image = newObject(board, id, 'image', { ...geometry, rotation: 0 }, null);
+    image.content = { text: asset.name, assetId: asset.id };
+    const registered: Asset = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+    this.changed({ ...board, assets: { ...board.assets, [asset.id]: board.assets[asset.id] ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
+    return id;
   }
   layer(id: string, direction: -1 | 1) {
     const order = [...this.state.board.order], index = order.indexOf(id), destination = index + direction;

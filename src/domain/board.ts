@@ -5,17 +5,37 @@ export const OBJECT_SIZE_LIMITS = {
   height: { min: 48, max: 8192 },
 } as const;
 export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
-export type Field = 'text' | 'geometry' | 'style';
+export type Field = 'text' | 'geometry' | 'style' | 'parent';
+export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent'] as const;
+export const CONTAINER_TYPES = ['group', 'section'];
 export type BoardObject = {
   id: string; type: string; content: { text: string; [key: string]: unknown };
-  geometry: Geometry; style: ObjectStyle; incarnation: number; revision: number;
-  versions: Record<Field, number> & Record<string, number>;
+  geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
+  versions: Record<Exclude<Field, 'parent'>, number> & Record<string, number>;
   provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; [key: string]: unknown };
   [key: string]: unknown;
 };
+export type Handle = 'top' | 'right' | 'bottom' | 'left';
+export type Endpoint = { objectId: string; handle: Handle; [key: string]: unknown };
+export type ConnectionEnds = { source: Endpoint; target: Endpoint; [key: string]: unknown };
+export type ConnectionStyle = { stroke: string; arrow: 'none' | 'end' | 'both'; [key: string]: unknown };
+export type ConnectionField = 'ends' | 'label' | 'style';
+export const CONNECTION_FIELDS = ['ends', 'label', 'style'] as const;
+export type Connection = {
+  id: string; ends: ConnectionEnds; label: string; style: ConnectionStyle; incarnation: number; revision: number;
+  versions: Record<ConnectionField, number> & Record<string, number>;
+  provenance: BoardObject['provenance'];
+  [key: string]: unknown;
+};
+export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'> & Record<string, unknown>;
+export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+export const MAX_ASSET_BYTES = 25_000_000;
+export type Asset = { id: string; mediaType: string; size: number; name: string; path: string; provenance: { createdBy: string; createdAt: string; [key: string]: unknown }; [key: string]: unknown };
+export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & Record<string, unknown>;
+export const assetPath = (asset: Pick<Asset, 'id' | 'mediaType'>) => `assets/${asset.id}.${ASSET_TYPES[asset.mediaType]}`;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
-  target: 'object' | 'field' | 'order'; objectId?: string; field?: Field;
+  target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset'; objectId?: string; connectionId?: string; assetId?: string; field?: Field | ConnectionField;
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number;
   [key: string]: unknown;
 };
@@ -27,7 +47,7 @@ export type Board = {
   format: 'frames-board'; version: 1; id: string; title: string;
   revision: number; orderRevision: number; createdAt: string; updatedAt: string; ownerId: string;
   participants: Record<string, Actor>; objects: BoardObject[]; order: string[];
-  connections: unknown[]; assets: Record<string, unknown>; tombstones: Record<string, number>;
+  connections: Connection[]; assets: Record<string, Asset>; tombstones: Record<string, number>;
   history: HistoryEntry[]; extensions: Record<string, unknown>; [key: string]: unknown;
 };
 export type NewObject = Pick<BoardObject, 'id' | 'type' | 'content' | 'geometry' | 'style'> & Record<string, unknown>;
@@ -35,9 +55,14 @@ export type Command =
   | { type: 'create'; object: NewObject }
   | { type: 'set'; objectId: string; field: Field; value: unknown; expected: number; incarnation: number }
   | { type: 'delete'; objectId: string; expected: number; incarnation: number }
-  | { type: 'order'; order: string[]; expected: number };
+  | { type: 'order'; order: string[]; expected: number }
+  | { type: 'asset'; asset: NewAsset }
+  | { type: 'connect'; connection: NewConnection }
+  | { type: 'set-connection'; connectionId: string; field: ConnectionField; value: unknown; expected: number; incarnation: number }
+  | { type: 'disconnect'; connectionId: string; expected: number; incarnation: number };
 export type ChangeRequest = { id: string; commands: Command[] };
 const MAX_TEXT_LENGTH = 200_000;
+const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
 export class BoardError extends Error {
   status: number;
@@ -62,13 +87,37 @@ function geometry(v: unknown): v is Geometry {
     v.rotation >= 0 && v.rotation < 360;
 }
 function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
-function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH && geometry(v.geometry) && style(v.style); }
-function fullObject(v: unknown, b: Board): v is BoardObject {
-  if (!newObject(v) || !revision(v.revision) || !record(v.versions)) return false;
+function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH && geometry(v.geometry) && style(v.style) && (v.parent === undefined || v.parent === null || id(v.parent)); }
+const handles = ['top', 'right', 'bottom', 'left'];
+function endpoint(v: unknown): v is Endpoint { return record(v) && id(v.objectId) && handles.includes(v.handle); }
+function ends(v: unknown): v is ConnectionEnds { return record(v) && endpoint(v.source) && endpoint(v.target) && v.source.objectId !== v.target.objectId; }
+function connectionStyle(v: unknown): v is ConnectionStyle { return record(v) && typeof v.stroke === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.stroke) && ['none', 'end', 'both'].includes(v.arrow); }
+function label(v: unknown): v is string { return typeof v === 'string' && v.length <= MAX_LABEL_LENGTH; }
+function newConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
+function newAsset(v: unknown): v is NewAsset {
+  return record(v) && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
+    Number.isSafeInteger(v.size) && v.size > 0 && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
+    (v.path === undefined || v.path === assetPath(v as NewAsset));
+}
+function fullAsset(key: string, v: unknown, b: Board): v is Asset {
+  return newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && date(v.provenance.createdAt);
+}
+/** A file name without any host folder, e.g. `C:\Users\me\a.png` becomes `a.png`. */
+export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
+const imageMessage = 'An image must use an asset registered on this board.';
+const missingImage = (board: Board) => board.objects.some(o => o.type === 'image' && (typeof o.content.assetId !== 'string' || !Object.hasOwn(board.assets, o.content.assetId)));
+function provenance(v: unknown, b: Board): boolean {
+  return record(v) && id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && id(v.updatedBy) && Object.hasOwn(b.participants, v.updatedBy) && date(v.createdAt) && date(v.updatedAt);
+}
+function clocks(v: Record<string, any>, b: Board, fields: readonly string[]): boolean {
+  if (!revision(v.revision) || !record(v.versions)) return false;
   const last = v.revision, versions = v.versions;
-  return last <= b.revision && revision(v.incarnation) && v.incarnation <= last &&
-    ['text', 'geometry', 'style'].every(k => revision(versions[k]) && versions[k] <= last) &&
-    record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && id(v.provenance.updatedBy) && Object.hasOwn(b.participants, v.provenance.updatedBy) && date(v.provenance.createdAt) && date(v.provenance.updatedAt);
+  return last <= b.revision && revision(v.incarnation) && v.incarnation <= last && fields.every(k => revision(versions[k]) && versions[k] <= last) && provenance(v.provenance, b);
+}
+function fullConnection(v: unknown, b: Board): v is Connection { return newConnection(v) && clocks(v, b, CONNECTION_FIELDS); }
+function optionalClock(v: BoardObject, field: string): boolean { return v.versions[field] === undefined || (revision(v.versions[field]) && v.versions[field] <= v.revision); }
+function fullObject(v: unknown, b: Board): v is BoardObject {
+  return newObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent');
 }
 export function parseBoard(source: string): Board {
   const b: unknown = JSON.parse(source);
@@ -84,7 +133,16 @@ export function parseBoard(source: string): Board {
     if (!fullObject(object, board) || ids.has(object.id)) throw new BoardError('Invalid or duplicate board object.');
     ids.add(object.id);
   }
-  if (board.order.length !== ids.size || new Set(board.order).size !== ids.size || board.order.some(v => !ids.has(v))) throw new BoardError('Object stacking order does not match the board.');
+  for (const connection of board.connections) {
+    if (!fullConnection(connection, board) || ids.has(connection.id)) throw new BoardError('Invalid or duplicate connector.');
+    ids.add(connection.id);
+  }
+  if (danglingConnection(board)) throw new BoardError('A connector must join two objects on this board.');
+  if (invalidParent(board)) throw new BoardError(parentMessage);
+  for (const [key, asset] of Object.entries(board.assets)) if (!fullAsset(key, asset, board)) throw new BoardError('Invalid image asset reference.');
+  if (missingImage(board)) throw new BoardError(imageMessage);
+  const objectIds = new Set(board.objects.map(o => o.id));
+  if (board.order.length !== objectIds.size || new Set(board.order).size !== objectIds.size || board.order.some(v => !objectIds.has(v))) throw new BoardError('Object stacking order does not match the board.');
   for (const [objectId, removedAt] of Object.entries(board.tombstones)) {
     if (!id(objectId) || !revision(removedAt) || removedAt > board.revision || ids.has(objectId)) throw new BoardError('Invalid removed-object identity.');
   }
@@ -93,20 +151,40 @@ export function parseBoard(source: string): Board {
     if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !board.participants[entry.actorId] || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
     receipts.add(entry.id);
     for (const effect of entry.effects) {
-      if (!record(effect) || !['object', 'field', 'order'].includes(effect.target) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (effect.target !== 'order' && !id(effect.objectId)) || (effect.target === 'field' && (typeof effect.field !== 'string' || !['text', 'geometry', 'style'].includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+      const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
+      if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
     }
   }
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
   return board;
+}
+const parentMessage = 'Objects can only be placed in an existing group or section.';
+function invalidParent(board: Board): boolean {
+  const byId = new Map(board.objects.map(o => [o.id, o]));
+  return board.objects.some(object => {
+    const seen = new Set([object.id]);
+    for (let parent = object.parent; parent; parent = byId.get(parent)!.parent) {
+      const container = byId.get(parent);
+      if (!container || !CONTAINER_TYPES.includes(container.type) || seen.has(parent)) return true;
+      seen.add(parent);
+    }
+    return false;
+  });
+}
+export const versionOf = (object: BoardObject, field: Field): number => object.versions[field] ?? object.incarnation;
+function danglingConnection(board: Board): boolean {
+  const ids = new Set(board.objects.map(o => o.id));
+  return board.connections.some(c => !ids.has(c.ends.source.objectId) || !ids.has(c.ends.target.objectId));
 }
 export function createBoard(title: string, actor: Actor, now = new Date().toISOString(), boardId: string = crypto.randomUUID()): Board {
   return { format: 'frames-board', version: 1, id: boardId, title, revision: 0, orderRevision: 0, createdAt: now, updatedAt: now,
     ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, tombstones: {}, history: [], extensions: {} };
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
-export function valueAt(object: BoardObject, field: Field): unknown { return field === 'text' ? object.content.text : object[field]; }
+export function valueAt(object: BoardObject, field: Field): unknown { return field === 'text' ? object.content.text : field === 'parent' ? object.parent ?? null : object[field]; }
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
   if (field === 'text') return { ...object, content: { ...object.content, text: value as string } };
+  if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
 export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString()): Board {
@@ -117,28 +195,50 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     return board;
   }
   const touched = new Set<string>(), creates = new Set<string>();
+  const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v);
   for (const command of request.commands) {
-    if (!record(command) || !['create', 'set', 'delete', 'order'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'create') {
       if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
-      if (!newObject(command.object) || board.objects.some(o => o.id === command.object.id) || Object.hasOwn(board.tombstones, command.object.id) || creates.has(command.object.id)) throw new BoardError('Invalid or reused object identity.');
+      if (!newObject(command.object) || used(command.object.id)) throw new BoardError('Invalid or reused object identity.');
       creates.add(command.object.id); continue;
+    }
+    if (command.type === 'asset') {
+      if (!newAsset(command.asset)) throw new BoardError('Images must be PNG, JPEG, GIF, WebP or SVG files up to 25 MB.');
+      continue;
+    }
+    if (command.type === 'connect') {
+      if (!newConnection(command.connection) || used(command.connection.id)) throw new BoardError('Invalid or reused connector identity.');
+      creates.add(command.connection.id); continue;
     }
     if (command.type === 'order') {
       if (!Array.isArray(command.order) || command.order.some(v => !id(v)) || command.expected !== board.orderRevision) throw new BoardError('The object order changed. Reload before changing layers.', 409);
       if (touched.has('order')) throw new BoardError('A change contains duplicate layer operations.'); touched.add('order'); continue;
     }
+    if (command.type === 'set-connection' || command.type === 'disconnect') {
+      const connection = board.connections.find(c => c.id === command.connectionId);
+      if (!connection || command.incarnation !== connection.incarnation) throw new BoardError('This connector changed or was removed. Reload to get the current board.', 409);
+      if (command.type === 'disconnect') {
+        if (command.expected !== connection.revision) throw new BoardError('This connector has newer changes. Reload before removing it.', 409);
+      } else {
+        if (!(CONNECTION_FIELDS as readonly string[]).includes(command.field) || command.expected !== connection.versions[command.field]) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
+        if (!validConnectionField(connection, command.field, command.value)) throw new BoardError('Invalid connector change.');
+      }
+      const target = `${command.connectionId}:${command.type === 'set-connection' ? command.field : 'delete'}`;
+      if (touched.has(target)) throw new BoardError('A change contains duplicate connector fields.'); touched.add(target);
+      continue;
+    }
     const object = board.objects.find(o => o.id === command.objectId);
     if (!object || command.incarnation !== object.incarnation) throw new BoardError('This object changed or was removed. Reload to get the current board.', 409);
     if (command.type === 'delete') {
       if (command.expected !== object.revision) throw new BoardError('This object has newer changes. Reload before deleting it.', 409);
-      if (board.connections.some(c => record(c) && [c.source, c.target].includes(object.id))) throw new BoardError('Connected objects cannot be removed by this version.');
     } else {
-      if (!['text', 'geometry', 'style'].includes(command.field) || command.expected !== object.versions[command.field]) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
+      if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
       if (command.field === 'text') {
         if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
+      if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
       if (command.field === 'style' && (!record(command.value) || Object.keys(command.value).some(k => !['fill', 'stroke', 'color'].includes(k)) || !style({ ...object.style, ...command.value }))) throw new BoardError('Invalid object style.');
     }
@@ -151,13 +251,39 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
     next.order = clone(order); next.orderRevision = revision;
   }
+  const created = (v: Record<string, unknown>, fields: readonly string[]) => ({
+    versions: { ...(record(v.versions) ? clone(v.versions) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
+    provenance: { ...(record(v.provenance) ? clone(v.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
+  });
   for (const command of request.commands) {
     if (command.type === 'create') {
-      const object: BoardObject = { ...clone(command.object), incarnation: revision, revision, versions: { ...(record(command.object.versions) ? clone(command.object.versions) : {}), text: revision, geometry: revision, style: revision }, provenance: { ...(record(command.object.provenance) ? clone(command.object.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now } };
+      const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, OBJECT_FIELDS) } as BoardObject;
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
+    } else if (command.type === 'asset') {
+      if (Object.hasOwn(next.assets, command.asset.id)) continue;
+      const { path: _, ...rest } = clone(command.asset);
+      const asset: Asset = { ...rest, name: portableName(command.asset.name), path: assetPath(command.asset), provenance: { ...(record(rest.provenance) ? rest.provenance : {}), createdBy: actorId, createdAt: now } };
+      entry.effects.push({ target: 'asset', assetId: asset.id, before: { exists: false }, after: { exists: true, value: clone(asset) }, beforeVersion: 0 });
+      next.assets[asset.id] = asset;
+    } else if (command.type === 'connect') {
+      const connection = { ...clone(command.connection), incarnation: revision, revision, ...created(command.connection, CONNECTION_FIELDS) } as Connection;
+      entry.effects.push({ target: 'connection', connectionId: connection.id, before: { exists: false }, after: { exists: true, value: clone(connection) }, beforeVersion: 0 });
+      next.connections.push(connection);
     } else if (command.type === 'order') order(command.order);
-    else {
+    else if (command.type === 'set-connection' || command.type === 'disconnect') {
+      const index = next.connections.findIndex(c => c.id === command.connectionId), connection = next.connections[index];
+      if (!connection) throw new BoardError('A connector is edited after removal in the same change.');
+      if (command.type === 'disconnect') {
+        entry.effects.push({ target: 'connection', connectionId: connection.id, before: { exists: true, value: clone(connection) }, after: { exists: false }, beforeVersion: connection.revision, incarnation: connection.incarnation });
+        next.connections.splice(index, 1); next.tombstones[connection.id] = revision;
+      } else {
+        const updated = setConnectionLocal(connection, command.field, command.value);
+        entry.effects.push({ target: 'connection-field', connectionId: connection.id, field: command.field, before: { exists: true, value: clone(connection[command.field]) }, after: { exists: true, value: clone(updated[command.field]) }, beforeVersion: connection.versions[command.field], incarnation: connection.incarnation });
+        updated.revision = revision; updated.versions = { ...connection.versions, [command.field]: revision };
+        updated.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now }; next.connections[index] = updated;
+      }
+    } else {
       const index = next.objects.findIndex(o => o.id === command.objectId), object = next.objects[index];
       if (!object) throw new BoardError('An object is edited after removal in the same change.');
       if (command.type === 'delete') {
@@ -165,20 +291,40 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         next.objects.splice(index, 1); next.tombstones[object.id] = revision; order(next.order.filter(v => v !== object.id));
       } else {
         const updated = setLocal(object, command.field, command.value);
-        entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: object.versions[command.field], incarnation: object.incarnation });
+        entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: versionOf(object, command.field), incarnation: object.incarnation });
         updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
         updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;
       }
     }
   }
+  if (invalidParent(next)) throw new BoardError(parentMessage);
+  if (missingImage(next)) throw new BoardError(imageMessage);
+  if (danglingConnection(next)) throw new BoardError('Connectors must join two objects on this board. Remove a connector before removing its object.');
   next.revision = revision; next.updatedAt = now; next.history.push(entry);
   return parseBoard(serializeBoard(next));
 }
-
+function validConnectionField(connection: Connection, field: ConnectionField, value: unknown): boolean {
+  if (field === 'label') return label(value);
+  if (!record(value)) return false;
+  const allowed = field === 'ends' ? ['source', 'target'] : ['stroke', 'arrow'];
+  if (Object.keys(value).some(k => !allowed.includes(k))) return false;
+  const merged = setConnectionLocal(connection, field, value)[field];
+  return field === 'ends' ? ends(merged) : connectionStyle(merged);
+}
+export function setConnectionLocal(connection: Connection, field: ConnectionField, value: unknown): Connection {
+  if (field === 'label') return { ...connection, label: value as string };
+  return { ...connection, [field]: { ...connection[field], ...(value as Record<string, unknown>) } };
+}
 // Only semantic fields cross this boundary; measurements/selection/React Flow
 // internals cannot become persistent document state.
 export function diff(base: Board, local: Board): Command[] {
-  const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id));
+  const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
+  for (const [assetId, asset] of Object.entries(local.assets)) {
+    if (!Object.hasOwn(base.assets, assetId)) commands.push({ type: 'asset', asset: { id: asset.id, mediaType: asset.mediaType, size: asset.size, name: asset.name } });
+  }
+  for (const connection of base.connections) {
+    if (!links.has(connection.id)) commands.push({ type: 'disconnect', connectionId: connection.id, expected: connection.revision, incarnation: connection.incarnation });
+  }
   for (const object of base.objects) {
     if (!ids.has(object.id)) commands.push({ type: 'delete', objectId: object.id, expected: object.revision, incarnation: object.incarnation });
   }
@@ -186,13 +332,23 @@ export function diff(base: Board, local: Board): Command[] {
     const previous = base.objects.find(o => o.id === object.id);
     if (!previous) commands.push({ type: 'create', object: clone(object) });
     else {
-      for (const field of ['text', 'geometry', 'style'] as const) {
+      for (const field of OBJECT_FIELDS) {
         const before = valueAt(previous, field), after = valueAt(object, field);
         if (!equal(before, after)) {
-          const value = field === 'text' ? after : Object.fromEntries((field === 'geometry' ? ['x', 'y', 'width', 'height', 'rotation'] : ['fill', 'stroke', 'color']).map(k => [k, (after as Record<string, unknown>)[k]]));
-          commands.push({ type: 'set', objectId: object.id, field, value, expected: previous.versions[field], incarnation: previous.incarnation });
+          const value = field === 'text' || field === 'parent' ? after : Object.fromEntries((field === 'geometry' ? ['x', 'y', 'width', 'height', 'rotation'] : ['fill', 'stroke', 'color']).map(k => [k, (after as Record<string, unknown>)[k]]));
+          commands.push({ type: 'set', objectId: object.id, field, value, expected: versionOf(previous, field), incarnation: previous.incarnation });
         }
       }
+    }
+  }
+  for (const connection of local.connections) {
+    const previous = base.connections.find(c => c.id === connection.id);
+    if (!previous) { commands.push({ type: 'connect', connection: clone(connection) }); continue; }
+    for (const field of CONNECTION_FIELDS) {
+      if (equal(previous[field], connection[field])) continue;
+      const after = connection[field] as Record<string, unknown>;
+      const value = field === 'label' ? connection.label : Object.fromEntries((field === 'ends' ? ['source', 'target'] : ['stroke', 'arrow']).map(k => [k, clone(after[k])]));
+      commands.push({ type: 'set-connection', connectionId: connection.id, field, value, expected: previous.versions[field], incarnation: previous.incarnation });
     }
   }
   const natural = base.order.filter(v => ids.has(v)).concat(local.objects.filter(o => !base.objects.some(p => p.id === o.id)).map(o => o.id));
@@ -205,6 +361,10 @@ export function overlay(board: Board, commands: Command[]): Board {
     if (c.type === 'create') { local.objects.push(clone(c.object) as BoardObject); local.order.push(c.object.id); }
     else if (c.type === 'delete') { local.objects = local.objects.filter(o => o.id !== c.objectId); local.order = local.order.filter(id => id !== c.objectId); }
     else if (c.type === 'order') local.order = clone(c.order);
+    else if (c.type === 'asset') local.assets[c.asset.id] ??= { ...clone(c.asset), path: assetPath(c.asset), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } } as Asset;
+    else if (c.type === 'connect') local.connections.push(clone(c.connection) as Connection);
+    else if (c.type === 'disconnect') local.connections = local.connections.filter(x => x.id !== c.connectionId);
+    else if (c.type === 'set-connection') local.connections = local.connections.map(x => x.id === c.connectionId ? setConnectionLocal(x, c.field, c.value) : x);
     else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
   }
   return local;
