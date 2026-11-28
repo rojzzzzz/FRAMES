@@ -8,6 +8,14 @@ export type ObjectStyle = { fill: string; stroke: string; color: string; [key: s
 export type Field = 'text' | 'geometry' | 'style' | 'parent';
 export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent'] as const;
 export const CONTAINER_TYPES = ['group', 'section'];
+/** Outlines a `shape` object can take, named in its `content.shape`. */
+export const SHAPE_KINDS = ['rectangle', 'circle', 'pill', 'diamond', 'rounded', 'hexagon', 'parallelogram', 'cylinder', 'horizontal-cylinder', 'document', 'cloud', 'person', 'table'] as const;
+export type ShapeKind = typeof SHAPE_KINDS[number];
+/** Shapes saved before kinds existed, or of a kind this version does not know, keep the rounded square shapes always had. */
+export function shapeKind(object: { content: { [key: string]: unknown } }): ShapeKind {
+  const kind = object.content.shape;
+  return (SHAPE_KINDS as readonly unknown[]).includes(kind) ? kind as ShapeKind : 'rounded';
+}
 export type BoardObject = {
   id: string; type: string; content: { text: string; [key: string]: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;

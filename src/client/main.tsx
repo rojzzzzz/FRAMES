@@ -1,15 +1,18 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, type Board, type BoardObject, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind } from '../domain/board';
 import { Editor, newObject, subtree } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
+import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
 type ObjectNode = Node<{ object: BoardObject; editing: boolean }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section' };
+/** What people call an object: a shape goes by its kind. */
+const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
 const previews = new Map<string, string>();
@@ -73,7 +76,7 @@ const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'sec
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editor = useContext(Editing), startTyping = useContext(Typing), { object, editing } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
-  const name = names[object.type] ?? 'Object', assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
+  const name = names[object.type] ?? 'Object', kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
   const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: () => startTyping(id => id === object.id ? null : id),
     onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); field.current?.blur(); } },
@@ -84,7 +87,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
   else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} style={{ transform: `rotate(${object.geometry.rotation}deg)`, background: object.style.fill, color: object.style.color, borderColor: object.style.stroke }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...kind ? {} : { background: object.style.fill, borderColor: object.style.stroke } }}>
+      {kind && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={object.style.fill} stroke={object.style.stroke} strokeWidth={1.5}/>}
       {body}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
@@ -92,6 +96,37 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   </>;
 }
 const nodeTypes = { boardObject: CanvasObject };
+function ShapeSvg({ kind, width, height, className, fill, stroke, strokeWidth }: { kind: ShapeKind; width: number; height: number; className?: string; fill: string; stroke: string; strokeWidth: number }) {
+  const outline = shapeOutline(kind, width, height);
+  return <svg className={className} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
+    <path d={outline.body}/>{outline.details && <path d={outline.details} fill="none"/>}
+  </svg>;
+}
+const MENU_COLUMNS = 5;
+/** The Shape tool: a grid of every kind, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
+function ShapeMenu({ onPick }: { onPick: (kind: ShapeKind) => void }) {
+  const [open, setOpen] = useState(false), tool = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!tool.current?.contains(e.target as Element)) setOpen(false); };
+    document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
+  }, [open]);
+  function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: MENU_COLUMNS, ArrowUp: -MENU_COLUMNS } as Record<string, number>)[e.key];
+    if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); toggle.current?.focus(); }
+    else if (e.key === 'Tab') setOpen(false);
+    else if (step) { e.preventDefault(); items[Math.min(items.length - 1, Math.max(0, at + step))]?.focus(); }
+  }
+  return <div className="shape-tool" ref={tool}>
+    <button ref={toggle} aria-label="Shape" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}><Icon name="shape"/><span className="tool-label">Shape</span></button>
+    {open && <div className="shape-menu" role="menu" aria-label="Shapes" onKeyDown={keys}>
+      {SHAPE_PICKER.map((kind, i) => <button key={kind.id} role="menuitem" aria-label={kind.name} tabIndex={i === 0 ? 0 : -1} autoFocus={i === 0} onClick={() => { setOpen(false); onPick(kind.id); }}>
+        <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>
+      </button>)}
+    </div>}
+  </div>;
+}
 function NumberField({ label, value, onChange, min, max, step = 1 }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }) {
   const [draft, setDraft] = useState(String(Math.round(value * 100) / 100));
   useEffect(() => { setDraft(String(Math.round(value * 100) / 100)); }, [value]);
@@ -107,7 +142,7 @@ function nodesFor(board: Board, selected: string[], editing: string | null): Obj
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
     nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
-      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${names[o.type] ?? 'Object'} ${o.content.text.slice(0, 70)}` });
+      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${nameOf(o)} ${o.content.text.slice(0, 70)}` });
   };
   board.order.forEach(visit);
   return nodes;
@@ -171,9 +206,10 @@ function App({ editor }: { editor: Editor }) {
     window.addEventListener('paste', paste); return () => window.removeEventListener('paste', paste);
   });
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
-  function add(type: 'note' | 'text' | 'shape') {
+  function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
     const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22, now = new Date().toISOString();
-    const next: BoardObject = { id, type, content: { text: '' }, geometry: { x: point.x - 120 + offset, y: point.y - 90 + offset, width: 240, height: type === 'text' ? 120 : 180, rotation: 0 },
+    const size = shape ? shapeSize(shape) : { width: 240, height: type === 'text' ? 120 : 180 };
+    const next: BoardObject = { id, type, content: shape ? { text: '', shape } : { text: '' }, geometry: { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 },
       style: { fill: type === 'note' ? '#f6e8a6' : type === 'shape' ? '#e2eee6' : 'transparent', stroke: type === 'shape' ? '#8ba593' : 'transparent', color: '#26382f' },
       incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
     editor.add(next); choose([id]); startTyping(id);
@@ -251,14 +287,15 @@ function App({ editor }: { editor: Editor }) {
         <Background color="#d5dbd2" gap={24}/><Controls showInteractive={false} showFitView={false}/>
       </ReactFlow>
       <nav className="creation-tools" aria-label="Create objects">
-        {(['note', 'text', 'shape'] as const).map(type => <button key={type} aria-label={names[type]} onClick={() => add(type)}><Icon name={type}/><span className="tool-label">{names[type]}</span></button>)}
+        {(['note', 'text'] as const).map(type => <button key={type} aria-label={names[type]} onClick={() => add(type)}><Icon name={type}/><span className="tool-label">{names[type]}</span></button>)}
+        <ShapeMenu onPick={kind => add('shape', kind)}/>
         <button aria-label="Image" onClick={() => picker.current?.click()}><Icon name="image"/><span className="tool-label">Image</span></button>
         <button aria-label="Section" onClick={section}><Icon name="section"/><span className="tool-label">Section</span></button>
         <input ref={picker} type="file" hidden accept={Object.keys(ASSET_TYPES).join(',')} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void addImage(file); }}/>
         <span className="separator"/><button aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></button>
       </nav>
       {object && <aside className="properties" aria-label="Object properties">
-        <div className="properties-heading"><strong>{names[object.type] ?? 'Object'}</strong><button className="icon-button" aria-label="Close properties" onClick={() => choose([])}><Icon name="close"/></button></div>
+        <div className="properties-heading"><strong>{nameOf(object)}</strong><button className="icon-button" aria-label="Close properties" onClick={() => choose([])}><Icon name="close"/></button></div>
         <div className="geometry-fields">
           <NumberField label="X" value={object.geometry.x} min={-1e7} max={1e7} onChange={x => editor.update(object.id, 'geometry', { x })}/>
           <NumberField label="Y" value={object.geometry.y} min={-1e7} max={1e7} onChange={y => editor.update(object.id, 'geometry', { y })}/>
