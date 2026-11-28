@@ -60,6 +60,16 @@ Object identities are stable across saves and restarts. `incarnation` identifies
 
 A `shape` object names its outline in `content.shape`: `rectangle`, `circle`, `pill`, `diamond`, `rounded`, `hexagon`, `parallelogram`, `cylinder`, `horizontal-cylinder`, `document`, `cloud`, `person` or `table`. The outline stretches to the object's width and height and uses its style's `fill` and `stroke`; `content.text` is its label. The list is `SHAPE_KINDS` in `src/domain/board.ts`. A shape without a kind, or with one this version does not know, draws as the rounded square shapes had before kinds existed and keeps its saved kind.
 
+A `table` keeps its cells in `content.text` as a Markdown table whose first row is the header:
+
+```markdown
+| Name | Owner |
+| --- | --- |
+| Host | Ana |
+```
+
+Inside a cell, `|` and `\` are escaped with `\` and a line break is written `<br>`. Text that is not a Markdown table, such as a table saved before cells existed, shows as the first cell of a two-by-two table and becomes a Markdown table on the next cell edit. Reading and writing live in `src/client/table.ts`.
+
 ## Groups and sections
 
 `group` and `section` objects are containers. Any object may set `parent` to a container's ID; containers may nest. A missing or `null` parent means the object sits directly on the canvas. A contained object's `x`/`y` are relative to its container's top-left corner, so moving a container changes only the container. Container rotation is kept but does not rotate its contents; the editor does not offer it. The authority rejects a parent that is missing, is not a container or would create a cycle, and rejects removing a container that still holds objects. `parent` has its own field revision; objects saved before containers existed have neither, and their parent revision is their `incarnation`.
