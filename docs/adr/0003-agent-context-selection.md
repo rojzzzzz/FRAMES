@@ -8,6 +8,20 @@ Each board/agent pair has one long-lived agent session, and requests to it queue
 
 Everyone with the board link can already see the whole board, so letting the agent read any board object exposes nothing new. Project files are on the host. The agent already works in the project folder through its own tools and permissions, and FRAMES must not widen those permissions.
 
+## Options considered
+
+The Q13 discussion on 2026-11-28 compared five ways of supplying board context to a mention.
+
+| Option | Benefit | Cost |
+| --- | --- | --- |
+| Selection only | Gives self-contained requests a small, predictable payload. | The agent has to search for related work and may miss it. |
+| Selection plus an outline on every mention | Gives the agent an immediate map of the board. | The outline grows with the board and accumulates in the session with repeated mentions. The discussion also considered capping it to section and object titles and resending it only after the board changes. |
+| Selection plus nearby objects | May include related work without a tool call. | Proximity guesses at relevance, so the payload can include unselected material and is harder to predict. |
+| Whole board | Gives the agent all board context immediately. | Each mention adds a payload that grows with the board. |
+| Origin, selection, explicit attachments and a one-line hint, with further reads on demand | Gives the agent the collaborator's chosen context and a way to discover more while keeping repeated payloads small. | Related work outside the payload takes an extra tool call. Capped, paged results limit how much a read adds to the session. |
+
+The user chose the last option. Project files stay with the agent's native tools and existing permissions. This keeps host files out of the mention payload and leaves the agent to discover relevant files or follow a reference in the request. The comparison was qualitative. F16 measures the payload and tool limits.
+
 ## Decision
 
 FRAMES sends the minimum with a mention. The agent fetches everything else when it needs it.

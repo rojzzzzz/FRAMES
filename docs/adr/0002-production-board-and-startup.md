@@ -1,6 +1,6 @@
 # Production semantic board and project-local startup
 
-Status: Implemented for F04 / FN-03; pending task review.
+Status: Implemented for F04 and accepted after FN-03 review.
 
 ## Context
 

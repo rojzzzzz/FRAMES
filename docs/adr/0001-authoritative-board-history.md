@@ -1,12 +1,12 @@
 # Authoritative board changes and selective task undo
 
-Status: Proposed for production implementation, pending FN-02 review. Demonstrated in the disposable FN-01/FN-02 proof.
+Status: Accepted after FN-02 review. Demonstrated in the disposable FN-01/FN-02 proof and adopted for the initial production board in [ADR 0002](0002-production-board-and-startup.md).
 
 ## Context
 
 FRAMES has an online Windows host that acts as the shared board authority. A delayed agent must preserve newer human work. Undo must target one agent task and retain subsequent work, including later changes to objects that task touched. A canvas snapshot and a global undo stack do not carry enough ownership information to meet these requirements.
 
-The [two-browser proof and tests](../planning/frames-v1/F02-collaboration-proof.md) demonstrate a viable approach with the React Flow candidate from FN-01. Q13 remains unresolved.
+The [two-browser proof and tests](../planning/frames-v1/F02-collaboration-proof.md) demonstrate a viable approach with the React Flow candidate from FN-01. [ADR 0003](0003-agent-context-selection.md) covers agent context selection (Q13).
 
 ## Decision
 
