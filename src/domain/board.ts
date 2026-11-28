@@ -33,6 +33,8 @@ export type Command =
   | { type: 'delete'; objectId: string; expected: number; incarnation: number }
   | { type: 'order'; order: string[]; expected: number };
 export type ChangeRequest = { id: string; commands: Command[] };
+const MAX_TEXT_LENGTH = 200_000;
+const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
 export class BoardError extends Error {
   status: number;
   constructor(message: string, status = 400) { super(message); this.status = status; }
@@ -53,7 +55,7 @@ function geometry(v: unknown): v is Geometry {
     Math.abs(v.x) <= 1e7 && Math.abs(v.y) <= 1e7 && v.width >= 64 && v.width <= 8192 && v.height >= 48 && v.height <= 8192 && v.rotation >= 0 && v.rotation < 360;
 }
 function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
-function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= 200000 && geometry(v.geometry) && style(v.style); }
+function newObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH && geometry(v.geometry) && style(v.style); }
 function fullObject(v: unknown, b: Board): v is BoardObject {
   if (!newObject(v) || !revision(v.revision) || !record(v.versions)) return false;
   const last = v.revision, versions = v.versions;
@@ -107,6 +109,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   for (const command of request.commands) {
     if (!record(command) || !['create', 'set', 'delete', 'order'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'create') {
+      if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       if (!newObject(command.object) || board.objects.some(o => o.id === command.object.id) || Object.hasOwn(board.tombstones, command.object.id) || creates.has(command.object.id)) throw new BoardError('Invalid or reused object identity.');
       creates.add(command.object.id); continue;
     }
@@ -121,7 +124,10 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       if (board.connections.some(c => record(c) && [c.source, c.target].includes(object.id))) throw new BoardError('Connected objects cannot be removed by this version.');
     } else {
       if (!['text', 'geometry', 'style'].includes(command.field) || command.expected !== object.versions[command.field]) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
-      if (command.field === 'text' && (typeof command.value !== 'string' || command.value.length > 200000)) throw new BoardError('Text exceeds the supported size.');
+      if (command.field === 'text') {
+        if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
+        if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
+      }
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
       if (command.field === 'style' && (!record(command.value) || Object.keys(command.value).some(k => !['fill', 'stroke', 'color'].includes(k)) || !style({ ...object.style, ...command.value }))) throw new BoardError('Invalid object style.');
     }
