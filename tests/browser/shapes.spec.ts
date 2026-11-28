@@ -19,7 +19,7 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
     const ids: string[] = []; await mkdir(join(repository, 'docs', 'evidence', 'WB-10'), { recursive: true });
     for (const [i, kind] of SHAPE_KINDS.entries()) {
       await page.getByRole('button', { name: 'Shape', exact: true }).click();
-      if (i === 0) await page.screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-menu.png'), clip: { x: 420, y: 70, width: 600, height: 260 } });
+      if (i === 0) await page.getByRole('menu', { name: 'Shapes' }).screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-menu.png') });
       await page.getByRole('menuitem', { name: kind.name, exact: true }).click();
       await expect(page.getByRole('menu')).toHaveCount(0);
       const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!; ids.push(id);

@@ -20,9 +20,10 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .primary { background: var(--accent); border-color: var(--accent); color: white; padding-inline: 20px; }
 .primary:hover:not(:disabled) { background: #1e4a35; }
 .board-surface { flex: 1; min-height: 0; position: relative; }
-.creation-tools { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); display: flex; align-items: center; padding: 5px; gap: 4px; background: white; border: 1px solid var(--line); border-radius: 10px; z-index: 20; }
-.creation-tools button { border-color: transparent; padding-inline: 14px; }
-.separator { width: 1px; height: 22px; background: var(--line); margin-inline: 3px; }
+.board-tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; padding: 4px; gap: 2px; background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px #26382f1a; z-index: 20; }
+.board-tools button { border-color: transparent; width: clamp(32px, 10vw, 44px); height: 42px; padding: 0; }
+.board-tools button[aria-pressed="true"] { background: #e2eadf; border-color: var(--focus); }
+.hand-tool :is(.react-flow__node, .react-flow__edge, .react-flow__edge-textwrapper, .react-flow__handle) { pointer-events: none; }
 .canvas-object { position: relative; width: 100%; height: 100%; transform-origin: center center; display: flex; flex-direction: column; border: 1px solid transparent; border-radius: 12px; }
 .canvas-object.note { border-radius: 2px; border: 0; box-shadow: 0 3px 8px #26382f12; }
 .canvas-object.text { border-radius: 2px; }
@@ -66,15 +67,16 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 @media (max-width: 800px) {
   .app-header { gap: 14px; padding-inline: 16px; }
 }
+@media (max-width: 520px) {
+  .react-flow__controls.bottom { bottom: 60px; }
+}
 @media (max-width: 480px) {
   .app-header { padding-inline: 12px; height: 62px; gap: 12px; }
   .wordmark { font-size: 13px; letter-spacing: 1.5px; }
   .app-header h1 { max-width: 85px; font-size: 12px; }
   .save-actions { gap: 8px; }
   .primary { padding-inline: 12px; }
-  .creation-tools { top: 12px; white-space: nowrap; max-width: calc(100% - 24px); }
-  .creation-tools button { padding-inline: 10px; }
-  .tool-label { display: none; }
+  .board-tools { bottom: 10px; }
   .save-error { flex-wrap: wrap; top: 72px; left: 12px; right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; } }
@@ -84,9 +86,8 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .canvas-object[data-shape="diamond"] .object-text, .canvas-object[data-shape="hexagon"] .object-text, .canvas-object[data-shape="parallelogram"] .object-text { padding-inline: 18%; }
 .canvas-object[data-shape="horizontal-cylinder"] .object-text { padding-right: 22%; }
 .canvas-object[data-shape="person"] .object-text { margin-block: auto 4%; }
-.shape-tool { position: relative; }
-.shape-menu { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, 44px); gap: 4px; padding: 6px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #26382f1a; }
-.shape-menu button { width: 44px; height: 40px; padding: 0; display: grid; place-items: center; border-color: transparent; }
+.shape-menu { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, 44px); gap: 4px; padding: 6px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #26382f1a; }
+.board-tools .shape-menu button { width: 44px; height: 40px; padding: 0; display: grid; place-items: center; border-color: transparent; }
 .context-menu { position: fixed; z-index: 60; min-width: 208px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; padding: 5px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px #26382f24; display: flex; flex-direction: column; }
 .context-menu [role="menuitem"] { justify-content: flex-start; min-height: 32px; padding: 6px 10px; border-color: transparent; border-radius: 6px; }
 .context-menu [role="menuitem"]:focus-visible { outline: none; background: #edf1e9; }
