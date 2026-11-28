@@ -189,7 +189,11 @@ export function setLocal(object: BoardObject, field: Field, value: unknown): Boa
 }
 export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString()): Board {
   if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || request.commands.length === 0 || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
-  if (board.history.some(e => e.id === request.id)) return board;
+  const receipt = board.history.find(e => e.id === request.id);
+  if (receipt) {
+    if (receipt.actorId !== actorId) throw new BoardError('This save belongs to a different participant.', 409);
+    return board;
+  }
   const touched = new Set<string>(), creates = new Set<string>();
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v);
   for (const command of request.commands) {

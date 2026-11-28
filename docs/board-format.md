@@ -20,7 +20,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `id`, `title` | Stable board identity and initial project-folder name |
 | `revision`, `orderRevision` | Committed history position and last stacking-order write |
 | `createdAt`, `updatedAt` | UTC ISO timestamps |
-| `ownerId`, `participants` | Persistent actor identities and attribution; the initial solo actor is Host |
+| `ownerId`, `participants` | Persistent actor identities and attribution, including Host and browser collaborators |
 | `objects` | Addressable semantic board objects |
 | `order` | Object IDs, back to front; contains every active object exactly once |
 | `connections` | Connectors between objects, back to front |
@@ -111,11 +111,17 @@ The ID is the SHA-256 of the bytes, so identical images share one file and an as
 | `set-connection` | `connectionId`, `field` (`ends`, `label`, `style`), `value`, `expected` field revision, `incarnation` |
 | `disconnect` | `connectionId`, `expected` connector revision, `incarnation` |
 
-The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns its confirmed state without applying again, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries, while preserving edits typed during an in-flight save.
+The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.
 
 Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field and asset targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
 
-Batch atomicity in this initial solo slice ensures that a resize/layer gesture is not saved halfway when a precondition fails. The proof's selective conflict/undo behavior remains the basis for later agent-specific operations; this slice does not expose agent tasks or claim to deliver F14/F15.
+Batch atomicity keeps each human save together. The proof's selective conflict and undo behavior remains the basis for later agent-specific operations.
+
+## Browser collaboration
+
+The host issues a board-specific, HTTP-only participant cookie to each browser profile. The first accepted save adds a generated display name and stable participant ID to the working document in the same atomic write as the edit. Names are local attribution labels. The cookie survives localhost port changes, and existing participant records and attribution remain in the document if the cookie is cleared. Cookie-free local command callers use the existing Host attribution.
+
+Browsers read committed snapshots from `GET /api/board`. A request with the current board ID and revision can receive HTTP 204, so idle clients can check connectivity without downloading the document again. Browser saves identify their board in the `X-Frames-Board` header so a reused local port cannot redirect a pending save to another project.
 
 ## Persistence and host state
 
@@ -125,4 +131,4 @@ The service serializes saves, writes the complete candidate to a unique temporar
 
 `GET /api/board` reads the committed document. `GET /api/host` identifies the local host for repeated startup. Static serving is limited to the built client; the project folder is not a general file server.
 
-Unknown format versions and malformed documents stop startup. The parser validates object geometry, identities, actor references, ordering, tombstones and structured history shape. It does not authenticate edited files or claim that history is a signed audit log. JSON extension values use JavaScript's JSON number/value model. Credentials and runtime/session connections are not introduced in this slice.
+Unknown format versions and malformed documents stop startup. The parser validates object geometry, identities, actor references, ordering, container nesting, connector bindings, asset references, tombstones and structured history shape. It does not authenticate edited files or claim that history is a signed audit log. JSON extension values use JavaScript's JSON number/value model. Credentials and runtime/session connections are not introduced in this slice.

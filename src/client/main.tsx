@@ -128,7 +128,7 @@ async function imageSize(url: string) {
 }
 const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg']]));
 function App({ editor }: { editor: Editor }) {
-  const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, status } = state;
+  const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
   const live = selected.filter(id => board.objects.some(o => o.id === id)), object = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
@@ -136,7 +136,29 @@ function App({ editor }: { editor: Editor }) {
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => { if (editor.hasUnsaved()) e.preventDefault(); };
-    window.addEventListener('beforeunload', before); return () => { window.removeEventListener('beforeunload', before); editor.dispose(); };
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function sync() {
+      const { id, revision } = editor.getSnapshot().board;
+      let reachable = false;
+      try {
+        const query = new URLSearchParams({ board: id, after: String(revision) });
+        const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
+      } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
+      if (!controller.signal.aborted) {
+        editor.setConnected(reachable);
+        timer = setTimeout(sync, 750);
+      }
+    }
+    timer = setTimeout(sync, 750);
+    window.addEventListener('beforeunload', before);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener('beforeunload', before);
+      editor.dispose();
+    };
   }, [editor]);
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
@@ -197,11 +219,11 @@ function App({ editor }: { editor: Editor }) {
   const arrow = connection?.style.arrow ?? 'end';
   return <Editing.Provider value={editor}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
-      <span role="status" data-state={status}>{({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status]}</span>
-      <button className="primary" disabled={status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
+      <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
+      <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
-    {state.error && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
-    {!state.error && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
+    {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
+    {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
     <section className="board-surface" aria-label="Board canvas" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> nodes={nodesFor(board, live)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         connectionMode={ConnectionMode.Loose} edgesReconnectable deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
@@ -241,6 +263,14 @@ function App({ editor }: { editor: Editor }) {
             <option value="#f6e8a6">Yellow</option><option value="#e2eee6">Green</option><option value="#ffffff">White</option><option value="#f5dcd6">Rose</option><option value="#dce8f5">Blue</option><option value="#f3f5f1">Mist</option>
           </select></label>}
         </div>
+        {object.revision > 0 && <div className="object-attribution">
+          <time dateTime={object.provenance.createdAt} title={new Date(object.provenance.createdAt).toLocaleString()}>
+            Created by {board.participants[object.provenance.createdBy].name}
+          </time>
+          {(object.provenance.updatedBy !== object.provenance.createdBy || object.provenance.updatedAt !== object.provenance.createdAt) && <time dateTime={object.provenance.updatedAt} title={new Date(object.provenance.updatedAt).toLocaleString()}>
+            Edited by {board.participants[object.provenance.updatedBy].name}
+          </time>}
+        </div>}
         <div className="layer-tools"><button aria-label="Send backward" disabled={board.order[0] === object.id} onClick={() => editor.layer(object.id, -1)}><Icon name="backward"/>Backward</button><button aria-label="Bring forward" disabled={board.order.at(-1) === object.id} onClick={() => editor.layer(object.id, 1)}><Icon name="forward"/>Forward</button></div>
         {object.type === 'group' && <button className="wide-action" onClick={() => { editor.ungroup(object.id); choose([]); }}><Icon name="ungroup"/>Ungroup</button>}
         <button className="delete-object" onClick={remove}><Icon name="delete"/>Delete</button>

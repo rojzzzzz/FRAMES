@@ -53,6 +53,37 @@ it('removes the connectors and contents of a removed object in the same save', a
     expect(authority().objects.map(o => o.id)).toEqual(['b', 'c']); expect(authority().connections.map(c => c.id)).toEqual([second]);
   } finally { editor.dispose(); }
 });
+it('shows other participants\' unrelated changes during a connector draft without overwriting the draft', async () => {
+  const { editor, authority } = setup(at('a', 0, 0), at('b', 300, 0), at('c', 600, 0));
+  try {
+    const link = editor.connect('a', 'b'), other = editor.connect('b', 'c'); await editor.save();
+    editor.updateConnection(link, 'label', 'local draft');
+    const c = authority().objects.find(o => o.id === 'c')!, second = authority().connections.find(x => x.id === other)!;
+    let remote = applyRequest(authority(), { id: 'other-text', commands: [
+      { type: 'set', objectId: 'c', field: 'text', value: 'remote', expected: c.versions.text, incarnation: c.incarnation },
+      { type: 'set-connection', connectionId: other, field: 'label', value: 'remote elsewhere', expected: second.versions.label, incarnation: second.incarnation }] }, actor.id);
+    expect(editor.receive(remote)).toBe(true);
+    expect(editor.getSnapshot().board.objects.find(o => o.id === 'c')!.content.text).toBe('remote');
+    expect(editor.getSnapshot().board.connections[1].label).toBe('remote elsewhere');
+    expect(editor.getSnapshot().board.connections[0].label).toBe('local draft');
+    const connection = remote.connections[0];
+    remote = applyRequest(remote, { id: 'other-label', commands: [{ type: 'set-connection', connectionId: link, field: 'label', value: 'remote label', expected: connection.versions.label, incarnation: connection.incarnation }] }, actor.id);
+    editor.receive(remote);
+    expect(editor.getSnapshot().board.connections[0].label).toBe('local draft');
+    expect(editor.getSnapshot().board.revision).toBe(remote.revision - 1);
+  } finally { editor.dispose(); }
+});
+it('keeps a draft connector out of a remote board that removed one of its ends', async () => {
+  const { editor, authority } = setup(at('a', 0, 0), at('b', 300, 0));
+  try {
+    editor.connect('a', 'b');
+    const b = authority().objects.find(o => o.id === 'b')!;
+    const remote = applyRequest(authority(), { id: 'remove-b', commands: [{ type: 'delete', objectId: 'b', expected: b.revision, incarnation: b.incarnation }] }, actor.id);
+    editor.receive(remote);
+    expect(editor.getSnapshot().board.objects.map(o => o.id)).toEqual(['a', 'b']);
+    expect(editor.getSnapshot().board.connections).toHaveLength(1);
+  } finally { editor.dispose(); }
+});
 it('adds an image together with its asset registration', async () => {
   const { editor, authority, requests } = setup();
   try {

@@ -89,7 +89,7 @@ test('preserves unfamiliar metadata through running-product edits and restart', 
     await page.goto(host.url); await saved(page); await node(page, note.id).locator('.object-grip').click();
     await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await number(page, 'Width', 330); await number(page, 'Rotation', 30); await saved(page);
     const confirmed = await board(page, host.url), result = confirmed.objects[0];
-    expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed.unknownRoot).toEqual(seed.unknownRoot); expect(confirmed.participants).toEqual(seed.participants);
+    expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed.unknownRoot).toEqual(seed.unknownRoot); expect(confirmed.participants[actor.id]).toEqual(seed.participants[actor.id]);
     expect(result.content.future).toEqual(note.content.future); expect(result.geometry.future).toEqual(note.geometry.future); expect(result.style.future).toEqual(note.style.future); expect(result.provenance.future).toEqual({ authorTrail: ['x'] });
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page); expect(await board(page, host.url)).toEqual(confirmed);
   } finally { await host.stop(); await cleanup(folder); }

@@ -45,10 +45,12 @@ The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops 
 - The properties panel provides exact position, size and rotation, fill color and **Backward** / **Forward** layer controls. Selected objects keep their actual layer order.
 - **Fit board** includes the visual bounds of rotated objects. Zoom controls and canvas panning keep large layouts reachable.
 - Changes save automatically after editing pauses or a gesture ends. **Save** sends them immediately. **Unsaved**, **Saving…**, **Saved** and **Not saved** describe actual confirmation state. Failed saves retain the local edits; use **Retry**. Closing with unconfirmed changes triggers the browser's native warning.
+- Open the same local URL in another browser or profile to edit the board together. The properties panel shows the creator and last editor. FRAMES assigns each browser profile a board-specific display name on its first saved edit. Clearing the board's browser cookie starts a new participant identity.
+- If the host becomes unreachable, **Disconnected** appears. Keep the tab open to retain local edits. When the host returns at the same URL, FRAMES retries pending saves and catches up with the board. Use the same `frames --port <number>` across restarts to keep that URL. An edit to a field that changed in the meantime remains a local draft until you reload the saved board.
 
 Starting after a stop reads the same project file and preserves content, object identities, layout, rotation, layers, attribution, timestamps and unfamiliar extension metadata. A corrupt or unsupported saved file stops startup with an actionable error instead of creating an empty replacement.
 
-The board is served only on localhost. This initial production slice does not connect agent runtimes or implement guest sharing. The project folder determines board storage and future working context; it does not isolate or confine agents to that folder.
+The board is served only on localhost. Public sharing and agent runtimes are separate features. The project folder determines board storage and future working context. Agents run under their existing runtime permissions.
 
 ## Storage and decisions
 
@@ -65,7 +67,7 @@ The disposable [canvas proofs](proofs/canvas/README.md) remain separate from the
 npm run test:all
 ```
 
-This builds the application, runs domain/storage/editor/Windows-launcher tests and drives the running product in Microsoft Edge. Browser tests create projects under `.scratch/product-tests`, use automatically assigned ports and stop their own hosts. They cover creation, direct editing, movement, rotated resizing, rotation, layer changes, save-state transitions, failure/retry, metadata preservation and real process restart. Desktop/mobile screenshots and a saved board are under [docs/evidence/F04](docs/evidence/F04).
+This builds the application, runs domain/storage/editor/Windows-launcher tests and drives the running product in Microsoft Edge. Browser tests create projects under `.scratch/product-tests`, use automatically assigned ports and stop their own hosts. They cover object editing and geometry, metadata preservation, real process restart, two-browser convergence, participant attribution, reconnect and conflicting drafts. Desktop/mobile screenshots and a saved board are under [docs/evidence/F04](docs/evidence/F04).
 
 On Windows, the launcher tests run the repository's `frames.cmd` and verify object attribution and timestamps through the host across a restart. The default-browser check needs an interactive Windows desktop and a browser that exposes its tabs through Windows UI Automation, such as Chrome or Edge. It opens and closes the tab for its temporary board.
 
