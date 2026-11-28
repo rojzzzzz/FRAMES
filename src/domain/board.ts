@@ -76,6 +76,12 @@ export class BoardError extends Error {
   status: number;
   constructor(message: string, status = 400) { super(message); this.status = status; }
 }
+/** An object followed by everything nested inside it. */
+export function subtree(board: Board, id: string): string[] {
+  const ids = [id];
+  for (let i = 0; i < ids.length; i++) for (const o of board.objects) if (o.parent === ids[i]) ids.push(o.id);
+  return ids;
+}
 export const clone = <T,>(v: T): T => structuredClone(v);
 export function equal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
