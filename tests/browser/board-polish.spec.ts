@@ -2,34 +2,37 @@ import { expect, test } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { board, node, saved } from './canvas';
 
-test('Delete removes a selected sticker and remains a typing key in editable text', async ({ page }) => {
-  const folder = await project('Delete key '), host = await startHost(folder);
-  try {
-    await page.goto(host.url);
-    await saved(page);
-    await page.getByRole('button', { name: 'Stickers' }).click();
-    await page.getByRole('menuitem').first().click();
-    const sticker = page.locator('.canvas-object.sticker');
-    await expect(sticker).toBeVisible();
-    await saved(page);
-    await page.reload();
-    await saved(page);
-    await sticker.click();
-    await expect(sticker).toHaveClass(/is-selected/);
-    await page.keyboard.press('Delete');
-    await expect(sticker).toHaveCount(0);
+for (const key of ['Delete', 'Backspace']) {
+  test(`${key} removes a selected sticker and remains a typing key in editable text`, async ({ page }) => {
+    const folder = await project('Delete key '), host = await startHost(folder);
+    try {
+      await page.goto(host.url);
+      await saved(page);
+      await page.getByRole('button', { name: 'Stickers' }).click();
+      await page.getByRole('menuitem').first().click();
+      const sticker = page.locator('.canvas-object.sticker');
+      await expect(sticker).toBeVisible();
+      await saved(page);
+      await page.reload();
+      await saved(page);
+      await sticker.click();
+      await expect(sticker).toHaveClass(/is-selected/);
+      await page.keyboard.press(key);
+      await expect(sticker).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Text', exact: true }).click();
-    const text = page.getByRole('textbox', { name: 'Text text' });
-    await text.fill('ABC');
-    await text.press('Home');
-    await text.press('Delete');
-    await expect(text).toHaveValue('BC');
-    await text.press('Escape');
-    await saved(page);
-    expect((await board(page, host.url)).objects.map(o => o.type)).toEqual(['text']);
-  } finally { await host.stop(); await cleanup(folder); }
-});
+      await page.getByRole('button', { name: 'Text', exact: true }).click();
+      const text = page.getByRole('textbox', { name: 'Text text' });
+      await text.fill('ABC');
+      await text.press('Home');
+      if (key === 'Backspace') await text.press('ArrowRight');
+      await text.press(key);
+      await expect(text).toHaveValue('BC');
+      await text.press('Escape');
+      await saved(page);
+      expect((await board(page, host.url)).objects.map(o => o.type)).toEqual(['text']);
+    } finally { await host.stop(); await cleanup(folder); }
+  });
+}
 
 test('dark mode keeps the section title, frame and text readable beside the board controls', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });

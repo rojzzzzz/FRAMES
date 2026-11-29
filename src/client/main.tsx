@@ -365,7 +365,7 @@ function App({ editor }: { editor: Editor }) {
       if (files.length) { e.preventDefault(); for (const file of files) void addImage(file); }
     };
     const removeSelection = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' || e.defaultPrevented || e.isComposing || e.repeat ||
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented || e.isComposing || e.repeat ||
         e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || editableText(e.target) || boardPointers.current.size) return;
       if (!live.length && !edge) return;
       e.preventDefault();
