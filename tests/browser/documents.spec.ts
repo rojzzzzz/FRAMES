@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, node, resizeTo, saved } from './canvas';
@@ -60,4 +60,133 @@ test('a Markdown document dropped with its image is read and downloaded byte for
     await expect(node(page, id).getByRole('heading', { level: 1 })).toHaveText('Battery research');
     expect(errors).toEqual([]);
   } finally { await other.context().close(); await host.stop(); await cleanup(folder); }
+});
+
+test('a collaborator can edit Markdown in place and the new version survives a restart', async ({ page, browser }) => {
+  const folder = await project('Markdown edits '); let host = await startHost(folder);
+  const other = await (await browser.newContext()).newPage();
+  const original = '# Original\n', updated = '# Revised\n\nA **new** paragraph.\n';
+  try {
+    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await addMarkdown(page, original);
+    const before = (await board(page, host.url)).objects[0];
+    const doc = node(other, before.id);
+    await doc.getByRole('heading', { name: 'Original' }).dblclick();
+    const input = doc.getByRole('textbox', { name: 'Markdown source' });
+    await expect(input).toHaveValue(original);
+    await input.fill(updated);
+    await input.press('Escape');
+    await expect(input).toHaveCount(0);
+    await expect(doc.getByRole('heading', { name: 'Revised' })).toBeVisible();
+    await expect(node(page, before.id).getByRole('heading', { name: 'Revised' })).toBeVisible();
+
+    const download = other.waitForEvent('download');
+    await menuItem(other, doc, 'Download');
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('research.md');
+    expect(await readFile(await file.path(), 'utf8')).toBe(updated);
+
+    await host.stop(); host = await startHost(folder);
+    await other.goto(host.url);
+    await expect(doc.getByRole('heading', { name: 'Revised' })).toBeVisible();
+    const after = await board(other, host.url), edited = after.objects[0];
+    const { id: editorId } = await (await other.request.get(host.url + 'api/me')).json();
+    expect(edited).toMatchObject({ id: before.id, incarnation: before.incarnation, provenance: { updatedBy: editorId } });
+    expect(after.history.at(-1)).toMatchObject({ actorId: editorId, effects: expect.arrayContaining([
+      expect.objectContaining({ objectId: before.id, before: { exists: true, value: before.content.assetId }, after: { exists: true, value: edited.content.assetId } }),
+    ]) });
+    expect(await (await other.request.get(host.url + 'api/assets/' + before.content.assetId)).text()).toBe(original);
+  } finally { await other.context().close(); await host.stop(); await cleanup(folder); }
+});
+
+async function addMarkdown(page: Page, source: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await (await chooser).setFiles({ name: 'research.md', mimeType: 'text/markdown', buffer: Buffer.from(source) });
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+  await saved(page);
+}
+
+test('clicking away saves an empty Markdown document', async ({ page, browser }) => {
+  const folder = await project('Empty Markdown '), host = await startHost(folder);
+  const other = await (await browser.newContext()).newPage();
+  try {
+    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await addMarkdown(page, '# Original\n');
+    const { id } = (await board(page, host.url)).objects[0];
+    const doc = node(page, id), otherDoc = node(other, id);
+    await expect(otherDoc.getByRole('heading', { name: 'Original' })).toBeVisible();
+    await doc.getByRole('heading', { name: 'Original' }).dblclick();
+    await doc.getByRole('textbox', { name: 'Markdown source' }).fill('');
+    await page.locator('.react-flow__pane').click({ position: { x: 50, y: 50 } });
+    await expect(doc.getByRole('textbox', { name: 'Markdown source' })).toHaveCount(0);
+    await expect(otherDoc.getByRole('heading', { name: 'Original' })).toHaveCount(0);
+
+    const download = other.waitForEvent('download');
+    await menuItem(other, otherDoc, 'Download');
+    expect(await readFile(await (await download).path())).toHaveLength(0);
+  } finally { await other.context().close(); await host.stop(); await cleanup(folder); }
+});
+
+test('overlapping Markdown edits retain the saved version and expose the stale draft', async ({ page, browser }) => {
+  const folder = await project('Markdown conflicts '), host = await startHost(folder);
+  const other = await (await browser.newContext()).newPage();
+  try {
+    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await addMarkdown(page, '# Original\n');
+    const { id } = (await board(page, host.url)).objects[0];
+    const first = node(page, id), second = node(other, id);
+    await first.getByRole('heading', { name: 'Original' }).dblclick();
+    await second.getByRole('heading', { name: 'Original' }).dblclick();
+    const firstDraft = first.getByRole('textbox', { name: 'Markdown source' });
+    const secondDraft = second.getByRole('textbox', { name: 'Markdown source' });
+    await firstDraft.fill('# Saved version\n');
+    await secondDraft.fill('# Stale draft\n');
+    // Hold the peer's view at its starting revision to exercise the host's conflict check.
+    await other.route('**/api/board?*', route => route.fulfill({ status: 204 }));
+    await firstDraft.press('Escape');
+    await expect.poll(async () => (await board(page, host.url)).revision).toBe(2);
+    await secondDraft.press('Escape');
+    await expect(other.getByRole('alert')).toContainText('This document has newer changes');
+    await expect(first.getByRole('heading', { name: 'Saved version' })).toBeVisible();
+    expect((await board(page, host.url)).revision).toBe(2);
+
+    await second.getByRole('heading', { name: 'Stale draft' }).dblclick();
+    await expect(secondDraft).toHaveValue('# Stale draft\n');
+    await secondDraft.press('Escape');
+    other.once('dialog', dialog => dialog.accept());
+    await other.getByRole('button', { name: 'Reload saved board' }).click();
+    await expect(second.getByRole('heading', { name: 'Saved version' })).toBeVisible();
+  } finally { await other.context().close(); await host.stop(); await cleanup(folder); }
+});
+
+test('a second Markdown draft can begin before the first save is confirmed', async ({ page }) => {
+  const folder = await project('Consecutive Markdown edits '), host = await startHost(folder);
+  let confirm!: () => void, markCommitted!: () => void;
+  const confirmation = new Promise<void>(resolve => { confirm = resolve; });
+  const committed = new Promise<void>(resolve => { markCommitted = resolve; });
+  try {
+    await page.goto(host.url);
+    await addMarkdown(page, '# Original\n');
+    const { id } = (await board(page, host.url)).objects[0], doc = node(page, id);
+    const input = doc.getByRole('textbox', { name: 'Markdown source' });
+    await page.route('**/api/commands', async route => {
+      const response = await route.fetch();
+      markCommitted();
+      await confirmation;
+      await route.fulfill({ response });
+    }, { times: 1 });
+
+    await doc.getByRole('heading', { name: 'Original' }).dblclick();
+    await input.fill('# First draft\n');
+    await input.press('Escape');
+    await doc.getByRole('heading', { name: 'First draft' }).dblclick();
+    await input.fill('# Second draft\n');
+    await committed;
+    confirm();
+    await expect(page.getByRole('status')).toHaveText('Unsaved');
+    await input.press('Escape');
+    await expect.poll(async () => (await board(page, host.url)).revision).toBe(3);
+    await expect(doc.getByRole('heading', { name: 'Second draft' })).toBeVisible();
+  } finally { confirm(); await host.stop(); await cleanup(folder); }
 });

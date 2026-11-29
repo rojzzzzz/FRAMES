@@ -21,8 +21,8 @@ export function isTextStyle(value: unknown): value is TextStyle { return TEXT_ST
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
-export type Field = 'text' | 'geometry' | 'style' | 'parent';
-export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent'] as const;
+export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId'] as const;
+export type Field = (typeof OBJECT_FIELDS)[number];
 export const CONTAINER_TYPES = ['group', 'section'];
 /** Outlines a `shape` object can take, named in its `content.shape`. */
 export const SHAPE_KINDS = ['rectangle', 'circle', 'pill', 'diamond', 'rounded', 'hexagon', 'parallelogram', 'cylinder', 'horizontal-cylinder', 'document', 'cloud', 'person', 'table'] as const;
@@ -37,7 +37,7 @@ export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
   id: string; type: string; content: { text: string; [key: string]: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
-  versions: Record<Exclude<Field, 'parent'>, number> & Record<string, number>;
+  versions: Record<'text' | 'geometry' | 'style', number> & Record<string, number>;
   provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; [key: string]: unknown };
   [key: string]: unknown;
 };
@@ -56,6 +56,7 @@ export type Connection = {
 export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'> & Record<string, unknown>;
 export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'text/markdown': 'md' };
 export const MARKDOWN_TYPE = 'text/markdown';
+export const DOCUMENT_CONFLICT = 'This document has newer changes.';
 export const isImageType = (mediaType: string) => mediaType.startsWith('image/') && Object.hasOwn(ASSET_TYPES, mediaType);
 export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown documents, up to 25 MB.';
 export const MAX_ASSET_BYTES = 25_000_000;
@@ -192,7 +193,7 @@ function label(v: unknown): v is string { return typeof v === 'string' && v.leng
 export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
 function newAsset(v: unknown): v is NewAsset {
   return record(v) && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
-    Number.isSafeInteger(v.size) && v.size > 0 && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
+    Number.isSafeInteger(v.size) && v.size >= (v.mediaType === MARKDOWN_TYPE ? 0 : 1) && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
     (v.path === undefined || v.path === assetPath(v as NewAsset));
 }
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
@@ -317,9 +318,12 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
     ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, discussions: [], tombstones: {}, history: [], extensions: {} };
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
-export function valueAt(object: BoardObject, field: Field): unknown { return field === 'text' ? object.content.text : field === 'parent' ? object.parent ?? null : object[field]; }
+export function valueAt(object: BoardObject, field: Field): unknown {
+  if (field === 'text' || field === 'assetId') return object.content[field];
+  return field === 'parent' ? object.parent ?? null : object[field];
+}
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
-  if (field === 'text') return { ...object, content: { ...object.content, text: value as string } };
+  if (field === 'text' || field === 'assetId') return { ...object, content: { ...object.content, [field]: value } };
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
@@ -384,11 +388,14 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (command.type === 'delete') {
       if (command.expected !== object.revision) throw new BoardError('This object has newer changes. Reload before deleting it.', 409);
     } else {
-      if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
+      if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) {
+        throw new BoardError(command.field === 'assetId' ? `${DOCUMENT_CONFLICT} Copy your draft before reloading.` : 'This field has newer changes. Reload to keep them.', 409);
+      }
       if (command.field === 'text') {
         if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
+      if (command.field === 'assetId' && (object.type !== 'document' || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
       if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');
@@ -409,7 +416,8 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], authorId: actorId, createdAt: now });
   for (const command of request.commands) {
     if (command.type === 'create') {
-      const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, OBJECT_FIELDS) } as BoardObject;
+      const fields = command.object.type === 'document' ? OBJECT_FIELDS : OBJECT_FIELDS.filter(field => field !== 'assetId');
+      const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
     } else if (command.type === 'asset') {
@@ -505,6 +513,7 @@ export function diff(base: Board, local: Board): Command[] {
     if (!previous) commands.push({ type: 'create', object: clone(object) });
     else {
       for (const field of OBJECT_FIELDS) {
+        if (field === 'assetId' && object.type !== 'document') continue;
         const before = valueAt(previous, field), after = valueAt(object, field);
         if (!equal(before, after)) {
           let value = after;

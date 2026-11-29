@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, MARKDOWN_TYPE, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   const temporary = join(file, '..', `.board-${randomUUID()}.tmp`);
@@ -43,7 +43,7 @@ export class ProjectStore {
   /** Stores original image or document bytes by content hash. The board references them only after an `asset` command. */
   async addAsset(bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {
     if (!Object.hasOwn(ASSET_TYPES, mediaType)) throw new BoardError(ASSET_TYPES_MESSAGE, 415);
-    if (bytes.length === 0) throw new BoardError('The file is empty.');
+    if (bytes.length === 0 && mediaType !== MARKDOWN_TYPE) throw new BoardError('The file is empty.');
     if (bytes.length > MAX_ASSET_BYTES) throw new BoardError('Files can be up to 25 MB.', 413);
     const asset: NewAsset = { id: createHash('sha256').update(bytes).digest('hex'), mediaType, size: bytes.length, name: portableName(name).slice(0, 255) };
     const file = this.assetFile(asset);
