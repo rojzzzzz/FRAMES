@@ -1,11 +1,39 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useViewport, type ReactFlowInstance } from '@xyflow/react';
-import { MAX_STROKE_POINTS, OBJECT_SIZE_LIMITS, type BoardObject, type Geometry, type StrokePoint } from '../domain/board';
-
+import { isStrokePattern, isStrokeWidth, MAX_STROKE_POINTS, OBJECT_SIZE_LIMITS, STROKE_PATTERNS,
+  type BoardObject, type Geometry, type ObjectStyle, type StrokePattern, type StrokePoint } from '../domain/board';
 import { boardPaint } from './theme';
 
-export const PEN_COLOR = '#26382f';
-const STROKE_WIDTH = 3;
+export type StrokeAppearance = { stroke: string; strokeWidth: number; strokePattern: StrokePattern };
+export const DEFAULT_STROKE: StrokeAppearance = { stroke: '#26382f', strokeWidth: 3, strokePattern: 'solid' };
+const widths = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+const patternNames: Record<StrokePattern, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
+
+export function strokeAppearance(style: ObjectStyle): StrokeAppearance {
+  return {
+    stroke: style.stroke,
+    strokeWidth: isStrokeWidth(style.strokeWidth) ? style.strokeWidth : DEFAULT_STROKE.strokeWidth,
+    strokePattern: isStrokePattern(style.strokePattern) ? style.strokePattern : DEFAULT_STROKE.strokePattern,
+  };
+}
+
+export function PenFormatting({ appearance, onChange }: {
+  appearance: StrokeAppearance;
+  onChange: (patch: Partial<StrokeAppearance>) => void;
+}) {
+  const { stroke, strokeWidth, strokePattern } = appearance;
+  const options = widths.includes(strokeWidth) ? widths : [...widths, strokeWidth].sort((a, b) => a - b);
+  return <div className="object-formatting" role="group" aria-label="Pen formatting">
+    <label>Style <select value={strokePattern} onChange={e => onChange({ strokePattern: e.currentTarget.value as StrokePattern })}>
+      {STROKE_PATTERNS.map(pattern => <option value={pattern} key={pattern}>{patternNames[pattern]}</option>)}
+    </select></label>
+    <label>Size <select value={strokeWidth} onChange={e => onChange({ strokeWidth: Number(e.currentTarget.value) })}>
+      {options.map(width => <option value={width} key={width}>{width}</option>)}
+    </select></label>
+    <label>Color <input type="color" value={stroke === 'transparent' ? DEFAULT_STROKE.stroke : stroke}
+      onChange={e => onChange({ stroke: e.currentTarget.value })}/></label>
+  </div>;
+}
 
 /** Round the turns using midpoints, keeping the first and last samples as the endpoints. */
 function strokePath(points: StrokePoint[]) {
@@ -20,14 +48,14 @@ function strokePath(points: StrokePoint[]) {
   return segments.join(' ');
 }
 
-function fitStroke(points: StrokePoint[]) {
+function fitStroke(points: StrokePoint[], strokeWidth: number) {
   let [left, top] = points[0], right = left, bottom = top;
   for (const [x, y] of points) {
     left = Math.min(left, x); right = Math.max(right, x);
     top = Math.min(top, y); bottom = Math.max(bottom, y);
   }
   const { width: w, height: h } = OBJECT_SIZE_LIMITS;
-  const spanX = Math.max(w.min, right - left + STROKE_WIDTH), spanY = Math.max(h.min, bottom - top + STROKE_WIDTH);
+  const spanX = Math.max(w.min, right - left + strokeWidth), spanY = Math.max(h.min, bottom - top + strokeWidth);
   const centerX = (left + right) / 2, centerY = (top + bottom) / 2;
   const width = Math.min(w.max, spanX), height = Math.min(h.max, spanY);
   const geometry = { x: centerX - width / 2, y: centerY - height / 2, width, height, rotation: 0 };
@@ -35,23 +63,27 @@ function fitStroke(points: StrokePoint[]) {
   return { geometry, points: relative };
 }
 
-function StrokePath({ path, color }: { path: string; color: string }) {
-  return <path d={path} fill="none" stroke={color} style={{ stroke: boardPaint(color, 'outline') }} strokeWidth={STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round"/>;
+function StrokePath({ path, appearance }: { path: string; appearance: StrokeAppearance }) {
+  const { stroke, strokeWidth, strokePattern } = appearance;
+  const dashes = strokePattern === 'solid' ? undefined : `${strokePattern === 'dotted' ? 0 : strokeWidth * 3} ${strokeWidth * 2}`;
+  return <path d={path} fill="none" stroke={stroke} style={{ stroke: boardPaint(stroke, 'outline') }}
+    strokeWidth={strokeWidth} strokeDasharray={dashes} strokeLinecap="round" strokeLinejoin="round"/>;
 }
 
 export function StrokeBody({ object }: { object: BoardObject }) {
   const { width, height } = object.geometry, points = object.content.points as StrokePoint[];
   const path = useMemo(() => strokePath(points.map(([x, y]) => [x * width, y * height])), [points, width, height]);
   return <svg className="stroke-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-    <StrokePath path={path} color={object.style.stroke}/>
+    <StrokePath path={path} appearance={strokeAppearance(object.style)}/>
   </svg>;
 }
 
 /** The in-progress path lives in the viewport only. Releasing the pointer commits one board object. */
-export function PenDrawing({ surface, flow, onDraw }: {
+export function PenDrawing({ surface, flow, appearance, onDraw }: {
   surface: RefObject<HTMLDivElement | null>;
   flow: RefObject<Pick<ReactFlowInstance, 'screenToFlowPosition' | 'getZoom'> | null>;
-  onDraw: (geometry: Geometry, points: StrokePoint[]) => void;
+  appearance: StrokeAppearance;
+  onDraw: (geometry: Geometry, points: StrokePoint[], appearance: StrokeAppearance) => void;
 }) {
   const { x, y, zoom } = useViewport(), [path, setPath] = useState('');
   useEffect(() => {
@@ -66,6 +98,7 @@ export function PenDrawing({ surface, flow, onDraw }: {
     function down(e: PointerEvent) {
       const view = flow.current;
       if (!view || gesture || !e.isPrimary || e.button !== 0 || (e.target as Element).closest('button, a')) return;
+      canvas.focus({ preventScroll: true });
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
       gesture = { pointer: e.pointerId, points: [point(e, view)], spacing: 1 / view.getZoom() };
@@ -107,8 +140,8 @@ export function PenDrawing({ surface, flow, onDraw }: {
       const { points } = gesture;
       cancel(e);
       if (points.length < 2) return;
-      const stroke = fitStroke(points);
-      onDraw(stroke.geometry, stroke.points);
+      const stroke = fitStroke(points, appearance.strokeWidth);
+      onDraw(stroke.geometry, stroke.points, appearance);
     }
     const blur = () => cancel();
     canvas.addEventListener('pointerdown', down, true);
@@ -126,9 +159,9 @@ export function PenDrawing({ surface, flow, onDraw }: {
       window.removeEventListener('blur', blur);
       clear();
     };
-  }, [flow, surface, onDraw]);
+  }, [flow, surface, appearance, onDraw]);
 
   return path && <svg className="pen-preview" width="1" height="1" aria-hidden="true" style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}>
-    <StrokePath path={path} color={PEN_COLOR}/>
+    <StrokePath path={path} appearance={appearance}/>
   </svg>;
 }

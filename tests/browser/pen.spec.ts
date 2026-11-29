@@ -86,3 +86,45 @@ test('a Pen stroke can be edited, copied, deleted and reopened after a host rest
     expect((await board(page, host.url)).objects).toEqual([edited]);
   } finally { await host.stop(); await cleanup(folder); }
 });
+
+test('Pen appearance applies to new strokes and remains editable after drawing', async ({ page }) => {
+  const folder = await project('Pen formatting ');
+  let host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.keyboard.press('p');
+    const options = page.getByRole('group', { name: 'Pen formatting' });
+    const pattern = options.getByRole('combobox', { name: 'Style' });
+    const size = options.getByRole('combobox', { name: 'Size' });
+    const color = options.getByLabel('Color', { exact: true });
+    await pattern.selectOption('dashed');
+    await size.selectOption('12');
+    await color.fill('#2f5f8f');
+    await size.focus();
+
+    await page.mouse.move(300, 400); await page.mouse.down();
+    await page.mouse.move(480, 350, { steps: 12 });
+    const preview = page.locator('.pen-preview path');
+    await expect(preview).toHaveAttribute('stroke-width', '12');
+    await expect(preview).toHaveAttribute('stroke-dasharray', '36 24');
+    await expect(preview).toHaveAttribute('stroke', '#2f5f8f');
+    await page.mouse.up(); await saved(page);
+
+    const [stroke] = (await board(page, host.url)).objects;
+    await page.keyboard.press('v');
+    await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await node(page, stroke.id).click();
+    await expect(pattern).toHaveValue('dashed');
+    await pattern.selectOption('dotted');
+    await size.selectOption('8');
+    await color.fill('#a23c2c');
+    await saved(page);
+
+    await host.stop(); host = await startHost(folder);
+    await page.goto(host.url); await saved(page);
+    const path = node(page, stroke.id).locator('.stroke-outline path');
+    await expect(path).toHaveAttribute('stroke-width', '8');
+    await expect(path).toHaveAttribute('stroke-dasharray', '0 16');
+    await expect(path).toHaveAttribute('stroke', '#a23c2c');
+  } finally { await host.stop(); await cleanup(folder); }
+});

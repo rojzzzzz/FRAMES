@@ -8,7 +8,14 @@ export const TEXT_STYLES = ['default', 'regular', 'bold', 'italic', 'bold-italic
 export type TextStyle = (typeof TEXT_STYLES)[number];
 export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
 const PAINT_FIELDS = ['fill', 'stroke', 'color'] as const;
-const STYLE_FIELDS = [...PAINT_FIELDS, 'textStyle', 'textSize'];
+export const STROKE_PATTERNS = ['solid', 'dashed', 'dotted'] as const;
+export type StrokePattern = (typeof STROKE_PATTERNS)[number];
+const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'strokePattern', 'strokeWidth'] as const;
+const STYLE_FIELDS = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS] as readonly string[];
+export function isStrokePattern(value: unknown): value is StrokePattern { return STROKE_PATTERNS.some(pattern => pattern === value); }
+export function isStrokeWidth(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 32;
+}
 const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
 export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
 export function isTextSize(value: unknown): value is number {
@@ -124,7 +131,9 @@ function style(v: unknown): v is ObjectStyle {
 function stylePatch(v: unknown, current: ObjectStyle) {
   return record(v) && Object.keys(v).every(k => STYLE_FIELDS.includes(k)) &&
     (!Object.hasOwn(v, 'textStyle') || isTextStyle(v.textStyle)) &&
-    (!Object.hasOwn(v, 'textSize') || isTextSize(v.textSize)) && style({ ...current, ...v });
+    (!Object.hasOwn(v, 'textSize') || isTextSize(v.textSize)) &&
+    (!Object.hasOwn(v, 'strokePattern') || isStrokePattern(v.strokePattern)) &&
+    (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v.strokeWidth)) && style({ ...current, ...v });
 }
 function strokePoints(v: unknown): v is StrokePoint[] {
   return Array.isArray(v) && v.length >= 2 && v.length <= MAX_STROKE_POINTS && v.every(point =>
@@ -389,7 +398,7 @@ export function diff(base: Board, local: Board): Command[] {
           if (field === 'geometry') {
             value = Object.fromEntries(['x', 'y', 'width', 'height', 'rotation'].map(k => [k, object.geometry[k]]));
           } else if (field === 'style') {
-            const keys = [...PAINT_FIELDS, ...['textStyle', 'textSize'].filter(k => Object.hasOwn(object.style, k) && !equal(previous.style[k], object.style[k]))];
+            const keys = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS.filter(k => Object.hasOwn(object.style, k) && !equal(previous.style[k], object.style[k]))];
             value = Object.fromEntries(keys.map(k => [k, object.style[k]]));
           }
           commands.push({ type: 'set', objectId: object.id, field, value, expected: versionOf(previous, field), incarnation: previous.incarnation });
