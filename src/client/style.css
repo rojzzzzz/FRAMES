@@ -111,6 +111,7 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .shape-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .canvas-object.stroke { border: 0; border-radius: 0; }
 .stroke-outline { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.select-tool .stroke-outline path { pointer-events: stroke; }
 .canvas-object.shape .object-text { position: relative; text-align: center; flex: none; field-sizing: content; max-height: 100%; margin-block: auto; overflow: hidden; }
 .canvas-object[data-shape="diamond"] .object-text, .canvas-object[data-shape="hexagon"] .object-text, .canvas-object[data-shape="parallelogram"] .object-text { padding-inline: 18%; }
 .canvas-object[data-shape="horizontal-cylinder"] .object-text { padding-right: 22%; }
@@ -141,8 +142,8 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 
 .object-text, .section-title { font-style: var(--text-slant, normal); }
 .object-text { font-weight: var(--text-weight, inherit); }
-.text-formatting { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 19; width: max-content; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px #0002; }
-.text-formatting label { display: flex; gap: 5px; align-items: center; font-size: 12px; }
-.text-formatting select, .text-formatting input { min-height: 32px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
-.text-formatting input { width: 35px; cursor: pointer; }
-@media (max-width: 480px) { .text-formatting { bottom: 72px; gap: 6px; } }
+.object-formatting { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 19; width: max-content; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px #0002; }
+.object-formatting label { display: flex; gap: 5px; align-items: center; font-size: 12px; }
+.object-formatting select, .object-formatting input { min-height: 32px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
+.object-formatting input { width: 35px; cursor: pointer; }
+@media (max-width: 480px) { .object-formatting { bottom: 72px; gap: 6px; } }

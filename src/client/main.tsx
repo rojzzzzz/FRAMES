@@ -8,7 +8,7 @@ import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipbo
 import { Choices, ContextMenu, MenuItem, Separator, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
-import { PEN_COLOR, PenDrawing, StrokeBody } from './pen';
+import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance, type StrokeAppearance } from './pen';
 import { TextFormatting, hasEditableText, textProperties } from './text-formatting';
 import { boardPaint } from './theme';
 import '@xyflow/react/dist/style.css';
@@ -262,17 +262,20 @@ function App({ editor }: { editor: Editor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
+  const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
   const [openPicker, setOpenPicker] = useState<BoardPicker | null>(null);
   const closePicker = useCallback(() => setOpenPicker(null), []);
   const isSelecting = mode === 'select';
   const boardPointers = useRef(new Set<number>());
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null), drawingSurface = useRef<HTMLDivElement>(null);
-  const drawStroke = useCallback((geometry: Geometry, points: StrokePoint[]) => {
+  const drawStroke = useCallback((geometry: Geometry, points: StrokePoint[], appearance: StrokeAppearance) => {
     const stroke = newObject(editor.getSnapshot().board, crypto.randomUUID(), 'stroke', geometry, null);
-    editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', stroke: PEN_COLOR } });
+    editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', ...appearance } });
   }, [editor]);
   const live = selected.filter(id => board.objects.some(o => o.id === id));
-  const textObject = live.length === 1 ? board.objects.find(o => o.id === live[0] && hasEditableText(o)) : undefined;
+  const selectedObject = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
+  const selectedStroke = selectedObject?.type === 'stroke' ? selectedObject : undefined;
+  const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
@@ -324,12 +327,15 @@ function App({ editor }: { editor: Editor }) {
   useEffect(() => {
     const release = (e: PointerEvent) => { boardPointers.current.delete(e.pointerId); };
     const clear = () => boardPointers.current.clear();
+    const recover = (e: PointerEvent) => { if (!e.buttons) release(e); };
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);
+    window.addEventListener('pointermove', recover, true);
     window.addEventListener('blur', clear);
     return () => {
       window.removeEventListener('pointerup', release, true);
       window.removeEventListener('pointercancel', release, true);
+      window.removeEventListener('pointermove', recover, true);
       window.removeEventListener('blur', clear);
     };
   }, []);
@@ -342,7 +348,8 @@ function App({ editor }: { editor: Editor }) {
   }
   useEffect(() => {
     // Typing fields keep the browser's own copy and paste.
-    const typing = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly]), textarea:not([readonly]), select, [contenteditable]:not([contenteditable=false])');
+    const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
+    const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
     const copy = (e: ClipboardEvent) => {
       // Text highlighted on the page keeps the browser's copy.
       if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
@@ -357,6 +364,15 @@ function App({ editor }: { editor: Editor }) {
       const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
       if (files.length) { e.preventDefault(); for (const file of files) void addImage(file); }
     };
+    const removeSelection = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' || e.defaultPrevented || e.isComposing || e.repeat ||
+        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || editableText(e.target) || boardPointers.current.size) return;
+      if (!live.length && !edge) return;
+      e.preventDefault();
+      setMenu(null);
+      if (live.length) remove(live);
+      else if (edge) { editor.disconnect(edge); selectEdge(null); }
+    };
     const keys = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
       const key = e.key.toLowerCase();
@@ -364,16 +380,16 @@ function App({ editor }: { editor: Editor }) {
         e.preventDefault(); place(copyObjects(board, live), 1);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && !boardPointers.current.size) {
         const shortcut = BOARD_TOOLS.find(tool => tool.key.toLowerCase() === key);
-        if (key === 'delete' && (live.length || edge)) {
-          e.preventDefault(); setMenu(null);
-          if (live.length) remove(live);
-          else if (edge) { editor.disconnect(edge); selectEdge(null); }
-        } else if (shortcut) { e.preventDefault(); runTool(shortcut.id); }
+        if (shortcut) { e.preventDefault(); runTool(shortcut.id); }
         else if (key === 'escape' && !isSelecting) runTool('select');
       }
     };
     window.addEventListener('copy', copy); window.addEventListener('paste', paste); window.addEventListener('keydown', keys);
-    return () => { window.removeEventListener('copy', copy); window.removeEventListener('paste', paste); window.removeEventListener('keydown', keys); };
+    window.addEventListener('keydown', removeSelection, true);
+    return () => {
+      window.removeEventListener('copy', copy); window.removeEventListener('paste', paste); window.removeEventListener('keydown', keys);
+      window.removeEventListener('keydown', removeSelection, true);
+    };
   });
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
   function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
@@ -521,7 +537,9 @@ function App({ editor }: { editor: Editor }) {
     </div></header>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
-    <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => { boardPointers.current.add(e.pointerId); }} onKeyDown={e => {
+    <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => {
+      if (e.target instanceof Element && drawingSurface.current?.contains(e.target)) boardPointers.current.add(e.pointerId);
+    }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
       if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
       if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
@@ -529,7 +547,7 @@ function App({ editor }: { editor: Editor }) {
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
@@ -556,11 +574,14 @@ function App({ editor }: { editor: Editor }) {
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
         <Background gap={24}/>
-        {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} onDraw={drawStroke}/>}
+        {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
         <Controls showInteractive={false} showFitView={false}>
           <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
+      {!openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
+      {!openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
+        onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
       {isSelecting && textObject && !openPicker && <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>}
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}

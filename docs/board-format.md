@@ -74,7 +74,7 @@ Inside a cell, `|` and `\` are escaped with `\` and a line break is written `<br
 
 ## Pen strokes
 
-A `stroke` object stores its freehand path in `content.points`, an ordered array of 2 to 8192 `[x, y]` pairs. Coordinates range from 0 to 1 relative to the object's unrotated box. The renderer draws a smooth vector curve in `style.stroke`. Pen strokes use empty `content.text` and retain their point data when moved, resized or copied.
+A `stroke` object stores its freehand path in `content.points`, an ordered array of 2 to 8192 `[x, y]` pairs. Coordinates range from 0 to 1 relative to the object's unrotated box. The renderer draws a smooth vector curve in `style.stroke`. Optional `style.strokeWidth` sets its width in canvas pixels (integer 1 to 32), and `style.strokePattern` is `solid`, `dashed`, or `dotted`. A stroke with no saved width or pattern uses 3 pixels and a solid line. Pen strokes use empty `content.text` and retain their point data when moved, resized or copied.
 
 ## Groups and sections
 

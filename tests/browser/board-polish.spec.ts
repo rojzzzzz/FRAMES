@@ -11,6 +11,11 @@ test('Delete removes a selected sticker and remains a typing key in editable tex
     await page.getByRole('menuitem').first().click();
     const sticker = page.locator('.canvas-object.sticker');
     await expect(sticker).toBeVisible();
+    await saved(page);
+    await page.reload();
+    await saved(page);
+    await sticker.click();
+    await expect(sticker).toHaveClass(/is-selected/);
     await page.keyboard.press('Delete');
     await expect(sticker).toHaveCount(0);
 
@@ -68,5 +73,24 @@ test('text style, size and color apply to the selected object and persist after 
     await expect(text).toHaveCSS('font-style', 'italic');
     await expect(text).toHaveCSS('font-size', '32px');
     await expect(text).toHaveCSS('color', 'rgb(47, 95, 143)');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('Delete works after using formatting controls while the object stays selected', async ({ page }) => {
+  const folder = await project('Delete formatted object '), host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await saved(page);
+    await page.getByRole('button', { name: 'Text', exact: true }).click();
+    const text = page.getByRole('textbox', { name: 'Text text' });
+    await text.fill('Delete me');
+    await text.press('Escape');
+    const size = page.getByRole('combobox', { name: 'Size' });
+    await size.focus();
+    await size.selectOption('32');
+    await page.keyboard.press('Delete');
+    await expect(text).toHaveCount(0);
+    await saved(page);
+    expect((await board(page, host.url)).objects).toHaveLength(0);
   } finally { await host.stop(); await cleanup(folder); }
 });
