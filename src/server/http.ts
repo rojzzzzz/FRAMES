@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BoardError, MAX_ASSET_BYTES } from '../domain/board.ts';
+import { BoardError, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain/board.ts';
 import type { ProjectStore } from './store.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
@@ -22,6 +22,8 @@ async function readBody(request: IncomingMessage, maxBytes: number): Promise<Buf
 }
 export const clientDirectory = fileURLToPath(new URL('../../dist/client/', import.meta.url));
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+/** A download header naming the file as saved on the board, with a plain-ASCII fallback for old clients. */
+const attachment = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution.
@@ -59,11 +61,11 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         return reply(200, await store.change(JSON.parse(body.toString('utf8')), participantId));
       }
       if (url.pathname === '/api/assets' && request.method === 'POST') {
-        if (request.headers.origin && request.headers.origin !== origin) return reply(403, { error: 'Images must come from this board.' });
+        if (request.headers.origin && request.headers.origin !== origin) return reply(403, { error: 'Files must come from this board.' });
         const bytes = await readBody(request, MAX_ASSET_BYTES);
-        if (!bytes) return reply(413, { error: 'Images can be up to 25 MB.' });
-        let name = 'image';
-        try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'image')); } catch { /* Keep the default name. */ }
+        if (!bytes) return reply(413, { error: 'Files can be up to 25 MB.' });
+        let name = 'file';
+        try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'file')); } catch { /* Keep the default name. */ }
         return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), name));
       }
       const assetMatch = url.pathname.match(/^\/api\/assets\/([0-9a-f]{64})$/);
@@ -71,7 +73,9 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         const asset = store.registeredAsset(assetMatch[1]);
         if (!asset) return reply(404, { error: 'Not found.' });
         const data = await readFile(asset.file);
-        response.writeHead(200, { 'Content-Type': asset.mediaType, 'Content-Length': data.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+        const headers: Record<string, string | number> = { 'Content-Type': asset.mediaType === MARKDOWN_TYPE ? `${MARKDOWN_TYPE}; charset=utf-8` : asset.mediaType, 'Content-Length': data.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+        if (url.searchParams.has('download')) headers['Content-Disposition'] = attachment(asset.name);
+        response.writeHead(200, headers);
         return response.end(data);
       }
       if (request.method !== 'GET' || url.pathname.startsWith('/api/')) return reply(404, { error: 'Not found.' });

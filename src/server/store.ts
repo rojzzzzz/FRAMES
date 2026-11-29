@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { applyRequest, assetPath, ASSET_TYPES, BoardError, clone, createBoard, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   const temporary = join(file, '..', `.board-${randomUUID()}.tmp`);
@@ -40,11 +40,11 @@ export class ProjectStore {
   get boardId(): string { return this.current.id; }
   get ownerId(): string { return this.current.ownerId; }
   get revision(): number { return this.current.revision; }
-  /** Stores original image bytes by content hash. The board references them only after an `asset` command. */
+  /** Stores original image or document bytes by content hash. The board references them only after an `asset` command. */
   async addAsset(bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {
-    if (!Object.hasOwn(ASSET_TYPES, mediaType)) throw new BoardError('Images must be PNG, JPEG, GIF, WebP or SVG files.', 415);
-    if (bytes.length === 0) throw new BoardError('The image file is empty.');
-    if (bytes.length > MAX_ASSET_BYTES) throw new BoardError('Images can be up to 25 MB.', 413);
+    if (!Object.hasOwn(ASSET_TYPES, mediaType)) throw new BoardError(ASSET_TYPES_MESSAGE, 415);
+    if (bytes.length === 0) throw new BoardError('The file is empty.');
+    if (bytes.length > MAX_ASSET_BYTES) throw new BoardError('Files can be up to 25 MB.', 413);
     const asset: NewAsset = { id: createHash('sha256').update(bytes).digest('hex'), mediaType, size: bytes.length, name: portableName(name).slice(0, 255) };
     const file = this.assetFile(asset);
     if (!(await stat(file).then(s => s.size === bytes.length, () => false))) {
@@ -61,14 +61,14 @@ export class ProjectStore {
   /** The file holding a registered asset, or undefined when the board does not reference it. */
   registeredAsset(assetId: string) {
     const asset = this.current.assets[assetId];
-    return asset && { file: join(this.project, '.frames', asset.path), mediaType: asset.mediaType };
+    return asset && { file: join(this.project, '.frames', asset.path), mediaType: asset.mediaType, name: asset.name };
   }
   private assetFile(asset: Pick<NewAsset, 'id' | 'mediaType'>) { return join(this.project, '.frames', assetPath(asset)); }
   private async verifyAssets(request: ChangeRequest) {
     for (const command of Array.isArray(request?.commands) ? request.commands : []) {
       if (command?.type !== 'asset' || Object.hasOwn(this.current.assets, command.asset?.id) || !Object.hasOwn(ASSET_TYPES, command.asset?.mediaType) || typeof command.asset?.id !== 'string') continue;
       const bytes = await readFile(this.assetFile(command.asset)).catch(() => undefined);
-      if (!bytes || bytes.length !== command.asset.size || createHash('sha256').update(bytes).digest('hex') !== command.asset.id) throw new BoardError('The image file is missing on the host. Add the image again.');
+      if (!bytes || bytes.length !== command.asset.size || createHash('sha256').update(bytes).digest('hex') !== command.asset.id) throw new BoardError('The file is missing on the host. Add the file again.');
     }
   }
   idle(): Promise<void> { return this.chain; }

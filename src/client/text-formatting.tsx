@@ -7,7 +7,7 @@ const styleLabels: Record<TextStyle, string> = {
 const sizes = [8, 10, 12, 15, 18, 24, 28, 32, 40, 48, 64, 96];
 
 export function hasEditableText(object: BoardObject) {
-  return !['image', 'group', 'stroke', 'sticker'].includes(object.type);
+  return !['image', 'document', 'group', 'stroke', 'sticker'].includes(object.type);
 }
 
 export function textProperties({ textStyle, textSize }: ObjectStyle): CSSProperties {

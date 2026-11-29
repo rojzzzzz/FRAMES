@@ -27,7 +27,7 @@ test('an image, nested groups and bound connectors survive edits and a host rest
   try {
     await page.goto(host.url); await saved(page);
     const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Image', exact: true }).click();
+    await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles({ name: 'architecture.svg', mimeType: 'image/svg+xml', buffer: svg });
     const image = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await expect(node(page, image).getByRole('img')).toHaveJSProperty('complete', true); await saved(page);

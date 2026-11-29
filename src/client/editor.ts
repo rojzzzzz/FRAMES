@@ -8,6 +8,7 @@ export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text
   text: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
   shape: { text: '', style: { fill: '#e2eee6', stroke: '#8ba593', color: '#26382f' } },
   image: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
+  document: { text: '', style: { fill: '#ffffff', stroke: '#c9d2c6', color: '#26382f' } },
   sticker: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
   group: { text: '', style: { fill: 'transparent', stroke: '#9aa79f', color: '#4f6357' } },
   section: { text: 'Section', style: { fill: '#f3f5f1', stroke: '#c9d2c6', color: '#26382f' } }
@@ -167,6 +168,15 @@ export class Editor {
     image.content = { text: asset.name, assetId: asset.id };
     const registered: Asset = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
     this.changed({ ...board, assets: { ...board.assets, [asset.id]: board.assets[asset.id] ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
+    return id;
+  }
+  /** Adds a document object for an uploaded Markdown file, registering it and the images it shows (by the path the text uses) in the same save. */
+  addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
+    const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString(), assets = { ...board.assets };
+    for (const asset of [source, ...Object.values(images)]) assets[asset.id] ??= { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+    const document = newObject(board, id, 'document', { ...geometry, rotation: 0 }, null);
+    document.content = { text: source.name, assetId: source.id, images: Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id])) };
+    this.changed({ ...board, assets, objects: [...board.objects, document], order: [...board.order, id] });
     return id;
   }
   /** Pastes a copy as new objects moved by `offset`. Returns the new top-level objects and how many pictures were left out. */

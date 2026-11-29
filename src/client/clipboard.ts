@@ -1,4 +1,4 @@
-import { canvasGeometry, clone, CONTAINER_TYPES, isNewConnection, isNewObject, subtree, type Board, type BoardObject, type Connection } from '../domain/board';
+import { canvasGeometry, clone, CONTAINER_TYPES, isNewConnection, isNewObject, subtree, unregisteredFile, type Board, type BoardObject, type Connection } from '../domain/board';
 
 type Point = { x: number; y: number };
 /** Copied objects, with everything inside them and the connectors between them. */
@@ -32,10 +32,10 @@ export function readClip(text: string): Clip | undefined {
 
 /**
  * New objects and connectors for pasting `clip` into `board`, moved by `offset`. A top-level object goes back into the container it was copied
- * from when that container is on the board, and onto the canvas otherwise. Pictures the board has no file for are left out and counted in `missing`.
+ * from when that container is on the board, and onto the canvas otherwise. Pictures and documents the board has no file for are left out and counted in `missing`.
  */
 export function pasteClip(board: Board, clip: Clip, offset: Point) {
-  const has = (o: BoardObject) => o.type !== 'image' || (typeof o.content.assetId === 'string' && Object.hasOwn(board.assets, o.content.assetId));
+  const has = (o: BoardObject) => !unregisteredFile(board, o);
   const kept = clip.objects.filter(has), ids = new Map<string, string>(kept.map(o => [o.id, crypto.randomUUID()])), now = new Date().toISOString();
   const fresh = { incarnation: 0, revision: 0, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
   const roots: string[] = [];
