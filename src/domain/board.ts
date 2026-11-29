@@ -4,7 +4,16 @@ export const OBJECT_SIZE_LIMITS = {
   width: { min: 64, max: 8192 },
   height: { min: 48, max: 8192 },
 } as const;
+export const TEXT_STYLES = ['default', 'regular', 'bold', 'italic', 'bold-italic'] as const;
+export type TextStyle = (typeof TEXT_STYLES)[number];
 export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
+const PAINT_FIELDS = ['fill', 'stroke', 'color'] as const;
+const STYLE_FIELDS = [...PAINT_FIELDS, 'textStyle', 'textSize'];
+const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
+export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
+export function isTextSize(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
+}
 export type Field = 'text' | 'geometry' | 'style' | 'parent';
 export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent'] as const;
 export const CONTAINER_TYPES = ['group', 'section'];
@@ -109,7 +118,14 @@ function geometry(v: unknown): v is Geometry {
     v.width >= width.min && v.width <= width.max && v.height >= height.min && v.height <= height.max &&
     v.rotation >= 0 && v.rotation < 360;
 }
-function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
+function style(v: unknown): v is ObjectStyle {
+  return record(v) && PAINT_FIELDS.every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k]));
+}
+function stylePatch(v: unknown, current: ObjectStyle) {
+  return record(v) && Object.keys(v).every(k => STYLE_FIELDS.includes(k)) &&
+    (!Object.hasOwn(v, 'textStyle') || isTextStyle(v.textStyle)) &&
+    (!Object.hasOwn(v, 'textSize') || isTextSize(v.textSize)) && style({ ...current, ...v });
+}
 function strokePoints(v: unknown): v is StrokePoint[] {
   return Array.isArray(v) && v.length >= 2 && v.length <= MAX_STROKE_POINTS && v.every(point =>
     Array.isArray(point) && point.length === 2 && point.every(coordinate => typeof coordinate === 'number' && coordinate >= 0 && coordinate <= 1));
@@ -274,7 +290,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       }
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
-      if (command.field === 'style' && (!record(command.value) || Object.keys(command.value).some(k => !['fill', 'stroke', 'color'].includes(k)) || !style({ ...object.style, ...command.value }))) throw new BoardError('Invalid object style.');
+      if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');
     }
     const target = `${command.objectId}:${command.type === 'set' ? command.field : 'delete'}`;
     if (touched.has(target)) throw new BoardError('A change contains duplicate object fields.'); touched.add(target);
@@ -369,7 +385,13 @@ export function diff(base: Board, local: Board): Command[] {
       for (const field of OBJECT_FIELDS) {
         const before = valueAt(previous, field), after = valueAt(object, field);
         if (!equal(before, after)) {
-          const value = field === 'text' || field === 'parent' ? after : Object.fromEntries((field === 'geometry' ? ['x', 'y', 'width', 'height', 'rotation'] : ['fill', 'stroke', 'color']).map(k => [k, (after as Record<string, unknown>)[k]]));
+          let value = after;
+          if (field === 'geometry') {
+            value = Object.fromEntries(['x', 'y', 'width', 'height', 'rotation'].map(k => [k, object.geometry[k]]));
+          } else if (field === 'style') {
+            const keys = [...PAINT_FIELDS, ...['textStyle', 'textSize'].filter(k => Object.hasOwn(object.style, k) && !equal(previous.style[k], object.style[k]))];
+            value = Object.fromEntries(keys.map(k => [k, object.style[k]]));
+          }
           commands.push({ type: 'set', objectId: object.id, field, value, expected: versionOf(previous, field), incarnation: previous.incarnation });
         }
       }

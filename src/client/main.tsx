@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, isTextSize, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
@@ -9,6 +9,8 @@ import { Choices, ContextMenu, MenuItem, Separator, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import { PEN_COLOR, PenDrawing, StrokeBody } from './pen';
+import { TextFormatting, hasEditableText, textProperties } from './text-formatting';
+import { boardPaint } from './theme';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
@@ -80,7 +82,7 @@ function Rotate({ object }: { object: BoardObject }) {
 }
 const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
-const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : !['image', 'group', 'stroke', 'sticker'].includes(o.type);
+const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editor = useContext(Editing), startTyping = useContext(Typing), { object, editing } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
@@ -100,8 +102,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...hasBackground ? { background: object.style.fill, borderColor: object.style.stroke } : {} }}>
-      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={object.style.fill} stroke={object.style.stroke} strokeWidth={1.5}/>}
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style), ...hasBackground ? { background: boardPaint(object.style.fill, 'fill'), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
+      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={boardPaint(object.style.fill, 'fill')} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
@@ -239,9 +241,10 @@ function nodesFor(board: Board, selected: string[], editing: string | null): Obj
 }
 function edgesFor(board: Board, selected: string | null): Edge[] {
   return board.connections.map(c => {
-    const marker = { type: MarkerType.ArrowClosed, color: c.style.stroke, width: 18, height: 18 };
+    const stroke = boardPaint(c.style.stroke, 'outline');
+    const marker = { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 };
     return { id: c.id, source: c.ends.source.objectId, sourceHandle: c.ends.source.handle, target: c.ends.target.objectId, targetHandle: c.ends.target.handle, label: c.label || undefined,
-      style: { stroke: c.style.stroke, strokeWidth: 2 }, markerEnd: c.style.arrow !== 'none' ? marker : undefined, markerStart: c.style.arrow === 'both' ? marker : undefined,
+      style: { stroke, strokeWidth: 2 }, markerEnd: c.style.arrow !== 'none' ? marker : undefined, markerStart: c.style.arrow === 'both' ? marker : undefined,
       selected: c.id === selected, // A connector shares the layer of its topmost end: above that end's containers, under objects stacked in front of it.
       zIndex: Math.max(board.order.indexOf(c.ends.source.objectId), board.order.indexOf(c.ends.target.objectId)) };
   });
@@ -269,6 +272,7 @@ function App({ editor }: { editor: Editor }) {
     editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', stroke: PEN_COLOR } });
   }, [editor]);
   const live = selected.filter(id => board.objects.some(o => o.id === id));
+  const textObject = live.length === 1 ? board.objects.find(o => o.id === live[0] && hasEditableText(o)) : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
@@ -338,7 +342,7 @@ function App({ editor }: { editor: Editor }) {
   }
   useEffect(() => {
     // Typing fields keep the browser's own copy and paste.
-    const typing = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly]), textarea:not([readonly])');
+    const typing = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly]), textarea:not([readonly]), select, [contenteditable]:not([contenteditable=false])');
     const copy = (e: ClipboardEvent) => {
       // Text highlighted on the page keeps the browser's copy.
       if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
@@ -360,7 +364,11 @@ function App({ editor }: { editor: Editor }) {
         e.preventDefault(); place(copyObjects(board, live), 1);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && !boardPointers.current.size) {
         const shortcut = BOARD_TOOLS.find(tool => tool.key.toLowerCase() === key);
-        if (shortcut) { e.preventDefault(); runTool(shortcut.id); }
+        if (key === 'delete' && (live.length || edge)) {
+          e.preventDefault(); setMenu(null);
+          if (live.length) remove(live);
+          else if (edge) { editor.disconnect(edge); selectEdge(null); }
+        } else if (shortcut) { e.preventDefault(); runTool(shortcut.id); }
         else if (key === 'escape' && !isSelecting) runTool('select');
       }
     };
@@ -496,7 +504,16 @@ function App({ editor }: { editor: Editor }) {
       <MenuItem danger onSelect={() => { editor.disconnect(id); selectEdge(null); setMenu(null); }}>Delete</MenuItem>
     </>;
   }
-  function fit() { if (board.objects.length) void flow.current?.fitBounds(bounds(board.objects.map(o => ({ geometry: editor.absolute(o.id) }))), { padding: '14%', duration: 180 }); }
+  function fit() {
+    if (!board.objects.length) return;
+    const objects = board.objects.map(o => {
+      const geometry = editor.absolute(o.id);
+      if (o.type !== 'section' || !isTextSize(o.style.textSize)) return { geometry };
+      const titleSpace = Math.ceil(o.style.textSize * 1.3) + 14;
+      return { geometry: { ...geometry, y: geometry.y - titleSpace, height: geometry.height + titleSpace } };
+    });
+    void flow.current?.fitBounds(bounds(objects), { padding: '14%', duration: 180 });
+  }
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
@@ -538,12 +555,13 @@ function App({ editor }: { editor: Editor }) {
           }
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
-        <Background color="#d5dbd2" gap={24}/>
+        <Background gap={24}/>
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} onDraw={drawStroke}/>}
         <Controls showInteractive={false} showFitView={false}>
           <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
+      {isSelecting && textObject && !openPicker && <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>}
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
         onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>

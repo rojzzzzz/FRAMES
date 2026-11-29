@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useViewport, type ReactFlowInstance } from '@xyflow/react';
 import { MAX_STROKE_POINTS, OBJECT_SIZE_LIMITS, type BoardObject, type Geometry, type StrokePoint } from '../domain/board';
 
+import { boardPaint } from './theme';
+
 export const PEN_COLOR = '#26382f';
 const STROKE_WIDTH = 3;
 
@@ -34,7 +36,7 @@ function fitStroke(points: StrokePoint[]) {
 }
 
 function StrokePath({ path, color }: { path: string; color: string }) {
-  return <path d={path} fill="none" stroke={color} strokeWidth={STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round"/>;
+  return <path d={path} fill="none" stroke={color} style={{ stroke: boardPaint(color, 'outline') }} strokeWidth={STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round"/>;
 }
 
 export function StrokeBody({ object }: { object: BoardObject }) {
