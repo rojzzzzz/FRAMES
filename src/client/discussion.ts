@@ -19,15 +19,25 @@ export function mentionsIn(text: string, participants: Record<string, Actor>): s
 }
 
 export type MessagePart = { text: string; mention?: string };
-/** A message split into plain text and the mentions it saved. */
-export function messageParts(message: Message, participants: Record<string, Actor>): MessagePart[] {
-  const actors = message.mentions.map(id => participants[id]).filter((a): a is Actor => !!a), parts: MessagePart[] = [];
+/** What `actorId` was called when `message` was written: the name its text used to address them. */
+function nameWhenWritten(board: Pick<Board, 'participants' | 'history'>, actorId: string, message: Message): string {
+  if (message.authorId !== PENDING_AUTHOR) for (const entry of board.history) {
+    if (entry.timestamp <= message.createdAt) continue;
+    const renamed = entry.effects.find(e => e.target === 'participant' && e.participantId === actorId);
+    if (renamed && typeof renamed.before.value === 'string') return renamed.before.value;
+  }
+  return board.participants[actorId].name;
+}
+/** A message split into plain text and the mentions it saved, each shown with the person's current name. */
+export function messageParts(message: Message, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {
+  const written = message.mentions.filter(id => board.participants[id]).map(id => ({ ...board.participants[id], name: nameWhenWritten(board, id, message) }));
+  const parts: MessagePart[] = [];
   let plain = '', i = 0;
   while (i < message.text.length) {
-    const actor = mentionAt(message.text, i, actors);
+    const actor = mentionAt(message.text, i, written);
     if (!actor) { plain += message.text[i++]; continue; }
     if (plain) parts.push({ text: plain }); plain = '';
-    parts.push({ text: `@${actor.name}`, mention: actor.id }); i += actor.name.length + 1;
+    parts.push({ text: `@${board.participants[actor.id].name}`, mention: actor.id }); i += actor.name.length + 1;
   }
   if (plain) parts.push({ text: plain });
   return parts;

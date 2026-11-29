@@ -37,8 +37,8 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
   // Registering an asset twice is harmless: the host keeps the first record.
   if (command.type === 'asset') return false;
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
-  // Messages are only added, so other people's messages never conflict with a draft one.
-  if (command.type === 'discuss' || command.type === 'reply') return false;
+  // Messages are only added, so other people's messages never conflict with a draft one; a name is only ever its owner's.
+  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'rename') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
     if (!effect.target.startsWith('connection') || effect.connectionId !== id) return false;
@@ -192,6 +192,11 @@ export class Editor {
   post(objectId: string, text: string) {
     const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
     if (latest) this.reply(latest.id, text); else this.discuss(objectId, text);
+  }
+  /** Changes the name others see for `participantId`, who may not have saved anything yet. */
+  rename(participantId: string, name: string) {
+    const board = this.state.board;
+    this.changed({ ...board, participants: { ...board.participants, [participantId]: { ...(board.participants[participantId] ?? { id: participantId, kind: 'human' }), name } } });
   }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {

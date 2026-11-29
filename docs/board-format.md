@@ -149,16 +149,17 @@ The ID is the SHA-256 of the bytes, so identical images share one file and an as
 | `disconnect` | `connectionId`, `expected` connector revision, `incarnation` |
 | `discuss` | New `discussion` (`id`, `objectId` of an object on the board, first `message` with `id`, `text`, `mentions`) |
 | `reply` | `discussionId`, new `message` (`id`, `text`, `mentions`) |
+| `rename` | `participantId` of the participant saving, new `name` |
 
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.
 
-Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field, asset, discussion and message targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field, asset, discussion, message and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
 
 Batch atomicity keeps each human save together. The proof's selective conflict and undo behavior remains the basis for later agent-specific operations.
 
 ## Browser collaboration
 
-The host issues a board-specific, HTTP-only participant cookie to each browser profile. The first accepted save adds a generated display name and stable participant ID to the working document in the same atomic write as the edit. Names are local attribution labels. The cookie survives localhost port changes, and existing participant records and attribution remain in the document if the cookie is cleared. Cookie-free local command callers use the existing Host attribution.
+The host issues a board-specific, HTTP-only participant cookie to each browser profile. The first accepted save adds a generated display name and stable participant ID to the working document in the same atomic write as the edit. Names are local attribution labels. A participant changes only their own name with `rename`: 1 to 40 characters, no `@` or control characters, no surrounding spaces, and no other participant's name in any letter case. The `participant` history effect keeps the old name, so a message's `@Name` text still resolves to the person it mentioned, shown with their current name. `GET /api/me` returns the participant ID the browser saves as. The cookie survives localhost port changes, and existing participant records and attribution remain in the document if the cookie is cleared. Cookie-free local command callers use the existing Host attribution.
 
 Browsers read committed snapshots from `GET /api/board`. A request with the current board ID and revision can receive HTTP 204, so idle clients can check connectivity without downloading the document again. Browser saves identify their board in the `X-Frames-Board` header so a reused local port cannot redirect a pending save to another project.
 

@@ -38,6 +38,7 @@ export class ProjectStore {
   }
   read(): Board { return clone(this.current); }
   get boardId(): string { return this.current.id; }
+  get ownerId(): string { return this.current.ownerId; }
   get revision(): number { return this.current.revision; }
   /** Stores original image bytes by content hash. The board references them only after an `asset` command. */
   async addAsset(bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {

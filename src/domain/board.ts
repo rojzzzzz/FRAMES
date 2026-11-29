@@ -71,8 +71,8 @@ export type NewDiscussion = { id: string; objectId: string; message: NewMessage 
 export const MAX_MESSAGE_LENGTH = 10_000;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
-  target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message'; objectId?: string; connectionId?: string; assetId?: string;
-  discussionId?: string; messageId?: string; field?: Field | ConnectionField;
+  target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
+  discussionId?: string; messageId?: string; participantId?: string; field?: Field | ConnectionField;
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number;
   [key: string]: unknown;
 };
@@ -98,7 +98,16 @@ export type Command =
   | { type: 'set-connection'; connectionId: string; field: ConnectionField; value: unknown; expected: number; incarnation: number }
   | { type: 'disconnect'; connectionId: string; expected: number; incarnation: number }
   | { type: 'discuss'; discussion: NewDiscussion }
-  | { type: 'reply'; discussionId: string; message: NewMessage };
+  | { type: 'reply'; discussionId: string; message: NewMessage }
+  | { type: 'rename'; participantId: string; name: string };
+export const MAX_NAME_LENGTH = 40;
+/** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
+export function nameProblem(board: Pick<Board, 'participants'>, participantId: string, name: unknown): string | undefined {
+  if (typeof name !== 'string' || !name.trim()) return 'Enter a name.';
+  if (name !== name.trim() || name.length > MAX_NAME_LENGTH || /[@\p{Cc}]/u.test(name)) return `Names have 1 to ${MAX_NAME_LENGTH} characters and no @.`;
+  const taken = Object.values(board.participants).some(p => p.id !== participantId && p.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  return taken ? 'Someone on this board already has that name.' : undefined;
+}
 export type ChangeRequest = { id: string; commands: Command[] };
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
@@ -251,7 +260,7 @@ export function parseBoard(source: string): Board {
     receipts.add(entry.id);
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
-      if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message'].includes(effect.target) || (['discussion', 'message'].includes(effect.target) && !id(effect.discussionId)) || (effect.target === 'message' && !id(effect.messageId)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+      if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'participant'].includes(effect.target) || (effect.target === 'participant' && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message'].includes(effect.target) && !id(effect.discussionId)) || (effect.target === 'message' && !id(effect.messageId)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
     }
   }
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
@@ -297,7 +306,13 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
     board.discussions.some(d => d.id === v || d.messages.some(m => m.id === v));
   for (const command of request.commands) {
-    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (command.type === 'rename') {
+      if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
+      const problem = nameProblem(board, actorId, command.name);
+      if (problem) throw new BoardError(problem);
+      if (touched.has('rename')) throw new BoardError('A change renames you more than once.'); touched.add('rename'); continue;
+    }
     if (command.type === 'discuss' || command.type === 'reply') {
       const message: unknown = command.type === 'discuss' ? (record(command.discussion) ? command.discussion.message : undefined) : command.message;
       checkNewMessage(message, board);
@@ -391,6 +406,10 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       const message = stamp(command.message);
       entry.effects.push({ target: 'message', discussionId: discussion.id, messageId: message.id, before: { exists: false }, after: { exists: true, value: clone(message) }, beforeVersion: 0 });
       discussion.messages.push(message);
+    } else if (command.type === 'rename') {
+      const actor = next.participants[actorId];
+      entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
+      next.participants[actorId] = { ...actor, name: command.name };
     } else if (command.type === 'order') order(command.order);
     else if (command.type === 'set-connection' || command.type === 'disconnect') {
       const index = next.connections.findIndex(c => c.id === command.connectionId), connection = next.connections[index];
@@ -440,6 +459,9 @@ export function setConnectionLocal(connection: Connection, field: ConnectionFiel
 // internals cannot become persistent document state.
 export function diff(base: Board, local: Board): Command[] {
   const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
+  for (const actor of Object.values(local.participants)) {
+    if (base.participants[actor.id]?.name !== actor.name) commands.push({ type: 'rename', participantId: actor.id, name: actor.name });
+  }
   for (const [assetId, asset] of Object.entries(local.assets)) {
     if (!Object.hasOwn(base.assets, assetId)) commands.push({ type: 'asset', asset: { id: asset.id, mediaType: asset.mediaType, size: asset.size, name: asset.name } });
   }
@@ -515,7 +537,8 @@ export function overlay(board: Board, commands: Command[]): Board {
       const origin = local.objects.find(o => o.id === c.discussion.objectId);
       local.discussions.push({ id: c.discussion.id, origin: { objectId: c.discussion.objectId, incarnation: origin?.incarnation ?? 0, type: origin?.type ?? 'object' },
         createdBy: PENDING_AUTHOR, createdAt: new Date().toISOString(), messages: [pendingMessage(c.discussion.message)] });
-    } else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
+    } else if (c.type === 'rename') local.participants[c.participantId] = { ...(local.participants[c.participantId] ?? { id: c.participantId, kind: 'human' }), name: c.name };
+    else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
     else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
   }
   return local;
