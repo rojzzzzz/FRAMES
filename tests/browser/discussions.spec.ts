@@ -1,0 +1,76 @@
+import { expect, test, type Page } from '@playwright/test';
+import { cleanup, project, startHost } from '../helpers';
+import { board, menuItem, moveTo, node, saved } from './canvas';
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
+const messages = (page: Page) => panel(page).getByRole('article');
+async function send(page: Page, text: string) {
+  const field = panel(page).getByRole('combobox', { name: 'Message' });
+  await field.pressSequentially(text); await field.press('Enter'); await saved(page);
+}
+
+test('collaborators discuss an object live, address each other, and keep the discussion after restart and removal', async ({ page: first, browser }) => {
+  const folder = await project('Discussions ');
+  let host = await startHost(folder);
+  const second = await browser.newPage();
+  try {
+    await first.goto(host.url);
+    await first.getByRole('button', { name: 'Note', exact: true }).click();
+    const selected = first.locator('.react-flow__node.selected');
+    await selected.getByRole('textbox', { name: 'Note text' }).fill('Launch plan');
+    const id = (await selected.getAttribute('data-id'))!;
+    await moveTo(first, host.url, id, { x: 200 });
+
+    await menuItem(first, node(first, id), 'Discuss');
+    await send(first, 'Who owns this?');
+    const firstName = Object.values((await board(first, host.url)).participants).find(p => p.name !== 'Host')!.name;
+    await expect(messages(first)).toHaveCount(1);
+    await expect(messages(first).first()).toContainText(firstName);
+
+    await second.goto(host.url);
+    await node(second, id).getByRole('button', { name: 'Discussion, 1 message' }).click();
+    await expect(messages(second).first()).toContainText('Who owns this?');
+    await expect(messages(second).first()).toContainText(firstName);
+    const field = panel(second).getByRole('combobox', { name: 'Message' });
+    await field.pressSequentially('@Coll');
+    await panel(second).getByRole('option', { name: firstName }).click();
+    await send(second, 'I do');
+
+    await expect(messages(first)).toHaveCount(2);
+    await expect(messages(first).nth(1).locator('.mention')).toHaveText(`@${firstName}`);
+    const saved1 = await board(first, host.url), discussion = saved1.discussions[0];
+    expect(discussion.origin.objectId).toBe(id);
+    const [opening, reply] = discussion.messages;
+    expect(reply).toMatchObject({ text: `@${firstName} I do`, mentions: [opening.authorId] });
+    expect(reply.authorId).not.toBe(opening.authorId);
+    const secondName = saved1.participants[reply.authorId].name;
+    await expect(messages(first).nth(1)).toContainText(secondName);
+    await send(first, 'Great');
+    await expect(messages(second)).toHaveCount(3);
+
+    const beforeRestart = (await board(first, host.url)).discussions;
+    await host.stop();
+    host = await startHost(folder);
+    await first.goto(host.url);
+    expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
+    await moveTo(first, host.url, id, { x: 520 });
+    await node(first, id).getByRole('button', { name: 'Discussion, 3 messages' }).click();
+    await expect(messages(first).nth(1)).toContainText(`${secondName}`);
+    await panel(first).getByRole('button', { name: 'Close discussion' }).click();
+
+    await node(first, id).click();
+    await first.keyboard.press('Delete');
+    await saved(first);
+    await expect(node(first, id)).toHaveCount(0);
+    await first.getByRole('button', { name: 'Discussions' }).click();
+    await first.getByRole('complementary', { name: 'Discussions' }).getByRole('button', { name: /Launch plan/ }).click();
+    await expect(panel(first)).toContainText(`Removed by ${firstName}`);
+    await expect(messages(first)).toHaveCount(3);
+    await send(first, 'Keeping this for the record');
+    await expect(messages(first)).toHaveCount(4);
+  } finally {
+    await second.close();
+    await host.stop();
+    await cleanup(folder);
+  }
+});

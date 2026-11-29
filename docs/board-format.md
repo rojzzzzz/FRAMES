@@ -25,6 +25,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `order` | Object IDs, back to front; contains every active object exactly once |
 | `connections` | Connectors between objects, back to front |
 | `assets` | Original image files the board references, keyed by content hash |
+| `discussions` | Conversations started from board objects; absent in boards saved before discussions existed |
 | `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
 | `history` | Ordered, attributed semantic changes |
 | `extensions` | Integration metadata |
@@ -101,6 +102,22 @@ A section's `content.text` is its title. Groups have no text.
 
 A connector binds to object identities and a side (`top`, `right`, `bottom`, `left`), never to coordinates, so it follows its objects as they move. `arrow` is `none`, `end` or `both`; labels hold up to 1,000 characters. `ends`, `label` and `style` have separate field revisions. Every connector must join two different objects on the board: removing an object requires removing its connectors in the same change. Connectors and objects share one identity and tombstone space. Connectors attach to the sides of an object's unrotated box.
 
+## Discussions
+
+```json
+{
+  "id": "discussion-example",
+  "origin": { "objectId": "object-example", "incarnation": 1, "type": "note" },
+  "createdBy": "actor-example", "createdAt": "2026-11-28T00:00:00.000Z",
+  "messages": [
+    { "id": "message-example", "text": "Can @Collaborator 2 check this?", "mentions": ["actor-two"],
+      "authorId": "actor-example", "createdAt": "2026-11-28T00:00:00.000Z" }
+  ]
+}
+```
+
+A discussion binds to its origin's object identity and incarnation, never to a position, so moving the origin changes nothing. Removing the origin keeps the discussion: the object's tombstone and the history entry that removed it say who removed it, when, and what it held. Messages are only added, never edited or removed, so concurrent replies never conflict; each holds 1 to 10,000 characters. `mentions` lists the IDs of the participants the text addresses as `@Name`. The authority stamps `createdBy`, `authorId` and the times. Discussions, messages, objects and connectors share one identity space.
+
 ## Images and assets
 
 An `image` object names its file in `content.assetId`. The file lives at `.frames/assets/<sha256>.<ext>` with its original bytes:
@@ -130,10 +147,12 @@ The ID is the SHA-256 of the bytes, so identical images share one file and an as
 | `connect` | New `connection` (`id`, `ends`, `label`, `style`) |
 | `set-connection` | `connectionId`, `field` (`ends`, `label`, `style`), `value`, `expected` field revision, `incarnation` |
 | `disconnect` | `connectionId`, `expected` connector revision, `incarnation` |
+| `discuss` | New `discussion` (`id`, `objectId` of an object on the board, first `message` with `id`, `text`, `mentions`) |
+| `reply` | `discussionId`, new `message` (`id`, `text`, `mentions`) |
 
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.
 
-Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field and asset targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field, asset, discussion and message targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
 
 Batch atomicity keeps each human save together. The proof's selective conflict and undo behavior remains the basis for later agent-specific operations.
 

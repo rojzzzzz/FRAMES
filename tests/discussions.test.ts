@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest';
+import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
+import { object } from './helpers';
+
+const host = { id: 'host', name: 'Host', kind: 'human' as const }, guest = { id: 'guest', name: 'Collaborator 1', kind: 'human' as const };
+function boardWithNote(): Board {
+  const board = createBoard('Project', host, '2026-11-28T10:00:00.000Z');
+  board.participants.guest = clone(guest);
+  return applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, host.id, '2026-11-28T10:01:00.000Z');
+}
+const start = (board: Board, text = 'What does this mean?', mentions: string[] = []) =>
+  applyRequest(board, { id: 'discuss', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'm1', text, mentions } } }] }, host.id, '2026-11-28T10:02:00.000Z');
+
+describe('discussions on board objects', () => {
+  it('attaches a discussion to its origin object and stamps every message with its author and time', () => {
+    let board = start(boardWithNote(), 'Can @Collaborator 1 check this?', ['guest']);
+    board = applyRequest(board, { id: 'reply', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'm2', text: 'Done, @Host', mentions: ['host'] } }] }, guest.id, '2026-11-28T10:03:00.000Z');
+    expect(board.discussions).toEqual([{
+      id: 'thread', origin: { objectId: 'note', incarnation: 1, type: 'note' }, createdBy: 'host', createdAt: '2026-11-28T10:02:00.000Z',
+      messages: [
+        { id: 'm1', text: 'Can @Collaborator 1 check this?', mentions: ['guest'], authorId: 'host', createdAt: '2026-11-28T10:02:00.000Z' },
+        { id: 'm2', text: 'Done, @Host', mentions: ['host'], authorId: 'guest', createdAt: '2026-11-28T10:03:00.000Z' },
+      ],
+    }]);
+    expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'message', discussionId: 'thread', messageId: 'm2', before: { exists: false } }] });
+    expect(parseBoard(serializeBoard(board))).toEqual(board);
+  });
+  it('keeps the discussion and its origin identity when the origin is moved or removed', () => {
+    let board = start(boardWithNote()), note = board.objects[0];
+    board = applyRequest(board, { id: 'move', commands: [{ type: 'set', objectId: 'note', field: 'geometry', value: { x: 900 }, expected: note.versions.geometry, incarnation: note.incarnation }] }, host.id);
+    note = board.objects[0];
+    board = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, guest.id);
+    expect(board.objects).toEqual([]);
+    expect(board.discussions[0].origin).toEqual({ objectId: 'note', incarnation: 1, type: 'note' });
+    expect(board.discussions[0].messages).toHaveLength(1);
+    board = applyRequest(board, { id: 'after', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'm2', text: 'Still here', mentions: [] } }] }, guest.id);
+    expect(parseBoard(serializeBoard(board)).discussions[0].messages.map(m => m.text)).toEqual(['What does this mean?', 'Still here']);
+  });
+  it('rejects discussions without an origin, empty or oversized messages, unknown mentions and reused identities', () => {
+    const board = start(boardWithNote());
+    const discuss = (patch: Record<string, unknown>, message: Record<string, unknown> = {}) => () => applyRequest(board, { id: 'bad', commands: [{ type: 'discuss', discussion: { id: 'other', objectId: 'note', ...patch, message: { id: 'm9', text: 'Hi', mentions: [], ...message } } } as never] }, host.id);
+    expect(discuss({ objectId: 'missing' })).toThrow('object on this board');
+    expect(discuss({}, { text: '   ' })).toThrow('message');
+    expect(discuss({}, { text: 'x'.repeat(10_001) })).toThrow('message');
+    expect(discuss({}, { mentions: ['nobody'] })).toThrow('participant');
+    expect(discuss({ id: 'thread' })).toThrow('identity');
+    expect(discuss({}, { id: 'm1' })).toThrow('identity');
+    expect(() => applyRequest(board, { id: 'bad', commands: [{ type: 'reply', discussionId: 'missing', message: { id: 'm9', text: 'Hi', mentions: [] } }] }, host.id)).toThrow('discussion');
+  });
+  it('opens boards saved before discussions existed', () => {
+    const legacy = JSON.parse(serializeBoard(boardWithNote())); delete legacy.discussions;
+    expect(parseBoard(JSON.stringify(legacy)).discussions).toEqual([]);
+  });
+});
