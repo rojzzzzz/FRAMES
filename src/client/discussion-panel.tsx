@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { PENDING_AUTHOR, type Actor, type Board, type BoardObject, type Discussion } from '../domain/board';
+import { discussionsOf, messageParts, originRemoval } from './discussion';
+
+/** What people call a discussion's origin, whether it is on the board or was removed. */
+export type OriginName = (type: string, object?: BoardObject) => string;
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 60);
+
+function originOf(board: Board, objectId: string, discussions: Discussion[], name: OriginName) {
+  const object = board.objects.find(o => o.id === objectId), removal = object ? undefined : originRemoval(board, discussions[0]);
+  const text = excerpt(object?.content.text ?? removal?.text ?? '');
+  return { object, removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object), text };
+}
+
+/** The open discussion of one object: its messages, oldest first, and a box to add one. */
+export function DiscussionPanel({ board, objectId, name, onSend, onClose }: {
+  board: Board; objectId: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
+}) {
+  const discussions = discussionsOf(board, objectId), messages = discussions.flatMap(d => d.messages);
+  const { removal, title, text } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
+  const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
+  useEffect(() => { list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }, [messages.length]);
+  return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <header className="discussion-header">
+      <h2>{title}{text && <span>{text}</span>}</h2>
+      <button className="icon-button" aria-label="Close discussion" onClick={onClose}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </header>
+    {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
+    <ol ref={list} className="discussion-messages">
+      {messages.map(message => <li key={message.id}><article aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}>
+        <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time></header>
+        <p>{messageParts(message, board.participants).map((part, i) => 'mention' in part ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
+      </article></li>)}
+    </ol>
+    <Composer participants={board.participants} onSend={onSend} autoFocus={!messages.length}/>
+  </aside>;
+}
+
+/** The `@` query being typed at the caret, and where it starts. */
+function mentionQuery(value: string, caret: number): { start: number; query: string } | undefined {
+  const match = /(?:^|\s)@([^@\n]{0,40})$/.exec(value.slice(0, caret));
+  return match ? { start: caret - match[1].length - 1, query: match[1] } : undefined;
+}
+
+function Composer({ participants, onSend, autoFocus }: { participants: Record<string, Actor>; onSend: (text: string) => void; autoFocus: boolean }) {
+  const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0), field = useRef<HTMLTextAreaElement>(null);
+  const typed = mentionQuery(value, caret);
+  const options = typed ? Object.values(participants).filter(p => p.name.toLowerCase().startsWith(typed.query.toLowerCase()) && p.name !== typed.query).slice(0, 8) : [];
+  const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
+  // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
+  useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus]);
+  function pick(actor: Actor) {
+    if (!typed) return;
+    const inserted = `@${actor.name} `, next = value.slice(0, typed.start) + inserted + value.slice(caret), at = typed.start + inserted.length;
+    setValue(next); setCaret(at); setActive(0);
+    requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(at, at); });
+  }
+  function send() {
+    if (!value.trim()) return;
+    onSend(value); setValue(''); setCaret(0);
+  }
+  function keys(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); return; }
+    if (options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(options[Math.min(active, options.length - 1)]); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+  }
+  return <form className="discussion-composer" onSubmit={e => { e.preventDefault(); send(); }}>
+    {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
+      {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}>{actor.name}</li>)}
+    </ul>}
+    <textarea ref={field} aria-label="Message" rows={2} maxLength={10_000} value={value}
+      role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
+      onChange={e => { setValue(e.target.value); setCaret(e.target.selectionStart); setActive(0); }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
+    <button type="submit" className="primary" disabled={!value.trim()}>Send</button>
+  </form>;
+}
+
+/** Every discussion on the board, including those whose object was removed. */
+export function DiscussionList({ board, name, onOpen, onClose }: { board: Board; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void }) {
+  const origins = [...new Set(board.discussions.map(d => d.origin.objectId))];
+  return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <header className="discussion-header">
+      <h2>Discussions</h2>
+      <button className="icon-button" aria-label="Close discussions" onClick={onClose}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </header>
+    <ul className="discussion-index">
+      {origins.map(objectId => {
+        const discussions = discussionsOf(board, objectId), { removal, title, text } = originOf(board, objectId, discussions, name);
+        const count = discussions.reduce((n, d) => n + d.messages.length, 0);
+        return <li key={objectId}><button onClick={() => onOpen(objectId)}>
+          <span className="discussion-origin"><strong>{title}</strong>{text && <span>{text}</span>}</span>
+          <span className="discussion-count">{removal ? 'Removed · ' : ''}{count}</span>
+        </button></li>;
+      })}
+    </ul>
+  </aside>;
+}

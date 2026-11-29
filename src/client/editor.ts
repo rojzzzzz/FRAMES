@@ -1,6 +1,7 @@
-import { assetPath, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
+import { mentionsIn } from './discussion';
 
 export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text: string }> = {
   note: { text: '', style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } },
@@ -28,6 +29,7 @@ function references(command: Command): unknown[] {
   if (command.type === 'set-connection' && command.field === 'ends') return Object.values(command.value as Record<string, { objectId?: unknown }>).map(end => end?.objectId);
   if (command.type === 'create') return [command.object.parent];
   if (command.type === 'set' && command.field === 'parent') return [command.value];
+  if (command.type === 'discuss') return [command.discussion.objectId];
   return [];
 }
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
@@ -35,6 +37,8 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
   // Registering an asset twice is harmless: the host keeps the first record.
   if (command.type === 'asset') return false;
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
+  // Messages are only added, so other people's messages never conflict with a draft one.
+  if (command.type === 'discuss' || command.type === 'reply') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
     if (!effect.target.startsWith('connection') || effect.connectionId !== id) return false;
@@ -170,6 +174,18 @@ export class Editor {
     const board = this.state.board, { objects, connections, roots, missing } = pasteClip(board, clip, offset);
     if (objects.length) this.changed({ ...board, objects: [...board.objects, ...objects], order: [...board.order, ...objects.map(o => o.id)], connections: [...board.connections, ...connections] });
     return { roots, missing };
+  }
+  /** Starts a discussion from an object with a first message. Returns the discussion's ID. */
+  discuss(objectId: string, text: string): string {
+    const board = this.state.board, origin = board.objects.find(o => o.id === objectId), id = crypto.randomUUID();
+    if (!origin) return id;
+    const message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants) });
+    this.changed({ ...board, discussions: [...board.discussions, { id, origin: { objectId, incarnation: origin.incarnation, type: origin.type }, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] }] });
+    return id;
+  }
+  reply(discussionId: string, text: string) {
+    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants) });
+    this.changed({ ...board, discussions: board.discussions.map(d => d.id === discussionId ? { ...d, messages: [...d.messages, message] } : d) });
   }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {
