@@ -1,4 +1,4 @@
-import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, overlay, parseBoard, setConnectionLocal, setLocal, subtree, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { mentionsIn } from './discussion';
@@ -36,8 +36,9 @@ function references(command: Command): unknown[] {
 }
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'order') return effect.target === 'order';
-  // Registering an asset twice is harmless: the host keeps the first record.
-  if (command.type === 'asset') return false;
+  // The host deduplicates identical bytes when both registrations use the same media type.
+  if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
+    (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
   // Messages are only added, so other people's messages never conflict with a draft one; a name is only ever its owner's.
   if (command.type === 'discuss' || command.type === 'reply' || command.type === 'rename') return false;
@@ -170,13 +171,15 @@ export class Editor {
     const image = newObject(board, id, 'image', { ...geometry, rotation: 0 }, null);
     image.content = { text: asset.name, assetId: asset.id };
     const registered: Asset = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
-    this.changed({ ...board, assets: { ...board.assets, [asset.id]: board.assets[asset.id] ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
+    this.changed({ ...board, assets: { ...board.assets, [asset.id]: matchingAsset(board.assets, asset) ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
     return id;
   }
-  /** Adds a document object for an uploaded Markdown file, registering it and the images it shows (by the path the text uses) in the same save. */
+  /** Registers a document's source and any named Markdown images in the same save. */
   addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
     const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString(), assets = { ...board.assets };
-    for (const asset of [source, ...Object.values(images)]) assets[asset.id] ??= { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+    for (const asset of [source, ...Object.values(images)]) {
+      if (!matchingAsset(assets, asset)) assets[asset.id] = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+    }
     const created = newObject(board, id, 'document', { ...geometry, rotation: 0 }, null);
     created.content = { text: source.name, assetId: source.id, images: Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id])) };
     this.changed({ ...board, assets, objects: [...board.objects, created], order: [...board.order, id] });
@@ -192,7 +195,7 @@ export class Editor {
     const statuses = [...this.documentDrafts.values()];
     return statuses.includes('error') ? 'error' : statuses.includes('saving') ? 'saving' : statuses.includes('unsaved') ? 'unsaved' : 'saved';
   }
-  canDownloadDocument(object: BoardObject) {
+  hasSavedDocumentAsset(object: BoardObject) {
     return this.documentDrafts.get(object.id) !== 'saving' && Object.hasOwn(this.base.assets, String(object.content.assetId));
   }
   isDocumentVersionPending(object: BoardObject) {
@@ -207,7 +210,7 @@ export class Editor {
       (original.incarnation === 0 ? version !== current.incarnation : current.incarnation !== original.incarnation || version !== versionOf(original, 'assetId')))) {
       throw new BoardError(`${DOCUMENT_CONFLICT} Copy your draft before discarding it.`, 409);
     }
-    const asset = board.assets[source.id] ?? { ...source, path: assetPath(source), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } };
+    const asset = matchingAsset(board.assets, source) ?? { ...source, path: assetPath(source), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } };
     this.changed({ ...board, assets: { ...board.assets, [source.id]: asset }, objects: board.objects.map(o => o === current ? setLocal(o, 'assetId', source.id) : o) });
   }
   /** Pastes a copy as new objects moved by `offset`. Returns the new top-level objects and how many pictures were left out. */

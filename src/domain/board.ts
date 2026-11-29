@@ -54,15 +54,23 @@ export type Connection = {
   [key: string]: unknown;
 };
 export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'> & Record<string, unknown>;
-export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'text/markdown': 'md' };
 export const MARKDOWN_TYPE = 'text/markdown';
+export const HTML_TYPE = 'text/html';
+export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', [MARKDOWN_TYPE]: 'md', [HTML_TYPE]: 'html' };
 export const DOCUMENT_CONFLICT = 'This document has newer changes.';
 export const isImageType = (mediaType: string) => mediaType.startsWith('image/') && Object.hasOwn(ASSET_TYPES, mediaType);
-export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown documents, up to 25 MB.';
+export const isDocumentType = (mediaType: string) => mediaType === MARKDOWN_TYPE || mediaType === HTML_TYPE;
+export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown or HTML documents, up to 25 MB.';
 export const MAX_ASSET_BYTES = 25_000_000;
 export type Asset = { id: string; mediaType: string; size: number; name: string; path: string; provenance: { createdBy: string; createdAt: string; [key: string]: unknown }; [key: string]: unknown };
 export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & Record<string, unknown>;
 export const assetPath = (asset: Pick<Asset, 'id' | 'mediaType'>) => `assets/${asset.id}.${ASSET_TYPES[asset.mediaType]}`;
+/** Identical bytes share a record and must agree on how those bytes are served. */
+export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, conflictStatus = 400): Asset | undefined {
+  const existing = assets[asset.id];
+  if (existing && existing.mediaType !== asset.mediaType) throw new BoardError('These bytes are already on the board as a different file type.', conflictStatus);
+  return existing;
+}
 /** A message in a discussion. The authority stamps its author and time. */
 export type Message = { id: string; text: string; mentions: string[]; authorId: string; createdAt: string; [key: string]: unknown };
 export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions'> & Record<string, unknown>;
@@ -193,7 +201,7 @@ function label(v: unknown): v is string { return typeof v === 'string' && v.leng
 export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
 function newAsset(v: unknown): v is NewAsset {
   return record(v) && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
-    Number.isSafeInteger(v.size) && v.size >= (v.mediaType === MARKDOWN_TYPE ? 0 : 1) && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
+    Number.isSafeInteger(v.size) && v.size >= (isDocumentType(v.mediaType) ? 0 : 1) && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
     (v.path === undefined || v.path === assetPath(v as NewAsset));
 }
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
@@ -221,7 +229,7 @@ function fullDiscussion(v: unknown, b: Board): v is Discussion {
 /** A file name without any host folder, e.g. `C:\Users\me\a.png` becomes `a.png`. */
 export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
 const imageMessage = 'An image must use an image registered on this board.';
-const documentMessage = 'A document must use a Markdown file and images registered on this board.';
+const documentMessage = 'A document must use a Markdown or HTML file registered on this board. Markdown images must also be registered.';
 const MAX_DOCUMENT_IMAGES = 500;
 const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (mediaType: string) => boolean) =>
   typeof assetId === 'string' && Object.hasOwn(board.assets, assetId) && accepts(board.assets[assetId].mediaType);
@@ -230,6 +238,9 @@ export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObje
   if (o.type === 'image' && !registered(board, o.content.assetId, isImageType)) return imageMessage;
   if (o.type !== 'document') return;
   const images = o.content.images;
+  if (registered(board, o.content.assetId, t => t === HTML_TYPE)) {
+    return images === undefined || (record(images) && Object.keys(images).length === 0) ? undefined : documentMessage;
+  }
   if (!registered(board, o.content.assetId, t => t === MARKDOWN_TYPE) || !record(images) || Object.keys(images).length > MAX_DOCUMENT_IMAGES ||
     Object.entries(images).some(([path, assetId]) => path.length > 1000 || !registered(board, assetId, isImageType))) return documentMessage;
 }
@@ -421,7 +432,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
     } else if (command.type === 'asset') {
-      if (Object.hasOwn(next.assets, command.asset.id)) continue;
+      if (matchingAsset(next.assets, command.asset, 409)) continue;
       const { path: _, ...rest } = clone(command.asset);
       const asset: Asset = { ...rest, name: portableName(command.asset.name), path: assetPath(command.asset), provenance: { ...(record(rest.provenance) ? rest.provenance : {}), createdBy: actorId, createdAt: now } };
       entry.effects.push({ target: 'asset', assetId: asset.id, before: { exists: false }, after: { exists: true, value: clone(asset) }, beforeVersion: 0 });
