@@ -45,7 +45,7 @@ it('rejects unsupported uploads and registrations for image files the host does 
   expect((await upload(new Uint8Array(0), 'image/png')).status).toBe(400);
   expect((await upload(new Uint8Array(25_000_001), 'image/png')).status).toBe(413);
   const missing = await save([{ type: 'asset', asset: { id: 'c'.repeat(64), mediaType: 'image/png', size: 4, name: 'gone.png' } }]);
-  expect(missing.status).toBe(400); expect((await missing.json()).error).toContain('Add the image again');
+  expect(missing.status).toBe(400); expect((await missing.json()).error).toContain('Add the file again');
   expect((await fetch(`${origin}/api/assets/${'d'.repeat(64)}`)).status).toBe(404);
   expect((await fetch(`${origin}/api/assets/..%2Fboard.json`)).status).toBe(404);
 });
@@ -57,4 +57,19 @@ it('serves SVG images without letting them run as pages', async () => {
   const served = await fetch(`${origin}/api/assets/${asset.id}`);
   expect(served.headers.get('content-security-policy')).toContain('sandbox');
   expect(new Uint8Array(await served.arrayBuffer())).toEqual(svg);
+});
+it('serves a registered Markdown document unchanged for reading and as a download, never as a page', async () => {
+  const source = new TextEncoder().encode('# Findings\r\n\r\n<script>alert(1)</script>\r\n![Figure](img/figure.png) — café\n');
+  const asset = await (await upload(source, 'text/markdown', 'C:\\research\\Findings 2026.md')).json();
+  expect(asset).toMatchObject({ mediaType: 'text/markdown', name: 'Findings 2026.md' });
+  expect((await fetch(`${origin}/api/assets/${asset.id}?download`)).status).toBe(404);
+  expect((await save([{ type: 'asset', asset }])).status).toBe(200);
+  const read = await fetch(`${origin}/api/assets/${asset.id}`);
+  expect(read.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+  expect(read.headers.get('content-security-policy')).toContain('sandbox');
+  expect(read.headers.get('content-disposition')).toBeNull();
+  expect(new Uint8Array(await read.arrayBuffer())).toEqual(source);
+  const download = await fetch(`${origin}/api/assets/${asset.id}?download`);
+  expect(download.headers.get('content-disposition')).toBe(`attachment; filename="Findings 2026.md"; filename*=UTF-8''Findings%202026.md`);
+  expect(new Uint8Array(await download.arrayBuffer())).toEqual(source);
 });

@@ -24,7 +24,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `objects` | Addressable semantic board objects |
 | `order` | Object IDs, back to front; contains every active object exactly once |
 | `connections` | Connectors between objects, back to front |
-| `assets` | Original image files the board references, keyed by content hash |
+| `assets` | Original image and Markdown files the board references, keyed by content hash |
 | `discussions` | Conversations started from board objects; absent in boards saved before discussions existed |
 | `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
 | `history` | Ordered, attributed semantic changes |
@@ -53,7 +53,7 @@ Unfamiliar fields are retained at the root and inside objects, content, geometry
 }
 ```
 
-Types are `note`, `text`, `shape`, `image`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields. Optional style fields `textStyle` (`default`, `regular`, `bold`, `italic`, or `bold-italic`) and `textSize` (an integer from 8 to 96 canvas pixels) apply to editable object text. The existing `color` field supplies its text color. Without the optional fields, each object uses its existing text defaults.
+Types are `note`, `text`, `shape`, `image`, `document`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields. Optional style fields `textStyle` (`default`, `regular`, `bold`, `italic`, or `bold-italic`) and `textSize` (an integer from 8 to 96 canvas pixels) apply to editable object text. The existing `color` field supplies its text color. Without the optional fields, each object uses its existing text defaults.
 
 Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
 
@@ -118,7 +118,7 @@ A connector binds to object identities and a side (`top`, `right`, `bottom`, `le
 
 A discussion binds to its origin's object identity and incarnation, never to a position, so moving the origin changes nothing. Removing the origin keeps the discussion: the object's tombstone and the history entry that removed it say who removed it, when, and what it held. Messages are only added, never edited or removed, so concurrent replies never conflict; each holds 1 to 10,000 characters. `mentions` lists the IDs of the participants the text addresses as `@Name`. The authority stamps `createdBy`, `authorId` and the times. Discussions, messages, objects and connectors share one identity space.
 
-## Images and assets
+## Images, documents and assets
 
 An `image` object names its file in `content.assetId`. The file lives at `.frames/assets/<sha256>.<ext>` with its original bytes:
 
@@ -129,9 +129,17 @@ An `image` object names its file in `content.assetId`. The file lives at `.frame
 }
 ```
 
-The ID is the SHA-256 of the bytes, so identical images share one file and an asset's identity never changes. `path` is relative to `.frames` and is derived from the ID and type; `name` keeps only the file name, never the folder it came from. Accepted types are PNG, JPEG, GIF, WebP and SVG, up to 25 MB.
+The ID is the SHA-256 of the bytes, so identical images share one file and an asset's identity never changes. `path` is relative to `.frames` and is derived from the ID and type; `name` keeps only the file name, never the folder it came from. Accepted types are PNG, JPEG, GIF, WebP and SVG images and Markdown (`text/markdown`, stored as `.md`), up to 25 MB.
 
-`POST /api/assets` takes the raw bytes with the image's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`, stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board only through an `asset` command, usually in the same change that creates the image. The host checks that the file is present with the recorded size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset; SVG files are served sandboxed so they cannot run as pages.
+`POST /api/assets` takes the raw bytes with the image's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`, stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board only through an `asset` command, usually in the same change that creates the image. The host checks that the file is present with the recorded size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset, sandboxed so an SVG or Markdown file cannot run as a page; Markdown is served as `text/markdown; charset=utf-8`. Adding `?download` asks the browser to save the file under its board `name`. Only registered assets are served, by ID, so these addresses never reach other host files.
+
+A `document` object shows a Markdown file on the canvas. `content.assetId` names the Markdown asset, `content.text` its file name, and `content.images` maps each image path as written in the Markdown to the image asset it shows:
+
+```json
+"content": { "text": "findings.md", "assetId": "<sha256 of findings.md>", "images": { "figures/chart.png": "<sha256 of chart.png>" } }
+```
+
+Every asset a document names must be registered on the board, the source as Markdown and each image as an image. A document shows up to 500 images, each path up to 1,000 characters. The source is never rewritten: the canvas renders it as static text, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. Markup in the file shows as its text.
 
 ## Commands and history
 

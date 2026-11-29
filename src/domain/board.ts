@@ -54,7 +54,10 @@ export type Connection = {
   [key: string]: unknown;
 };
 export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'> & Record<string, unknown>;
-export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'text/markdown': 'md' };
+export const MARKDOWN_TYPE = 'text/markdown';
+export const isImageType = (mediaType: string) => mediaType.startsWith('image/') && Object.hasOwn(ASSET_TYPES, mediaType);
+export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown documents, up to 25 MB.';
 export const MAX_ASSET_BYTES = 25_000_000;
 export type Asset = { id: string; mediaType: string; size: number; name: string; path: string; provenance: { createdBy: string; createdAt: string; [key: string]: unknown }; [key: string]: unknown };
 export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & Record<string, unknown>;
@@ -216,8 +219,20 @@ function fullDiscussion(v: unknown, b: Board): v is Discussion {
 }
 /** A file name without any host folder, e.g. `C:\Users\me\a.png` becomes `a.png`. */
 export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
-const imageMessage = 'An image must use an asset registered on this board.';
-const missingImage = (board: Board) => board.objects.some(o => o.type === 'image' && (typeof o.content.assetId !== 'string' || !Object.hasOwn(board.assets, o.content.assetId)));
+const imageMessage = 'An image must use an image registered on this board.';
+const documentMessage = 'A document must use a Markdown file and images registered on this board.';
+const MAX_DOCUMENT_IMAGES = 500;
+const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (mediaType: string) => boolean) =>
+  typeof assetId === 'string' && Object.hasOwn(board.assets, assetId) && accepts(board.assets[assetId].mediaType);
+/** Why an image or document does not use files registered on `board`, or undefined when it does or holds no files. */
+export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObject, 'type' | 'content'>): string | undefined {
+  if (o.type === 'image' && !registered(board, o.content.assetId, isImageType)) return imageMessage;
+  if (o.type !== 'document') return;
+  const images = o.content.images;
+  if (!registered(board, o.content.assetId, t => t === MARKDOWN_TYPE) || !record(images) || Object.keys(images).length > MAX_DOCUMENT_IMAGES ||
+    Object.entries(images).some(([path, assetId]) => path.length > 1000 || !registered(board, assetId, isImageType))) return documentMessage;
+}
+const unregisteredFiles = (board: Board) => board.objects.map(o => unregisteredFile(board, o)).find(Boolean);
 function provenance(v: unknown, b: Board): boolean {
   return record(v) && id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && id(v.updatedBy) && Object.hasOwn(b.participants, v.updatedBy) && date(v.createdAt) && date(v.updatedAt);
 }
@@ -259,8 +274,9 @@ export function parseBoard(source: string): Board {
     for (const message of discussion.messages) { if (ids.has(message.id)) throw new BoardError('Invalid or duplicate discussion.'); ids.add(message.id); }
   }
   if (invalidParent(board)) throw new BoardError(parentMessage);
-  for (const [key, asset] of Object.entries(board.assets)) if (!fullAsset(key, asset, board)) throw new BoardError('Invalid image asset reference.');
-  if (missingImage(board)) throw new BoardError(imageMessage);
+  for (const [key, asset] of Object.entries(board.assets)) if (!fullAsset(key, asset, board)) throw new BoardError('Invalid file asset reference.');
+  const unregistered = unregisteredFiles(board);
+  if (unregistered) throw new BoardError(unregistered);
   const objectIds = new Set(board.objects.map(o => o.id));
   if (board.order.length !== objectIds.size || new Set(board.order).size !== objectIds.size || board.order.some(v => !objectIds.has(v))) throw new BoardError('Object stacking order does not match the board.');
   for (const [objectId, removedAt] of Object.entries(board.tombstones)) {
@@ -339,7 +355,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       creates.add(command.object.id); continue;
     }
     if (command.type === 'asset') {
-      if (!newAsset(command.asset)) throw new BoardError('Images must be PNG, JPEG, GIF, WebP or SVG files up to 25 MB.');
+      if (!newAsset(command.asset)) throw new BoardError(ASSET_TYPES_MESSAGE);
       continue;
     }
     if (command.type === 'connect') {
@@ -450,7 +466,8 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     }
   }
   if (invalidParent(next)) throw new BoardError(parentMessage);
-  if (missingImage(next)) throw new BoardError(imageMessage);
+  const unregistered = unregisteredFiles(next);
+  if (unregistered) throw new BoardError(unregistered);
   if (danglingConnection(next)) throw new BoardError('Connectors must join two objects on this board. Remove a connector before removing its object.');
   next.revision = revision; next.updatedAt = now; next.history.push(entry);
   return parseBoard(serializeBoard(next));
