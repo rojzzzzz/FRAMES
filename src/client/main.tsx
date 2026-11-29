@@ -235,6 +235,7 @@ async function imageSize(url: string) {
 }
 const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg']]));
 function App({ editor }: { editor: Editor }) {
+  const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
@@ -242,7 +243,7 @@ function App({ editor }: { editor: Editor }) {
   const closeShapes = useCallback(() => setShapeOpen(false), []);
   const isSelecting = mode === 'select';
   const boardPointers = useRef(new Set<number>());
-  const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null), surface = useRef<HTMLElement>(null);
+  const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
