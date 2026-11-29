@@ -116,7 +116,7 @@ A connector binds to object identities and a side (`top`, `right`, `bottom`, `le
 }
 ```
 
-A discussion binds to its origin's object identity and incarnation, never to a position, so moving the origin changes nothing. Removing the origin keeps the discussion: the object's tombstone and the history entry that removed it say who removed it, when, and what it held. Messages are only added, never edited or removed, so concurrent replies never conflict; each holds 1 to 10,000 characters. `mentions` lists the participant IDs the text addresses as `@Name`, so a mention keeps pointing at its participant if names change. The authority stamps `createdBy`, `authorId` and the times. Discussions, messages, objects and connectors share one identity space.
+A discussion binds to its origin's object identity and incarnation, never to a position, so moving the origin changes nothing. Removing the origin keeps the discussion: the object's tombstone and the history entry that removed it say who removed it, when, and what it held. Messages are only added, never edited or removed, so concurrent replies never conflict; each holds 1 to 10,000 characters. `mentions` lists the IDs of the participants the text addresses as `@Name`. The authority stamps `createdBy`, `authorId` and the times. Discussions, messages, objects and connectors share one identity space.
 
 ## Images and assets
 

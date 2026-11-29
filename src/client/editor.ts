@@ -183,9 +183,15 @@ export class Editor {
     this.changed({ ...board, discussions: [...board.discussions, { id, origin: { objectId, incarnation: origin.incarnation, type: origin.type }, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] }] });
     return id;
   }
+  /** Adds a message to a discussion. */
   reply(discussionId: string, text: string) {
     const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants) });
     this.changed({ ...board, discussions: board.discussions.map(d => d.id === discussionId ? { ...d, messages: [...d.messages, message] } : d) });
+  }
+  /** Adds a message about an object: to its latest discussion, or starting one. */
+  post(objectId: string, text: string) {
+    const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
+    if (latest) this.reply(latest.id, text); else this.discuss(objectId, text);
   }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {

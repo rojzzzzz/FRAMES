@@ -12,11 +12,12 @@ import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance
 import { TextFormatting, hasEditableText, textProperties } from './text-formatting';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
+import { messageCount } from './discussion';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
 type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number }, 'boardObject'>;
-const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Talking = createContext<(objectId: string) => void>(() => {});
+const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 /** What people call an object: a shape goes by its kind. */
 const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
@@ -87,7 +88,7 @@ const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
 const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
-  const editor = useContext(Editing), startTyping = useContext(Typing), talk = useContext(Talking), { object, editing, messages } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = names[object.type] ?? 'Object', kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
@@ -109,7 +110,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={boardPaint(object.style.fill, 'fill')} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
-        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); talk(object.id); }}><Icon name="discussion"/>{messages}</button>}
+        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(object.id); }}><Icon name="discussion"/>{messages}</button>}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
     {handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
@@ -238,7 +239,7 @@ function nodesFor(board: Board, selected: string[], editing: string | null): Obj
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
-    const messages = board.discussions.reduce((n, d) => d.origin.objectId === o.id ? n + d.messages.length : n, 0);
+    const messages = messageCount(board, o.id);
     nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${nameOf(o)} ${o.content.text.slice(0, 70)}` });
   };
@@ -284,8 +285,8 @@ function App({ editor }: { editor: Editor }) {
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The object whose discussion is open, or the list of every discussion. */
-  const [talk, setTalk] = useState<{ objectId: string } | 'list' | null>(null);
-  const openTalk = useCallback((objectId: string) => { setMenu(null); setTalk({ objectId }); }, []);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string } | 'list' | null>(null);
+  const openDiscussion = useCallback((objectId: string) => { setMenu(null); setDiscussionView({ objectId }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
     setMode(next);
@@ -495,7 +496,7 @@ function App({ editor }: { editor: Editor }) {
       <MenuItem onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}>Copy</MenuItem>
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
-      {single && <><Separator/><MenuItem onSelect={run(() => openTalk(single.id))}>Discuss</MenuItem></>}
+      {single && <><Separator/><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem></>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
         {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}
         {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
@@ -540,9 +541,9 @@ function App({ editor }: { editor: Editor }) {
     });
     void flow.current?.fitBounds(bounds(objects), { padding: '14%', duration: 180 });
   }
-  return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Talking.Provider value={openTalk}><main>
+  return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
-      {board.discussions.length > 0 && <button aria-pressed={talk === 'list'} onClick={() => setTalk(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
+      {board.discussions.length > 0 && <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
       <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
@@ -601,19 +602,17 @@ function App({ editor }: { editor: Editor }) {
         const file = e.target.files?.[0]; e.target.value = '';
         if (file) { setBoardMode('select'); void addImage(file); }
       }}/>
-      {talk === 'list' && <DiscussionList board={board} name={originName} onClose={() => setTalk(null)} onOpen={objectId => {
-        setTalk({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
+      {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onOpen={objectId => {
+        setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {talk && talk !== 'list' && <DiscussionPanel key={talk.objectId} board={board} objectId={talk.objectId} name={originName} onClose={() => setTalk(null)} onSend={text => {
-        const existing = board.discussions.findLast(d => d.origin.objectId === talk.objectId);
-        if (existing) editor.reply(existing.id, text); else editor.discuss(talk.objectId, text);
-      }}/>}
+      {discussionView && discussionView !== 'list' && <DiscussionPanel key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
+        onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main></Talking.Provider></Typing.Provider></Editing.Provider>;
+  </main></Discussing.Provider></Typing.Provider></Editing.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
 root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong><span role="status">Opening…</span></header></main>);

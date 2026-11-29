@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { PENDING_AUTHOR, type Actor, type Board, type BoardObject, type Discussion } from '../domain/board';
-import { discussionsOf, messageParts, originRemoval } from './discussion';
+import { discussionsOf, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
 export type OriginName = (type: string, object?: BoardObject) => string;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 60);
 
 function originOf(board: Board, objectId: string, discussions: Discussion[], name: OriginName) {
@@ -17,20 +18,20 @@ function originOf(board: Board, objectId: string, discussions: Discussion[], nam
 export function DiscussionPanel({ board, objectId, name, onSend, onClose }: {
   board: Board; objectId: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
 }) {
-  const discussions = discussionsOf(board, objectId), messages = discussions.flatMap(d => d.messages);
+  const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
   const { removal, title, text } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   useEffect(() => { list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }, [messages.length]);
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header">
       <h2>{title}{text && <span>{text}</span>}</h2>
-      <button className="icon-button" aria-label="Close discussion" onClick={onClose}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
       {messages.map(message => <li key={message.id}><article aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}>
         <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time></header>
-        <p>{messageParts(message, board.participants).map((part, i) => 'mention' in part ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
+        <p>{messageParts(message, board.participants).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
       </article></li>)}
     </ol>
     <Composer participants={board.participants} onSend={onSend} autoFocus={!messages.length}/>
@@ -82,12 +83,12 @@ export function DiscussionList({ board, name, onOpen, onClose }: { board: Board;
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header">
       <h2>Discussions</h2>
-      <button className="icon-button" aria-label="Close discussions" onClick={onClose}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <button className="icon-button" aria-label="Close discussions" onClick={onClose}>{closeIcon}</button>
     </header>
     <ul className="discussion-index">
       {origins.map(objectId => {
         const discussions = discussionsOf(board, objectId), { removal, title, text } = originOf(board, objectId, discussions, name);
-        const count = discussions.reduce((n, d) => n + d.messages.length, 0);
+        const count = messageCount(board, objectId);
         return <li key={objectId}><button onClick={() => onOpen(objectId)}>
           <span className="discussion-origin"><strong>{title}</strong>{text && <span>{text}</span>}</span>
           <span className="discussion-count">{removal ? 'Removed · ' : ''}{count}</span>

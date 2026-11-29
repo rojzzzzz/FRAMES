@@ -1,23 +1,30 @@
-import type { Actor, Board, Discussion, Message } from '../domain/board';
+import { PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
-/** Participants a text addresses as `@Name`, in the order they appear. A longer name wins over a shorter one it starts with. */
+/** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
+function mentionAt(text: string, at: number, actors: Actor[]): Actor | undefined {
+  if (text[at] !== '@') return undefined;
+  return [...actors].sort((a, b) => b.name.length - a.name.length)
+    .find(a => text.startsWith(a.name, at + 1) && !nameContinues.test(text[at + 1 + a.name.length] ?? ''));
+}
+
+/** Participants a text addresses as `@Name`, in the order they appear. */
 export function mentionsIn(text: string, participants: Record<string, Actor>): string[] {
-  const actors = Object.values(participants).sort((a, b) => b.name.length - a.name.length), found: string[] = [];
+  const actors = Object.values(participants), found: string[] = [];
   for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
-    const actor = actors.find(a => text.startsWith(a.name, at + 1) && !nameContinues.test(text[at + 1 + a.name.length] ?? ''));
+    const actor = mentionAt(text, at, actors);
     if (actor && !found.includes(actor.id)) found.push(actor.id);
   }
   return found;
 }
 
-/** A message split into plain text and the mentions it saved, so mentions keep pointing at their participant. */
-export function messageParts(message: Message, participants: Record<string, Actor>): ({ text: string } | { text: string; mention: string })[] {
-  const names = message.mentions.map(id => participants[id]).filter((a): a is Actor => !!a).sort((a, b) => b.name.length - a.name.length);
-  const parts: ({ text: string } | { text: string; mention: string })[] = [];
+export type MessagePart = { text: string; mention?: string };
+/** A message split into plain text and the mentions it saved. */
+export function messageParts(message: Message, participants: Record<string, Actor>): MessagePart[] {
+  const actors = message.mentions.map(id => participants[id]).filter((a): a is Actor => !!a), parts: MessagePart[] = [];
   let plain = '', i = 0;
   while (i < message.text.length) {
-    const actor = message.text[i] === '@' ? names.find(a => message.text.startsWith(a.name, i + 1) && !nameContinues.test(message.text[i + 1 + a.name.length] ?? '')) : undefined;
+    const actor = mentionAt(message.text, i, actors);
     if (!actor) { plain += message.text[i++]; continue; }
     if (plain) parts.push({ text: plain }); plain = '';
     parts.push({ text: `@${actor.name}`, mention: actor.id }); i += actor.name.length + 1;
@@ -28,12 +35,19 @@ export function messageParts(message: Message, participants: Record<string, Acto
 
 /** Discussions started from an object, oldest first. */
 export const discussionsOf = (board: Board, objectId: string): Discussion[] => board.discussions.filter(d => d.origin.objectId === objectId);
+/** Every message about an object in the order they were written; unsaved ones come last. */
+export const messagesOf = (board: Board, objectId: string): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
+  .map((message, index) => ({ message, index }))
+  .sort((a, b) => Number(a.message.authorId === PENDING_AUTHOR) - Number(b.message.authorId === PENDING_AUTHOR) || a.message.createdAt.localeCompare(b.message.createdAt) || a.index - b.index)
+  .map(({ message }) => message);
+export const messageCount = (board: Board, objectId: string) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.length, 0);
 
-/** Who removed a discussion's origin and when, from the board history, or undefined while it is on the board. */
+/** Who removed a discussion's origin, when, and the text it held, from the board history; undefined while it is on the board. */
 export function originRemoval(board: Board, discussion: Discussion): { by: string; at: string; text: string } | undefined {
-  if (board.objects.some(o => o.id === discussion.origin.objectId)) return undefined;
-  for (const entry of board.history) for (const effect of entry.effects) {
-    if (effect.target === 'object' && effect.objectId === discussion.origin.objectId && !effect.after.exists) {
+  const { objectId, incarnation } = discussion.origin;
+  if (board.objects.some(o => o.id === objectId)) return undefined;
+  for (const entry of [...board.history].reverse()) for (const effect of entry.effects) {
+    if (effect.target === 'object' && effect.objectId === objectId && !effect.after.exists && (effect.incarnation ?? incarnation) === incarnation) {
       const before = effect.before.value as { content?: { text?: unknown } } | undefined;
       return { by: entry.actorId, at: entry.timestamp, text: typeof before?.content?.text === 'string' ? before.content.text : '' };
     }

@@ -45,13 +45,16 @@ test('collaborators discuss an object live, address each other, and keep the dis
     expect(reply.authorId).not.toBe(opening.authorId);
     const secondName = saved1.participants[reply.authorId].name;
     await expect(messages(first).nth(1)).toContainText(secondName);
+    await send(first, 'Great');
+    await expect(messages(second)).toHaveCount(3);
 
+    const beforeRestart = (await board(first, host.url)).discussions;
     await host.stop();
     host = await startHost(folder);
     await first.goto(host.url);
-    expect((await board(first, host.url)).discussions).toEqual(saved1.discussions);
+    expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
     await moveTo(first, host.url, id, { x: 520 });
-    await node(first, id).getByRole('button', { name: 'Discussion, 2 messages' }).click();
+    await node(first, id).getByRole('button', { name: 'Discussion, 3 messages' }).click();
     await expect(messages(first).nth(1)).toContainText(`${secondName}`);
     await panel(first).getByRole('button', { name: 'Close discussion' }).click();
 
@@ -62,9 +65,9 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await first.getByRole('button', { name: 'Discussions' }).click();
     await first.getByRole('complementary', { name: 'Discussions' }).getByRole('button', { name: /Launch plan/ }).click();
     await expect(panel(first)).toContainText(`Removed by ${firstName}`);
-    await expect(messages(first)).toHaveCount(2);
-    await send(first, 'Keeping this for the record');
     await expect(messages(first)).toHaveCount(3);
+    await send(first, 'Keeping this for the record');
+    await expect(messages(first)).toHaveCount(4);
   } finally {
     await second.close();
     await host.stop();

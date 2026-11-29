@@ -174,7 +174,7 @@ function newAsset(v: unknown): v is NewAsset {
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
   return newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && date(v.provenance.createdAt);
 }
-const messageMessage = `Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`;
+const messageLengthMessage = `Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`;
 const discussionIdentity = 'Invalid or reused discussion identity.';
 function messageText(v: unknown): v is string { return typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_MESSAGE_LENGTH; }
 function mentions(v: unknown, b: Board): v is string[] {
@@ -182,7 +182,7 @@ function mentions(v: unknown, b: Board): v is string[] {
 }
 function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
   if (!record(v) || !id(v.id)) throw new BoardError(discussionIdentity);
-  if (!messageText(v.text)) throw new BoardError(messageMessage);
+  if (!messageText(v.text)) throw new BoardError(messageLengthMessage);
   if (!mentions(v.mentions, b)) throw new BoardError('Mentions must name a participant on this board.');
 }
 function fullMessage(v: unknown, b: Board): v is Message {
@@ -480,14 +480,21 @@ export function diff(base: Board, local: Board): Command[] {
   }
   const natural = base.order.filter(v => ids.has(v)).concat(local.objects.filter(o => !base.objects.some(p => p.id === o.id)).map(o => o.id));
   if (!equal(natural, local.order)) commands.push({ type: 'order', order: clone(local.order), expected: base.orderRevision });
-  // Messages are only ever added, so new ones are all a draft holds; they come after the objects they start from.
+  // Messages are only ever added, so new ones are all a draft holds. A discussion starts while its object is
+  // still on the board: before the object's removal in the same draft, or after the object's creation.
   const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions) });
+  const early: Command[] = [], saved = new Set(base.objects.map(o => o.id));
   for (const discussion of local.discussions) {
     const previous = base.discussions.find(d => d.id === discussion.id), known = new Set(previous?.messages.map(m => m.id));
-    const added = discussion.messages.filter(m => !known.has(m.id));
-    if (!previous && added.length) commands.push({ type: 'discuss', discussion: { id: discussion.id, objectId: discussion.origin.objectId, message: draft(added.shift()!) } });
-    for (const message of added) commands.push({ type: 'reply', discussionId: discussion.id, message: draft(message) });
+    const added = discussion.messages.filter(m => !known.has(m.id)), objectId = discussion.origin.objectId;
+    // An object made and removed within one draft never reaches the board, so neither can its discussion.
+    if (!previous && !saved.has(objectId) && !ids.has(objectId)) continue;
+    const target = previous || saved.has(objectId) ? early : commands;
+    if (!previous && added.length) target.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(added.shift()!) } });
+    for (const message of added) target.push({ type: 'reply', discussionId: discussion.id, message: draft(message) });
   }
+  const firstChange = commands.findIndex(c => c.type !== 'asset');
+  commands.splice(firstChange < 0 ? commands.length : firstChange, 0, ...early);
   return commands;
 }
 /** The author of a message this browser has not saved yet: the host stamps the real one on save. */

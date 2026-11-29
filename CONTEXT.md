@@ -2,7 +2,7 @@
 
 FRAMES is a project-local whiteboard hosted on a Windows PC. The confirmed scope and domain vocabulary live in [docs/PRD.md](docs/PRD.md). Work is tracked on Kanvas; implementation tickets are linked in [the ticket index](docs/planning/frames-v1/index.md).
 
-Domain terms: a **board** is the persistent shared canvas; a **board object** is an addressable canvas item; an **artifact** is attached/generated content; a **collaborator** is a browser participant; an **agent task** is a request plus its attributed changes; an **agent session** is dedicated to one board/agent pair. Use the PRD glossary for the full vocabulary.
+Domain terms: a **board** is the persistent shared canvas; a **board object** is an addressable canvas item; an **artifact** is attached/generated content; a **collaborator** is a browser participant; an **agent task** is a request plus its attributed changes; an **agent session** is dedicated to one board/agent pair; a **discussion** is a conversation of attributed **messages** started from a board object, whose `@Name` **mentions** address participants. Use the PRD glossary for the full vocabulary.
 
 Production source is at the repository root: `src/domain` owns the semantic document and command/history rules, `src/server` owns project storage and the local host, and `src/client` adapts the board to React Flow. [README.md](README.md) documents setup and the `frames` Windows command. [docs/board-format.md](docs/board-format.md) defines the versioned `.frames/board.json` working document.
 

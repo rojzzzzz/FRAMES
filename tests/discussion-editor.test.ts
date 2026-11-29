@@ -43,3 +43,16 @@ it('shows a reply from another participant while its own reply is still a draft,
     expect(texts(authority)).toEqual(['Start', 'Remote reply', 'Draft reply']);
   } finally { editor.dispose(); }
 });
+
+it('keeps a discussion whose object is removed before the discussion is saved', async () => {
+  let authority = initial();
+  const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
+  try {
+    editor.discuss('note', 'Why remove this?');
+    editor.remove('note');
+    await editor.save();
+    expect(editor.getSnapshot().status).toBe('saved');
+    expect(authority.objects).toEqual([]);
+    expect(texts(authority)).toEqual(['Why remove this?']);
+  } finally { editor.dispose(); }
+});
