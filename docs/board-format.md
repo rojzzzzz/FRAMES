@@ -139,7 +139,7 @@ A `document` object shows a Markdown file on the canvas. `content.assetId` names
 "content": { "text": "findings.md", "assetId": "<sha256 of findings.md>", "images": { "figures/chart.png": "<sha256 of chart.png>" } }
 ```
 
-Every asset a document names must be registered on the board, the source as Markdown and each image as an image. The source is never rewritten: the canvas renders it as static text, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. Markup in the file shows as its text.
+Every asset a document names must be registered on the board, the source as Markdown and each image as an image. A document shows up to 500 images, each path up to 1,000 characters. The source is never rewritten: the canvas renders it as static text, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. Markup in the file shows as its text.
 
 ## Commands and history
 

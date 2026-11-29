@@ -458,12 +458,12 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         if (!previews.has(asset.id)) previews.set(asset.id, URL.createObjectURL(file));
         return asset;
       }));
-      const boardImages = Object.values(editor.getSnapshot().board.assets).filter(a => isImageType(a.mediaType)), shown = new Set<string>(), added: string[] = [];
+      const shown = new Set<string>(), added: string[] = [];
       const point = at ?? viewCenter(), step = (i: number) => ({ x: point.x + i * 32, y: point.y + i * 32 });
       for (const file of documents) {
         const [source, asset] = await Promise.all([file.text(), upload(file)]);
         rememberSource(asset.id, source);
-        const images = matchImages(source, uploaded, boardImages);
+        const images = matchImages(source, uploaded);
         for (const image of Object.values(images)) shown.add(image.id);
         const width = 560, height = 720, p = step(added.length);
         added.push(editor.addDocument(asset, images, { x: p.x - width / 2, y: p.y - height / 2, width, height }));

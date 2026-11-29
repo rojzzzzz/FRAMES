@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
-import type { BoardObject } from '../domain/board';
+import { portableName, type BoardObject } from '../domain/board';
 import { imagePaths, Markdown } from './markdown';
 
 /** Markdown sources already read, by asset: a document added in this browser shows before the host serves its file. */
 const sources = new Map<string, string>();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
 
-const fileName = (path: string) => { try { return decodeURI(path).split(/[\\/]/).pop()!; } catch { return path.split(/[\\/]/).pop()!; } };
-/** The images a Markdown text shows, matched by file name against the images given with it, then against the board's. */
-export function matchImages<T extends { name: string }>(source: string, given: T[], board: T[]): Record<string, T> {
+const fileName = (path: string) => { try { return portableName(decodeURI(path)); } catch { return portableName(path); } };
+/** The images a Markdown text shows, matched by file name against the images given with it. */
+export function matchImages<T extends { name: string }>(source: string, given: T[]): Record<string, T> {
   const matched: Record<string, T> = {};
   for (const path of imagePaths(source)) {
-    const name = fileName(path).toLowerCase(), image = given.find(i => i.name.toLowerCase() === name) ?? board.find(i => i.name.toLowerCase() === name);
+    const name = fileName(path).toLowerCase(), image = given.find(i => i.name.toLowerCase() === name);
     if (image) matched[path] = image;
   }
   return matched;
@@ -30,6 +30,6 @@ export function DocumentBody({ object, url }: { object: BoardObject; url: (asset
   }, [assetId, url]);
   return <article className="document-body nowheel" aria-label={object.content.text}>
     {source !== undefined ? <Markdown source={source} image={path => Object.hasOwn(images, path) ? url(images[path]) : undefined}/>
-      : <p className="document-status">{failed ? 'This document could not be read from the host.' : 'Opening…'}</p>}
+      : failed && <p className="document-status">This document could not be read from the host. Reload to try again.</p>}
   </article>;
 }

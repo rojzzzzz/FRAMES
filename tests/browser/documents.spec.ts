@@ -25,9 +25,9 @@ test('a Markdown document dropped with its image is read and downloaded byte for
     ]);
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await saved(page);
-    const saved1 = await board(page, host.url), documentObject = saved1.objects.find(o => o.id === id)!;
-    expect(saved1.objects.map(o => o.type)).toEqual(['document']);
-    const sourceAsset = saved1.assets[documentObject.content.assetId as string], images = documentObject.content.images as Record<string, string>;
+    const added = await board(page, host.url), documentObject = added.objects.find(o => o.id === id)!;
+    expect(added.objects.map(o => o.type)).toEqual(['document']);
+    const sourceAsset = added.assets[documentObject.content.assetId as string], images = documentObject.content.images as Record<string, string>;
     expect(sourceAsset).toMatchObject({ mediaType: 'text/markdown', name: 'battery.md' });
     expect(Object.keys(images)).toEqual(['figures/chart.png']);
     expect(await readFile(`${folder}/.frames/${sourceAsset.path}`)).toEqual(research);
@@ -42,7 +42,9 @@ test('a Markdown document dropped with its image is read and downloaded byte for
     expect(await other.evaluate(() => (window as { ran?: boolean }).ran)).toBeUndefined();
     const chart = doc.getByRole('img', { name: 'Capacity chart' });
     await expect(chart).toHaveJSProperty('complete', true);
-    expect(Buffer.from(await (await other.request.get(new URL(await chart.getAttribute('src') ?? '', host.url).href)).body())).toEqual(png);
+    const chartFile = await other.request.get(new URL(`${await chart.getAttribute('src')}?download`, host.url).href);
+    expect(chartFile.headers()['content-disposition']).toContain('filename="chart.png"');
+    expect(Buffer.from(await chartFile.body())).toEqual(png);
 
     const download = other.waitForEvent('download');
     await menuItem(other, doc, 'Download');

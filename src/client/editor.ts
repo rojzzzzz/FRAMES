@@ -174,9 +174,9 @@ export class Editor {
   addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
     const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString(), assets = { ...board.assets };
     for (const asset of [source, ...Object.values(images)]) assets[asset.id] ??= { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
-    const document = newObject(board, id, 'document', { ...geometry, rotation: 0 }, null);
-    document.content = { text: source.name, assetId: source.id, images: Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id])) };
-    this.changed({ ...board, assets, objects: [...board.objects, document], order: [...board.order, id] });
+    const created = newObject(board, id, 'document', { ...geometry, rotation: 0 }, null);
+    created.content = { text: source.name, assetId: source.id, images: Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id])) };
+    this.changed({ ...board, assets, objects: [...board.objects, created], order: [...board.order, id] });
     return id;
   }
   /** Pastes a copy as new objects moved by `offset`. Returns the new top-level objects and how many pictures were left out. */

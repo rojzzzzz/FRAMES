@@ -5,12 +5,12 @@ import { Fragment, memo, type CSSProperties, type ReactNode } from 'react';
  * shows as its text; links open only web and mail addresses, and images come only from `image`.
  */
 export const Markdown = memo(function Markdown({ source, image }: { source: string; image: (path: string) => string | undefined }) {
-  const document = parse(source);
-  const inline = (text: string) => inlines(text, { ...document, image });
-  const footnotes = [...document.footnotes.keys()];
+  const parsed = parse(source);
+  const inline = (text: string) => inlines(text, { ...parsed, image });
+  const footnotes = [...parsed.footnotes.keys()];
   return <>
-    {blocks(document.blocks, inline)}
-    {footnotes.length > 0 && <ol className="footnotes">{footnotes.map(label => <li key={label}>{inline(document.footnotes.get(label)!)}</li>)}</ol>}
+    {blocks(parsed.blocks, inline)}
+    {footnotes.length > 0 && <ol className="footnotes">{footnotes.map(label => <li key={label}>{inline(parsed.footnotes.get(label)!)}</li>)}</ol>}
   </>;
 });
 
