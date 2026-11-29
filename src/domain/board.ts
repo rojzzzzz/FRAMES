@@ -16,6 +16,8 @@ export function shapeKind(object: { content: { [key: string]: unknown } }): Shap
   const kind = object.content.shape;
   return (SHAPE_KINDS as readonly unknown[]).includes(kind) ? kind as ShapeKind : 'rounded';
 }
+export type StrokePoint = [x: number, y: number];
+export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
   id: string; type: string; content: { text: string; [key: string]: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
@@ -108,8 +110,17 @@ function geometry(v: unknown): v is Geometry {
     v.rotation >= 0 && v.rotation < 360;
 }
 function style(v: unknown): v is ObjectStyle { return record(v) && ['fill', 'stroke', 'color'].every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k])); }
+function strokePoints(v: unknown): v is StrokePoint[] {
+  return Array.isArray(v) && v.length >= 2 && v.length <= MAX_STROKE_POINTS && v.every(point =>
+    Array.isArray(point) && point.length === 2 && point.every(coordinate => typeof coordinate === 'number' && coordinate >= 0 && coordinate <= 1));
+}
 /** Whether `v` is a valid object to create, as a `create` command carries it. */
-export function isNewObject(v: unknown): v is NewObject { return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 && record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH && geometry(v.geometry) && style(v.style) && (v.parent === undefined || v.parent === null || id(v.parent)); }
+export function isNewObject(v: unknown): v is NewObject {
+  return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 &&
+    record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH &&
+    (v.type !== 'stroke' || strokePoints(v.content.points)) && geometry(v.geometry) && style(v.style) &&
+    (v.parent === undefined || v.parent === null || id(v.parent));
+}
 const handles = ['top', 'right', 'bottom', 'left'];
 function endpoint(v: unknown): v is Endpoint { return record(v) && id(v.objectId) && handles.includes(v.handle); }
 function ends(v: unknown): v is ConnectionEnds { return record(v) && endpoint(v.source) && endpoint(v.target) && v.source.objectId !== v.target.objectId; }

@@ -1,19 +1,20 @@
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind } from '../domain/board';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
+import { PEN_COLOR, PenDrawing, StrokeBody } from './pen';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
 type ObjectNode = Node<{ object: BoardObject; editing: boolean }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
-const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section' };
+const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section', stroke: 'Pen stroke' };
 /** What people call an object: a shape goes by its kind. */
 const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
@@ -79,7 +80,7 @@ function Rotate({ object }: { object: BoardObject }) {
 }
 const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
-const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : !['image', 'group'].includes(o.type);
+const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : !['image', 'group', 'stroke'].includes(o.type);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editor = useContext(Editing), startTyping = useContext(Typing), { object, editing } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
@@ -91,12 +92,14 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
   if (object.type === 'image') body = <img src={previews.get(assetId) ?? `/api/assets/${assetId}`} alt={object.content.text} draggable={false}/>;
+  else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
   else if (kind === 'table') body = <TableBody object={object} editing={editing}/>;
   else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
   const outlined = kind && kind !== 'table';
+  const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...outlined ? {} : { background: object.style.fill, borderColor: object.style.stroke } }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: object.style.color, ...hasBackground ? { background: object.style.fill, borderColor: object.style.stroke } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={object.style.fill} stroke={object.style.stroke} strokeWidth={1.5}/>}
       {body}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
@@ -242,7 +245,11 @@ function App({ editor }: { editor: Editor }) {
   const closeShapes = useCallback(() => setShapeOpen(false), []);
   const isSelecting = mode === 'select';
   const boardPointers = useRef(new Set<number>());
-  const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
+  const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null), drawingSurface = useRef<HTMLDivElement>(null);
+  const drawStroke = useCallback((geometry: Geometry, points: StrokePoint[]) => {
+    const stroke = newObject(editor.getSnapshot().board, crypto.randomUUID(), 'stroke', geometry, null);
+    editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', stroke: PEN_COLOR } });
+  }, [editor]);
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
@@ -406,6 +413,7 @@ function App({ editor }: { editor: Editor }) {
   function objectMenu(ids: string[], cell?: [number, number]) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
     const colourable = objects.filter(o => !['text', 'image', 'group'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
+    const strokesOnly = colourable.every(o => o.type === 'stroke');
     const run = (action: () => void) => () => { action(); setMenu(null); };
     /** Moves one layer, unless the neighbour it would pass is also being moved: selected objects keep their order among themselves. */
     const step = (id: string, direction: -1 | 1) => { const order = editor.getSnapshot().board.order; if (!ids.includes(order[order.indexOf(id) + direction])) editor.layer(id, direction); };
@@ -432,7 +440,8 @@ function App({ editor }: { editor: Editor }) {
         <MenuItem disabled={table.length < 2} onSelect={run(() => editCells(single, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
         <MenuItem disabled={table[0].length < 2} onSelect={run(() => editCells(single, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
-      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={FILLS} value={single?.style.fill} onSelect={fill => { for (const o of colourable) editor.update(o.id, 'style', { fill }); setMenu(null); }}/></>}
+      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']}
+        onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); setMenu(null); }}/></>}
       <Separator/>
       <MenuItem danger onSelect={run(() => remove(ids))}>Delete</MenuItem>
       {single && single.revision > 0 && <div className="object-attribution">
@@ -469,8 +478,9 @@ function App({ editor }: { editor: Editor }) {
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
-        className={mode === 'hand' ? 'hand-tool' : undefined} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
+      <ReactFlow<ObjectNode> ref={drawingSurface} nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+        className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
+        panActivationKeyCode={mode === 'pen' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
@@ -495,6 +505,7 @@ function App({ editor }: { editor: Editor }) {
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
         <Background color="#d5dbd2" gap={24}/>
+        {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} onDraw={drawStroke}/>}
         <Controls showInteractive={false} showFitView={false}>
           <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
         </Controls>
