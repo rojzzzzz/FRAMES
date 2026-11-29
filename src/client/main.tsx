@@ -252,6 +252,7 @@ async function imageSize(url: string) {
 }
 const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg']]));
 function App({ editor }: { editor: Editor }) {
+  const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
@@ -379,8 +380,18 @@ function App({ editor }: { editor: Editor }) {
     if (wrapped) return choose([wrapped]);
     if (live.length) return setNotice('Only objects in the same section or group can share a new section.');
     const point = viewCenter(), id = crypto.randomUUID();
-    editor.add(newObject(board, id, 'section', { x: point.x - 320, y: point.y - 210, width: 640, height: 420, rotation: 0 }, null), 0);
+    const geometry = { x: point.x - 320, y: point.y - 210, width: 640, height: 420, rotation: 0 };
+    editor.add(newObject(board, id, 'section', geometry, null), 0);
     choose([id]);
+    // Keep the title in view when the default frame is wider or taller than the canvas.
+    const canvas = surface.current?.getBoundingClientRect(), instance = flow.current;
+    if (!canvas || !instance) return;
+    const titleSpace = 36;
+    const titledFrame = { ...geometry, y: geometry.y - titleSpace, height: geometry.height + titleSpace };
+    const topLeft = instance.flowToScreenPosition(titledFrame);
+    if (topLeft.x < canvas.left || topLeft.y < canvas.top) {
+      void instance.fitBounds(titledFrame, { padding: '14%', duration: 180 });
+    }
   }
   async function addImage(file: File, at?: { x: number; y: number }) {
     const type = file.type || extensionTypes[file.name.split('.').pop()?.toLowerCase() ?? ''] || '';
@@ -484,7 +495,7 @@ function App({ editor }: { editor: Editor }) {
     </div></header>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
-    <section className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => { boardPointers.current.add(e.pointerId); }} onKeyDown={e => {
+    <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => { boardPointers.current.add(e.pointerId); }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
       if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
       if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
