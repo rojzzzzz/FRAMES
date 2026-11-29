@@ -139,7 +139,9 @@ A `document` object shows a Markdown file on the canvas. `content.assetId` names
 "content": { "text": "findings.md", "assetId": "<sha256 of findings.md>", "images": { "figures/chart.png": "<sha256 of chart.png>" } }
 ```
 
-Every asset a document names must be registered on the board, the source as Markdown and each image as an image. A document shows up to 500 images, each path up to 1,000 characters. The source is never rewritten: the canvas renders it as static text, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. Markup in the file shows as its text.
+Every asset a document names must be registered on the board, the source as Markdown and each image as an image. A document shows up to 500 images, each path up to 1,000 characters. The canvas renders Markdown as static content, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. HTML markup shows as text.
+
+Editing a document uploads its revised UTF-8 Markdown bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
 
 ## Commands and history
 

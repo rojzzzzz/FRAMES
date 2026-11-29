@@ -91,7 +91,8 @@ function Rotate({ object }: { object: BoardObject }) {
 }
 const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
-const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : hasEditableText(o);
+const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
+  : o.type === 'document' ? !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
@@ -103,7 +104,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
   if (object.type === 'image') body = <img src={assetUrl(assetId)} alt={object.content.text} draggable={false}/>;
-  else if (object.type === 'document') body = <DocumentBody object={object} url={assetUrl}/>;
+  else if (object.type === 'document') body = <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={upload}
+    onClose={() => startTyping(id => id === object.id ? null : id)}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
@@ -273,9 +275,16 @@ const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries
 /** The board file type of `file`, from its name when the browser does not know it (as for Markdown). */
 const fileType = (file: File) => Object.hasOwn(ASSET_TYPES, file.type) ? file.type : extensionTypes[file.name.split('.').pop()?.toLowerCase() ?? ''] ?? file.type;
 const addable = (file: File) => Object.hasOwn(ASSET_TYPES, fileType(file));
+async function upload(file: File): Promise<NewAsset> {
+  const response = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file, signal: AbortSignal.timeout(30000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be uploaded. Try again.`);
+  return body as NewAsset;
+}
 function App({ editor, me }: { editor: Editor; me: string }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
+  const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
   const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
@@ -443,12 +452,6 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       void instance.fitBounds(titledFrame, { padding: '14%', duration: 180 });
     }
   }
-  async function upload(file: File): Promise<NewAsset> {
-    const response = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be added. Try again.`);
-    return body as NewAsset;
-  }
   /** Adds images and Markdown documents. A document shows the images given with it that its text names; those are not placed again on their own. */
   async function addFiles(files: File[], at?: { x: number; y: number }) {
     try {
@@ -493,8 +496,10 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     }
   }
   /** Saves a board file with its original name and bytes, as the host serves it to every browser. */
-  function download(assetId: string) {
-    const link = document.createElement('a'); link.href = `/api/assets/${assetId}?download`; link.download = '';
+  function download(object: BoardObject) {
+    const link = document.createElement('a');
+    link.href = `/api/assets/${String(object.content.assetId)}${object.type === 'document' ? '' : '?download'}`;
+    link.download = object.type === 'document' ? object.content.text : '';
     document.body.append(link); link.click(); link.remove();
   }
   function remove(ids: string[]) { for (const id of ids) editor.remove(id); choose([]); }
@@ -530,7 +535,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
       {single && <><Separator/><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
-        {(single.type === 'document' || single.type === 'image') && <MenuItem onSelect={run(() => download(String(single.content.assetId)))}>Download</MenuItem>}</>}
+        {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.canDownloadDocument(single)}
+          onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
         {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}
         {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
@@ -579,7 +585,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
       {board.discussions.length > 0 && <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
-      <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
+      <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}

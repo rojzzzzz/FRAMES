@@ -1,4 +1,4 @@
-import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, overlay, parseBoard, setConnectionLocal, setLocal, subtree, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { mentionsIn } from './discussion';
@@ -20,6 +20,7 @@ export function newObject(board: Board, id: string, type: string, geometry: Geom
 }
 
 export type EditorState = { board: Board; status: 'saved' | 'unsaved' | 'saving' | 'error'; connected: boolean; error: string; conflict: boolean };
+type DocumentDraftStatus = 'editing' | 'unsaved' | 'saving' | 'error';
 export type Transport = (request: ChangeRequest) => Promise<Board>;
 const rejectedStatuses = new Set([400, 413, 415]);
 const retryMessage = 'The board could not be saved. Retry to save your changes.';
@@ -64,6 +65,7 @@ export class Editor {
   private resumeSaveAfterReconnect = false;
   private retry: { request: ChangeRequest; sent: Board } | undefined;
   private gestures = 0;
+  private documentDrafts = new Map<string, DocumentDraftStatus>();
   private transport: Transport;
   constructor(board: Board, transport: Transport = async request => {
     const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id }, body: JSON.stringify(request), signal: AbortSignal.timeout(10000) });
@@ -179,6 +181,32 @@ export class Editor {
     this.changed({ ...board, assets, objects: [...board.objects, created], order: [...board.order, id] });
     return id;
   }
+  documentDraft(id: string, status?: DocumentDraftStatus) {
+    if (this.documentDrafts.get(id) === status) return;
+    if (status) this.documentDrafts.set(id, status);
+    else this.documentDrafts.delete(id);
+    this.publish({ ...this.state });
+  }
+  get documentStatus() {
+    const statuses = [...this.documentDrafts.values()];
+    return statuses.includes('error') ? 'error' : statuses.includes('saving') ? 'saving' : statuses.includes('unsaved') ? 'unsaved' : 'saved';
+  }
+  canDownloadDocument(object: BoardObject) {
+    return this.documentDrafts.get(object.id) !== 'saving' && Object.hasOwn(this.base.assets, String(object.content.assetId));
+  }
+  get pendingReceipt() { return this.retry?.request.id; }
+  /** Replaces the source and registers its file in the same board save. */
+  updateDocument(original: BoardObject, source: NewAsset, pendingReceipt?: string) {
+    const board = this.state.board, current = board.objects.find(o => o.id === original.id);
+    const version = current && versionOf(current, 'assetId');
+    const acknowledged = pendingReceipt !== undefined && version !== undefined && board.history[version - 1]?.id === pendingReceipt;
+    if (!current || current.content.assetId !== original.content.assetId || (!acknowledged &&
+      (original.incarnation === 0 ? version !== current.incarnation : current.incarnation !== original.incarnation || version !== versionOf(original, 'assetId')))) {
+      throw new BoardError(`${DOCUMENT_CONFLICT} Copy your draft before discarding it.`, 409);
+    }
+    const asset = board.assets[source.id] ?? { ...source, path: assetPath(source), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } };
+    this.changed({ ...board, assets: { ...board.assets, [source.id]: asset }, objects: board.objects.map(o => o === current ? setLocal(o, 'assetId', source.id) : o) });
+  }
   /** Pastes a copy as new objects moved by `offset`. Returns the new top-level objects and how many pictures were left out. */
   paste(clip: Clip, offset: { x: number; y: number }): { roots: string[]; missing: number } {
     const board = this.state.board, { objects, connections, roots, missing } = pasteClip(board, clip, offset);
@@ -219,10 +247,12 @@ export class Editor {
     [order[index], order[destination]] = [order[destination], order[index]];
     this.changed({ ...this.state.board, order });
   }
-  hasUnsaved(): boolean { return !!this.retry || diff(this.base, this.state.board).length > 0; }
+  hasUnsaved(): boolean { return !!this.retry || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
     if (board.revision <= this.base.revision || this.gestures || this.running || this.retry || this.state.conflict) return true;
+    // Keep the editor mounted if a collaborator deletes its document while a draft is open.
+    if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
     const draft = diff(this.base, this.state.board).filter(c => c.type !== 'rename' || !nameProblem(board, c.participantId, c.name));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
@@ -271,7 +301,7 @@ export class Editor {
         }
       }
       if (this.state.status !== 'saved') {
-        this.publish({ ...this.state, status: this.hasUnsaved() ? 'unsaved' : 'saved', error: '', conflict: false });
+        this.publish({ ...this.state, status: diff(this.base, this.state.board).length ? 'unsaved' : 'saved', error: '', conflict: false });
       }
     };
     this.running = work().finally(() => {

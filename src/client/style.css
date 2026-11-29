@@ -78,6 +78,8 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .canvas-object.image img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
 .canvas-object.document { border-width: 1px; border-style: solid; border-radius: 8px; }
 .document-body { flex: 1; min-height: 0; overflow: auto; border-radius: inherit; padding: 20px 24px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.object-text.document-source { padding: 20px 24px; font: 14px/1.55 ui-monospace, Consolas, monospace; }
+.document-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
 .document-body > :first-child { margin-top: 0; }
 .document-body h1, .document-body h2, .document-body h3 { line-height: 1.25; margin: 1.2em 0 .5em; }
 .document-body h1 { font-size: 24px; } .document-body h2 { font-size: 19px; } .document-body h3 { font-size: 16px; }
