@@ -23,7 +23,9 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .board-tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; padding: 4px; gap: 2px; background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px #26382f1a; z-index: 20; }
 .board-tools button { border-color: transparent; width: clamp(32px, 10vw, 44px); height: 42px; padding: 0; }
 .board-tools button:is([aria-pressed="true"], [aria-expanded="true"]) { background: #e2eadf; border-color: var(--focus); }
-.hand-tool :is(.react-flow__node, .react-flow__edge, .react-flow__edge-textwrapper, .react-flow__handle) { pointer-events: none; }
+:is(.hand-tool, .pen-tool) :is(.react-flow__node, .react-flow__edge, .react-flow__edge-textwrapper, .react-flow__handle) { pointer-events: none; }
+.pen-tool .react-flow__pane { cursor: crosshair; touch-action: none; }
+.pen-preview { position: absolute; top: 0; left: 0; z-index: 4; overflow: visible; pointer-events: none; transform-origin: top left; }
 .canvas-object { position: relative; width: 100%; height: 100%; transform-origin: center center; display: flex; flex-direction: column; border: 1px solid transparent; border-radius: 12px; }
 .canvas-object.note { border-radius: 2px; border: 0; box-shadow: 0 3px 8px #26382f12; }
 .canvas-object.text { border-radius: 2px; }
@@ -85,6 +87,8 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; } }
 .canvas-object.shape { border: 0; background: transparent; }
 .shape-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.canvas-object.stroke { border: 0; border-radius: 0; }
+.stroke-outline { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .canvas-object.shape .object-text { position: relative; text-align: center; flex: none; field-sizing: content; max-height: 100%; margin-block: auto; overflow: hidden; }
 .canvas-object[data-shape="diamond"] .object-text, .canvas-object[data-shape="hexagon"] .object-text, .canvas-object[data-shape="parallelogram"] .object-text { padding-inline: 18%; }
 .canvas-object[data-shape="horizontal-cylinder"] .object-text { padding-right: 22%; }

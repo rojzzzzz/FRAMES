@@ -52,7 +52,7 @@ Unfamiliar fields are retained at the root and inside objects, content, geometry
 }
 ```
 
-Types are `note`, `text`, `shape`, `image`, `group` and `section`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields.
+Types are `note`, `text`, `shape`, `image`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields.
 
 Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
 
@@ -71,6 +71,10 @@ A `table` keeps its cells in `content.text` as a Markdown table whose first row 
 ```
 
 Inside a cell, `|` and `\` are escaped with `\` and a line break is written `<br>`. Text that is not a Markdown table, such as a table saved before cells existed, shows as the first cell of a two-by-two table and becomes a Markdown table on the next cell edit. Reading and writing live in `src/client/table.ts`.
+
+## Pen strokes
+
+A `stroke` object stores its freehand path in `content.points`, an ordered array of 2 to 8192 `[x, y]` pairs. Coordinates range from 0 to 1 relative to the object's unrotated box. The renderer draws a smooth vector curve in `style.stroke`. Pen strokes use empty `content.text` and retain their point data when moved, resized or copied.
 
 ## Groups and sections
 
