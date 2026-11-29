@@ -65,12 +65,20 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await page.keyboard.press('p');
     await expect(tool('Pen')).toHaveAttribute('aria-pressed', 'true');
     await tool('Stickers').click();
-    await expect(tool('Stickers')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tool('Stickers')).toHaveAttribute('aria-expanded', 'true');
+    const stickers = page.getByRole('menu', { name: 'Stickers' });
+    const stickerGrid = (await stickers.boundingBox())!;
+    expect(stickerGrid.x).toBeGreaterThanOrEqual(0);
+    expect(stickerGrid.x + stickerGrid.width).toBeLessThanOrEqual(320);
+    expect(stickerGrid.y + stickerGrid.height).toBeLessThan(bar.y);
+    await page.keyboard.press('Escape');
+    await expect(tool('Stickers')).toBeFocused();
     await tool('Pen').click();
     await page.keyboard.press('e');
-    await expect(tool('Stickers')).toHaveAttribute('aria-pressed', 'true');
+    await expect(stickers).toBeVisible();
 
     await page.keyboard.press('t');
+    await expect(stickers).toHaveCount(0);
     const text = page.getByRole('textbox', { name: 'Text text' });
     await expect(text).toBeFocused();
     await page.keyboard.type('vhtsnprei');

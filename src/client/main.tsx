@@ -13,7 +13,7 @@ import './style.css';
 
 type ObjectNode = Node<{ object: BoardObject; editing: boolean }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
-const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section' };
+const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', group: 'Group', section: 'Section', sticker: 'Sticker' };
 /** What people call an object: a shape goes by its kind. */
 const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
@@ -79,7 +79,7 @@ function Rotate({ object }: { object: BoardObject }) {
 }
 const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
-const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : !['image', 'group'].includes(o.type);
+const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : !['image', 'group', 'sticker'].includes(o.type);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editor = useContext(Editing), startTyping = useContext(Typing), { object, editing } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
@@ -91,6 +91,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
   if (object.type === 'image') body = <img src={previews.get(assetId) ?? `/api/assets/${assetId}`} alt={object.content.text} draggable={false}/>;
+  else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
   else if (kind === 'table') body = <TableBody object={object} editing={editing}/>;
   else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
@@ -149,11 +150,23 @@ const BOARD_TOOLS = [
   { id: 'image', label: 'Image', key: 'I' },
 ] as const;
 type BoardTool = typeof BOARD_TOOLS[number]['id'];
-type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'stickers'>;
+type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen'>;
+type BoardPicker = Extract<BoardTool, 'shape' | 'stickers'>;
 const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
 const MENU_COLUMNS = 5;
-/** The Shape tool: a grid of every kind, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
-function ShapeMenu({ open, onClose, onPick, trigger }: { open: boolean; onClose: () => void; onPick: (kind: ShapeKind) => void; trigger: ReactNode }) {
+const SHAPE_OPTIONS = SHAPE_PICKER.map(kind => ({
+  value: kind.id, name: kind.name, icon: <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>,
+}));
+const STICKER_PICKER = [
+  ['😀', 'Grinning face'], ['😂', 'Tears of joy'], ['😍', 'Heart eyes'], ['🤔', 'Thinking face'], ['😎', 'Sunglasses'],
+  ['👍', 'Thumbs up'], ['👏', 'Clapping hands'], ['🙌', 'Raised hands'], ['🎉', 'Party popper'], ['❤️', 'Red heart'],
+  ['⭐', 'Star'], ['🔥', 'Fire'], ['💡', 'Light bulb'], ['🚀', 'Rocket'], ['✅', 'Check mark'],
+].map(([emoji, name]) => ({ value: emoji, name, icon: <span className="picker-emoji">{emoji}</span> }));
+/** A toolbar picker grid, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
+function ToolPicker<T extends string>({ label, open, onClose, onPick, trigger, items }: {
+  label: string; open: boolean; onClose: () => void; onPick: (value: T) => void; trigger: ReactNode;
+  items: readonly { value: T; name: string; icon: ReactNode }[];
+}) {
   const tool = useRef<HTMLDivElement>(null);
   const restoreFocus = () => tool.current?.querySelector('button')?.focus();
   useEffect(() => {
@@ -170,15 +183,16 @@ function ShapeMenu({ open, onClose, onPick, trigger }: { open: boolean; onClose:
   }
   return <div ref={tool}>
     {trigger}
-    {open && <div className="shape-menu" role="menu" aria-label="Shapes" {...{ focusgroup: 'none' }} onKeyDown={keys}>
-      {SHAPE_PICKER.map((kind, i) => <button key={kind.id} role="menuitem" aria-label={kind.name} tabIndex={-1} autoFocus={i === 0} onClick={() => onPick(kind.id)}>
-        <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>
+    {open && <div className="tool-picker" role="menu" aria-label={label} {...{ focusgroup: 'none' }} onKeyDown={keys}>
+      {items.map(({ value, name, icon }, i) => <button key={value} type="button" role="menuitem" aria-label={name} tabIndex={-1} autoFocus={i === 0} onClick={() => { restoreFocus(); onPick(value); }}>
+        {icon}
       </button>)}
     </div>}
   </div>;
 }
-function BoardToolbar({ mode, shapeOpen, onTool, onCloseShapes, onPickShape }: {
-  mode: BoardMode; shapeOpen: boolean; onTool: (tool: BoardTool) => void; onCloseShapes: () => void; onPickShape: (kind: ShapeKind) => void;
+function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, onPickSticker }: {
+  mode: BoardMode; openPicker: BoardPicker | null; onTool: (tool: BoardTool) => void; onClosePicker: () => void;
+  onPickShape: (kind: ShapeKind) => void; onPickSticker: (emoji: string) => void;
 }) {
   const [tabTool, setTabTool] = useState<BoardTool>('select');
   function moveToolbarFocus(e: ReactKeyboardEvent<HTMLDivElement>) {
@@ -197,11 +211,14 @@ function BoardToolbar({ mode, shapeOpen, onTool, onCloseShapes, onPickShape }: {
   }
   return <div className="board-tools" role="toolbar" aria-label="Board tools" {...{ focusgroup: 'toolbar wrap' }} onKeyDown={moveToolbarFocus}>
     {BOARD_TOOLS.map(({ id, label, key }) => {
-      const isMode = id === 'select' || id === 'hand' || id === 'pen' || id === 'stickers';
+      const isMode = id === 'select' || id === 'hand' || id === 'pen';
+      const hasPicker = id === 'shape' || id === 'stickers';
       const trigger = <button key={id} type="button" data-board-tool={id} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={key}
-        aria-pressed={isMode ? mode === id : undefined} aria-haspopup={id === 'shape' ? 'menu' : undefined} aria-expanded={id === 'shape' ? shapeOpen : undefined}
+        aria-pressed={isMode ? mode === id : undefined} aria-haspopup={hasPicker ? 'menu' : undefined} aria-expanded={hasPicker ? openPicker === id : undefined}
         tabIndex={nativeToolbarFocus || tabTool === id ? 0 : -1} onFocus={() => setTabTool(id)} onClick={() => onTool(id)}><Icon name={id}/></button>;
-      return id === 'shape' ? <ShapeMenu key={id} trigger={trigger} open={shapeOpen} onClose={onCloseShapes} onPick={onPickShape}/> : trigger;
+      if (id === 'shape') return <ToolPicker key={id} label="Shapes" trigger={trigger} open={openPicker === id} onClose={onClosePicker} onPick={onPickShape} items={SHAPE_OPTIONS}/>;
+      if (id === 'stickers') return <ToolPicker key={id} label={label} trigger={trigger} open={openPicker === id} onClose={onClosePicker} onPick={onPickSticker} items={STICKER_PICKER}/>;
+      return trigger;
     })}
   </div>;
 }
@@ -238,8 +255,8 @@ function App({ editor }: { editor: Editor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
-  const [shapeOpen, setShapeOpen] = useState(false);
-  const closeShapes = useCallback(() => setShapeOpen(false), []);
+  const [openPicker, setOpenPicker] = useState<BoardPicker | null>(null);
+  const closePicker = useCallback(() => setOpenPicker(null), []);
   const isSelecting = mode === 'select';
   const boardPointers = useRef(new Set<number>());
   const flow = useRef<ReactFlowInstance<ObjectNode>>(null), picker = useRef<HTMLInputElement>(null);
@@ -254,13 +271,13 @@ function App({ editor }: { editor: Editor }) {
   }
   function runTool(id: BoardTool) {
     setMenu(null);
-    if (id === 'shape') {
-      setShapeOpen(open => !open);
+    if (id === 'shape' || id === 'stickers') {
+      setOpenPicker(open => open === id ? null : id);
       return;
     }
-    closeShapes();
+    closePicker();
     switch (id) {
-      case 'select': case 'hand': case 'pen': case 'stickers': setBoardMode(id); break;
+      case 'select': case 'hand': case 'pen': setBoardMode(id); break;
       case 'note': case 'text': setBoardMode('select'); add(id); break;
       case 'section': setBoardMode('select'); section(); break;
       case 'image': picker.current?.click(); break;
@@ -351,6 +368,12 @@ function App({ editor }: { editor: Editor }) {
       incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
     editor.add(next); choose([id]); startTyping(id);
   }
+  function addSticker(emoji: string) {
+    const point = viewCenter(), id = crypto.randomUUID(), size = 96, offset = board.objects.length % 5 * 22;
+    const geometry = { x: point.x - size / 2 + offset, y: point.y - size / 2 + offset, width: size, height: size, rotation: 0 };
+    editor.add({ ...newObject(board, id, 'sticker', geometry, null), content: { text: emoji } });
+    choose([id]); startTyping(null);
+  }
   function section() {
     const wrapped = live.length ? editor.group(live, 'section') : undefined;
     if (wrapped) return choose([wrapped]);
@@ -405,7 +428,7 @@ function App({ editor }: { editor: Editor }) {
   }
   function objectMenu(ids: string[], cell?: [number, number]) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
-    const colourable = objects.filter(o => !['text', 'image', 'group'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
+    const colourable = objects.filter(o => !['text', 'image', 'group', 'sticker'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
     const run = (action: () => void) => () => { action(); setMenu(null); };
     /** Moves one layer, unless the neighbour it would pass is also being moved: selected objects keep their order among themselves. */
     const step = (id: string, direction: -1 | 1) => { const order = editor.getSnapshot().board.order; if (!ids.includes(order[order.indexOf(id) + direction])) editor.layer(id, direction); };
@@ -499,8 +522,9 @@ function App({ editor }: { editor: Editor }) {
           <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
-      <BoardToolbar mode={mode} shapeOpen={shapeOpen} onTool={runTool} onCloseShapes={closeShapes}
-        onPickShape={kind => { closeShapes(); setBoardMode('select'); add('shape', kind); }}/>
+      <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
+        onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
+        onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>
       <input ref={picker} type="file" hidden accept={Object.keys(ASSET_TYPES).join(',')} onChange={e => {
         const file = e.target.files?.[0]; e.target.value = '';
         if (file) { setBoardMode('select'); void addImage(file); }

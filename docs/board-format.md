@@ -60,6 +60,8 @@ Object identities are stable across saves and restarts. `incarnation` identifies
 
 A `shape` object names its outline in `content.shape`: `rectangle`, `circle`, `pill`, `diamond`, `rounded`, `hexagon`, `parallelogram`, `cylinder`, `horizontal-cylinder`, `document`, `cloud`, `person` or `table`. The outline stretches to the object's width and height and uses its style's `fill` and `stroke`; `content.text` is its label. The list is `SHAPE_KINDS` in `src/domain/board.ts`. A shape without a kind, or with one this version does not know, draws as the rounded square shapes had before kinds existed and keeps its saved kind.
 
+A `sticker` stores its Unicode emoji sequence in `content.text`. The client renders that sequence as an emoji glyph sized to fit the object's geometry.
+
 A `table` keeps its cells in `content.text` as a Markdown table whose first row is the header:
 
 ```markdown
