@@ -1,4 +1,4 @@
-import { PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
+import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
 /** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
@@ -19,22 +19,14 @@ export function mentionsIn(text: string, participants: Record<string, Actor>): s
 }
 
 export type MessagePart = { text: string; mention?: string };
-/** What `actorId` was called when `message` was written: the name its text used to address them. */
-function nameWhenWritten(board: Pick<Board, 'participants' | 'history'>, actorId: string, message: Message): string {
-  if (message.authorId !== PENDING_AUTHOR) for (const entry of board.history) {
-    if (entry.timestamp <= message.createdAt) continue;
-    const renamed = entry.effects.find(e => e.target === 'participant' && e.participantId === actorId);
-    if (renamed && typeof renamed.before.value === 'string') return renamed.before.value;
-  }
-  return board.participants[actorId].name;
-}
 /** A message split into plain text and the mentions it saved, each shown with the person's current name. */
 export function messageParts(message: Message, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {
-  const written = message.mentions.filter(id => board.participants[id]).map(id => ({ ...board.participants[id], name: nameWhenWritten(board, id, message) }));
+  // A message may address someone by any name they have had, so each mentioned person is matched under all of them.
+  const addressable = message.mentions.filter(id => board.participants[id]).flatMap(id => namesOf(board, id).map(name => ({ ...board.participants[id], name })));
   const parts: MessagePart[] = [];
   let plain = '', i = 0;
   while (i < message.text.length) {
-    const actor = mentionAt(message.text, i, written);
+    const actor = mentionAt(message.text, i, addressable);
     if (!actor) { plain += message.text[i++]; continue; }
     if (plain) parts.push({ text: plain }); plain = '';
     parts.push({ text: `@${board.participants[actor.id].name}`, mention: actor.id }); i += actor.name.length + 1;

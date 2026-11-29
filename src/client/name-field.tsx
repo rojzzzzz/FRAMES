@@ -11,12 +11,12 @@ export function NameField({ board, me, onRename, onProblem }: { board: Board; me
     if (problem) { onProblem(problem); return; }
     onProblem(''); onRename(name); setDraft(null);
   }
-  if (draft === null) return <button className="your-name" aria-label="Your name" onClick={() => setDraft(current)}>{current || 'You'}</button>;
+  if (draft === null) return <button className="your-name" aria-label={`Your name: ${current || 'You'}`} onClick={() => setDraft(current)}>{current || 'You'}</button>;
   return <input className="your-name" aria-label="Your name" autoFocus value={draft} maxLength={MAX_NAME_LENGTH} aria-invalid={!!nameProblem(board, me, draft.trim())}
     onChange={e => setDraft(e.target.value)} onFocus={e => e.target.select()}
     onKeyDown={e => {
       if (e.key === 'Enter') { e.preventDefault(); commit(draft); }
       if (e.key === 'Escape') { e.preventDefault(); onProblem(''); setDraft(null); }
     }}
-    onBlur={() => { if (nameProblem(board, me, draft.trim())) { onProblem(''); setDraft(null); } else commit(draft); }}/>;
+    onBlur={() => { const problem = nameProblem(board, me, draft.trim()); if (problem && draft.trim() !== current) { onProblem(problem); setDraft(null); } else commit(draft); }}/>;
 }

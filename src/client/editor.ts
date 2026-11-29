@@ -1,4 +1,4 @@
-import { assetPath, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { mentionsIn } from './discussion';
@@ -195,8 +195,7 @@ export class Editor {
   }
   /** Changes the name others see for `participantId`, who may not have saved anything yet. */
   rename(participantId: string, name: string) {
-    const board = this.state.board;
-    this.changed({ ...board, participants: { ...board.participants, [participantId]: { ...(board.participants[participantId] ?? { id: participantId, kind: 'human' }), name } } });
+    this.changed({ ...this.state.board, participants: withName(this.state.board.participants, participantId, name) });
   }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {
@@ -214,7 +213,8 @@ export class Editor {
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
     if (board.revision <= this.base.revision || this.gestures || this.running || this.retry || this.state.conflict) return true;
-    const draft = diff(this.base, this.state.board);
+    // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
+    const draft = diff(this.base, this.state.board).filter(c => c.type !== 'rename' || !nameProblem(board, c.participantId, c.name));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
     this.base = board;
     this.publish({ ...this.state, board: draft.length ? overlay(board, draft) : board });

@@ -104,9 +104,21 @@ export const MAX_NAME_LENGTH = 40;
 /** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
 export function nameProblem(board: Pick<Board, 'participants'>, participantId: string, name: unknown): string | undefined {
   if (typeof name !== 'string' || !name.trim()) return 'Enter a name.';
-  if (name !== name.trim() || name.length > MAX_NAME_LENGTH || /[@\p{Cc}]/u.test(name)) return `Names have 1 to ${MAX_NAME_LENGTH} characters and no @.`;
+  if (name !== name.trim()) return 'Names cannot start or end with a space.';
+  if (name.length > MAX_NAME_LENGTH || /[@\p{Cc}]/u.test(name)) return `Names have up to ${MAX_NAME_LENGTH} characters and no @ or line breaks.`;
   const taken = Object.values(board.participants).some(p => p.id !== participantId && p.name.toLocaleLowerCase() === name.toLocaleLowerCase());
   return taken ? 'Someone on this board already has that name.' : undefined;
+}
+/** `participants` with `participantId` called `name`, adding them if they have not saved anything yet. */
+export const withName = (participants: Record<string, Actor>, participantId: string, name: string): Record<string, Actor> =>
+  ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, kind: 'human' }), name } });
+/** Every name a participant has had on this board, current first. */
+export function namesOf(board: Pick<Board, 'participants' | 'history'>, participantId: string): string[] {
+  const names = [board.participants[participantId]?.name ?? ''];
+  for (const entry of board.history) for (const e of entry.effects) {
+    if (e.target === 'participant' && e.participantId === participantId && typeof e.before.value === 'string' && !names.includes(e.before.value)) names.push(e.before.value);
+  }
+  return names.filter(Boolean);
 }
 export type ChangeRequest = { id: string; commands: Command[] };
 const MAX_TEXT_LENGTH = 200_000;
@@ -537,7 +549,7 @@ export function overlay(board: Board, commands: Command[]): Board {
       const origin = local.objects.find(o => o.id === c.discussion.objectId);
       local.discussions.push({ id: c.discussion.id, origin: { objectId: c.discussion.objectId, incarnation: origin?.incarnation ?? 0, type: origin?.type ?? 'object' },
         createdBy: PENDING_AUTHOR, createdAt: new Date().toISOString(), messages: [pendingMessage(c.discussion.message)] });
-    } else if (c.type === 'rename') local.participants[c.participantId] = { ...(local.participants[c.participantId] ?? { id: c.participantId, kind: 'human' }), name: c.name };
+    } else if (c.type === 'rename') local.participants = withName(local.participants, c.participantId, c.name);
     else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
     else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
   }
