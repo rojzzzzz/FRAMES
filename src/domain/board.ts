@@ -66,9 +66,9 @@ export type Asset = { id: string; mediaType: string; size: number; name: string;
 export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & Record<string, unknown>;
 export const assetPath = (asset: Pick<Asset, 'id' | 'mediaType'>) => `assets/${asset.id}.${ASSET_TYPES[asset.mediaType]}`;
 /** Identical bytes share a record and must agree on how those bytes are served. */
-export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset): Asset | undefined {
+export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, conflictStatus = 400): Asset | undefined {
   const existing = assets[asset.id];
-  if (existing && existing.mediaType !== asset.mediaType) throw new BoardError('These bytes are already on the board as a different file type.');
+  if (existing && existing.mediaType !== asset.mediaType) throw new BoardError('These bytes are already on the board as a different file type.', conflictStatus);
   return existing;
 }
 /** A message in a discussion. The authority stamps its author and time. */
@@ -432,7 +432,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
     } else if (command.type === 'asset') {
-      if (matchingAsset(next.assets, command.asset)) continue;
+      if (matchingAsset(next.assets, command.asset, 409)) continue;
       const { path: _, ...rest } = clone(command.asset);
       const asset: Asset = { ...rest, name: portableName(command.asset.name), path: assetPath(command.asset), provenance: { ...(record(rest.provenance) ? rest.provenance : {}), createdBy: actorId, createdAt: now } };
       entry.effects.push({ target: 'asset', assetId: asset.id, before: { exists: false }, after: { exists: true, value: clone(asset) }, beforeVersion: 0 });

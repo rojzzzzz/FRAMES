@@ -91,3 +91,24 @@ it('retries an unreachable-host request before saving edits made after the failu
     expect(requests[1]).toEqual(requests[0]); expect(requests[2].id).not.toBe(requests[0].id);
   } finally { editor.dispose(); }
 });
+
+it('keeps an HTML draft when a collaborator registers identical bytes as Markdown first', async () => {
+  let authority = initial();
+  const asset = { id: 'a'.repeat(64), mediaType: 'text/html', size: 12, name: 'report.html' };
+  const editor = new Editor(authority, async request => {
+    authority = applyRequest(authority, request, actor.id);
+    return clone(authority);
+  });
+  try {
+    editor.addDocument(asset, {}, { x: 100, y: 100, width: 240, height: 160 });
+    authority = applyRequest(authority, { id: 'remote-source', commands: [
+      { type: 'asset', asset: { ...asset, mediaType: 'text/markdown', name: 'report.md' } },
+    ] }, actor.id);
+    editor.receive(authority);
+    await editor.save();
+
+    expect(editor.getSnapshot()).toMatchObject({ status: 'error', conflict: true });
+    expect(editor.getSnapshot().board.assets[asset.id].mediaType).toBe('text/html');
+    expect(authority.objects.map(o => o.type)).toEqual(['note']);
+  } finally { editor.dispose(); }
+});

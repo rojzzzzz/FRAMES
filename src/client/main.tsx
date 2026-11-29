@@ -106,7 +106,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   let body;
   if (object.type === 'image') body = <img src={assetUrl(assetId)} alt={object.content.text} draggable={false}/>;
   else if (object.type === 'document') body = data.mediaType === HTML_TYPE
-    ? <HtmlDocumentBody name={object.content.text} assetId={assetId} ready={editor.canDownloadDocument(object)}/>
+    ? <HtmlDocumentBody name={object.content.text} assetId={assetId} ready={editor.hasSavedDocumentAsset(object)}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={upload} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
@@ -537,7 +537,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
       {single && <><Separator/><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
-        {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.canDownloadDocument(single)}
+        {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
           onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
         {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}

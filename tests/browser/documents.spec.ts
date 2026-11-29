@@ -1,4 +1,4 @@
-﻿import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, moveTo, node, resizeTo, saved } from './canvas';
@@ -240,6 +240,7 @@ test('a dropped HTML preview isolates the board while keeping the document card 
     '<script>document.body.dataset.scriptRan = "yes"</script>',
     '<style>h1 { background: url(/wb18-preview-probe/background); color: rgb(34, 51, 68); }</style>',
     '<img src="/wb18-preview-probe/picture" alt="External image">',
+    `<picture><img src="data:image/png;base64,${png.toString('base64')}" alt="Embedded image"></picture>`,
     '<a href="/wb18-preview-probe/link">A reference</a>',
   ].join('');
   try {
@@ -265,6 +266,7 @@ test('a dropped HTML preview isolates the board while keeping the document card 
     await expect(preview.getByText('A reference')).toBeVisible();
     await expect(preview.getByText('A reference')).not.toHaveAttribute('href');
     await expect(preview.getByRole('img', { name: 'External image' })).not.toHaveAttribute('src');
+    await expect(preview.getByRole('img', { name: 'Embedded image' })).toHaveJSProperty('naturalWidth', 1);
     expect(requests).toEqual([]);
 
     await moveTo(page, host.url, id, { x: geometry.x + 70 });

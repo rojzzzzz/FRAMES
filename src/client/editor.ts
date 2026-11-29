@@ -36,8 +36,9 @@ function references(command: Command): unknown[] {
 }
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'order') return effect.target === 'order';
-  // Registering an asset twice is harmless: the host keeps the first record.
-  if (command.type === 'asset') return false;
+  // The host deduplicates identical bytes when both registrations use the same media type.
+  if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
+    (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
   // Messages are only added, so other people's messages never conflict with a draft one; a name is only ever its owner's.
   if (command.type === 'discuss' || command.type === 'reply' || command.type === 'rename') return false;
@@ -194,7 +195,7 @@ export class Editor {
     const statuses = [...this.documentDrafts.values()];
     return statuses.includes('error') ? 'error' : statuses.includes('saving') ? 'saving' : statuses.includes('unsaved') ? 'unsaved' : 'saved';
   }
-  canDownloadDocument(object: BoardObject) {
+  hasSavedDocumentAsset(object: BoardObject) {
     return this.documentDrafts.get(object.id) !== 'saving' && Object.hasOwn(this.base.assets, String(object.content.assetId));
   }
   isDocumentVersionPending(object: BoardObject) {

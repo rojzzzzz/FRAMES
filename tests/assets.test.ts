@@ -75,7 +75,7 @@ it('serves a registered Markdown document unchanged for reading and as a downloa
 });
 
 it('registers an HTML document through the shared commands and serves the original as an attachment', async () => {
-  const source = new TextEncoder().encode('<h1>Agent report</h1>\r\n');
+  const source = new Uint8Array(Buffer.from('<meta charset="windows-1252"><h1>R\u00e9sum\u00e9</h1>\r\n', 'latin1'));
   const asset = await (await upload(source, 'text/html', 'report.html')).json();
   const url = `${origin}/api/assets/${asset.id}`;
   expect((await fetch(`${url}/preview`)).status).toBe(404);
@@ -92,7 +92,7 @@ it('registers an HTML document through the shared commands and serves the origin
   expect(new Uint8Array(await download.arrayBuffer())).toEqual(source);
   const preview = await fetch(`${url}/preview`);
   expect(preview.headers.get('content-security-policy')).toContain('sandbox');
-  expect(await preview.text()).toContain('<h1>Agent report</h1>');
+  expect(await preview.text()).toContain('<h1>R\u00e9sum\u00e9</h1>');
 
   const differentType = await upload(source, 'text/markdown', 'report.md');
   expect(differentType.status).toBe(400);

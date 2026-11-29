@@ -76,7 +76,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (!asset || (preview && asset.mediaType !== HTML_TYPE)) return reply(404, { error: 'Not found.' });
         const data = await readFile(asset.file);
         if (preview) {
-          const rendered = htmlPreview(new TextDecoder().decode(data));
+          const rendered = htmlPreview(data);
           response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(rendered),
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': htmlPreviewPolicy });
           return response.end(rendered);
