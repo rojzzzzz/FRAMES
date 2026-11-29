@@ -44,6 +44,16 @@ describe('versioned semantic document', () => {
       const broken = clone(board); damage(broken); expect(() => parseBoard(JSON.stringify(broken))).toThrow();
     }
   });
+  it('keeps legacy typography extensions when editing an unrelated color', () => {
+    let base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+    base.objects[0].style.textSize = 'large';
+    base.objects[0].style.textStyle = { vendor: 'handwritten' };
+    base = parseBoard(serializeBoard(base));
+    const local = clone(base);
+    local.objects[0] = setLocal(local.objects[0], 'style', { color: '#2f5f8f' });
+    const saved = applyRequest(base, { id: 'color', commands: diff(base, local) }, actor.id);
+    expect(saved.objects[0].style).toMatchObject({ color: '#2f5f8f', textSize: 'large', textStyle: { vendor: 'handwritten' } });
+  });
   it('diffs only semantic fields and keeps unknown fields out of client updates', () => {
     const base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
     const local = clone(base); local.objects[0] = setLocal(local.objects[0], 'geometry', { rotation: 30 });
