@@ -18,7 +18,7 @@ export function matchImages<T extends { name: string }>(source: string, given: T
   return matched;
 }
 
-type Draft = { original: BoardObject; initial: string; text: string; receipt?: string };
+type Draft = { original: BoardObject; initial: string; text: string; wasPending: boolean };
 type DocumentProps = {
   object: BoardObject; url: (assetId: string) => string; editing: boolean; editor: Editor;
   upload: (file: File) => Promise<NewAsset>; onClose: () => void;
@@ -44,7 +44,7 @@ export function DocumentBody({ object, url, editing, editor, upload, onClose }: 
   useEffect(() => {
     if (!editing || draft || source === undefined) return;
     const initial = source.replace(/\r\n?/g, '\n');
-    setDraft({ original: object, initial, text: initial, receipt: editor.pendingReceipt });
+    setDraft({ original: object, initial, text: initial, wasPending: editor.isDocumentVersionPending(object) });
   }, [editing, draft, editor, object, source]);
   const typing = !!draft && !uploading && (editing || !!error);
   useEffect(() => {
@@ -70,7 +70,7 @@ export function DocumentBody({ object, url, editing, editor, upload, onClose }: 
     try {
       const asset = await upload(new File([draft.text], draft.original.content.text, { type: MARKDOWN_TYPE }));
       rememberSource(asset.id, draft.text);
-      editor.updateDocument(draft.original, asset, draft.receipt);
+      editor.updateDocument(draft.original, asset, draft.wasPending);
       setDraft(undefined);
     } catch (cause) {
       setError({ message: cause instanceof Error ? cause.message : 'Could not save the Markdown file.', conflict: cause instanceof BoardError && cause.status === 409 });
