@@ -40,6 +40,8 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
       const participantId = token && browserToken.test(token) ? `browser-${digest(token)}` : undefined;
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId });
+      // The participant this browser saves as; it appears on the board after its first save.
+      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId });
       if (url.pathname === '/api/board' && request.method === 'GET') {
         if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {
           response.writeHead(204, { 'Cache-Control': 'no-store' });

@@ -31,7 +31,7 @@ export function DiscussionPanel({ board, objectId, name, onSend, onClose }: {
     <ol ref={list} className="discussion-messages">
       {messages.map(message => <li key={message.id}><article aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}>
         <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time></header>
-        <p>{messageParts(message, board.participants).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
+        <p>{messageParts(message, board).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
       </article></li>)}
     </ol>
     <Composer participants={board.participants} onSend={onSend} autoFocus={!messages.length}/>

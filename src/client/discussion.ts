@@ -1,4 +1,4 @@
-import { PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
+import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
 /** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
@@ -19,15 +19,17 @@ export function mentionsIn(text: string, participants: Record<string, Actor>): s
 }
 
 export type MessagePart = { text: string; mention?: string };
-/** A message split into plain text and the mentions it saved. */
-export function messageParts(message: Message, participants: Record<string, Actor>): MessagePart[] {
-  const actors = message.mentions.map(id => participants[id]).filter((a): a is Actor => !!a), parts: MessagePart[] = [];
+/** A message split into plain text and the mentions it saved, each shown with the person's current name. */
+export function messageParts(message: Message, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {
+  // A message may address someone by any name they have had, so each mentioned person is matched under all of them.
+  const addressable = message.mentions.filter(id => board.participants[id]).flatMap(id => namesOf(board, id).map(name => ({ ...board.participants[id], name })));
+  const parts: MessagePart[] = [];
   let plain = '', i = 0;
   while (i < message.text.length) {
-    const actor = mentionAt(message.text, i, actors);
+    const actor = mentionAt(message.text, i, addressable);
     if (!actor) { plain += message.text[i++]; continue; }
     if (plain) parts.push({ text: plain }); plain = '';
-    parts.push({ text: `@${actor.name}`, mention: actor.id }); i += actor.name.length + 1;
+    parts.push({ text: `@${board.participants[actor.id].name}`, mention: actor.id }); i += actor.name.length + 1;
   }
   if (plain) parts.push({ text: plain });
   return parts;

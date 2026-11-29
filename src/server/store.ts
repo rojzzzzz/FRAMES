@@ -38,6 +38,7 @@ export class ProjectStore {
   }
   read(): Board { return clone(this.current); }
   get boardId(): string { return this.current.id; }
+  get ownerId(): string { return this.current.ownerId; }
   get revision(): number { return this.current.revision; }
   /** Stores original image bytes by content hash. The board references them only after an `asset` command. */
   async addAsset(bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {
@@ -77,9 +78,9 @@ export class ProjectStore {
       const actorId = participantId ?? this.current.ownerId;
       let board = this.current;
       if (!Object.hasOwn(board.participants, actorId)) {
-        const names = new Set(Object.values(board.participants).map(actor => actor.name));
+        const names = new Set(Object.values(board.participants).map(actor => actor.name.toLocaleLowerCase()));
         let number = Object.keys(board.participants).length;
-        while (names.has(`Collaborator ${number}`)) number++;
+        while (names.has(`collaborator ${number}`)) number++;
         board = { ...board, participants: {
           ...board.participants, [actorId]: { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
         } };

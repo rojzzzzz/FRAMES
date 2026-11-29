@@ -13,6 +13,7 @@ import { TextFormatting, hasEditableText, textProperties } from './text-formatti
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { messageCount } from './discussion';
+import { NameField } from './name-field';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
@@ -264,7 +265,7 @@ async function imageSize(url: string) {
   return { width: Math.min(w.max, width * scale * grow), height: Math.min(h.max, height * scale * grow) };
 }
 const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg']]));
-function App({ editor }: { editor: Editor }) {
+function App({ editor, me }: { editor: Editor; me: string }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
@@ -543,6 +544,7 @@ function App({ editor }: { editor: Editor }) {
   }
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
+      <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
       {board.discussions.length > 0 && <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
       <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
@@ -616,6 +618,9 @@ function App({ editor }: { editor: Editor }) {
 }
 const root = createRoot(document.getElementById('root')!);
 root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong><span role="status">Opening…</span></header></main>);
-fetch('/api/board').then(async response => { if (!response.ok) throw new Error('Could not open the board. Check that the FRAMES host is running, then retry.'); return parseBoard(await response.text()); })
-  .then(board => root.render(<App editor={new Editor(board)}/>))
+const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
+Promise.all([
+  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
+  fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
+]).then(([board, me]) => root.render(<App editor={new Editor(board)} me={me}/>))
   .catch(error => root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong></header><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main>));
