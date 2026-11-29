@@ -66,6 +66,7 @@ export class Editor {
   private retry: { request: ChangeRequest; sent: Board } | undefined;
   private gestures = 0;
   private documentDrafts = new Map<string, DocumentDraftStatus>();
+  private savedDocumentVersions = new Map<string, number>();
   private transport: Transport;
   constructor(board: Board, transport: Transport = async request => {
     const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id }, body: JSON.stringify(request), signal: AbortSignal.timeout(10000) });
@@ -194,12 +195,14 @@ export class Editor {
   canDownloadDocument(object: BoardObject) {
     return this.documentDrafts.get(object.id) !== 'saving' && Object.hasOwn(this.base.assets, String(object.content.assetId));
   }
-  get pendingReceipt() { return this.retry?.request.id; }
+  isDocumentVersionPending(object: BoardObject) {
+    return this.base.objects.find(o => o.id === object.id)?.content.assetId !== object.content.assetId;
+  }
   /** Replaces the source and registers its file in the same board save. */
-  updateDocument(original: BoardObject, source: NewAsset, pendingReceipt?: string) {
+  updateDocument(original: BoardObject, source: NewAsset, wasPending: boolean) {
     const board = this.state.board, current = board.objects.find(o => o.id === original.id);
     const version = current && versionOf(current, 'assetId');
-    const acknowledged = pendingReceipt !== undefined && version !== undefined && board.history[version - 1]?.id === pendingReceipt;
+    const acknowledged = wasPending && current && version === this.savedDocumentVersions.get(current.id);
     if (!current || current.content.assetId !== original.content.assetId || (!acknowledged &&
       (original.incarnation === 0 ? version !== current.incarnation : current.incarnation !== original.incarnation || version !== versionOf(original, 'assetId')))) {
       throw new BoardError(`${DOCUMENT_CONFLICT} Copy your draft before discarding it.`, 409);
@@ -278,6 +281,12 @@ export class Editor {
         try {
           const confirmed = await this.transport(batch.request);
           const later = diff(batch.sent, this.state.board);
+          if (batch.request.commands.some(command => command.type === 'set' && command.field === 'assetId')) {
+            const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
+            if (receipt) for (const effect of receipt.effects) {
+              if (effect.target === 'field' && effect.field === 'assetId' && effect.objectId) this.savedDocumentVersions.set(effect.objectId, receipt.revision);
+            }
+          }
           this.retry = undefined;
           if (hasNewerChanges(later, confirmed, this.base.revision, batch.request.id)) {
             this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });

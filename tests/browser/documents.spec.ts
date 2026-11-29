@@ -180,9 +180,9 @@ test('a second Markdown draft can begin before the first save is confirmed', asy
     await doc.getByRole('heading', { name: 'Original' }).dblclick();
     await input.fill('# First draft\n');
     await input.press('Escape');
-    await committed;
     await doc.getByRole('heading', { name: 'First draft' }).dblclick();
     await input.fill('# Second draft\n');
+    await committed;
     confirm();
     await expect(page.getByRole('status')).toHaveText('Unsaved');
     await input.press('Escape');
