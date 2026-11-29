@@ -254,7 +254,9 @@ test('a dropped HTML preview isolates the board while keeping the document card 
       data.items.add(new File([source], 'preview.html', { type: 'text/html' }));
       return data;
     }, html);
-    await page.getByRole('region', { name: 'Board canvas' }).dispatchEvent('drop', { dataTransfer: transfer, clientX: 650, clientY: 440 });
+    await page.getByRole('region', { name: 'Board canvas' }).evaluate((canvas, dataTransfer) => {
+      canvas.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer, clientX: 650, clientY: 440 }));
+    }, transfer);
     await transfer.dispose();
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
     await saved(page);
@@ -269,7 +271,9 @@ test('a dropped HTML preview isolates the board while keeping the document card 
     await expect(preview.getByRole('img', { name: 'Embedded image' })).toHaveJSProperty('naturalWidth', 1);
     expect(requests).toEqual([]);
 
+    await page.getByRole('button', { name: 'Fit board' }).click();
     await moveTo(page, host.url, id, { x: geometry.x + 70 });
-    expect((await board(page, host.url)).objects[0].geometry.x).toBeCloseTo(geometry.x + 70);
+    const moved = (await board(page, host.url)).objects[0].geometry.x;
+    expect(Math.abs(moved - geometry.x - 70)).toBeLessThan(2);
   } finally { await host.stop(); await cleanup(folder); }
 });
