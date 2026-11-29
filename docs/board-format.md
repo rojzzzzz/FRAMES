@@ -24,7 +24,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `objects` | Addressable semantic board objects |
 | `order` | Object IDs, back to front; contains every active object exactly once |
 | `connections` | Connectors between objects, back to front |
-| `assets` | Original image and Markdown files the board references, keyed by content hash |
+| `assets` | Original image, Markdown, and HTML files the board references, keyed by content hash |
 | `discussions` | Conversations started from board objects; absent in boards saved before discussions existed |
 | `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
 | `history` | Ordered, attributed semantic changes |
@@ -129,19 +129,21 @@ An `image` object names its file in `content.assetId`. The file lives at `.frame
 }
 ```
 
-The ID is the SHA-256 of the bytes, so identical images share one file and an asset's identity never changes. `path` is relative to `.frames` and is derived from the ID and type; `name` keeps only the file name, never the folder it came from. Accepted types are PNG, JPEG, GIF, WebP and SVG images and Markdown (`text/markdown`, stored as `.md`), up to 25 MB.
+The ID is the SHA-256 of the bytes, so identical bytes share one asset record and its media type is fixed at registration. `path` is relative to `.frames` and is derived from the ID and type. `name` keeps only the file name. Accepted types are PNG, JPEG, GIF, WebP, SVG, Markdown (`text/markdown`, stored as `.md`), and HTML (`text/html`, stored as `.html`), up to 25 MB.
 
-`POST /api/assets` takes the raw bytes with the image's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`, stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board only through an `asset` command, usually in the same change that creates the image. The host checks that the file is present with the recorded size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset, sandboxed so an SVG or Markdown file cannot run as a page; Markdown is served as `text/markdown; charset=utf-8`. Adding `?download` asks the browser to save the file under its board `name`. Only registered assets are served, by ID, so these addresses never reach other host files.
+`POST /api/assets` accepts raw bytes with the file's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`. It stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board through an `asset` command, usually in the same change that creates the board object. The host verifies the file size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset with a sandbox policy. HTML source is served as an attachment. Adding `?download` sends the registered asset name in the attachment header.
 
-A `document` object shows a Markdown file on the canvas. `content.assetId` names the Markdown asset, `content.text` its file name, and `content.images` maps each image path as written in the Markdown to the image asset it shows:
+A `document` object has a source asset ID in `content.assetId` and its file name in `content.text`. The asset's media type selects the renderer. For Markdown, `content.images` maps each image path as written in the Markdown to the image asset it shows.
 
 ```json
 "content": { "text": "findings.md", "assetId": "<sha256 of findings.md>", "images": { "figures/chart.png": "<sha256 of chart.png>" } }
 ```
 
-Every asset a document names must be registered on the board, the source as Markdown and each image as an image. A document shows up to 500 images, each path up to 1,000 characters. The canvas renders Markdown as static content, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. HTML markup shows as text.
+Every asset a document names must be registered on the board. A Markdown document shows up to 500 images, each path up to 1,000 characters. The canvas renders Markdown as static content, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. HTML markup in Markdown shows as text.
 
-Editing a document uploads its revised UTF-8 Markdown bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
+HTML documents can omit `content.images` or use an empty map. The same `asset` and `create` commands work for browser uploads and future agent clients. `GET /api/assets/<id>/preview` serves a static projection of a registered UTF-8 HTML file for a sandboxed frame. The preview supports semantic HTML, embedded CSS, basic inline SVG, and embedded PNG, JPEG, GIF, and WebP images. Its policy blocks scripts, network loads, navigation links, and form submission. Download preserves the uploaded source.
+
+Editing a Markdown document uploads its revised UTF-8 bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
 
 ## Commands and history
 

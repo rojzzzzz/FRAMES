@@ -7,6 +7,13 @@ import { imagePaths, Markdown } from './markdown';
 const sources = new Map<string, string>();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
 
+export function HtmlDocumentBody({ name, assetId, ready }: { name: string; assetId: string; ready: boolean }) {
+  return <>
+    <div className="html-document-title" title={name}>{name}</div>
+    {ready && <iframe className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer" title={name} src={`/api/assets/${assetId}/preview`}/>}
+  </>;
+}
+
 const fileName = (path: string) => { try { return portableName(decodeURI(path)); } catch { return portableName(path); } };
 /** The images a Markdown text shows, matched by file name against the images given with it. */
 export function matchImages<T extends { name: string }>(source: string, given: T[]): Record<string, T> {

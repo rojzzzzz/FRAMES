@@ -41,7 +41,7 @@ it('stores uploaded image bytes unchanged and serves them by stable identity aft
   expect(new Uint8Array(await served.arrayBuffer())).toEqual(png);
 });
 it('rejects unsupported uploads and registrations for image files the host does not hold', async () => {
-  expect((await upload(new TextEncoder().encode('<script>'), 'text/html')).status).toBe(415);
+  expect((await upload(new TextEncoder().encode('<report>'), 'application/xml')).status).toBe(415);
   expect((await upload(new Uint8Array(0), 'image/png')).status).toBe(400);
   expect((await upload(new Uint8Array(25_000_001), 'image/png')).status).toBe(413);
   const missing = await save([{ type: 'asset', asset: { id: 'c'.repeat(64), mediaType: 'image/png', size: 4, name: 'gone.png' } }]);
@@ -72,4 +72,29 @@ it('serves a registered Markdown document unchanged for reading and as a downloa
   const download = await fetch(`${origin}/api/assets/${asset.id}?download`);
   expect(download.headers.get('content-disposition')).toBe(`attachment; filename="Findings 2026.md"; filename*=UTF-8''Findings%202026.md`);
   expect(new Uint8Array(await download.arrayBuffer())).toEqual(source);
+});
+
+it('registers an HTML document through the shared commands and serves the original as an attachment', async () => {
+  const source = new TextEncoder().encode('<h1>Agent report</h1>\r\n');
+  const asset = await (await upload(source, 'text/html', 'report.html')).json();
+  const url = `${origin}/api/assets/${asset.id}`;
+  expect((await fetch(`${url}/preview`)).status).toBe(404);
+
+  const saved = await save([
+    { type: 'asset', asset },
+    { type: 'create', object: { ...object('html-report', 'document'), content: { text: 'report.html', assetId: asset.id } } },
+  ]);
+  expect(saved.status).toBe(200);
+  expect((await saved.json()).assets[asset.id].path).toBe(`assets/${asset.id}.html`);
+  const download = await fetch(url);
+  expect(download.headers.get('content-type')).toBe('application/octet-stream');
+  expect(download.headers.get('content-disposition')).toContain('attachment');
+  expect(new Uint8Array(await download.arrayBuffer())).toEqual(source);
+  const preview = await fetch(`${url}/preview`);
+  expect(preview.headers.get('content-security-policy')).toContain('sandbox');
+  expect(await preview.text()).toContain('<h1>Agent report</h1>');
+
+  const differentType = await upload(source, 'text/markdown', 'report.md');
+  expect(differentType.status).toBe(400);
+  expect((await differentType.json()).error).toContain('different file type');
 });
