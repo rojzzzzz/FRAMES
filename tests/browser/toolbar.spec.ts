@@ -52,7 +52,7 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     const tool = (name: string) => toolbar.getByRole('button', { name, exact: true });
     await expect(toolbar.getByRole('button')).toHaveCount(9);
     expect(await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
-      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'Image']);
+      .toEqual(['Select', 'Hand', 'Text', 'Shape', 'Note', 'Pen', 'Section', 'Stickers', 'Image']);
     const bar = (await toolbar.boundingBox())!;
     expect(bar.x).toBeGreaterThanOrEqual(0);
     expect(bar.x + bar.width).toBeLessThanOrEqual(320);

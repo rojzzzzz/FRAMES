@@ -141,10 +141,10 @@ const BOARD_TOOLS = [
   { id: 'select', label: 'Select', key: 'V' },
   { id: 'hand', label: 'Hand', key: 'H' },
   { id: 'text', label: 'Text', key: 'T' },
-  { id: 'section', label: 'Section', key: 'S' },
+  { id: 'shape', label: 'Shape', key: 'R' },
   { id: 'note', label: 'Note', key: 'N' },
   { id: 'pen', label: 'Pen', key: 'P' },
-  { id: 'shape', label: 'Shape', key: 'R' },
+  { id: 'section', label: 'Section', key: 'S' },
   { id: 'stickers', label: 'Stickers', key: 'E' },
   { id: 'image', label: 'Image', key: 'I' },
 ] as const;
