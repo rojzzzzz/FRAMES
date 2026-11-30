@@ -18,7 +18,7 @@ import { DocumentBody, HtmlDocumentBody, matchImages, rememberSource } from './d
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; mediaType?: string }, 'boardObject'>;
+type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 /** What people call an object: a shape goes by its kind. */
@@ -106,7 +106,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   let body;
   if (object.type === 'image') body = <img src={assetUrl(assetId)} alt={object.content.text} draggable={false}/>;
   else if (object.type === 'document') body = data.mediaType === HTML_TYPE
-    ? <HtmlDocumentBody name={object.content.text} assetId={assetId} ready={editor.hasSavedDocumentAsset(object)}/>
+    ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
+        boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={upload} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
@@ -244,13 +245,13 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
   </div>;
 }
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-function nodesFor(board: Board, selected: string[], editing: string | null): ObjectNode[] {
+function nodesFor(board: Board, selected: string[], editing: string | null, me: string): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
     const messages = messageCount(board, o.id);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
+    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${nameOf(o)} ${o.content.text.slice(0, 70)}` });
   };
   board.order.forEach(visit);
@@ -602,7 +603,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}

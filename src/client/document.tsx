@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoardError, MARKDOWN_TYPE, portableName, type BoardObject, type NewAsset } from '../domain/board';
+import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app';
 import type { Editor } from './editor';
 import { imagePaths, Markdown } from './markdown';
 
@@ -7,10 +8,69 @@ import { imagePaths, Markdown } from './markdown';
 const sources = new Map<string, string>();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
 
-export function HtmlDocumentBody({ name, assetId, ready }: { name: string; assetId: string; ready: boolean }) {
+export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { object: BoardObject; assetId: string; boardId: string; me: string; ready: boolean }) {
+  const name = object.content.text;
+  const appUrl = `/api/html-apps/${object.id}/${object.incarnation}/${assetId}`;
+  const pendingKey = `frames-app-pending:${JSON.stringify([boardId, me, appUrl])}`;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const writes = useRef(Promise.resolve());
+  const pending = useRef<AppStorageSnapshot | undefined>(undefined);
+  const lastRevision = useRef(0);
+  const [running, setRunning] = useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const savePending = useCallback(() => {
+    writes.current = writes.current.then(async () => {
+      const snapshot = pending.current;
+      if (!snapshot) return;
+      try {
+        const response = await fetch(appUrl, { method: 'PUT', body: snapshot.entries, keepalive: true, headers: {
+          'X-Frames-Board': boardId, 'X-Frames-App-Revision': String(snapshot.revision), 'Content-Type': 'application/json',
+        } });
+        setStorageFailed(!response.ok);
+        if (!response.ok || pending.current !== snapshot) return;
+        pending.current = undefined;
+        try { sessionStorage.removeItem(pendingKey); } catch { /* The host has saved it. */ }
+      } catch { setStorageFailed(true); }
+    });
+    return writes.current;
+  }, [appUrl, boardId, pendingKey]);
+  useEffect(() => {
+    function saveState(event: MessageEvent) {
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow
+        || event.data?.type !== 'frames-html-storage' || typeof event.data.encoded !== 'string') return;
+      const entries = event.data.encoded;
+      if (entries.length > maxAppStorageBytes) return;
+      // Order snapshots across reloads and tabs, including requests left in flight by a previous page.
+      const revision = Math.max(lastRevision.current + 1, Math.floor((performance.timeOrigin + performance.now()) * 1024));
+      lastRevision.current = revision;
+      pending.current = { revision, entries };
+      try { sessionStorage.setItem(pendingKey, JSON.stringify(pending.current)); } catch { /* Keep the in-memory copy. */ }
+      void savePending();
+    }
+    window.addEventListener('message', saveState);
+    return () => window.removeEventListener('message', saveState);
+  }, [pendingKey, savePending]);
+  async function run() {
+    if (!pending.current) {
+      try { pending.current = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { /* No pending save. */ }
+    }
+    await savePending();
+    if (!pending.current) setRunning(true);
+  }
   return <>
-    <div className="html-document-title" title={name}>{name}</div>
-    {ready && <iframe className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer" title={name} src={`/api/assets/${assetId}/preview`}/>}
+    <div className="html-document-header">
+      <div className="html-document-title" title={name}>{name}</div>
+      {ready && <button type="button" className="html-document-run nodrag nopan" onClick={() => {
+        if (running) setRunning(false);
+        else void run();
+      }}>{running ? 'Stop' : 'Run'}</button>}
+    </div>
+    {storageFailed && <div className="document-error" role="alert">Couldn’t save app state.</div>}
+    {ready && (running
+      ? <iframe key="app" ref={frame} className="html-document-preview nodrag nopan nowheel" sandbox="allow-scripts allow-forms"
+          referrerPolicy="no-referrer" title={name} src={appUrl}/>
+      : <iframe key="preview" className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer"
+          title={name} src={`/api/assets/${assetId}/preview`}/>)}
   </>;
 }
 
