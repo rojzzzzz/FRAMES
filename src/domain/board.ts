@@ -11,11 +11,15 @@ export type ObjectStyle = { fill: string; stroke: string; color: string; [key: s
 const PAINT_FIELDS = ['fill', 'stroke', 'color'] as const;
 export const STROKE_PATTERNS = ['solid', 'dashed', 'dotted'] as const;
 export type StrokePattern = (typeof STROKE_PATTERNS)[number];
-const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'textAlign', 'textOpacity', 'strokePattern', 'strokeWidth'] as const;
+const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'textAlign', 'textOpacity', 'strokePattern', 'strokeWidth', 'fillTransparency'] as const;
 const STYLE_FIELDS = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS] as readonly string[];
 export function isStrokePattern(value: unknown): value is StrokePattern { return STROKE_PATTERNS.some(pattern => pattern === value); }
 export function isStrokeWidth(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 32;
+}
+/** How see-through an object's fill is: whole percent, 0 solid to 100 invisible. */
+export function isFillTransparency(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
 }
 const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
 export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
@@ -186,7 +190,8 @@ function stylePatch(v: unknown, current: ObjectStyle) {
     (!Object.hasOwn(v, 'textAlign') || isTextAlignment(v.textAlign)) &&
     (!Object.hasOwn(v, 'textOpacity') || isTextOpacity(v.textOpacity)) &&
     (!Object.hasOwn(v, 'strokePattern') || isStrokePattern(v.strokePattern)) &&
-    (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v.strokeWidth)) && style({ ...current, ...v });
+    (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v.strokeWidth)) &&
+    (!Object.hasOwn(v, 'fillTransparency') || isFillTransparency(v.fillTransparency)) && style({ ...current, ...v });
 }
 function strokePoints(v: unknown): v is StrokePoint[] {
   return Array.isArray(v) && v.length >= 2 && v.length <= MAX_STROKE_POINTS && v.every(point =>

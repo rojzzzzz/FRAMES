@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, HTML_TYPE, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, HTML_TYPE, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, OBJECT_DEFAULTS, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
-import { Choices, ContextMenu, MenuItem, Separator, Swatches } from './menu';
+import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance, type StrokeAppearance } from './pen';
@@ -120,8 +120,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: boardPaint(object.style.fill, 'fill'), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
-      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={boardPaint(object.style.fill, 'fill')} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
+      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(object.id); }}><Icon name="discussion"/>{messages}</button>}
@@ -131,6 +131,11 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   </>;
 }
 const nodeTypes = { boardObject: CanvasObject };
+/** An object's fill on the canvas, faded by its saved transparency. */
+function fillPaint(style: BoardObject['style']) {
+  const paint = boardPaint(style.fill, 'fill'), transparency = isFillTransparency(style.fillTransparency) ? style.fillTransparency : 0;
+  return transparency && paint !== 'transparent' ? `color-mix(in srgb, ${paint} ${100 - transparency}%, transparent)` : paint;
+}
 /** A table's cells: each takes text after a double-click on it, and Tab moves between them while typing. */
 function TableBody({ object, editing }: { object: BoardObject; editing: boolean }) {
   const editor = useContext(Editing), startTyping = useContext(Typing), grid = useRef<HTMLDivElement>(null), [active, setActive] = useState<[number, number]>([0, 0]);
@@ -564,7 +569,9 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         <MenuItem disabled={table[0].length < 2} onSelect={run(() => editCells(single, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
       {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']}
-        onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); setMenu(null); }}/></>}
+        onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); setMenu(null); }}/>
+        {!strokesOnly && <Slider label="Transparency" value={single && isFillTransparency(single.style.fillTransparency) ? single.style.fillTransparency : 0}
+          onChange={fillTransparency => { for (const o of colourable) if (o.type !== 'stroke') editor.update(o.id, 'style', { fillTransparency }); }}/>}</>}
       <Separator/>
       <MenuItem danger onSelect={run(() => remove(ids))}>Delete</MenuItem>
       {single && single.revision > 0 && <div className="object-attribution">

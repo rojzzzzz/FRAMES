@@ -40,6 +40,12 @@ export function Swatches({ label, colors, value, onSelect }: { label: string; co
     {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: color }} onClick={() => onSelect(color)}/>)}
   </div>;
 }
+/** A labelled percentage slider; arrow keys and dragging change it live. */
+export function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return <label className="menu-slider"><span>{label}</span>
+    <input type="range" min={0} max={100} step={1} value={value} aria-label={label} onChange={e => onChange(Number(e.currentTarget.value))}/>
+    <output>{value}%</output></label>;
+}
 export const Separator = () => <div className="menu-separator" role="separator"/>;
 /** A row of mutually exclusive text choices; the current one is checked. */
 export function Choices<T extends string>({ label, options, value, onSelect }: { label: string; options: [T, string][]; value: T; onSelect: (value: T) => void }) {
