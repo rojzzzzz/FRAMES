@@ -100,3 +100,33 @@ it('undoes and redoes a saved field change', () => {
   const redone = applyRequest(undone, { id: 'redo-field', commands: [], revert: undone.revision }, actor.id);
   expect(redone.objects[0].content.text).toBe('New text');
 });
+
+it('undoes multiple successive edits in reverse order and redoes them', () => {
+  const one = applyRequest(fresh(), { id: 'first', commands: [{ type: 'create', object: object('a') }] }, actor.id);
+  const two = applyRequest(one, { id: 'second', commands: [{ type: 'create', object: object('b') }] }, actor.id);
+  const undoTwo = applyRequest(two, { id: 'undo-second', commands: [], revert: two.revision, expectedRevision: two.revision }, actor.id);
+  const undoOne = applyRequest(undoTwo, { id: 'undo-first', commands: [], revert: one.revision, expectedRevision: undoTwo.revision }, actor.id);
+  expect(undoOne.objects).toHaveLength(0);
+  const redoOne = applyRequest(undoOne, { id: 'redo-first', commands: [], revert: undoOne.revision, expectedRevision: undoOne.revision }, actor.id);
+  const redoTwo = applyRequest(redoOne, { id: 'redo-second', commands: [], revert: undoTwo.revision, expectedRevision: redoOne.revision }, actor.id);
+  expect(redoTwo.order).toEqual(['a', 'b']);
+});
+
+it('rejects a stale parent change after restoring a legacy object', () => {
+  let board = applyRequest(fresh(), { id: 'legacy-create', commands: [{ type: 'create', object: object('legacy') }] }, actor.id);
+  delete board.objects[0].versions.parent;
+  const stale = { type: 'set' as const, objectId: 'legacy', field: 'parent' as const, value: null, expected: board.objects[0].incarnation, incarnation: board.objects[0].incarnation };
+  board = applyRequest(board, { id: 'legacy-delete', commands: [{ type: 'delete', objectId: 'legacy', expected: board.objects[0].revision, incarnation: board.objects[0].incarnation }] }, actor.id);
+  board = applyRequest(board, { id: 'legacy-restore', commands: [], revert: board.revision }, actor.id);
+  expect(() => applyRequest(board, { id: 'stale-parent', commands: [stale] }, actor.id)).toThrow('newer');
+});
+
+it('undoes an image while keeping its registered asset for redo', () => {
+  const asset = { id: 'b'.repeat(64), mediaType: 'image/png', size: 12, name: 'image.png' };
+  const image = { ...object('photo', 'image'), content: { text: 'image.png', assetId: asset.id } };
+  const created = applyRequest(fresh(), { id: 'add-photo', commands: [{ type: 'asset', asset }, { type: 'create', object: image }] }, actor.id);
+  const undone = applyRequest(created, { id: 'undo-photo', commands: [], revert: created.revision }, actor.id);
+  expect(undone.objects).toHaveLength(0); expect(undone.assets[asset.id]).toBeDefined();
+  const redone = applyRequest(undone, { id: 'redo-photo', commands: [], revert: undone.revision }, actor.id);
+  expect(redone.objects[0].content.assetId).toBe(asset.id);
+});

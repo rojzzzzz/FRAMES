@@ -173,6 +173,7 @@ const BOARD_TOOLS = [
   { id: 'shape', label: 'Shape', key: 'R' },
   { id: 'stickers', label: 'Stickers', key: 'E' },
   { id: 'file', label: 'File', key: 'F' },
+  { id: 'discussion', label: 'Discussion', key: 'D' },
 ] as const;
 type BoardTool = typeof BOARD_TOOLS[number]['id'];
 type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
@@ -331,6 +332,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       case 'note': setBoardMode('select'); add(id); break;
       case 'section': setBoardMode('select'); section(); break;
       case 'file': picker.current?.click(); break;
+      case 'discussion': setDiscussionView('list'); break;
     }
   }
   useEffect(() => {

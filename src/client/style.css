@@ -46,7 +46,9 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .edit-actions button { width: 42px; height: 34px; min-height: 34px; padding: 0; background: transparent; border-color: transparent; border-radius: 8px; }
 .edit-actions button:hover:not(:disabled) { background: #292b2e; }
 .board-tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; padding: 4px; gap: 2px; background: #1d1d20; color: #e2e2e3; border: 1px solid #2a2a2e; border-radius: 15px; box-shadow: 0 2px 4px #0005; z-index: 20; }
-.board-tools button { background: transparent; border-radius: 10px; border-color: transparent; width: clamp(32px, 10vw, 44px); height: 42px; padding: 0; }
+.board-tools button { background: transparent; border-radius: 10px; border-color: transparent; width: clamp(26px, 8.5vw, 42px); height: 42px; padding: 0; }
+.board-tools [data-board-tool="hand"], .board-tools [data-board-tool="file"] { box-shadow: 3px 0 0 -2px #3b3b3e; }
+.board-tools button:focus-visible, .edit-actions button:focus-visible { outline-color: #87caff; }
 .board-tools button:hover { background: #292b2e; }
 .board-tools button:is([aria-pressed="true"], [aria-expanded="true"]) { color: #63b8ff; background: #202e3c; border-color: transparent; }
 .board-tools .tool-picker { color: var(--ink); }
@@ -129,7 +131,7 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
   .app-header { gap: 14px; padding-inline: 16px; }
 }
 @media (max-width: 520px) {
-  .react-flow__controls.bottom { bottom: 60px; }
+  .react-flow__controls.bottom { bottom: 132px; }
 }
 @media (max-width: 480px) {
   .app-header { padding-inline: 12px; height: 62px; gap: 12px; }

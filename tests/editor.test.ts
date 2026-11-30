@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { Editor } from '../src/client/editor';
-import { applyRequest, clone, createBoard, type ChangeRequest } from '../src/domain/board';
+import { applyRequest, BoardError, clone, createBoard, type ChangeRequest } from '../src/domain/board';
 import { object } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
@@ -110,5 +110,50 @@ it('keeps an HTML draft when a collaborator registers identical bytes as Markdow
     expect(editor.getSnapshot()).toMatchObject({ status: 'error', conflict: true });
     expect(editor.getSnapshot().board.assets[asset.id].mediaType).toBe('text/html');
     expect(authority.objects.map(o => o.type)).toEqual(['note']);
+  } finally { editor.dispose(); }
+});
+
+it('retries a lost undo acknowledgement with the same receipt', async () => {
+  let authority = initial(), loseUndo = true; const ids: string[] = [];
+  const editor = new Editor(authority, async request => {
+    if (request.revert) ids.push(request.id);
+    authority = applyRequest(authority, request, actor.id);
+    if (request.revert && loseUndo) { loseUndo = false; throw new Error('Connection lost'); }
+    return clone(authority);
+  });
+  try {
+    editor.update('note', 'text', 'Changed'); await editor.save();
+    await editor.reverse('undo'); expect(editor.getSnapshot().status).toBe('error');
+    await editor.save(); expect(ids[1]).toBe(ids[0]);
+    expect(editor.getSnapshot().board.objects[0].content.text).toBe(initial().objects[0].content.text);
+    expect(editor.canRedo).toBe(true);
+  } finally { editor.dispose(); }
+});
+
+it('recovers from an undo rejected because another participant saved', async () => {
+  let authority = initial(); authority.participants.other = { id: 'other', name: 'Other', kind: 'human' };
+  const editor = new Editor(authority, async request => clone(authority = applyRequest(authority, request, actor.id)));
+  try {
+    editor.update('note', 'text', 'Mine'); await editor.save();
+    authority = applyRequest(authority, { id: 'remote', commands: [{ type: 'create', object: object('remote') }] }, 'other');
+    await editor.reverse('undo'); expect(editor.getSnapshot().conflict).toBe(false);
+    expect(editor.receive(authority)).toBe(true);
+    expect(editor.getSnapshot().status).toBe('saved'); expect(editor.getSnapshot().error).toBe('');
+    expect(editor.getSnapshot().board.objects).toHaveLength(2);
+    editor.update('note', 'text', 'Continue'); await editor.save();
+    expect(authority.objects[0].content.text).toBe('Continue');
+  } finally { editor.dispose(); }
+});
+
+it('does not retry a definitively rejected undo request', async () => {
+  let authority = initial(), attempts = 0;
+  const editor = new Editor(authority, async request => {
+    if (request.revert) { attempts++; throw new BoardError('Not allowed', 403); }
+    return clone(authority = applyRequest(authority, request, actor.id));
+  });
+  try {
+    editor.update('note', 'text', 'Change'); await editor.save();
+    await editor.reverse('undo'); expect(editor.getSnapshot().error).toBe('Not allowed');
+    await editor.save(); expect(attempts).toBe(1);
   } finally { editor.dispose(); }
 });

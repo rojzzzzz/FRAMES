@@ -50,9 +50,9 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     const tool = (name: string) => toolbar.getByRole('button', { name, exact: true });
-    await expect(toolbar.getByRole('button')).toHaveCount(9);
+    await expect(toolbar.getByRole('button')).toHaveCount(10);
     expect(await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
-      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File']);
+      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File', 'Discussion']);
     const bar = (await toolbar.boundingBox())!;
     expect(bar.x).toBeGreaterThanOrEqual(0);
     expect(bar.x + bar.width).toBeLessThanOrEqual(320);
@@ -176,5 +176,22 @@ test('the edit bar deletes a selection and can undo and redo it', async ({ page 
     await expect(page.locator('.react-flow__node')).toHaveCount(0);
     await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
     await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('zoom and fit remain clickable above the edit bar on a narrow screen', async ({ page }) => {
+  const folder = await project('Narrow controls '), host = await startHost(folder);
+  try {
+    await page.setViewportSize({ width: 320, height: 720 }); await page.goto(host.url); await saved(page);
+    const actions = page.getByRole('toolbar', { name: 'Edit actions' });
+    const fit = page.getByRole('button', { name: 'Fit board' });
+    const bar = (await actions.boundingBox())!, control = (await fit.boundingBox())!;
+    expect(control.y + control.height).toBeLessThanOrEqual(bar.y);
+    await fit.click({ trial: true });
+    await page.getByRole('button', { name: 'Zoom in', exact: false }).click({ trial: true });
   } finally { await host.stop(); await cleanup(folder); }
 });
