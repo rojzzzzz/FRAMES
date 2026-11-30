@@ -167,6 +167,8 @@ The authority validates all preconditions before applying a batch. If any field 
 
 Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field, asset, discussion, message and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
 
+Human undo and redo submit a `revert` revision with the current `expectedRevision` and an empty command list. The authority reverses a participant's own compatible history entry and records the result as a new attributed entry with `reverts` naming the reversed revision. Later entries must be paired reversals by that participant; a concurrent board change rejects the request rather than replacing newer work. Restored objects and connectors retain their identity and receive fresh field revisions; immutable assets stay registered. The browser keeps its undo and redo stacks for the current session. Discussion, message and participant changes are not reversible through these controls.
+
 Batch atomicity keeps each human save together. The proof's selective conflict and undo behavior remains the basis for later agent-specific operations.
 
 ## Browser collaboration

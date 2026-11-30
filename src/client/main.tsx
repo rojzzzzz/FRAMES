@@ -30,7 +30,7 @@ const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position
 const previews = new Map<string, string>();
 /** Where this browser reads an asset: its local copy while the host may not hold it yet, else the board's address. */
 const assetUrl = (assetId: string) => previews.get(assetId) ?? `/api/assets/${assetId}`;
-type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate';
+type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo';
 function Icon({ name }: { name: IconName }) {
   const paths = {
     discussion: <path d="M4 5h16v11H9l-5 4z"/>,
@@ -43,7 +43,7 @@ function Icon({ name }: { name: IconName }) {
     shape: <rect x="4" y="4" width="16" height="16" rx="3"/>,
     image: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M15.5 8.5h.01"/></>,
     file: <><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></>,
-    section: <><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18"/></>,
+    section: <path d="M9 3 7 21M17 3l-2 18M4 9h16M3 15h16"/>,
     group: <><rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 3"/><rect x="7" y="7" width="5" height="5"/><rect x="12" y="12" width="5" height="5"/></>,
     ungroup: <><rect x="3" y="3" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></>,
     fit: <><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></>,
@@ -51,6 +51,8 @@ function Icon({ name }: { name: IconName }) {
     delete: <><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></>,
     forward: <><path d="m12 3 6 4-6 4-6-4zM4 12l8 5 8-5M4 17l8 5 8-5"/></>,
     backward: <><path d="m12 13 6 4-6 4-6-4zM4 7l8 5 8-5M4 2l8 5 8-5"/></>,
+    undo: <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>,
+    redo: <path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/>,
     rotate: <><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></>
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
@@ -165,12 +167,13 @@ const BOARD_TOOLS = [
   { id: 'select', label: 'Select', key: 'V' },
   { id: 'hand', label: 'Hand', key: 'H' },
   { id: 'text', label: 'Text', key: 'T' },
-  { id: 'shape', label: 'Shape', key: 'R' },
+  { id: 'section', label: 'Section', key: 'S' },
   { id: 'note', label: 'Note', key: 'N' },
   { id: 'pen', label: 'Pen', key: 'P' },
-  { id: 'section', label: 'Section', key: 'S' },
+  { id: 'shape', label: 'Shape', key: 'R' },
   { id: 'stickers', label: 'Stickers', key: 'E' },
   { id: 'file', label: 'File', key: 'F' },
+  { id: 'discussion', label: 'Discussion', key: 'D' },
 ] as const;
 type BoardTool = typeof BOARD_TOOLS[number]['id'];
 type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
@@ -329,6 +332,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       case 'note': setBoardMode('select'); add(id); break;
       case 'section': setBoardMode('select'); section(); break;
       case 'file': picker.current?.click(); break;
+      case 'discussion': setDiscussionView('list'); break;
     }
   }
   useEffect(() => {
@@ -651,6 +655,13 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       {isSelecting && textObject && !openPicker && (textObject.type === 'text'
         ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
         : <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
+      <div className="edit-actions" role="toolbar" aria-label="Edit actions">
+        <button type="button" aria-label="Undo" title="Undo" disabled={!editor.canUndo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('undo'); }}><Icon name="undo"/></button>
+        <button type="button" aria-label="Redo" title="Redo" disabled={!editor.canRedo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('redo'); }}><Icon name="redo"/></button>
+        <button type="button" aria-label="Delete" title="Delete" disabled={!live.length && !edge} onClick={() => {
+          if (live.length) remove(live); else if (edge) { editor.disconnect(edge); selectEdge(null); }
+        }}><Icon name="delete"/></button>
+      </div>
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
         onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>
