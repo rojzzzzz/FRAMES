@@ -132,11 +132,41 @@ test('a browser without enforced Connection Allowlist only shows the availabilit
     const { id } = (await board(page, host.url)).objects[0];
     const card = node(page, id), app = card.frameLocator('iframe');
     await card.getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(app.getByText(/requires a browser with Connection Allowlist/)).toBeVisible();
+    await expect(app.getByText(/open the board in an up-to-date browser/)).toBeVisible();
     await expect(app.getByText('Counter preview')).toHaveCount(0);
     await card.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(app.getByText('Counter preview')).toBeVisible();
   } finally {
+    await host.stop();
+    await cleanup(folder);
+  }
+});
+
+test('reloading during a burst of app writes restores the latest state', async ({ page }) => {
+  const folder = await project('Pending HTML app storage '), host = await startHost(folder);
+  let resume!: () => void;
+  const release = new Promise<void>(resolve => { resume = resolve; });
+  try {
+    await page.goto(host.url);
+    await upload(page, 'counter.html', counter);
+    const { id } = (await board(page, host.url)).objects[0];
+    const card = node(page, id), app = card.frameLocator('iframe');
+    await card.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(app.getByRole('button', { name: 'Count: 0' })).toBeVisible();
+    await page.route('**/api/html-apps/**', async route => {
+      await release;
+      await route.continue().catch(() => {});
+    }, { times: 1 });
+    const firstWrite = page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/api/html-apps/'));
+    await app.getByRole('button', { name: 'Count: 0' }).click({ clickCount: 2 });
+    await expect(app.getByRole('button', { name: 'Count: 2' })).toBeVisible();
+    await firstWrite;
+    await page.reload();
+    await card.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(app.getByRole('button', { name: 'Count: 2' })).toBeVisible();
+    resume();
+  } finally {
+    resume();
     await host.stop();
     await cleanup(folder);
   }

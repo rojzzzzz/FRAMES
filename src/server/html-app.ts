@@ -2,9 +2,8 @@
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BoardError } from '../domain/board.ts';
+import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app.ts';
 import { decodeHtml } from './html-preview.ts';
-
-export const maxAppStorageBytes = 48 * 1024;
 export const htmlAppHeaders = {
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -70,7 +69,7 @@ const bootstrap = String.raw`
 
 export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string): string {
   const parameters = JSON.stringify([decodeHtml(bytes), JSON.parse(state), boardOrigin, maxAppStorageBytes]).replaceAll('<', '\\u003c');
-  return `<!doctype html><meta charset="utf-8"><p>Running HTML apps requires a browser with Connection Allowlist support.</p>
+  return `<!doctype html><meta charset="utf-8"><p>To run this app, open the board in an up-to-date browser such as Edge or Chrome.</p>
 <script>(([source, initialState, boardOrigin, limit]) => {${bootstrap}})(${parameters})</script>`;
 }
 
@@ -80,28 +79,44 @@ function storageFile({ project, boardId, participantId, objectId, incarnation, a
   return join(project, '.frames', 'app-storage', participantId, card + '.json');
 }
 
-export async function readAppStorage(scope: StorageScope): Promise<string> {
-  return readFile(storageFile(scope), 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return '[]';
+async function readSnapshot(file: string): Promise<AppStorageSnapshot | undefined> {
+  return readFile(file, 'utf8').then(text => JSON.parse(text) as AppStorageSnapshot).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
     throw error;
   });
 }
 
-export async function writeAppStorage(scope: StorageScope, body: Buffer) {
-  const state: unknown = JSON.parse(body.toString('utf8'));
-  if (!Array.isArray(state) || !state.every(entry => Array.isArray(entry) && entry.length === 2
+export async function readAppStorage(scope: StorageScope): Promise<string> {
+  return (await readSnapshot(storageFile(scope)))?.entries ?? '[]';
+}
+
+const pendingWrites = new Map<string, Promise<void>>();
+export async function writeAppStorage(scope: StorageScope, revision: number, body: Buffer) {
+  const entries = body.toString('utf8');
+  const state: unknown = JSON.parse(entries);
+  if (!Number.isSafeInteger(revision) || revision <= 0 || !Array.isArray(state) || !state.every(entry => Array.isArray(entry) && entry.length === 2
     && typeof entry[0] === 'string' && typeof entry[1] === 'string')) {
     throw new BoardError('Invalid HTML app storage.');
   }
-  const file = storageFile(scope), folder = join(file, '..');
-  await mkdir(folder, { recursive: true });
-  const temporary = join(folder, randomUUID() + '.tmp');
+  const file = storageFile(scope);
+  const previous = pendingWrites.get(file);
+  const operation = (previous?.catch(() => {}) ?? Promise.resolve()).then(async () => {
+    const saved = await readSnapshot(file);
+    if (saved && saved.revision >= revision) return;
+    const folder = join(file, '..'), temporary = join(folder, randomUUID() + '.tmp');
+    await mkdir(folder, { recursive: true });
+    try {
+      await writeFile(temporary, JSON.stringify({ revision, entries }), { flag: 'wx', flush: true });
+      await rename(temporary, file);
+    } catch (error) {
+      await unlink(temporary).catch(() => {});
+      throw error;
+    }
+  });
+  pendingWrites.set(file, operation);
   try {
-    await writeFile(temporary, body, { flag: 'wx', flush: true });
-    await rename(temporary, file);
-  } catch (error) {
-    await unlink(temporary).catch(() => {});
-    throw error;
+    await operation;
+  } finally {
+    if (pendingWrites.get(file) === operation) pendingWrites.delete(file);
   }
 }
-

@@ -4,7 +4,8 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BoardError, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain/board.ts';
-import { htmlApp, htmlAppHeaders, maxAppStorageBytes, readAppStorage, writeAppStorage } from './html-app.ts';
+import { maxAppStorageBytes } from '../domain/html-app.ts';
+import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 
@@ -86,7 +87,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           if (request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
           const body = await readBody(request, maxAppStorageBytes);
           if (!body) return reply(413, { error: 'This card reached its storage limit.' });
-          await writeAppStorage(scope, body);
+          await writeAppStorage(scope, Number(request.headers['x-frames-app-revision']), body);
           response.writeHead(204, { 'Cache-Control': 'no-store' });
           return response.end();
         }
