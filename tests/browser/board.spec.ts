@@ -13,6 +13,7 @@ async function drag(page: Page, x: number, y: number, dx: number, dy: number) { 
 async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
   await page.getByRole('button', { name: type, exact: true }).click();
   if (type === 'Shape') await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
+  if (type === 'Text') await drag(page, 540, 260, 240, 120);
   const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!;
   await selected.getByRole('textbox', { name: `${type} text`, exact: true }).fill(text); return id;
 }
