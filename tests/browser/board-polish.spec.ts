@@ -96,6 +96,8 @@ test('drawing a text box sets its bounds and the side panel formats it across a 
     await expect(text).toHaveCSS('color', 'rgb(78, 112, 235)');
     await expect(text).toHaveCSS('text-align', 'center');
     await expect(text).toHaveCSS('opacity', '0.7');
+    await expect(text).toHaveCSS('padding-top', '18px');
+    await expect(text).toHaveCSS('padding-left', '12px');
   } finally { await host.stop(); await cleanup(folder); }
 });
 

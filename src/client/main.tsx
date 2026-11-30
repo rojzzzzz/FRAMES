@@ -118,7 +118,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style), ...hasBackground ? { background: boardPaint(object.style.fill, 'fill'), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: boardPaint(object.style.fill, 'fill'), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={boardPaint(object.style.fill, 'fill')} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
@@ -649,7 +649,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       {mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle}
         onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
       {isSelecting && textObject && !openPicker && (textObject.type === 'text'
-        ? <TextBoxFormatting style={textObject.style} onChange={style => editor.update(textObject.id, 'style', style)}/>
+        ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
         : <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}

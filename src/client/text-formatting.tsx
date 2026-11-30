@@ -11,7 +11,7 @@ export function hasEditableText(object: BoardObject) {
   return !['image', 'document', 'group', 'stroke', 'sticker'].includes(object.type);
 }
 
-export function textProperties({ textStyle, textSize, textAlign, textOpacity }: ObjectStyle): CSSProperties {
+export function textProperties({ textStyle, textSize, textAlign, textOpacity }: ObjectStyle, boxHeight?: number): CSSProperties {
   const formatted = isTextStyle(textStyle) && textStyle !== 'default';
   return {
     '--text-size': isTextSize(textSize) ? `${textSize}px` : undefined,
@@ -19,6 +19,7 @@ export function textProperties({ textStyle, textSize, textAlign, textOpacity }: 
     '--text-slant': formatted ? (textStyle.includes('italic') ? 'italic' : 'normal') : undefined,
     '--text-align': isTextAlignment(textAlign) ? textAlign : undefined,
     '--text-opacity': isTextOpacity(textOpacity) ? textOpacity / 100 : undefined,
+    '--text-box-height': boxHeight === undefined ? undefined : `${boxHeight}px`,
   } as CSSProperties;
 }
 
@@ -31,11 +32,13 @@ const presets = [['Small', 'S', 16], ['Medium', 'M', 24], ['Large', 'L', 32], ['
 const typefaces = ['regular', 'bold', 'italic', 'bold-italic'] as const;
 const alignmentLabels = { left: 'Left', center: 'Center', right: 'Right', justify: 'Justify' };
 
-export function TextBoxFormatting({ style, onChange }: { style: ObjectStyle; onChange: (style: Partial<ObjectStyle>) => void }) {
+export function TextBoxFormatting({ style, editing = false, onChange }: {
+  style: ObjectStyle; editing?: boolean; onChange: (style: Partial<ObjectStyle>) => void;
+}) {
   const { color, textSize, textStyle, textAlign, textOpacity } = style;
   const size = isTextSize(textSize) ? textSize : 24;
   const sizeOptions = [...new Set([...sizes, ...presets.map(([, , value]) => value), size])].sort((a, b) => a - b);
-  return <div className="text-formatting-panel" role="group" aria-label="Text formatting">
+  return <div className={`text-formatting-panel${editing ? ' is-editing' : ''}`} role="group" aria-label="Text formatting">
     <div className="text-formatting-options" role="group" aria-label="Color">
       {colors.map(([name, value]) => <button key={value} type="button" aria-label={name} title={name} aria-pressed={color.toLowerCase() === value}
         onClick={() => onChange({ color: value })}><span className="text-color-chip" style={{ backgroundColor: boardPaint(value, 'ink') }}/></button>)}
@@ -53,10 +56,10 @@ export function TextBoxFormatting({ style, onChange }: { style: ObjectStyle; onC
         {sizeOptions.map(option => <option key={option} value={option}>{option}</option>)}
       </select>
     </div>
-    <div className="text-formatting-options text-formatting-row" role="group" aria-label="Style">
+    <div className="text-formatting-options text-formatting-row text-formatting-styles" role="group" aria-label="Style">
       {typefaces.map(option => <button key={option} type="button" aria-label={styleLabels[option]} title={styleLabels[option]}
         aria-pressed={option === (textStyle === 'default' || !isTextStyle(textStyle) ? 'regular' : textStyle)}
-        style={{ fontWeight: option.includes('bold') ? 700 : 400, fontStyle: option.includes('italic') ? 'italic' : 'normal' }}
+        style={textProperties({ ...style, textStyle: option })}
         onClick={() => onChange({ textStyle: option })}>Aa</button>)}
     </div>
     <div className="text-formatting-options text-formatting-row" role="group" aria-label="Alignment">
