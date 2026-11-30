@@ -3,7 +3,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BoardError, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain/board.ts';
+import { BoardError, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain/board.ts';
+import { maxAppStorageBytes } from '../domain/html-app.ts';
+import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
+import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
@@ -68,13 +71,44 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'file')); } catch { /* Keep the default name. */ }
         return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), name));
       }
-      const assetMatch = url.pathname.match(/^\/api\/assets\/([0-9a-f]{64})$/);
+      const appMatch = url.pathname.match(/^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})$/);
+      if (appMatch) {
+        const [, objectId, incarnation, assetId] = appMatch;
+        const asset = store.htmlCardAsset(objectId, incarnation, assetId);
+        if (!asset || !participantId) return reply(404, { error: 'Not found.' });
+        const scope = { project: store.project, boardId: store.boardId, participantId, objectId, incarnation: asset.incarnation, assetId };
+        if (request.method === 'GET') {
+          const [source, state] = await Promise.all([readFile(asset.file), readAppStorage(scope)]);
+          const rendered = htmlApp(source, state, origin);
+          response.writeHead(200, { ...htmlAppHeaders, 'Content-Length': Buffer.byteLength(rendered) });
+          return response.end(rendered);
+        }
+        if (request.method === 'PUT') {
+          if (request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
+          const body = await readBody(request, maxAppStorageBytes);
+          if (!body) return reply(413, { error: 'This card reached its storage limit.' });
+          await writeAppStorage(scope, Number(request.headers['x-frames-app-revision']), body);
+          response.writeHead(204, { 'Cache-Control': 'no-store' });
+          return response.end();
+        }
+      }
+      const assetMatch = url.pathname.match(/^\/api\/assets\/([0-9a-f]{64})(\/preview)?$/);
       if (assetMatch && request.method === 'GET') {
         const asset = store.registeredAsset(assetMatch[1]);
-        if (!asset) return reply(404, { error: 'Not found.' });
+        const preview = Boolean(assetMatch[2]);
+        if (!asset || (preview && asset.mediaType !== HTML_TYPE)) return reply(404, { error: 'Not found.' });
         const data = await readFile(asset.file);
-        const headers: Record<string, string | number> = { 'Content-Type': asset.mediaType === MARKDOWN_TYPE ? `${MARKDOWN_TYPE}; charset=utf-8` : asset.mediaType, 'Content-Length': data.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+        if (preview) {
+          const rendered = htmlPreview(data);
+          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(rendered),
+            'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': htmlPreviewPolicy });
+          return response.end(rendered);
+        }
+        const contentType = asset.mediaType === HTML_TYPE ? 'application/octet-stream'
+          : asset.mediaType === MARKDOWN_TYPE ? `${MARKDOWN_TYPE}; charset=utf-8` : asset.mediaType;
+        const headers: Record<string, string | number> = { 'Content-Type': contentType, 'Content-Length': data.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
         if (url.searchParams.has('download')) headers['Content-Disposition'] = attachment(asset.name);
+        else if (asset.mediaType === HTML_TYPE) headers['Content-Disposition'] = 'attachment';
         response.writeHead(200, headers);
         return response.end(data);
       }

@@ -1,10 +1,78 @@
-import { useEffect, useState } from 'react';
-import { portableName, type BoardObject } from '../domain/board';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BoardError, MARKDOWN_TYPE, portableName, type BoardObject, type NewAsset } from '../domain/board';
+import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app';
+import type { Editor } from './editor';
 import { imagePaths, Markdown } from './markdown';
 
 /** Markdown sources already read, by asset: a document added in this browser shows before the host serves its file. */
 const sources = new Map<string, string>();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
+
+export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { object: BoardObject; assetId: string; boardId: string; me: string; ready: boolean }) {
+  const name = object.content.text;
+  const appUrl = `/api/html-apps/${object.id}/${object.incarnation}/${assetId}`;
+  const pendingKey = `frames-app-pending:${JSON.stringify([boardId, me, appUrl])}`;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const writes = useRef(Promise.resolve());
+  const pending = useRef<AppStorageSnapshot | undefined>(undefined);
+  const lastRevision = useRef(0);
+  const [running, setRunning] = useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const savePending = useCallback(() => {
+    writes.current = writes.current.then(async () => {
+      const snapshot = pending.current;
+      if (!snapshot) return;
+      try {
+        const response = await fetch(appUrl, { method: 'PUT', body: snapshot.entries, keepalive: true, headers: {
+          'X-Frames-Board': boardId, 'X-Frames-App-Revision': String(snapshot.revision), 'Content-Type': 'application/json',
+        } });
+        setStorageFailed(!response.ok);
+        if (!response.ok || pending.current !== snapshot) return;
+        pending.current = undefined;
+        try { sessionStorage.removeItem(pendingKey); } catch { /* The host has saved it. */ }
+      } catch { setStorageFailed(true); }
+    });
+    return writes.current;
+  }, [appUrl, boardId, pendingKey]);
+  useEffect(() => {
+    function saveState(event: MessageEvent) {
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow
+        || event.data?.type !== 'frames-html-storage' || typeof event.data.encoded !== 'string') return;
+      const entries = event.data.encoded;
+      if (entries.length > maxAppStorageBytes) return;
+      // Order snapshots across reloads and tabs, including requests left in flight by a previous page.
+      const revision = Math.max(lastRevision.current + 1, Math.floor((performance.timeOrigin + performance.now()) * 1024));
+      lastRevision.current = revision;
+      pending.current = { revision, entries };
+      try { sessionStorage.setItem(pendingKey, JSON.stringify(pending.current)); } catch { /* Keep the in-memory copy. */ }
+      void savePending();
+    }
+    window.addEventListener('message', saveState);
+    return () => window.removeEventListener('message', saveState);
+  }, [pendingKey, savePending]);
+  async function run() {
+    if (!pending.current) {
+      try { pending.current = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { /* No pending save. */ }
+    }
+    await savePending();
+    if (!pending.current) setRunning(true);
+  }
+  return <>
+    <div className="html-document-header">
+      <div className="html-document-title" title={name}>{name}</div>
+      {ready && <button type="button" className="html-document-run nodrag nopan" onClick={() => {
+        if (running) setRunning(false);
+        else void run();
+      }}>{running ? 'Stop' : 'Run'}</button>}
+    </div>
+    {storageFailed && <div className="document-error" role="alert">Couldn’t save app state.</div>}
+    {ready && (running
+      ? <iframe key="app" ref={frame} className="html-document-preview nodrag nopan nowheel" sandbox="allow-scripts allow-forms"
+          referrerPolicy="no-referrer" title={name} src={appUrl}/>
+      : <iframe key="preview" className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer"
+          title={name} src={`/api/assets/${assetId}/preview`}/>)}
+  </>;
+}
 
 const fileName = (path: string) => { try { return portableName(decodeURI(path)); } catch { return portableName(path); } };
 /** The images a Markdown text shows, matched by file name against the images given with it. */
@@ -17,19 +85,81 @@ export function matchImages<T extends { name: string }>(source: string, given: T
   return matched;
 }
 
-/** A Markdown document read from its file on the host, scrolling inside its box. */
-export function DocumentBody({ object, url }: { object: BoardObject; url: (assetId: string) => string }) {
+type Draft = { original: BoardObject; initial: string; text: string; wasPending: boolean };
+type DocumentProps = {
+  object: BoardObject; url: (assetId: string) => string; editing: boolean; editor: Editor;
+  upload: (file: File) => Promise<NewAsset>; onClose: () => void;
+};
+
+/** Renders the current asset or opens its source in the same document box. */
+export function DocumentBody({ object, url, editing, editor, upload, onClose }: DocumentProps) {
   const assetId = String(object.content.assetId), images = (object.content.images ?? {}) as Record<string, string>;
-  const [source, setSource] = useState(() => sources.get(assetId)), [failed, setFailed] = useState(false);
+  const [load, setLoad] = useState<{ id: string; source?: string }>();
+  const source = sources.get(assetId) ?? (load?.id === assetId ? load.source : undefined);
+  const [draft, setDraft] = useState<Draft>(), [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<{ message: string; conflict: boolean }>();
+  const pending = useRef(false), input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (sources.has(assetId)) { setSource(sources.get(assetId)); return; }
+    if (sources.has(assetId)) return;
     const controller = new AbortController();
     fetch(url(assetId), { signal: controller.signal }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.text(); })
-      .then(text => { sources.set(assetId, text); setSource(text); setFailed(false); }, () => { if (!controller.signal.aborted) setFailed(true); });
+      .then(text => { sources.set(assetId, text); setLoad({ id: assetId, source: text }); },
+        () => { if (!controller.signal.aborted) setLoad({ id: assetId }); });
     return () => controller.abort();
   }, [assetId, url]);
+
+  useEffect(() => {
+    if (!editing || draft || source === undefined) return;
+    const initial = source.replace(/\r\n?/g, '\n');
+    setDraft({ original: object, initial, text: initial, wasPending: editor.isDocumentVersionPending(object) });
+  }, [editing, draft, editor, object, source]);
+  const typing = !!draft && !uploading && (editing || !!error);
+  useEffect(() => {
+    if (typing && input.current && !error) {
+      const field = input.current;
+      field.focus(); field.setSelectionRange(field.value.length, field.value.length);
+    }
+  }, [typing, error]);
+  const draftStatus = error ? 'error' : uploading ? 'saving' : draft ? draft.text !== draft.initial ? 'unsaved' : 'editing' : undefined;
+  useEffect(() => {
+    editor.documentDraft(object.id, draftStatus);
+  }, [editor, object.id, draftStatus]);
+  useEffect(() => () => editor.documentDraft(object.id), [editor, object.id]);
+
+  async function finish() {
+    if (!draft || pending.current) return;
+    onClose();
+    if (draft.text === draft.initial) {
+      setDraft(undefined); setError(undefined); return;
+    }
+    pending.current = true;
+    setUploading(true); setError(undefined);
+    try {
+      const asset = await upload(new File([draft.text], draft.original.content.text, { type: MARKDOWN_TYPE }));
+      rememberSource(asset.id, draft.text);
+      editor.updateDocument(draft.original, asset, draft.wasPending);
+      setDraft(undefined);
+    } catch (cause) {
+      setError({ message: cause instanceof Error ? cause.message : 'Could not save the Markdown file.', conflict: cause instanceof BoardError && cause.status === 409 });
+    } finally {
+      pending.current = false;
+      setUploading(false);
+    }
+  }
+
+  if (typing) return <>
+    <textarea ref={input} className="object-text document-source is-editing nodrag nopan nowheel" aria-label="Markdown source" spellCheck={false}
+      value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} onBlur={() => { if (!error) void finish(); }}
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }}/>
+    {error && <div className="document-error nodrag nopan">
+      <span role="alert">{error.message}</span>
+      {!error.conflict && <button onClick={() => void finish()}>Retry</button>}
+      <button onClick={() => { onClose(); setDraft(undefined); setError(undefined); }}>Discard draft</button>
+    </div>}
+  </>;
+  const rendered = uploading ? draft?.text : source;
   return <article className="document-body nowheel" aria-label={object.content.text}>
-    {source !== undefined ? <Markdown source={source} image={path => Object.hasOwn(images, path) ? url(images[path]) : undefined}/>
-      : failed && <p className="document-status">This document could not be read from the host. Reload to try again.</p>}
+    {rendered !== undefined ? <Markdown source={rendered} image={path => Object.hasOwn(images, path) ? url(images[path]) : undefined}/>
+      : load?.id === assetId && <p className="document-status">This document could not be read from the host. Reload to try again.</p>}
   </article>;
 }

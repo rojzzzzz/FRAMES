@@ -6,11 +6,12 @@ export const OBJECT_SIZE_LIMITS = {
 } as const;
 export const TEXT_STYLES = ['default', 'regular', 'bold', 'italic', 'bold-italic'] as const;
 export type TextStyle = (typeof TEXT_STYLES)[number];
+export const TEXT_ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const;
 export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
 const PAINT_FIELDS = ['fill', 'stroke', 'color'] as const;
 export const STROKE_PATTERNS = ['solid', 'dashed', 'dotted'] as const;
 export type StrokePattern = (typeof STROKE_PATTERNS)[number];
-const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'strokePattern', 'strokeWidth', 'fillTransparency'] as const;
+const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'textAlign', 'textOpacity', 'strokePattern', 'strokeWidth', 'fillTransparency'] as const;
 const STYLE_FIELDS = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS] as readonly string[];
 export function isStrokePattern(value: unknown): value is StrokePattern { return STROKE_PATTERNS.some(pattern => pattern === value); }
 export function isStrokeWidth(value: unknown): value is number {
@@ -22,11 +23,15 @@ export function isFillTransparency(value: unknown): value is number {
 }
 const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
 export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
+export function isTextAlignment(value: unknown): value is (typeof TEXT_ALIGNMENTS)[number] { return TEXT_ALIGNMENTS.some(option => option === value); }
+export function isTextOpacity(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+}
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
-export type Field = 'text' | 'geometry' | 'style' | 'parent';
-export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent'] as const;
+export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId'] as const;
+export type Field = (typeof OBJECT_FIELDS)[number];
 export const CONTAINER_TYPES = ['group', 'section'];
 /** Outlines a `shape` object can take, named in its `content.shape`. */
 export const SHAPE_KINDS = ['rectangle', 'circle', 'pill', 'diamond', 'rounded', 'hexagon', 'parallelogram', 'cylinder', 'horizontal-cylinder', 'document', 'cloud', 'person', 'table'] as const;
@@ -41,7 +46,7 @@ export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
   id: string; type: string; content: { text: string; [key: string]: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
-  versions: Record<Exclude<Field, 'parent'>, number> & Record<string, number>;
+  versions: Record<'text' | 'geometry' | 'style', number> & Record<string, number>;
   provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; [key: string]: unknown };
   [key: string]: unknown;
 };
@@ -58,14 +63,23 @@ export type Connection = {
   [key: string]: unknown;
 };
 export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'> & Record<string, unknown>;
-export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'text/markdown': 'md' };
 export const MARKDOWN_TYPE = 'text/markdown';
+export const HTML_TYPE = 'text/html';
+export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', [MARKDOWN_TYPE]: 'md', [HTML_TYPE]: 'html' };
+export const DOCUMENT_CONFLICT = 'This document has newer changes.';
 export const isImageType = (mediaType: string) => mediaType.startsWith('image/') && Object.hasOwn(ASSET_TYPES, mediaType);
-export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown documents, up to 25 MB.';
+export const isDocumentType = (mediaType: string) => mediaType === MARKDOWN_TYPE || mediaType === HTML_TYPE;
+export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown or HTML documents, up to 25 MB.';
 export const MAX_ASSET_BYTES = 25_000_000;
 export type Asset = { id: string; mediaType: string; size: number; name: string; path: string; provenance: { createdBy: string; createdAt: string; [key: string]: unknown }; [key: string]: unknown };
 export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & Record<string, unknown>;
 export const assetPath = (asset: Pick<Asset, 'id' | 'mediaType'>) => `assets/${asset.id}.${ASSET_TYPES[asset.mediaType]}`;
+/** Identical bytes share a record and must agree on how those bytes are served. */
+export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, conflictStatus = 400): Asset | undefined {
+  const existing = assets[asset.id];
+  if (existing && existing.mediaType !== asset.mediaType) throw new BoardError('These bytes are already on the board as a different file type.', conflictStatus);
+  return existing;
+}
 /** A message in a discussion. The authority stamps its author and time. */
 export type Message = { id: string; text: string; mentions: string[]; authorId: string; createdAt: string; [key: string]: unknown };
 export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions'> & Record<string, unknown>;
@@ -127,7 +141,7 @@ export function namesOf(board: Pick<Board, 'participants' | 'history'>, particip
   }
   return names.filter(Boolean);
 }
-export type ChangeRequest = { id: string; commands: Command[] };
+export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number };
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
@@ -173,6 +187,8 @@ function stylePatch(v: unknown, current: ObjectStyle) {
   return record(v) && Object.keys(v).every(k => STYLE_FIELDS.includes(k)) &&
     (!Object.hasOwn(v, 'textStyle') || isTextStyle(v.textStyle)) &&
     (!Object.hasOwn(v, 'textSize') || isTextSize(v.textSize)) &&
+    (!Object.hasOwn(v, 'textAlign') || isTextAlignment(v.textAlign)) &&
+    (!Object.hasOwn(v, 'textOpacity') || isTextOpacity(v.textOpacity)) &&
     (!Object.hasOwn(v, 'strokePattern') || isStrokePattern(v.strokePattern)) &&
     (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v.strokeWidth)) &&
     (!Object.hasOwn(v, 'fillTransparency') || isFillTransparency(v.fillTransparency)) && style({ ...current, ...v });
@@ -197,7 +213,7 @@ function label(v: unknown): v is string { return typeof v === 'string' && v.leng
 export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
 function newAsset(v: unknown): v is NewAsset {
   return record(v) && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
-    Number.isSafeInteger(v.size) && v.size > 0 && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
+    Number.isSafeInteger(v.size) && v.size >= (isDocumentType(v.mediaType) ? 0 : 1) && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
     (v.path === undefined || v.path === assetPath(v as NewAsset));
 }
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
@@ -225,7 +241,7 @@ function fullDiscussion(v: unknown, b: Board): v is Discussion {
 /** A file name without any host folder, e.g. `C:\Users\me\a.png` becomes `a.png`. */
 export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
 const imageMessage = 'An image must use an image registered on this board.';
-const documentMessage = 'A document must use a Markdown file and images registered on this board.';
+const documentMessage = 'A document must use a Markdown or HTML file registered on this board. Markdown images must also be registered.';
 const MAX_DOCUMENT_IMAGES = 500;
 const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (mediaType: string) => boolean) =>
   typeof assetId === 'string' && Object.hasOwn(board.assets, assetId) && accepts(board.assets[assetId].mediaType);
@@ -234,6 +250,9 @@ export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObje
   if (o.type === 'image' && !registered(board, o.content.assetId, isImageType)) return imageMessage;
   if (o.type !== 'document') return;
   const images = o.content.images;
+  if (registered(board, o.content.assetId, t => t === HTML_TYPE)) {
+    return images === undefined || (record(images) && Object.keys(images).length === 0) ? undefined : documentMessage;
+  }
   if (!registered(board, o.content.assetId, t => t === MARKDOWN_TYPE) || !record(images) || Object.keys(images).length > MAX_DOCUMENT_IMAGES ||
     Object.entries(images).some(([path, assetId]) => path.length > 1000 || !registered(board, assetId, isImageType))) return documentMessage;
 }
@@ -322,18 +341,88 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
     ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, discussions: [], tombstones: {}, history: [], extensions: {} };
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
-export function valueAt(object: BoardObject, field: Field): unknown { return field === 'text' ? object.content.text : field === 'parent' ? object.parent ?? null : object[field]; }
+export function valueAt(object: BoardObject, field: Field): unknown {
+  if (field === 'text' || field === 'assetId') return object.content[field];
+  return field === 'parent' ? object.parent ?? null : object[field];
+}
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
-  if (field === 'text') return { ...object, content: { ...object.content, text: value as string } };
+  if (field === 'text' || field === 'assetId') return { ...object, content: { ...object.content, [field]: value } };
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
 export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString()): Board {
-  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || request.commands.length === 0 || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
+  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
   const receipt = board.history.find(e => e.id === request.id);
   if (receipt) {
     if (receipt.actorId !== actorId) throw new BoardError('This save belongs to a different participant.', 409);
     return board;
+  }
+  if (request.revert !== undefined) {
+    if (request.commands.length || (request.expectedRevision ?? request.revert) !== board.revision || !Number.isInteger(request.revert) || request.revert < 1 || request.revert > board.revision) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
+    const original = board.history[request.revert - 1], pending: HistoryEntry[] = [];
+    for (const entry of board.history.slice(request.revert)) {
+      if (entry.actorId !== actorId) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
+      if (pending.length && entry.reverts === pending.at(-1)!.revision) pending.pop(); else pending.push(entry);
+    }
+    if (pending.length) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
+    if (!original || original.actorId !== actorId || original.effects.some(e => !['object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(e.target)))
+      throw new BoardError('This action cannot be undone.', 409);
+    const next = clone(board), revision = board.revision + 1;
+    const effects: Effect[] = [];
+    for (const effect of [...original.effects].reverse()) {
+      if (effect.target === 'asset') continue; // Assets may be shared and remain registered.
+      const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
+      if (effect.target === 'order') {
+        reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
+        next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
+      } else if (effect.target === 'object') {
+        const key = effect.objectId!, current = next.objects.find(o => o.id === key);
+        reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
+        reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
+        next.objects = next.objects.filter(o => o.id !== key);
+        if (effect.before.exists) {
+          const restored = clone(effect.before.value as BoardObject);
+          restored.revision = revision;
+          restored.versions = { ...restored.versions, ...Object.fromEntries(OBJECT_FIELDS.filter(field => field !== 'assetId' || restored.type === 'document').map(field => [field, revision])) } as BoardObject['versions'];
+          restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
+          next.objects.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
+        } else next.tombstones[key] = revision;
+      } else if (effect.target === 'connection') {
+        const key = effect.connectionId!, current = next.connections.find(c => c.id === key);
+        reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
+        reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
+        next.connections = next.connections.filter(c => c.id !== key);
+        if (effect.before.exists) {
+          const restored = clone(effect.before.value as Connection);
+          restored.revision = revision;
+          restored.versions = { ...restored.versions, ...Object.fromEntries(CONNECTION_FIELDS.map(field => [field, revision])) } as Connection['versions'];
+          restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
+          next.connections.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
+        } else next.tombstones[key] = revision;
+      } else if (effect.target === 'field') {
+        const object = next.objects.find(o => o.id === effect.objectId);
+        if (!object) throw new BoardError('The object is no longer available.', 409);
+        const field = effect.field as Field, value = clone(effect.before.value);
+        reversed.before = { exists: true, value: clone(valueAt(object, field)) }; reversed.beforeVersion = versionOf(object, field);
+        if (field === 'text' || field === 'assetId') object.content = { ...object.content, [field]: value };
+        else if (field === 'parent') object.parent = value as string | null;
+        else Object.assign(object, { [field]: value });
+        object.revision = revision; object.versions = { ...object.versions, [field]: revision };
+        object.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now };
+      } else if (effect.target === 'connection-field') {
+        const connection = next.connections.find(c => c.id === effect.connectionId);
+        if (!connection) throw new BoardError('The connector is no longer available.', 409);
+        const field = effect.field as ConnectionField;
+        reversed.before = { exists: true, value: clone(connection[field]) }; reversed.beforeVersion = connection.versions[field];
+        Object.assign(connection, { [field]: clone(effect.before.value) });
+        connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
+        connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
+      }
+      effects.push(reversed);
+    }
+    next.revision = revision; next.updatedAt = now;
+    next.history.push({ id: request.id, revision, actorId, timestamp: now, kind: 'change', effects, reverts: original.revision });
+    return parseBoard(serializeBoard(next));
   }
   const touched = new Set<string>(), creates = new Set<string>();
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
@@ -389,11 +478,14 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (command.type === 'delete') {
       if (command.expected !== object.revision) throw new BoardError('This object has newer changes. Reload before deleting it.', 409);
     } else {
-      if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
+      if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) {
+        throw new BoardError(command.field === 'assetId' ? `${DOCUMENT_CONFLICT} Copy your draft before reloading.` : 'This field has newer changes. Reload to keep them.', 409);
+      }
       if (command.field === 'text') {
         if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
+      if (command.field === 'assetId' && (object.type !== 'document' || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
       if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');
@@ -414,11 +506,12 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], authorId: actorId, createdAt: now });
   for (const command of request.commands) {
     if (command.type === 'create') {
-      const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, OBJECT_FIELDS) } as BoardObject;
+      const fields = command.object.type === 'document' ? OBJECT_FIELDS : OBJECT_FIELDS.filter(field => field !== 'assetId');
+      const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
     } else if (command.type === 'asset') {
-      if (Object.hasOwn(next.assets, command.asset.id)) continue;
+      if (matchingAsset(next.assets, command.asset, 409)) continue;
       const { path: _, ...rest } = clone(command.asset);
       const asset: Asset = { ...rest, name: portableName(command.asset.name), path: assetPath(command.asset), provenance: { ...(record(rest.provenance) ? rest.provenance : {}), createdBy: actorId, createdAt: now } };
       entry.effects.push({ target: 'asset', assetId: asset.id, before: { exists: false }, after: { exists: true, value: clone(asset) }, beforeVersion: 0 });
@@ -510,6 +603,7 @@ export function diff(base: Board, local: Board): Command[] {
     if (!previous) commands.push({ type: 'create', object: clone(object) });
     else {
       for (const field of OBJECT_FIELDS) {
+        if (field === 'assetId' && object.type !== 'document') continue;
         const before = valueAt(previous, field), after = valueAt(object, field);
         if (!equal(before, after)) {
           let value = after;

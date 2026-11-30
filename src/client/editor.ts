@@ -1,4 +1,4 @@
-import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, overlay, parseBoard, setConnectionLocal, setLocal, subtree, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { mentionsIn } from './discussion';
@@ -20,6 +20,7 @@ export function newObject(board: Board, id: string, type: string, geometry: Geom
 }
 
 export type EditorState = { board: Board; status: 'saved' | 'unsaved' | 'saving' | 'error'; connected: boolean; error: string; conflict: boolean };
+type DocumentDraftStatus = 'editing' | 'unsaved' | 'saving' | 'error';
 export type Transport = (request: ChangeRequest) => Promise<Board>;
 const rejectedStatuses = new Set([400, 413, 415]);
 const retryMessage = 'The board could not be saved. Retry to save your changes.';
@@ -35,8 +36,9 @@ function references(command: Command): unknown[] {
 }
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'order') return effect.target === 'order';
-  // Registering an asset twice is harmless: the host keeps the first record.
-  if (command.type === 'asset') return false;
+  // The host deduplicates identical bytes when both registrations use the same media type.
+  if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
+    (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
   // Messages are only added, so other people's messages never conflict with a draft one; a name is only ever its owner's.
   if (command.type === 'discuss' || command.type === 'reply' || command.type === 'rename') return false;
@@ -57,6 +59,11 @@ function hasNewerChanges(commands: Command[], confirmed: Board, revision: number
 
 export class Editor {
   private base: Board;
+  private reversing = false;
+  private staleReverse = false;
+  private undoRevisions: number[] = [];
+  private redoRevisions: number[] = [];
+  private reverseRetry: { request: ChangeRequest; direction: 'undo' | 'redo'; sent: Board; previousRevision: number } | undefined;
   private state: EditorState;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,6 +71,8 @@ export class Editor {
   private resumeSaveAfterReconnect = false;
   private retry: { request: ChangeRequest; sent: Board } | undefined;
   private gestures = 0;
+  private documentDrafts = new Map<string, DocumentDraftStatus>();
+  private savedDocumentVersions = new Map<string, number>();
   private transport: Transport;
   constructor(board: Board, transport: Transport = async request => {
     const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id }, body: JSON.stringify(request), signal: AbortSignal.timeout(10000) });
@@ -94,7 +103,7 @@ export class Editor {
   }
   private schedule() {
     clearTimeout(this.timer);
-    if (this.state.connected && !this.gestures && !this.state.conflict && (!this.state.error || this.retry)) {
+    if (this.state.connected && !this.gestures && !this.state.conflict && (!this.state.error || this.retry || this.reverseRetry)) {
       this.timer = setTimeout(() => { void this.save(); }, 500);
     }
   }
@@ -167,17 +176,47 @@ export class Editor {
     const image = newObject(board, id, 'image', { ...geometry, rotation: 0 }, null);
     image.content = { text: asset.name, assetId: asset.id };
     const registered: Asset = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
-    this.changed({ ...board, assets: { ...board.assets, [asset.id]: board.assets[asset.id] ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
+    this.changed({ ...board, assets: { ...board.assets, [asset.id]: matchingAsset(board.assets, asset) ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
     return id;
   }
-  /** Adds a document object for an uploaded Markdown file, registering it and the images it shows (by the path the text uses) in the same save. */
+  /** Registers a document's source and any named Markdown images in the same save. */
   addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
     const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString(), assets = { ...board.assets };
-    for (const asset of [source, ...Object.values(images)]) assets[asset.id] ??= { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+    for (const asset of [source, ...Object.values(images)]) {
+      if (!matchingAsset(assets, asset)) assets[asset.id] = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+    }
     const created = newObject(board, id, 'document', { ...geometry, rotation: 0 }, null);
     created.content = { text: source.name, assetId: source.id, images: Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id])) };
     this.changed({ ...board, assets, objects: [...board.objects, created], order: [...board.order, id] });
     return id;
+  }
+  documentDraft(id: string, status?: DocumentDraftStatus) {
+    if (this.documentDrafts.get(id) === status) return;
+    if (status) this.documentDrafts.set(id, status);
+    else this.documentDrafts.delete(id);
+    this.publish({ ...this.state });
+  }
+  get documentStatus() {
+    const statuses = [...this.documentDrafts.values()];
+    return statuses.includes('error') ? 'error' : statuses.includes('saving') ? 'saving' : statuses.includes('unsaved') ? 'unsaved' : 'saved';
+  }
+  hasSavedDocumentAsset(object: BoardObject) {
+    return this.documentDrafts.get(object.id) !== 'saving' && Object.hasOwn(this.base.assets, String(object.content.assetId));
+  }
+  isDocumentVersionPending(object: BoardObject) {
+    return this.base.objects.find(o => o.id === object.id)?.content.assetId !== object.content.assetId;
+  }
+  /** Replaces the source and registers its file in the same board save. */
+  updateDocument(original: BoardObject, source: NewAsset, wasPending: boolean) {
+    const board = this.state.board, current = board.objects.find(o => o.id === original.id);
+    const version = current && versionOf(current, 'assetId');
+    const acknowledged = wasPending && current && version === this.savedDocumentVersions.get(current.id);
+    if (!current || current.content.assetId !== original.content.assetId || (!acknowledged &&
+      (original.incarnation === 0 ? version !== current.incarnation : current.incarnation !== original.incarnation || version !== versionOf(original, 'assetId')))) {
+      throw new BoardError(`${DOCUMENT_CONFLICT} Copy your draft before discarding it.`, 409);
+    }
+    const asset = matchingAsset(board.assets, source) ?? { ...source, path: assetPath(source), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } };
+    this.changed({ ...board, assets: { ...board.assets, [source.id]: asset }, objects: board.objects.map(o => o === current ? setLocal(o, 'assetId', source.id) : o) });
   }
   /** Pastes a copy as new objects moved by `offset`. Returns the new top-level objects and how many pictures were left out. */
   paste(clip: Clip, offset: { x: number; y: number }): { roots: string[]; missing: number } {
@@ -219,15 +258,56 @@ export class Editor {
     [order[index], order[destination]] = [order[destination], order[index]];
     this.changed({ ...this.state.board, order });
   }
-  hasUnsaved(): boolean { return !!this.retry || diff(this.base, this.state.board).length > 0; }
+  get canUndo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.undoRevisions.length > 0 && !this.hasUnsaved(); }
+  get canRedo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.redoRevisions.length > 0 && !this.hasUnsaved(); }
+  async reverse(direction: 'undo' | 'redo') {
+    if (direction === 'undo' ? !this.canUndo : !this.canRedo) return;
+    const target = (direction === 'undo' ? this.undoRevisions : this.redoRevisions).at(-1)!;
+    this.reverseRetry = { request: { id: crypto.randomUUID(), commands: [], revert: target, expectedRevision: this.base.revision }, direction, sent: clone(this.state.board), previousRevision: this.base.revision };
+    await this.retryReverse();
+  }
+  private async retryReverse() {
+    const pending = this.reverseRetry;
+    if (!pending || this.reversing || !this.state.connected) return;
+    this.reversing = true;
+    this.publish({ ...this.state, status: 'saving', error: '' });
+    try {
+      const confirmed = await this.transport(pending.request);
+      const later = diff(pending.sent, this.state.board);
+      if (hasNewerChanges(later, confirmed, pending.previousRevision)) {
+        this.reverseRetry = undefined; this.undoRevisions = []; this.redoRevisions = [];
+        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
+        return;
+      }
+      const receipt = confirmed.history.find(entry => entry.id === pending.request.id);
+      if (!receipt) throw new Error(retryMessage);
+      this.reverseRetry = undefined;
+      this.base = clone(confirmed);
+      if (pending.direction === 'undo') { this.undoRevisions.pop(); this.redoRevisions.push(receipt.revision); }
+      else { this.redoRevisions.pop(); this.undoRevisions.push(receipt.revision); }
+      if (confirmed.revision !== receipt.revision) { this.undoRevisions = []; this.redoRevisions = []; }
+      this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'unsaved' : 'saved', error: '', conflict: false });
+    } catch (cause) {
+      const rejected = cause instanceof BoardError && cause.status !== undefined && cause.status >= 400 && cause.status < 500;
+      this.staleReverse = cause instanceof BoardError && cause.status === 409;
+      if (rejected) { this.reverseRetry = undefined; this.undoRevisions = []; this.redoRevisions = []; }
+      this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage, conflict: false });
+    } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
+  }
+  hasUnsaved(): boolean { return !!this.retry || !!this.reverseRetry || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
-    if (board.revision <= this.base.revision || this.gestures || this.running || this.retry || this.state.conflict) return true;
+    if (board.revision <= this.base.revision || this.gestures || this.running || this.reversing || this.retry || this.reverseRetry || this.state.conflict) return true;
+    // Keep the editor mounted if a collaborator deletes its document while a draft is open.
+    if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
     const draft = diff(this.base, this.state.board).filter(c => c.type !== 'rename' || !nameProblem(board, c.participantId, c.name));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
+    this.undoRevisions = []; this.redoRevisions = [];
     this.base = board;
-    this.publish({ ...this.state, board: draft.length ? overlay(board, draft) : board });
+    const staleReverse = this.staleReverse; this.staleReverse = false;
+    this.publish({ ...this.state, board: draft.length ? overlay(board, draft) : board, ...(staleReverse ? { status: draft.length ? 'unsaved' as const : 'saved' as const, error: '' } : {}) });
+    if (staleReverse && draft.length) this.schedule();
     return true;
   }
   setConnected(connected: boolean): void {
@@ -239,6 +319,8 @@ export class Editor {
   save(): Promise<void> {
     clearTimeout(this.timer);
     if (this.running) return this.running;
+    if (this.reversing) return Promise.resolve();
+    if (this.reverseRetry) return this.retryReverse();
     if (!this.state.connected || this.state.conflict) return Promise.resolve();
     const work = async () => {
       while (this.state.connected && (this.retry || diff(this.base, this.state.board).length)) {
@@ -248,11 +330,21 @@ export class Editor {
         try {
           const confirmed = await this.transport(batch.request);
           const later = diff(batch.sent, this.state.board);
+          if (batch.request.commands.some(command => command.type === 'set' && command.field === 'assetId')) {
+            const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
+            if (receipt) for (const effect of receipt.effects) {
+              if (effect.target === 'field' && effect.field === 'assetId' && effect.objectId) this.savedDocumentVersions.set(effect.objectId, receipt.revision);
+            }
+          }
           this.retry = undefined;
           if (hasNewerChanges(later, confirmed, this.base.revision, batch.request.id)) {
             this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
             return;
           }
+          const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
+          if (receipt && receipt.revision === confirmed.revision && receipt.effects.every(effect => ['object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
+          else this.undoRevisions = [];
+          this.redoRevisions = [];
           this.base = clone(confirmed);
           this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'saving' : 'saved', error: '', conflict: false });
         } catch (cause) {
@@ -271,11 +363,12 @@ export class Editor {
         }
       }
       if (this.state.status !== 'saved') {
-        this.publish({ ...this.state, status: this.hasUnsaved() ? 'unsaved' : 'saved', error: '', conflict: false });
+        this.publish({ ...this.state, status: diff(this.base, this.state.board).length ? 'unsaved' : 'saved', error: '', conflict: false });
       }
     };
     this.running = work().finally(() => {
       this.running = undefined;
+      this.publish({ ...this.state });
       if (this.resumeSaveAfterReconnect) {
         this.resumeSaveAfterReconnect = false;
         if (this.hasUnsaved()) this.schedule();

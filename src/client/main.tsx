@@ -1,24 +1,25 @@
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, isFillTransparency, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
-import { Editor, newObject } from './editor';
+import { ASSET_TYPES, clone, CONTAINER_TYPES, HTML_TYPE, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
+import { Editor, OBJECT_DEFAULTS, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance, type StrokeAppearance } from './pen';
-import { TextFormatting, hasEditableText, textProperties } from './text-formatting';
+import { TextBoxFormatting, TextFormatting, hasEditableText, textProperties } from './text-formatting';
+import { TextBoxDrawing } from './text-box-drawing';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { messageCount } from './discussion';
 import { NameField } from './name-field';
-import { DocumentBody, matchImages, rememberSource } from './document';
+import { DocumentBody, HtmlDocumentBody, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number }, 'boardObject'>;
+type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 /** What people call an object: a shape goes by its kind. */
@@ -29,7 +30,7 @@ const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position
 const previews = new Map<string, string>();
 /** Where this browser reads an asset: its local copy while the host may not hold it yet, else the board's address. */
 const assetUrl = (assetId: string) => previews.get(assetId) ?? `/api/assets/${assetId}`;
-type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate';
+type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo';
 function Icon({ name }: { name: IconName }) {
   const paths = {
     discussion: <path d="M4 5h16v11H9l-5 4z"/>,
@@ -42,7 +43,7 @@ function Icon({ name }: { name: IconName }) {
     shape: <rect x="4" y="4" width="16" height="16" rx="3"/>,
     image: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M15.5 8.5h.01"/></>,
     file: <><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></>,
-    section: <><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18"/></>,
+    section: <path d="M9 3 7 21M17 3l-2 18M4 9h16M3 15h16"/>,
     group: <><rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 3"/><rect x="7" y="7" width="5" height="5"/><rect x="12" y="12" width="5" height="5"/></>,
     ungroup: <><rect x="3" y="3" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></>,
     fit: <><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></>,
@@ -50,6 +51,8 @@ function Icon({ name }: { name: IconName }) {
     delete: <><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></>,
     forward: <><path d="m12 3 6 4-6 4-6-4zM4 12l8 5 8-5M4 17l8 5 8-5"/></>,
     backward: <><path d="m12 13 6 4-6 4-6-4zM4 7l8 5 8-5M4 2l8 5 8-5"/></>,
+    undo: <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>,
+    redo: <path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/>,
     rotate: <><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></>
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
@@ -91,7 +94,9 @@ function Rotate({ object }: { object: BoardObject }) {
 }
 const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
-const typeable = (o: BoardObject, target: EventTarget | null) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading') : hasEditableText(o);
+const objectMediaType = (board: Board, object: BoardObject) => board.assets[String(object.content.assetId)]?.mediaType;
+const typeable = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
+  : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
@@ -103,7 +108,10 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
   if (object.type === 'image') body = <img src={assetUrl(assetId)} alt={object.content.text} draggable={false}/>;
-  else if (object.type === 'document') body = <DocumentBody object={object} url={assetUrl}/>;
+  else if (object.type === 'document') body = data.mediaType === HTML_TYPE
+    ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
+        boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
+    : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={upload} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
@@ -112,7 +120,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
@@ -164,15 +172,16 @@ const BOARD_TOOLS = [
   { id: 'select', label: 'Select', key: 'V' },
   { id: 'hand', label: 'Hand', key: 'H' },
   { id: 'text', label: 'Text', key: 'T' },
-  { id: 'shape', label: 'Shape', key: 'R' },
+  { id: 'section', label: 'Section', key: 'S' },
   { id: 'note', label: 'Note', key: 'N' },
   { id: 'pen', label: 'Pen', key: 'P' },
-  { id: 'section', label: 'Section', key: 'S' },
+  { id: 'shape', label: 'Shape', key: 'R' },
   { id: 'stickers', label: 'Stickers', key: 'E' },
   { id: 'file', label: 'File', key: 'F' },
+  { id: 'discussion', label: 'Discussion', key: 'D' },
 ] as const;
 type BoardTool = typeof BOARD_TOOLS[number]['id'];
-type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen'>;
+type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
 type BoardPicker = Extract<BoardTool, 'shape' | 'stickers'>;
 const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
 const MENU_COLUMNS = 5;
@@ -233,7 +242,7 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
   }
   return <div className="board-tools" role="toolbar" aria-label="Board tools" {...{ focusgroup: 'toolbar wrap' }} onKeyDown={moveToolbarFocus}>
     {BOARD_TOOLS.map(({ id, label, key }) => {
-      const isMode = id === 'select' || id === 'hand' || id === 'pen';
+      const isMode = id === 'select' || id === 'hand' || id === 'pen' || id === 'text';
       const hasPicker = id === 'shape' || id === 'stickers';
       const trigger = <button key={id} type="button" data-board-tool={id} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={key}
         aria-pressed={isMode ? mode === id : undefined} aria-haspopup={hasPicker ? 'menu' : undefined} aria-expanded={hasPicker ? openPicker === id : undefined}
@@ -245,13 +254,13 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
   </div>;
 }
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-function nodesFor(board: Board, selected: string[], editing: string | null): ObjectNode[] {
+function nodesFor(board: Board, selected: string[], editing: string | null, me: string): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
     const messages = messageCount(board, o.id);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
+    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${nameOf(o)} ${o.content.text.slice(0, 70)}` });
   };
   board.order.forEach(visit);
@@ -274,16 +283,24 @@ async function imageSize(url: string) {
   const scale = Math.min(1, 480 / width, 360 / height), grow = Math.max(1, w.min / (width * scale), h.min / (height * scale));
   return { width: Math.min(w.max, width * scale * grow), height: Math.min(h.max, height * scale * grow) };
 }
-const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg'], ['markdown', MARKDOWN_TYPE]]));
+const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg'], ['markdown', MARKDOWN_TYPE], ['htm', HTML_TYPE]]));
 /** The board file type of `file`, from its name when the browser does not know it (as for Markdown). */
 const fileType = (file: File) => Object.hasOwn(ASSET_TYPES, file.type) ? file.type : extensionTypes[file.name.split('.').pop()?.toLowerCase() ?? ''] ?? file.type;
 const addable = (file: File) => Object.hasOwn(ASSET_TYPES, fileType(file));
+async function upload(file: File): Promise<NewAsset> {
+  const response = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file, signal: AbortSignal.timeout(30000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be uploaded. Try again.`);
+  return body as NewAsset;
+}
 function App({ editor, me }: { editor: Editor; me: string }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
+  const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
   const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
+  const [textStyle, setTextStyle] = useState(OBJECT_DEFAULTS.text.style);
   const [openPicker, setOpenPicker] = useState<BoardPicker | null>(null);
   const closePicker = useCallback(() => setOpenPicker(null), []);
   const isSelecting = mode === 'select';
@@ -316,10 +333,11 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     }
     closePicker();
     switch (id) {
-      case 'select': case 'hand': case 'pen': setBoardMode(id); break;
-      case 'note': case 'text': setBoardMode('select'); add(id); break;
+      case 'select': case 'hand': case 'pen': case 'text': setBoardMode(id); break;
+      case 'note': setBoardMode('select'); add(id); break;
       case 'section': setBoardMode('select'); section(); break;
       case 'file': picker.current?.click(); break;
+      case 'discussion': setDiscussionView('list'); break;
     }
   }
   useEffect(() => {
@@ -416,9 +434,14 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     };
   });
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
-  function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
+  function addTextBox(geometry: Geometry) {
+    const id = crypto.randomUUID();
+    editor.add({ ...newObject(editor.getSnapshot().board, id, 'text', geometry, null), style: textStyle });
+    setBoardMode('select'); choose([id]); startTyping(id);
+  }
+  function add(type: 'note' | 'shape', shape?: ShapeKind) {
     const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22, now = new Date().toISOString();
-    const size = shape ? shapeSize(shape) : { width: 240, height: type === 'text' ? 120 : 180 };
+    const size = shape ? shapeSize(shape) : { width: 240, height: 180 };
     const next: BoardObject = { id, type, content: shape ? { text: '', shape } : { text: '' }, geometry: { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 },
       style: { fill: type === 'note' ? '#f6e8a6' : type === 'shape' ? '#e2eee6' : 'transparent', stroke: type === 'shape' ? '#8ba593' : 'transparent', color: '#26382f' },
       incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
@@ -448,16 +471,10 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       void instance.fitBounds(titledFrame, { padding: '14%', duration: 180 });
     }
   }
-  async function upload(file: File): Promise<NewAsset> {
-    const response = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be added. Try again.`);
-    return body as NewAsset;
-  }
-  /** Adds images and Markdown documents. A document shows the images given with it that its text names; those are not placed again on their own. */
+  /** Adds documents and images, including any images a Markdown document names in the same upload. */
   async function addFiles(files: File[], at?: { x: number; y: number }) {
     try {
-      const documents = files.filter(f => fileType(f) === MARKDOWN_TYPE), pictures = files.filter(f => isImageType(fileType(f)));
+      const documents = files.filter(f => isDocumentType(fileType(f))), pictures = files.filter(f => isImageType(fileType(f)));
       const uploaded = await Promise.all(pictures.map(async file => {
         const asset = await upload(file);
         if (!previews.has(asset.id)) previews.set(asset.id, URL.createObjectURL(file));
@@ -466,9 +483,9 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       const shown = new Set<string>(), added: string[] = [];
       const point = at ?? viewCenter(), step = (i: number) => ({ x: point.x + i * 32, y: point.y + i * 32 });
       for (const file of documents) {
-        const [source, asset] = await Promise.all([file.text(), upload(file)]);
-        rememberSource(asset.id, source);
-        const images = matchImages(source, uploaded);
+        const [asset, source] = await Promise.all([upload(file), fileType(file) === MARKDOWN_TYPE ? file.text() : undefined]);
+        if (source !== undefined) rememberSource(asset.id, source);
+        const images = source === undefined ? {} : matchImages(source, uploaded);
         for (const image of Object.values(images)) shown.add(image.id);
         const width = 560, height = 720, p = step(added.length);
         added.push(editor.addDocument(asset, images, { x: p.x - width / 2, y: p.y - height / 2, width, height }));
@@ -498,8 +515,10 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     }
   }
   /** Saves a board file with its original name and bytes, as the host serves it to every browser. */
-  function download(assetId: string) {
-    const link = document.createElement('a'); link.href = `/api/assets/${assetId}?download`; link.download = '';
+  function download(object: BoardObject) {
+    const link = document.createElement('a');
+    link.href = `/api/assets/${String(object.content.assetId)}${object.type === 'document' ? '' : '?download'}`;
+    link.download = object.type === 'document' ? object.content.text : '';
     document.body.append(link); link.click(); link.remove();
   }
   function remove(ids: string[]) { for (const id of ids) editor.remove(id); choose([]); }
@@ -535,7 +554,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
       {single && <><Separator/><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
-        {(single.type === 'document' || single.type === 'image') && <MenuItem onSelect={run(() => download(String(single.content.assetId)))}>Download</MenuItem>}</>}
+        {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
+          onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
         {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}
         {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
@@ -586,7 +606,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
       {board.discussions.length > 0 && <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
-      <span role="status" data-state={connected ? status : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[status] : 'Disconnected'}</span>
+      <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
@@ -595,15 +615,15 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       if (e.target instanceof Element && drawingSurface.current?.contains(e.target)) boardPointers.current.add(e.pointerId);
     }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
-      if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null))) { e.preventDefault(); startTyping(o.id); }
+      if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
       if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
         const box = (e.target as HTMLElement).getBoundingClientRect();
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
-        panActivationKeyCode={mode === 'pen' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen'}
+        panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
@@ -611,7 +631,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && typeable(o, e.target)) startTyping(o.id); }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && typeable(o, e.target, n.data.mediaType)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
@@ -629,6 +649,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         }}>
         <Background gap={24}/>
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
+        {mode === 'text' && <TextBoxDrawing flow={flow} onDraw={addTextBox} onCancel={() => setBoardMode('select')}/>}
         <Controls showInteractive={false} showFitView={false}>
           <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
         </Controls>
@@ -636,11 +657,22 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       {!openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
       {!openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
         onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
-      {isSelecting && textObject && !openPicker && <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>}
+      {mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle}
+        onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
+      {isSelecting && textObject && !openPicker && (textObject.type === 'text'
+        ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
+        : <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
+      <div className="edit-actions" role="toolbar" aria-label="Edit actions">
+        <button type="button" aria-label="Undo" title="Undo" disabled={!editor.canUndo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('undo'); }}><Icon name="undo"/></button>
+        <button type="button" aria-label="Redo" title="Redo" disabled={!editor.canRedo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('redo'); }}><Icon name="redo"/></button>
+        <button type="button" aria-label="Delete" title="Delete" disabled={!live.length && !edge} onClick={() => {
+          if (live.length) remove(live); else if (edge) { editor.disconnect(edge); selectEdge(null); }
+        }}><Icon name="delete"/></button>
+      </div>
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
         onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>
-      <input ref={picker} type="file" hidden multiple accept={[...Object.keys(ASSET_TYPES), '.md', '.markdown'].join(',')} onChange={e => {
+      <input ref={picker} type="file" hidden multiple accept={[...Object.keys(ASSET_TYPES), '.md', '.markdown', '.html', '.htm'].join(',')} onChange={e => {
         const files = [...e.target.files ?? []].filter(addable); e.target.value = '';
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>

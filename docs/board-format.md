@@ -24,7 +24,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `objects` | Addressable semantic board objects |
 | `order` | Object IDs, back to front; contains every active object exactly once |
 | `connections` | Connectors between objects, back to front |
-| `assets` | Original image and Markdown files the board references, keyed by content hash |
+| `assets` | Original image, Markdown, and HTML files the board references, keyed by content hash |
 | `discussions` | Conversations started from board objects; absent in boards saved before discussions existed |
 | `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
 | `history` | Ordered, attributed semantic changes |
@@ -53,7 +53,7 @@ Unfamiliar fields are retained at the root and inside objects, content, geometry
 }
 ```
 
-Types are `note`, `text`, `shape`, `image`, `document`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields. Optional style fields `textStyle` (`default`, `regular`, `bold`, `italic`, or `bold-italic`) and `textSize` (an integer from 8 to 96 canvas pixels) apply to editable object text. The existing `color` field supplies its text color. Without the optional fields, each object uses its existing text defaults. Optional `style.fillTransparency` (an integer from 0 to 100) makes the fill that percent see-through; without it the fill is solid.
+Types are `note`, `text`, `shape`, `image`, `document`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields. Optional style fields `textStyle` (`default`, `regular`, `bold`, `italic`, or `bold-italic`) and `textSize` (an integer from 8 to 96 canvas pixels) apply to editable object text. Text boxes also support `textAlign` (`left`, `center`, `right`, or `justify`) and `textOpacity` (an integer from 0 to 100). The existing `color` field supplies its text color. Without the optional fields, each object uses its existing text defaults. Optional `style.fillTransparency` (an integer from 0 to 100) makes the fill that percent see-through; without it the fill is solid.
 
 Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
 
@@ -129,17 +129,21 @@ An `image` object names its file in `content.assetId`. The file lives at `.frame
 }
 ```
 
-The ID is the SHA-256 of the bytes, so identical images share one file and an asset's identity never changes. `path` is relative to `.frames` and is derived from the ID and type; `name` keeps only the file name, never the folder it came from. Accepted types are PNG, JPEG, GIF, WebP and SVG images and Markdown (`text/markdown`, stored as `.md`), up to 25 MB.
+The ID is the SHA-256 of the bytes, so identical bytes share one asset record and its media type is fixed at registration. `path` is relative to `.frames` and is derived from the ID and type. `name` keeps only the file name. Accepted types are PNG, JPEG, GIF, WebP, SVG, Markdown (`text/markdown`, stored as `.md`), and HTML (`text/html`, stored as `.html`), up to 25 MB.
 
-`POST /api/assets` takes the raw bytes with the image's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`, stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board only through an `asset` command, usually in the same change that creates the image. The host checks that the file is present with the recorded size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset, sandboxed so an SVG or Markdown file cannot run as a page; Markdown is served as `text/markdown; charset=utf-8`. Adding `?download` asks the browser to save the file under its board `name`. Only registered assets are served, by ID, so these addresses never reach other host files.
+`POST /api/assets` accepts raw bytes with the file's `Content-Type` and an optional URL-encoded `X-Frames-Asset-Name`. It stores the file and returns `{ id, mediaType, size, name }`. The file becomes part of the board through an `asset` command, usually in the same change that creates the board object. The host verifies the file size and hash before committing the command. `GET /api/assets/<id>` returns the exact bytes of a registered asset with a sandbox policy. HTML source is served as an attachment. Adding `?download` sends the registered asset name in the attachment header.
 
-A `document` object shows a Markdown file on the canvas. `content.assetId` names the Markdown asset, `content.text` its file name, and `content.images` maps each image path as written in the Markdown to the image asset it shows:
+A `document` object has a source asset ID in `content.assetId` and its file name in `content.text`. The asset's media type selects the renderer. For Markdown, `content.images` maps each image path as written in the Markdown to the image asset it shows.
 
 ```json
 "content": { "text": "findings.md", "assetId": "<sha256 of findings.md>", "images": { "figures/chart.png": "<sha256 of chart.png>" } }
 ```
 
-Every asset a document names must be registered on the board, the source as Markdown and each image as an image. A document shows up to 500 images, each path up to 1,000 characters. The source is never rewritten: the canvas renders it as static text, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. Markup in the file shows as its text.
+Every asset a document names must be registered on the board. A Markdown document shows up to 500 images, each path up to 1,000 characters. The canvas renders Markdown as static content, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. HTML markup in Markdown shows as text.
+
+HTML documents can omit `content.images` or use an empty map. The same `asset` and `create` commands work for browser uploads and future agent clients. `GET /api/assets/<id>/preview` decodes a registered HTML file using its encoding declaration or UTF-8 by default and serves a static projection for a sandboxed frame. The preview supports semantic HTML, embedded CSS, basic inline SVG, and embedded PNG, JPEG, GIF, and WebP images. Its policy blocks scripts, network loads, navigation links, and form submission. Download preserves the uploaded source.
+
+Editing a Markdown document uploads its revised UTF-8 bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
 
 ## Commands and history
 
@@ -162,6 +166,8 @@ Every asset a document names must be registered on the board, the source as Mark
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.
 
 Each committed request records one history entry: request identity, revision, actor ID, timestamp and canonical `effects`. Effects identify object, field, order, connector, connector-field, asset, discussion, message and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+
+Human undo and redo submit a `revert` revision with the current `expectedRevision` and an empty command list. The authority reverses a participant's own compatible history entry and records the result as a new attributed entry with `reverts` naming the reversed revision. Later entries must be paired reversals by that participant; a concurrent board change rejects the request rather than replacing newer work. Restored objects and connectors retain their identity and receive fresh field revisions; immutable assets stay registered. The browser keeps its undo and redo stacks for the current session. Discussion, message and participant changes are not reversible through these controls.
 
 Batch atomicity keeps each human save together. The proof's selective conflict and undo behavior remains the basis for later agent-specific operations.
 

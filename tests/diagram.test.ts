@@ -20,9 +20,10 @@ describe('image assets', () => {
     expect(board.objects[0].content).toEqual({ text: 'Architecture', assetId: sha });
     expect(apply(board, { type: 'asset', asset })).toMatchObject({ assets: board.assets });
   });
-  it('rejects images without a registered asset and assets that are not portable images', () => {
+  it('rejects images without a registered image and invalid file assets', () => {
     expect(() => apply(createBoard('Diagram', actor), { type: 'create', object: image })).toThrow('image');
-    for (const bad of [{ ...asset, id: 'not-a-hash' }, { ...asset, mediaType: 'text/html' }, { ...asset, size: -1 }, { ...asset, path: 'C:/elsewhere.png' }]) {
+    expect(() => apply(createBoard('Diagram', actor), { type: 'asset', asset: { ...asset, mediaType: 'text/html' } }, { type: 'create', object: image })).toThrow('image');
+    for (const bad of [{ ...asset, id: 'not-a-hash' }, { ...asset, mediaType: 'application/xml' }, { ...asset, size: -1 }, { ...asset, path: 'C:/elsewhere.png' }]) {
       expect(() => apply(createBoard('Diagram', actor), { type: 'asset', asset: bad })).toThrow();
     }
     const damaged = JSON.parse(serializeBoard(apply(createBoard('Diagram', actor), { type: 'asset', asset })));

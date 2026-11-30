@@ -50,9 +50,9 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     const tool = (name: string) => toolbar.getByRole('button', { name, exact: true });
-    await expect(toolbar.getByRole('button')).toHaveCount(9);
+    await expect(toolbar.getByRole('button')).toHaveCount(10);
     expect(await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
-      .toEqual(['Select', 'Hand', 'Text', 'Shape', 'Note', 'Pen', 'Section', 'Stickers', 'File']);
+      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File', 'Discussion']);
     const bar = (await toolbar.boundingBox())!;
     expect(bar.x).toBeGreaterThanOrEqual(0);
     expect(bar.x + bar.width).toBeLessThanOrEqual(320);
@@ -79,11 +79,21 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
 
     await page.keyboard.press('t');
     await expect(stickers).toHaveCount(0);
+    await expect(tool('Text')).toHaveAttribute('aria-pressed', 'true');
+    const drawing = page.getByRole('group', { name: 'Draw a text box' });
+    await expect(drawing).toBeFocused();
+    await expect(drawing).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.text-box-preview')).toBeVisible();
+    await page.keyboard.press('Enter');
     const text = page.getByRole('textbox', { name: 'Text text' });
     await expect(text).toBeFocused();
+    const formatting = page.getByRole('group', { name: 'Text formatting' });
+    await expect(formatting).toBeHidden();
     await page.keyboard.type('vhtsnprei');
     await expect(text).toHaveValue('vhtsnprei');
     await page.keyboard.press('Escape');
+    await expect(formatting).toBeVisible();
     await page.keyboard.press('s');
     await expect(page.getByRole('textbox', { name: 'Section title' })).toHaveCount(1);
     await page.keyboard.press('n');
@@ -148,5 +158,40 @@ test('zoom stays clickable beside the toolbar and a shortcut cannot interrupt a 
 
     await page.keyboard.press('h');
     await expect(toolbar.getByRole('button', { name: 'Hand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the edit bar deletes a selection and can undo and redo it', async ({ page }) => {
+  const folder = await project('Toolbar history '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    const actions = page.getByRole('toolbar', { name: 'Edit actions' });
+    const undo = actions.getByRole('button', { name: 'Undo' });
+    const redo = actions.getByRole('button', { name: 'Redo' });
+    const remove = actions.getByRole('button', { name: 'Delete' });
+    await expect(undo).toBeDisabled(); await expect(redo).toBeDisabled(); await expect(remove).toBeDisabled();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Note' }).click();
+    await page.keyboard.press('Escape'); await saved(page);
+    await expect(remove).toBeEnabled(); await remove.click(); await saved(page);
+    await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('zoom and fit remain clickable above the edit bar on a narrow screen', async ({ page }) => {
+  const folder = await project('Narrow controls '), host = await startHost(folder);
+  try {
+    await page.setViewportSize({ width: 320, height: 720 }); await page.goto(host.url); await saved(page);
+    const actions = page.getByRole('toolbar', { name: 'Edit actions' });
+    const fit = page.getByRole('button', { name: 'Fit board' });
+    const bar = (await actions.boundingBox())!, control = (await fit.boundingBox())!;
+    expect(control.y + control.height).toBeLessThanOrEqual(bar.y);
+    await fit.click({ trial: true });
+    await page.getByRole('button', { name: 'Zoom in', exact: false }).click({ trial: true });
   } finally { await host.stop(); await cleanup(folder); }
 });
