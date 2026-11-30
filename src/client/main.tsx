@@ -2,14 +2,15 @@ import { createContext, useContext, useEffect, useCallback, useRef, useState, us
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import { ASSET_TYPES, clone, CONTAINER_TYPES, HTML_TYPE, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
-import { Editor, newObject } from './editor';
+import { Editor, OBJECT_DEFAULTS, newObject } from './editor';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance, type StrokeAppearance } from './pen';
-import { TextFormatting, hasEditableText, textProperties } from './text-formatting';
+import { TextBoxFormatting, TextFormatting, hasEditableText, textProperties } from './text-formatting';
+import { TextBoxDrawing } from './text-box-drawing';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { messageCount } from './discussion';
@@ -117,7 +118,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style), ...hasBackground ? { background: boardPaint(object.style.fill, 'fill'), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: boardPaint(object.style.fill, 'fill'), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={boardPaint(object.style.fill, 'fill')} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
@@ -172,7 +173,7 @@ const BOARD_TOOLS = [
   { id: 'file', label: 'File', key: 'F' },
 ] as const;
 type BoardTool = typeof BOARD_TOOLS[number]['id'];
-type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen'>;
+type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
 type BoardPicker = Extract<BoardTool, 'shape' | 'stickers'>;
 const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
 const MENU_COLUMNS = 5;
@@ -233,7 +234,7 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
   }
   return <div className="board-tools" role="toolbar" aria-label="Board tools" {...{ focusgroup: 'toolbar wrap' }} onKeyDown={moveToolbarFocus}>
     {BOARD_TOOLS.map(({ id, label, key }) => {
-      const isMode = id === 'select' || id === 'hand' || id === 'pen';
+      const isMode = id === 'select' || id === 'hand' || id === 'pen' || id === 'text';
       const hasPicker = id === 'shape' || id === 'stickers';
       const trigger = <button key={id} type="button" data-board-tool={id} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={key}
         aria-pressed={isMode ? mode === id : undefined} aria-haspopup={hasPicker ? 'menu' : undefined} aria-expanded={hasPicker ? openPicker === id : undefined}
@@ -291,6 +292,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [mode, setMode] = useState<BoardMode>('select');
   const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
+  const [textStyle, setTextStyle] = useState(OBJECT_DEFAULTS.text.style);
   const [openPicker, setOpenPicker] = useState<BoardPicker | null>(null);
   const closePicker = useCallback(() => setOpenPicker(null), []);
   const isSelecting = mode === 'select';
@@ -323,8 +325,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     }
     closePicker();
     switch (id) {
-      case 'select': case 'hand': case 'pen': setBoardMode(id); break;
-      case 'note': case 'text': setBoardMode('select'); add(id); break;
+      case 'select': case 'hand': case 'pen': case 'text': setBoardMode(id); break;
+      case 'note': setBoardMode('select'); add(id); break;
       case 'section': setBoardMode('select'); section(); break;
       case 'file': picker.current?.click(); break;
     }
@@ -423,9 +425,14 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     };
   });
   const viewCenter = () => flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 200, y: 200 };
-  function add(type: 'note' | 'text' | 'shape', shape?: ShapeKind) {
+  function addTextBox(geometry: Geometry) {
+    const id = crypto.randomUUID();
+    editor.add({ ...newObject(editor.getSnapshot().board, id, 'text', geometry, null), style: textStyle });
+    setBoardMode('select'); choose([id]); startTyping(id);
+  }
+  function add(type: 'note' | 'shape', shape?: ShapeKind) {
     const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22, now = new Date().toISOString();
-    const size = shape ? shapeSize(shape) : { width: 240, height: type === 'text' ? 120 : 180 };
+    const size = shape ? shapeSize(shape) : { width: 240, height: 180 };
     const next: BoardObject = { id, type, content: shape ? { text: '', shape } : { text: '' }, geometry: { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 },
       style: { fill: type === 'note' ? '#f6e8a6' : type === 'shape' ? '#e2eee6' : 'transparent', stroke: type === 'shape' ? '#8ba593' : 'transparent', color: '#26382f' },
       incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
@@ -605,7 +612,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
-        panActivationKeyCode={mode === 'pen' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen'}
+        panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
@@ -631,6 +638,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         }}>
         <Background gap={24}/>
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
+        {mode === 'text' && <TextBoxDrawing flow={flow} onDraw={addTextBox} onCancel={() => setBoardMode('select')}/>}
         <Controls showInteractive={false} showFitView={false}>
           <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
         </Controls>
@@ -638,7 +646,11 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       {!openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
       {!openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
         onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
-      {isSelecting && textObject && !openPicker && <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>}
+      {mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle}
+        onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
+      {isSelecting && textObject && !openPicker && (textObject.type === 'text'
+        ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
+        : <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
         onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>
