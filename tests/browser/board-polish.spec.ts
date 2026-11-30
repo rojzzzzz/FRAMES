@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
-import { board, node, saved } from './canvas';
+import { board, drag, node, saved } from './canvas';
 
 for (const key of ['Delete', 'Backspace']) {
   test(`${key} removes a selected sticker and remains a typing key in editable text`, async ({ page }) => {
@@ -21,6 +21,7 @@ for (const key of ['Delete', 'Backspace']) {
       await expect(sticker).toHaveCount(0);
 
       await page.getByRole('button', { name: 'Text', exact: true }).click();
+      await drag(page, { x: 520, y: 280 }, { x: 860, y: 410 });
       const text = page.getByRole('textbox', { name: 'Text text' });
       await text.fill('ABC');
       await text.press('Home');
@@ -51,21 +52,38 @@ test('dark mode keeps the section title, frame and text readable beside the boar
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('text style, size and color apply to the selected object and persist after restarting', async ({ page }) => {
+test('drawing a text box sets its bounds and the side panel formats it across a restart', async ({ page }) => {
   const folder = await project('Text formatting ');
   let host = await startHost(folder);
   try {
     await page.goto(host.url);
     await saved(page);
-    await page.getByRole('button', { name: 'Text', exact: true }).click();
+    const tool = page.getByRole('button', { name: 'Text', exact: true });
+    await tool.click();
+    await expect(tool).toHaveAttribute('aria-pressed', 'true');
     const text = page.getByRole('textbox', { name: 'Text text' });
+    const formatting = page.getByRole('group', { name: 'Text formatting' });
+    await formatting.getByRole('button', { name: 'Blue', exact: true }).click();
+    await page.mouse.click(860, 410);
+    await expect(text).toHaveCount(0);
+    await page.mouse.move(860, 410);
+    await page.mouse.down();
+    await page.mouse.move(520, 280, { steps: 8 });
+    await expect(page.locator('.text-box-preview')).toBeVisible();
+    await expect(text).toHaveCount(0);
+    await page.mouse.up();
+    await expect(text).toBeFocused();
+    await expect(text).toHaveCSS('color', 'rgb(78, 112, 235)');
     await text.fill('Formatted writing');
     await text.press('Escape');
-    const formatting = page.getByRole('group', { name: 'Text formatting' });
-    await formatting.getByRole('combobox', { name: 'Style' }).selectOption('bold-italic');
-    await formatting.getByRole('combobox', { name: 'Size' }).selectOption('32');
-    await formatting.getByLabel('Color', { exact: true }).fill('#2f5f8f');
+    expect((await formatting.boundingBox())!.x).toBeLessThan(32);
+    await formatting.getByRole('button', { name: 'Bold italic' }).click();
+    await formatting.getByRole('button', { name: 'Large', exact: true }).click();
+    await formatting.getByRole('button', { name: 'Center', exact: true }).click();
+    await formatting.getByRole('slider', { name: 'Opacity' }).fill('70');
     await saved(page);
+    const [object] = (await board(page, host.url)).objects;
+    expect(object.geometry).toMatchObject({ x: 520, y: 214, width: 340, height: 130 });
 
     await host.stop();
     host = await startHost(folder);
@@ -75,7 +93,9 @@ test('text style, size and color apply to the selected object and persist after 
     await expect(text).toHaveCSS('font-weight', '700');
     await expect(text).toHaveCSS('font-style', 'italic');
     await expect(text).toHaveCSS('font-size', '32px');
-    await expect(text).toHaveCSS('color', 'rgb(47, 95, 143)');
+    await expect(text).toHaveCSS('color', 'rgb(78, 112, 235)');
+    await expect(text).toHaveCSS('text-align', 'center');
+    await expect(text).toHaveCSS('opacity', '0.7');
   } finally { await host.stop(); await cleanup(folder); }
 });
 
@@ -85,12 +105,11 @@ test('Delete works after using formatting controls while the object stays select
     await page.goto(host.url);
     await saved(page);
     await page.getByRole('button', { name: 'Text', exact: true }).click();
+    await drag(page, { x: 520, y: 280 }, { x: 860, y: 410 });
     const text = page.getByRole('textbox', { name: 'Text text' });
     await text.fill('Delete me');
     await text.press('Escape');
-    const size = page.getByRole('combobox', { name: 'Size' });
-    await size.focus();
-    await size.selectOption('32');
+    await page.getByRole('button', { name: 'Large', exact: true }).click();
     await page.keyboard.press('Delete');
     await expect(text).toHaveCount(0);
     await saved(page);

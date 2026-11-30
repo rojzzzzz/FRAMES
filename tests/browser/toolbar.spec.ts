@@ -79,6 +79,10 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
 
     await page.keyboard.press('t');
     await expect(stickers).toHaveCount(0);
+    await expect(tool('Text')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.text-box-preview')).toBeVisible();
+    await page.keyboard.press('Enter');
     const text = page.getByRole('textbox', { name: 'Text text' });
     await expect(text).toBeFocused();
     await page.keyboard.type('vhtsnprei');

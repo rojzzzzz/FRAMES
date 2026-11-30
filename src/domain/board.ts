@@ -6,11 +6,12 @@ export const OBJECT_SIZE_LIMITS = {
 } as const;
 export const TEXT_STYLES = ['default', 'regular', 'bold', 'italic', 'bold-italic'] as const;
 export type TextStyle = (typeof TEXT_STYLES)[number];
+export const TEXT_ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const;
 export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
 const PAINT_FIELDS = ['fill', 'stroke', 'color'] as const;
 export const STROKE_PATTERNS = ['solid', 'dashed', 'dotted'] as const;
 export type StrokePattern = (typeof STROKE_PATTERNS)[number];
-const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'strokePattern', 'strokeWidth'] as const;
+const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'textAlign', 'textOpacity', 'strokePattern', 'strokeWidth'] as const;
 const STYLE_FIELDS = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS] as readonly string[];
 export function isStrokePattern(value: unknown): value is StrokePattern { return STROKE_PATTERNS.some(pattern => pattern === value); }
 export function isStrokeWidth(value: unknown): value is number {
@@ -18,6 +19,10 @@ export function isStrokeWidth(value: unknown): value is number {
 }
 const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
 export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
+export function isTextAlignment(value: unknown): value is (typeof TEXT_ALIGNMENTS)[number] { return TEXT_ALIGNMENTS.some(option => option === value); }
+export function isTextOpacity(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+}
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
@@ -178,6 +183,8 @@ function stylePatch(v: unknown, current: ObjectStyle) {
   return record(v) && Object.keys(v).every(k => STYLE_FIELDS.includes(k)) &&
     (!Object.hasOwn(v, 'textStyle') || isTextStyle(v.textStyle)) &&
     (!Object.hasOwn(v, 'textSize') || isTextSize(v.textSize)) &&
+    (!Object.hasOwn(v, 'textAlign') || isTextAlignment(v.textAlign)) &&
+    (!Object.hasOwn(v, 'textOpacity') || isTextOpacity(v.textOpacity)) &&
     (!Object.hasOwn(v, 'strokePattern') || isStrokePattern(v.strokePattern)) &&
     (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v.strokeWidth)) && style({ ...current, ...v });
 }
