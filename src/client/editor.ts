@@ -59,6 +59,9 @@ function hasNewerChanges(commands: Command[], confirmed: Board, revision: number
 
 export class Editor {
   private base: Board;
+  private reversing = false;
+  private undoRevision: number | undefined;
+  private redoRevision: number | undefined;
   private state: EditorState;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -253,15 +256,41 @@ export class Editor {
     [order[index], order[destination]] = [order[destination], order[index]];
     this.changed({ ...this.state.board, order });
   }
+  get canUndo() { return !this.reversing && !this.running && !this.retry && this.state.connected && !this.state.conflict && this.undoRevision === this.base.revision && !this.hasUnsaved(); }
+  get canRedo() { return !this.reversing && !this.running && !this.retry && this.state.connected && !this.state.conflict && this.redoRevision === this.base.revision && !this.hasUnsaved(); }
+  async reverse(direction: 'undo' | 'redo') {
+    if (direction === 'undo' ? !this.canUndo : !this.canRedo) return;
+    const target = direction === 'undo' ? this.undoRevision! : this.redoRevision!;
+    const sent = clone(this.state.board), previousRevision = this.base.revision;
+    this.reversing = true;
+    this.publish({ ...this.state, status: 'saving', error: '' });
+    try {
+      const confirmed = await this.transport({ id: crypto.randomUUID(), commands: [], revert: target });
+      const later = diff(sent, this.state.board);
+      if (hasNewerChanges(later, confirmed, previousRevision)) {
+        this.undoRevision = undefined; this.redoRevision = undefined;
+        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
+        return;
+      }
+      this.base = clone(confirmed);
+      if (direction === 'undo') { this.undoRevision = undefined; this.redoRevision = confirmed.revision; }
+      else { this.redoRevision = undefined; this.undoRevision = confirmed.revision; }
+      this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'unsaved' : 'saved', error: '', conflict: false });
+    } catch (cause) {
+      this.undoRevision = undefined; this.redoRevision = undefined;
+      this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage, conflict: cause instanceof BoardError && cause.status === 409 });
+    } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
+  }
   hasUnsaved(): boolean { return !!this.retry || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
-    if (board.revision <= this.base.revision || this.gestures || this.running || this.retry || this.state.conflict) return true;
+    if (board.revision <= this.base.revision || this.gestures || this.running || this.reversing || this.retry || this.state.conflict) return true;
     // Keep the editor mounted if a collaborator deletes its document while a draft is open.
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
     const draft = diff(this.base, this.state.board).filter(c => c.type !== 'rename' || !nameProblem(board, c.participantId, c.name));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
+    this.undoRevision = undefined; this.redoRevision = undefined;
     this.base = board;
     this.publish({ ...this.state, board: draft.length ? overlay(board, draft) : board });
     return true;
@@ -275,6 +304,7 @@ export class Editor {
   save(): Promise<void> {
     clearTimeout(this.timer);
     if (this.running) return this.running;
+    if (this.reversing) return Promise.resolve();
     if (!this.state.connected || this.state.conflict) return Promise.resolve();
     const work = async () => {
       while (this.state.connected && (this.retry || diff(this.base, this.state.board).length)) {
@@ -295,6 +325,9 @@ export class Editor {
             this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
             return;
           }
+          const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
+          this.undoRevision = receipt && receipt.revision === confirmed.revision && receipt.effects.every(effect => ['object', 'field', 'order', 'connection', 'connection-field'].includes(effect.target)) ? receipt.revision : undefined;
+          this.redoRevision = undefined;
           this.base = clone(confirmed);
           this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'saving' : 'saved', error: '', conflict: false });
         } catch (cause) {
@@ -318,6 +351,7 @@ export class Editor {
     };
     this.running = work().finally(() => {
       this.running = undefined;
+      this.publish({ ...this.state });
       if (this.resumeSaveAfterReconnect) {
         this.resumeSaveAfterReconnect = false;
         if (this.hasUnsaved()) this.schedule();

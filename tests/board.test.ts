@@ -69,3 +69,34 @@ it('resizes rotated objects without moving the opposite corner and bounds their 
     const box = bounds([{ geometry: next }]); expect(box.width).toBeGreaterThanOrEqual(120); expect(box.height).toBeGreaterThanOrEqual(80);
   }
 });
+
+it('reverses a saved deletion and reverses that undo without reusing an identity', () => {
+  let board = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+  board = applyRequest(board, { id: 'delete', commands: [{ type: 'delete', objectId: 'note', expected: 1, incarnation: 1 }] }, actor.id);
+  const undone = applyRequest(board, { id: 'undo', commands: [], revert: 2 }, actor.id);
+  expect(undone.objects.map(o => o.id)).toEqual(['note']); expect(undone.order).toEqual(['note']);
+  expect(undone.tombstones.note).toBeUndefined();
+  const redone = applyRequest(undone, { id: 'redo', commands: [], revert: 3 }, actor.id);
+  expect(redone.objects).toHaveLength(0); expect(redone.tombstones.note).toBe(4);
+  expect(parseBoard(serializeBoard(redone))).toEqual(redone);
+  expect(() => applyRequest(undone, { id: 'stale', commands: [], revert: 2 }, actor.id)).toThrow();
+});
+
+it('rejects undo after another participant changes the board', () => {
+  const initial = fresh(); initial.participants.other = { id: 'other', name: 'Other', kind: 'human' };
+  const created = applyRequest(initial, { id: 'mine', commands: [{ type: 'create', object: object('mine') }] }, actor.id);
+  const shared = applyRequest(created, { id: 'theirs', commands: [{ type: 'create', object: object('theirs') }] }, 'other');
+  expect(() => applyRequest(shared, { id: 'stale-undo', commands: [], revert: created.revision }, actor.id)).toThrow('board changed');
+  expect(() => applyRequest(shared, { id: 'other-undo', commands: [], revert: shared.revision }, actor.id)).toThrow('cannot be undone');
+  expect(shared.objects.map(o => o.id)).toEqual(['mine', 'theirs']);
+});
+
+it('undoes and redoes a saved field change', () => {
+  const created = applyRequest(fresh(), { id: 'create-field', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+  const note = created.objects[0];
+  const edited = applyRequest(created, { id: 'edit-field', commands: [{ type: 'set', objectId: note.id, field: 'text', value: 'New text', expected: note.versions.text, incarnation: note.incarnation }] }, actor.id);
+  const undone = applyRequest(edited, { id: 'undo-field', commands: [], revert: edited.revision }, actor.id);
+  expect(undone.objects[0].content.text).toBe(note.content.text);
+  const redone = applyRequest(undone, { id: 'redo-field', commands: [], revert: undone.revision }, actor.id);
+  expect(redone.objects[0].content.text).toBe('New text');
+});

@@ -52,7 +52,7 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     const tool = (name: string) => toolbar.getByRole('button', { name, exact: true });
     await expect(toolbar.getByRole('button')).toHaveCount(9);
     expect(await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
-      .toEqual(['Select', 'Hand', 'Text', 'Shape', 'Note', 'Pen', 'Section', 'Stickers', 'File']);
+      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File']);
     const bar = (await toolbar.boundingBox())!;
     expect(bar.x).toBeGreaterThanOrEqual(0);
     expect(bar.x + bar.width).toBeLessThanOrEqual(320);
@@ -158,5 +158,23 @@ test('zoom stays clickable beside the toolbar and a shortcut cannot interrupt a 
 
     await page.keyboard.press('h');
     await expect(toolbar.getByRole('button', { name: 'Hand', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the edit bar deletes a selection and can undo and redo it', async ({ page }) => {
+  const folder = await project('Toolbar history '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    const actions = page.getByRole('toolbar', { name: 'Edit actions' });
+    const undo = actions.getByRole('button', { name: 'Undo' });
+    const redo = actions.getByRole('button', { name: 'Redo' });
+    const remove = actions.getByRole('button', { name: 'Delete' });
+    await expect(undo).toBeDisabled(); await expect(redo).toBeDisabled(); await expect(remove).toBeDisabled();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Note' }).click();
+    await page.keyboard.press('Escape'); await saved(page);
+    await expect(remove).toBeEnabled(); await remove.click(); await saved(page);
+    await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await undo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await redo.click(); await saved(page); await expect(page.locator('.react-flow__node')).toHaveCount(0);
   } finally { await host.stop(); await cleanup(folder); }
 });

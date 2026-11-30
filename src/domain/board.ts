@@ -137,7 +137,7 @@ export function namesOf(board: Pick<Board, 'participants' | 'history'>, particip
   }
   return names.filter(Boolean);
 }
-export type ChangeRequest = { id: string; commands: Command[] };
+export type ChangeRequest = { id: string; commands: Command[]; revert?: number };
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
@@ -346,11 +346,65 @@ export function setLocal(object: BoardObject, field: Field, value: unknown): Boa
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
 export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString()): Board {
-  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || request.commands.length === 0 || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
+  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
   const receipt = board.history.find(e => e.id === request.id);
   if (receipt) {
     if (receipt.actorId !== actorId) throw new BoardError('This save belongs to a different participant.', 409);
     return board;
+  }
+  if (request.revert !== undefined) {
+    if (request.commands.length || request.revert !== board.revision) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
+    const original = board.history.at(-1);
+    if (!original || original.actorId !== actorId || original.effects.some(e => !['object', 'field', 'order', 'connection', 'connection-field'].includes(e.target)))
+      throw new BoardError('This action cannot be undone.', 409);
+    const next = clone(board), revision = board.revision + 1;
+    const effects: Effect[] = [];
+    for (const effect of [...original.effects].reverse()) {
+      const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
+      if (effect.target === 'order') {
+        next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
+      } else if (effect.target === 'object') {
+        const key = effect.objectId!;
+        next.objects = next.objects.filter(o => o.id !== key);
+        if (effect.before.exists) {
+          const restored = clone(effect.before.value as BoardObject);
+          restored.revision = revision;
+          restored.versions = Object.fromEntries(Object.keys(restored.versions).map(k => [k, revision])) as BoardObject['versions'];
+          restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
+          next.objects.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
+        } else next.tombstones[key] = revision;
+      } else if (effect.target === 'connection') {
+        const key = effect.connectionId!;
+        next.connections = next.connections.filter(c => c.id !== key);
+        if (effect.before.exists) {
+          const restored = clone(effect.before.value as Connection);
+          restored.revision = revision;
+          restored.versions = Object.fromEntries(Object.keys(restored.versions).map(k => [k, revision])) as Connection['versions'];
+          restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
+          next.connections.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
+        } else next.tombstones[key] = revision;
+      } else if (effect.target === 'field') {
+        const object = next.objects.find(o => o.id === effect.objectId);
+        if (!object) throw new BoardError('The object is no longer available.', 409);
+        const field = effect.field as Field, value = clone(effect.before.value);
+        if (field === 'text' || field === 'assetId') object.content = { ...object.content, [field]: value };
+        else if (field === 'parent') object.parent = value as string | null;
+        else Object.assign(object, { [field]: value });
+        object.revision = revision; object.versions = { ...object.versions, [field]: revision };
+        object.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now };
+      } else if (effect.target === 'connection-field') {
+        const connection = next.connections.find(c => c.id === effect.connectionId);
+        if (!connection) throw new BoardError('The connector is no longer available.', 409);
+        const field = effect.field as ConnectionField;
+        Object.assign(connection, { [field]: clone(effect.before.value) });
+        connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
+        connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
+      }
+      effects.push(reversed);
+    }
+    next.revision = revision; next.updatedAt = now;
+    next.history.push({ id: request.id, revision, actorId, timestamp: now, kind: 'change', effects });
+    return parseBoard(serializeBoard(next));
   }
   const touched = new Set<string>(), creates = new Set<string>();
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
