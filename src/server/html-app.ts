@@ -1,0 +1,107 @@
+﻿import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { BoardError } from '../domain/board.ts';
+import { decodeHtml } from './html-preview.ts';
+
+export const maxAppStorageBytes = 48 * 1024;
+export const htmlAppHeaders = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'Connection-Allowlist': '(); webrtc=block; report-to=frames-app',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), clipboard-read=(), clipboard-write=()',
+  'X-Content-Type-Options': 'nosniff',
+  'X-DNS-Prefetch-Control': 'off',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store',
+};
+
+// No uploaded markup is parsed until this document has observed its own enforced policy.
+const bootstrap = String.raw`
+  if (typeof ReportingObserver !== 'function' || typeof RTCPeerConnection !== 'function') return;
+  const observer = new ReportingObserver(() => {}, { types: ['connection-allowlist'] });
+  observer.observe();
+  try {
+    new RTCPeerConnection().close();
+  } catch { /* Some versions reject the constructor; others disable ICE. */ }
+  observer.disconnect();
+  if (!observer.takeRecords().some(report => report.type === 'connection-allowlist'
+      && report.body.connection === 'webrtc' && report.body.disposition === 'enforce'
+      && report.body.allowlist.length === 0)) return;
+
+  const send = parent.postMessage.bind(parent);
+  let entries = new Map(initialState);
+  const methods = new class {
+    get length() { return entries.size; }
+    key(index) { return [...entries.keys()][index >>> 0] ?? null; }
+    getItem(key) { return entries.get(String(key)) ?? null; }
+    setItem(key, value) { change(state => state.set(String(key), String(value))); }
+    removeItem(key) { change(state => state.delete(String(key))); }
+    clear() { change(state => state.clear()); }
+  }();
+  function change(update) {
+    const next = new Map(entries);
+    update(next);
+    const encoded = JSON.stringify([...next]);
+    if (new TextEncoder().encode(encoded).length > limit) {
+      throw new DOMException('This card reached its storage limit.', 'QuotaExceededError');
+    }
+    entries = next;
+    send({ type: 'frames-html-storage', encoded }, boardOrigin);
+  }
+  const storage = new Proxy(methods, {
+    get(target, key) { return key in target ? target[key] : entries.get(key); },
+    set(target, key, value) { methods.setItem(key, value); return true; },
+    deleteProperty(target, key) { methods.removeItem(key); return true; },
+    has(target, key) { return key in target || entries.has(key); },
+    ownKeys(target) { return [...new Set([...Reflect.ownKeys(target), ...entries.keys()])]; },
+    getOwnPropertyDescriptor(target, key) {
+      return Reflect.getOwnPropertyDescriptor(target, key) ??
+        (entries.has(key) ? { value: entries.get(key), enumerable: true, configurable: true, writable: true } : undefined);
+    },
+  });
+  Object.defineProperty(window, 'localStorage', { value: storage });
+
+  // Reuse this Document and its response policies while restoring normal HTML parser behavior.
+  document.open();
+  document.write(source);
+  document.close();
+`;
+
+export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string): string {
+  const parameters = JSON.stringify([decodeHtml(bytes), JSON.parse(state), boardOrigin, maxAppStorageBytes]).replaceAll('<', '\\u003c');
+  return `<!doctype html><meta charset="utf-8"><p>Running HTML apps requires a browser with Connection Allowlist support.</p>
+<script>(([source, initialState, boardOrigin, limit]) => {${bootstrap}})(${parameters})</script>`;
+}
+
+type StorageScope = { project: string; boardId: string; participantId: string; objectId: string; incarnation: number; assetId: string };
+function storageFile({ project, boardId, participantId, objectId, incarnation, assetId }: StorageScope) {
+  const card = createHash('sha256').update(JSON.stringify([boardId, objectId, incarnation, assetId])).digest('hex');
+  return join(project, '.frames', 'app-storage', participantId, card + '.json');
+}
+
+export async function readAppStorage(scope: StorageScope): Promise<string> {
+  return readFile(storageFile(scope), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return '[]';
+    throw error;
+  });
+}
+
+export async function writeAppStorage(scope: StorageScope, body: Buffer) {
+  const state: unknown = JSON.parse(body.toString('utf8'));
+  if (!Array.isArray(state) || !state.every(entry => Array.isArray(entry) && entry.length === 2
+    && typeof entry[0] === 'string' && typeof entry[1] === 'string')) {
+    throw new BoardError('Invalid HTML app storage.');
+  }
+  const file = storageFile(scope), folder = join(file, '..');
+  await mkdir(folder, { recursive: true });
+  const temporary = join(folder, randomUUID() + '.tmp');
+  try {
+    await writeFile(temporary, body, { flag: 'wx', flush: true });
+    await rename(temporary, file);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
+}
+

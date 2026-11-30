@@ -7,10 +7,46 @@ import { imagePaths, Markdown } from './markdown';
 const sources = new Map<string, string>();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
 
-export function HtmlDocumentBody({ name, assetId, ready }: { name: string; assetId: string; ready: boolean }) {
+export function HtmlDocumentBody({ object, assetId, boardId, ready }: { object: BoardObject; assetId: string; boardId: string; ready: boolean }) {
+  const name = object.content.text;
+  const appUrl = `/api/html-apps/${object.id}/${object.incarnation}/${assetId}`;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const writes = useRef(Promise.resolve());
+  const [running, setRunning] = useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => {
+    function saveState(event: MessageEvent) {
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow
+        || event.data?.type !== 'frames-html-storage' || typeof event.data.encoded !== 'string') return;
+      const body = event.data.encoded;
+      if (body.length > 48 * 1024) return;
+      writes.current = writes.current.then(async () => {
+        try {
+          const response = await fetch(appUrl, { method: 'PUT', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' }, body, keepalive: true });
+          setStorageFailed(!response.ok);
+        } catch { setStorageFailed(true); }
+      });
+    }
+    window.addEventListener('message', saveState);
+    return () => window.removeEventListener('message', saveState);
+  }, [appUrl, boardId]);
   return <>
-    <div className="html-document-title" title={name}>{name}</div>
-    {ready && <iframe className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer" title={name} src={`/api/assets/${assetId}/preview`}/>}
+    <div className="html-document-header">
+      <div className="html-document-title" title={name}>{name}</div>
+      {ready && <button type="button" className="html-document-run nodrag nopan" onClick={async () => {
+        if (running) setRunning(false);
+        else {
+          await writes.current;
+          setRunning(true);
+        }
+      }}>{running ? 'Stop' : 'Run'}</button>}
+    </div>
+    {storageFailed && <div className="document-error" role="alert">Couldn’t save app state.</div>}
+    {ready && (running
+      ? <iframe key="app" ref={frame} className="html-document-preview nodrag nopan nowheel" sandbox="allow-scripts allow-forms"
+          referrerPolicy="no-referrer" title={name} src={appUrl}/>
+      : <iframe key="preview" className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer"
+          title={name} src={`/api/assets/${assetId}/preview`}/>)}
   </>;
 }
 

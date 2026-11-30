@@ -106,7 +106,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   let body;
   if (object.type === 'image') body = <img src={assetUrl(assetId)} alt={object.content.text} draggable={false}/>;
   else if (object.type === 'document') body = data.mediaType === HTML_TYPE
-    ? <HtmlDocumentBody name={object.content.text} assetId={assetId} ready={editor.hasSavedDocumentAsset(object)}/>
+    ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
+        boardId={editor.getSnapshot().board.id} ready={editor.hasSavedDocumentAsset(object)}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={upload} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;

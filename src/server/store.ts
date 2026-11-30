@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   const temporary = join(file, '..', `.board-${randomUUID()}.tmp`);
@@ -63,6 +63,12 @@ export class ProjectStore {
   registeredAsset(assetId: string) {
     const asset = this.current.assets[assetId];
     return asset && { file: join(this.project, '.frames', asset.path), mediaType: asset.mediaType, name: asset.name };
+  }
+  htmlCardAsset(objectId: string, incarnation: string, assetId: string) {
+    const card = this.current.objects.find(object => object.id === objectId);
+    if (card?.type !== 'document' || String(card.incarnation) !== incarnation || card.content.assetId !== assetId) return undefined;
+    const asset = this.registeredAsset(assetId);
+    if (asset?.mediaType === HTML_TYPE) return { file: asset.file, incarnation: card.incarnation };
   }
   private assetFile(asset: Pick<NewAsset, 'id' | 'mediaType'>) { return join(this.project, '.frames', assetPath(asset)); }
   private async verifyAssets(request: ChangeRequest) {

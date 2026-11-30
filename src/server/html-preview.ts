@@ -14,10 +14,14 @@ const attributes = new Set(
 );
 const embeddedImage = /^data:image\/(?:png|jpeg|gif|webp);base64,/i;
 
+export function decodeHtml(bytes: Uint8Array): string {
+  const encoding = sniffHtmlEncoding(bytes, { defaultEncoding: 'UTF-8' });
+  return new TextDecoder(encoding).decode(bytes);
+}
+
 /** Projects a document into static markup before it reaches the sandboxed preview. */
 export function htmlPreview(bytes: Uint8Array): string {
-  const encoding = sniffHtmlEncoding(bytes, { defaultEncoding: 'UTF-8' });
-  const document = parse(new TextDecoder(encoding).decode(bytes));
+  const document = parse(decodeHtml(bytes));
   const pending: DefaultTreeAdapterTypes.ParentNode[] = [document];
   while (pending.length) {
     const parent = pending.pop()!;
