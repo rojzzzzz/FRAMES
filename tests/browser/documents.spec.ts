@@ -277,3 +277,40 @@ test('a dropped HTML preview isolates the board while keeping the document card 
     expect(Math.abs(moved - geometry.x - 70)).toBeLessThan(2);
   } finally { await host.stop(); await cleanup(folder); }
 });
+
+test('an image dropped onto a Markdown document added without it shows in every browser and survives a restart', async ({ page, browser }) => {
+  const folder = await project('Late images '); let host = await startHost(folder);
+  const other = await (await browser.newContext()).newPage();
+  try {
+    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await addMarkdown(page, '# Findings\n\n![Capacity chart](figures/chart.png)\n');
+    const { id } = (await board(page, host.url)).objects[0];
+    await expect(node(other, id).getByText('[Capacity chart]')).toBeVisible();
+
+    const box = (await node(page, id).boundingBox())!;
+    const transfer = await page.evaluateHandle(bytes => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(bytes)], 'chart.png', { type: 'image/png' }));
+      return data;
+    }, [...png]);
+    await node(page, id).evaluate((target, { dataTransfer, x, y }) => {
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer, clientX: x, clientY: y }));
+    }, { dataTransfer: transfer, x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await transfer.dispose();
+    await expect(node(page, id).getByRole('img', { name: 'Capacity chart' })).toBeVisible();
+    await saved(page);
+
+    const attached = await board(page, host.url);
+    expect(attached.objects.map(o => o.type)).toEqual(['document']);
+    const imageId = (attached.objects[0].content.images as Record<string, string>)['figures/chart.png'];
+    expect(attached.assets[imageId]).toMatchObject({ mediaType: 'image/png', name: 'chart.png' });
+    const chart = node(other, id).getByRole('img', { name: 'Capacity chart' });
+    await expect(chart).toHaveJSProperty('complete', true);
+    const file = await other.request.get(new URL(`${await chart.getAttribute('src')}?download`, host.url).href);
+    expect(Buffer.from(await file.body())).toEqual(png);
+
+    await host.stop(); host = await startHost(folder);
+    await page.goto(host.url); await saved(page);
+    await expect(node(page, id).getByRole('img', { name: 'Capacity chart' })).toHaveJSProperty('complete', true);
+  } finally { await other.context().close(); await host.stop(); await cleanup(folder); }
+});

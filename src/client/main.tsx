@@ -15,7 +15,7 @@ import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { messageCount } from './discussion';
 import { NameField } from './name-field';
-import { DocumentBody, HtmlDocumentBody, matchImages, rememberSource } from './document';
+import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
@@ -471,8 +471,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       void instance.fitBounds(titledFrame, { padding: '14%', duration: 180 });
     }
   }
-  /** Adds documents and images, including any images a Markdown document names in the same upload. */
-  async function addFiles(files: File[], at?: { x: number; y: number }) {
+  /** Adds documents and images, including any images a Markdown document names in the same upload or `onto` which they were dropped. */
+  async function addFiles(files: File[], at?: { x: number; y: number }, onto?: string) {
     try {
       const documents = files.filter(f => isDocumentType(fileType(f))), pictures = files.filter(f => isImageType(fileType(f)));
       const uploaded = await Promise.all(pictures.map(async file => {
@@ -481,6 +481,14 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         return asset;
       }));
       const shown = new Set<string>(), added: string[] = [];
+      const target = editor.getSnapshot().board.objects.find(o => o.id === onto && o.type === 'document');
+      const targetAsset = target && editor.getSnapshot().board.assets[String(target.content.assetId)];
+      if (target && targetAsset?.mediaType === MARKDOWN_TYPE && uploaded.length) {
+        const images = matchImages(await markdownSource(targetAsset.id, assetUrl(targetAsset.id)), uploaded);
+        for (const image of Object.values(images)) shown.add(image.id);
+        editor.attachImages(target.id, images);
+        if (shown.size) added.push(target.id);
+      }
       const point = at ?? viewCenter(), step = (i: number) => ({ x: point.x + i * 32, y: point.y + i * 32 });
       for (const file of documents) {
         const [asset, source] = await Promise.all([upload(file), fileType(file) === MARKDOWN_TYPE ? file.text() : undefined]);
@@ -500,7 +508,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   function drop(e: DragEvent) {
     const files = [...e.dataTransfer.files].filter(addable);
     if (!files.length) return;
-    e.preventDefault(); void addFiles(files, flow.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+    const onto = (e.target as Element | null)?.closest?.('.react-flow__node')?.getAttribute('data-id') ?? undefined;
+    e.preventDefault(); void addFiles(files, flow.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY }), onto);
   }
   /** After a drag, an object belongs to the innermost section under its center, or stays in its group while inside it. */
   function settle(ids: string[]) {

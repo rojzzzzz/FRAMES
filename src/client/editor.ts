@@ -13,6 +13,13 @@ export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text
   group: { text: '', style: { fill: 'transparent', stroke: '#9aa79f', color: '#4f6357' } },
   section: { text: 'Section', style: { fill: '#f3f5f1', stroke: '#c9d2c6', color: '#26382f' } }
 };
+/** The board's assets with `added` registered, keeping any already on it. */
+function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
+  const assets = { ...board.assets }, now = new Date().toISOString();
+  for (const asset of added) if (!matchingAsset(assets, asset)) assets[asset.id] = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
+  return assets;
+}
+const imageIds = (images: Record<string, NewAsset>) => Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id]));
 export function newObject(board: Board, id: string, type: string, geometry: Geometry, parent: string | null): BoardObject {
   const now = new Date().toISOString(), defaults = OBJECT_DEFAULTS[type] ?? OBJECT_DEFAULTS.shape;
   return { id, type, content: { text: defaults.text }, geometry, style: clone(defaults.style), parent, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },
@@ -181,14 +188,18 @@ export class Editor {
   }
   /** Registers a document's source and any named Markdown images in the same save. */
   addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
-    const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString(), assets = { ...board.assets };
-    for (const asset of [source, ...Object.values(images)]) {
-      if (!matchingAsset(assets, asset)) assets[asset.id] = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
-    }
+    const board = this.state.board, id = crypto.randomUUID();
     const created = newObject(board, id, 'document', { ...geometry, rotation: 0 }, null);
-    created.content = { text: source.name, assetId: source.id, images: Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id])) };
-    this.changed({ ...board, assets, objects: [...board.objects, created], order: [...board.order, id] });
+    created.content = { text: source.name, assetId: source.id, images: imageIds(images) };
+    this.changed({ ...board, assets: registered(board, [source, ...Object.values(images)]), objects: [...board.objects, created], order: [...board.order, id] });
     return id;
+  }
+  /** Shows `images` in a Markdown document at the paths it names them by, registering their files in the same save. */
+  attachImages(id: string, images: Record<string, NewAsset>) {
+    const board = this.state.board, current = board.objects.find(o => o.id === id);
+    if (!current || !Object.keys(images).length) return;
+    const linked = { ...(current.content.images as Record<string, string> | undefined), ...imageIds(images) };
+    this.changed({ ...board, assets: registered(board, Object.values(images)), objects: board.objects.map(o => o === current ? setLocal(o, 'images', linked) : o) });
   }
   documentDraft(id: string, status?: DocumentDraftStatus) {
     if (this.documentDrafts.get(id) === status) return;

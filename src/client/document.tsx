@@ -7,6 +7,16 @@ import { imagePaths, Markdown } from './markdown';
 /** Markdown sources already read, by asset: a document added in this browser shows before the host serves its file. */
 const sources = new Map<string, string>();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
+/** A Markdown file's text, read from the host unless this browser has it already. */
+export async function markdownSource(assetId: string, url: string): Promise<string> {
+  const known = sources.get(assetId);
+  if (known !== undefined) return known;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('This document could not be read from the host. Reload to try again.');
+  const text = await response.text();
+  sources.set(assetId, text);
+  return text;
+}
 
 export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { object: BoardObject; assetId: string; boardId: string; me: string; ready: boolean }) {
   const name = object.content.text;

@@ -145,6 +145,8 @@ HTML documents can omit `content.images` or use an empty map. The same `asset` a
 
 Editing a Markdown document uploads its revised UTF-8 bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
 
+Dropping images onto a Markdown document links those its Markdown names by file name. One board save registers the image assets and replaces the document's `content.images` using the revisioned `images` field, which only documents have. Its starting revision is also the object's incarnation.
+
 ## Commands and history
 
 `POST /api/commands` accepts `{ "id": "unique-request-id", "commands": [...] }`. These are internal initial application operations, not the complete F10 public tool contract.

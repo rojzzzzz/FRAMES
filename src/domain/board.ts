@@ -30,8 +30,14 @@ export function isTextOpacity(value: unknown): value is number {
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
-export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId'] as const;
+export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId', 'images'] as const;
 export type Field = (typeof OBJECT_FIELDS)[number];
+/** Fields only a document has: its source file and the images its Markdown shows. */
+const DOCUMENT_FIELDS: readonly Field[] = ['assetId', 'images'];
+/** The fields an object of `type` has. */
+export const fieldsOf = (type: string): readonly Field[] => type === 'document' ? OBJECT_FIELDS : OBJECT_FIELDS.filter(field => !DOCUMENT_FIELDS.includes(field));
+/** Fields kept in an object's `content`. */
+const inContent = (field: Field): field is 'text' | 'assetId' | 'images' => field === 'text' || DOCUMENT_FIELDS.includes(field);
 export const CONTAINER_TYPES = ['group', 'section'];
 /** Outlines a `shape` object can take, named in its `content.shape`. */
 export const SHAPE_KINDS = ['rectangle', 'circle', 'pill', 'diamond', 'rounded', 'hexagon', 'parallelogram', 'cylinder', 'horizontal-cylinder', 'document', 'cloud', 'person', 'table'] as const;
@@ -342,11 +348,11 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
 export function valueAt(object: BoardObject, field: Field): unknown {
-  if (field === 'text' || field === 'assetId') return object.content[field];
+  if (inContent(field)) return object.content[field];
   return field === 'parent' ? object.parent ?? null : object[field];
 }
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
-  if (field === 'text' || field === 'assetId') return { ...object, content: { ...object.content, [field]: value } };
+  if (inContent(field)) return { ...object, content: { ...object.content, [field]: value } };
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
@@ -383,7 +389,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (effect.before.exists) {
           const restored = clone(effect.before.value as BoardObject);
           restored.revision = revision;
-          restored.versions = { ...restored.versions, ...Object.fromEntries(OBJECT_FIELDS.filter(field => field !== 'assetId' || restored.type === 'document').map(field => [field, revision])) } as BoardObject['versions'];
+          restored.versions = { ...restored.versions, ...Object.fromEntries(fieldsOf(restored.type).map(field => [field, revision])) } as BoardObject['versions'];
           restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
           next.objects.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
         } else next.tombstones[key] = revision;
@@ -404,7 +410,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (!object) throw new BoardError('The object is no longer available.', 409);
         const field = effect.field as Field, value = clone(effect.before.value);
         reversed.before = { exists: true, value: clone(valueAt(object, field)) }; reversed.beforeVersion = versionOf(object, field);
-        if (field === 'text' || field === 'assetId') object.content = { ...object.content, [field]: value };
+        if (inContent(field)) object.content = { ...object.content, [field]: value };
         else if (field === 'parent') object.parent = value as string | null;
         else Object.assign(object, { [field]: value });
         object.revision = revision; object.versions = { ...object.versions, [field]: revision };
@@ -486,6 +492,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
       if (command.field === 'assetId' && (object.type !== 'document' || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
+      if (command.field === 'images' && (object.type !== 'document' || !record(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
       if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');
@@ -506,7 +513,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], authorId: actorId, createdAt: now });
   for (const command of request.commands) {
     if (command.type === 'create') {
-      const fields = command.object.type === 'document' ? OBJECT_FIELDS : OBJECT_FIELDS.filter(field => field !== 'assetId');
+      const fields = fieldsOf(command.object.type);
       const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
@@ -602,8 +609,7 @@ export function diff(base: Board, local: Board): Command[] {
     const previous = base.objects.find(o => o.id === object.id);
     if (!previous) commands.push({ type: 'create', object: clone(object) });
     else {
-      for (const field of OBJECT_FIELDS) {
-        if (field === 'assetId' && object.type !== 'document') continue;
+      for (const field of fieldsOf(object.type)) {
         const before = valueAt(previous, field), after = valueAt(object, field);
         if (!equal(before, after)) {
           let value = after;
