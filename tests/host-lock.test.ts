@@ -11,7 +11,7 @@ import { cleanup, project } from './helpers';
 async function holdExclusively(file: string, ms: number) {
   const { UV_FS_O_EXLOCK } = constants as typeof constants & { UV_FS_O_EXLOCK: number };
   const handle = await open(file, constants.O_RDONLY | UV_FS_O_EXLOCK);
-  return delay(ms).finally(() => handle.close());
+  return { released: delay(ms).finally(() => handle.close()) };
 }
 
 it.skipIf(process.platform !== 'win32')('publishes the ready lock while another program briefly holds it open', async () => {
@@ -20,9 +20,9 @@ it.skipIf(process.platform !== 'win32')('publishes the ready lock while another 
   if (owned.reused) throw new Error('expected to own the lock');
   try {
     const file = join(folder, '.frames', 'server.lock');
-    const held = holdExclusively(file, 800);
+    const held = await holdExclusively(file, 800);
     await owned.ready('http://127.0.0.1:4321/');
-    await held;
+    await held.released;
     expect(JSON.parse(await readFile(file, 'utf8')).url).toBe('http://127.0.0.1:4321/');
   } finally {
     await owned.release();
@@ -36,11 +36,26 @@ it.skipIf(process.platform !== 'win32')('says which file is stuck when another p
   if (owned.reused) throw new Error('expected to own the lock');
   try {
     const file = join(folder, '.frames', 'server.lock');
-    const held = holdExclusively(file, 6000);
-    await expect(owned.ready('http://127.0.0.1:4321/')).rejects.toThrow(/\.frames[\\/]server\.lock.*another program.*start FRAMES again/is);
-    await held;
+    const held = await holdExclusively(file, 6000);
+    await expect(owned.ready('http://127.0.0.1:4321/')).rejects.toThrow(/\.frames[\\/]server\.lock.*start FRAMES again/is);
+    await held.released;
   } finally {
     await owned.release();
     await cleanup(folder);
   }
 }, 15000);
+
+it.skipIf(process.platform !== 'win32')('releases the lock while another program holds it open, so a failed start reports its own error', async () => {
+  const folder = await project();
+  const owned = await acquireHostLock(folder);
+  if (owned.reused) throw new Error('expected to own the lock');
+  try {
+    const file = join(folder, '.frames', 'server.lock');
+    const held = await holdExclusively(file, 800);
+    await owned.release();
+    await held.released;
+    await expect(readFile(file)).rejects.toThrow(/ENOENT/);
+  } finally {
+    await cleanup(folder);
+  }
+});

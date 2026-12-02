@@ -12,6 +12,8 @@ type HostLock =
   | { reused: false; instanceId: string; ready: (url: string) => Promise<void>; release: () => Promise<void> };
 
 const run = promisify(execFile);
+// Antivirus scans and file indexers can keep a fresh file open for a second or more.
+const replaceTimeoutMs = 3000;
 
 async function readLock(file: string) {
   try {
@@ -90,23 +92,20 @@ async function publishStartingLock(pending: string, file: string, source: string
   }
 }
 
-// Antivirus scans and file indexers can hold a fresh file for a second or more.
-const replaceWindowMs = 3000;
-
 async function publishReadyLock(pending: string, file: string, lock: Lock) {
   await writeFile(pending, JSON.stringify(lock));
-  const deadline = performance.now() + replaceWindowMs;
+  const deadline = performance.now() + replaceTimeoutMs;
   for (let wait = 25; ; wait = Math.min(wait * 2, 250)) {
     try {
       await rename(pending, file);
       return;
     } catch (error) {
-      // Windows denies replacing a file another program has open without sharing delete access.
+      // Windows refuses to replace a file another program has open.
       const code = (error as NodeJS.ErrnoException).code;
       if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
       if (performance.now() >= deadline) {
         await unlink(pending).catch(() => {});
-        throw new Error(`Could not update ${file} because another program, often antivirus or a file indexer, kept it open. Start FRAMES again.`, { cause: error });
+        throw new Error(`Could not update ${file} because another program kept it open. Start FRAMES again.`, { cause: error });
       }
       await delay(wait);
     }
