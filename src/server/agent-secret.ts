@@ -1,0 +1,55 @@
+import { execFile } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+/** Host state in `.frames` that must never be committed with the board's assets. */
+const IGNORED = ['agent-secret', 'server.lock', 'server.lock.pending', 'server.guard'];
+const readIfPresent = (file: string) => readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+  if (error.code === 'ENOENT') return undefined;
+  throw error;
+});
+
+async function ignoreHostState(folder: string) {
+  const file = join(folder, '.gitignore');
+  const existing = await readIfPresent(file) ?? '';
+  const lines = new Set(existing.split(/\r?\n/));
+  const missing = IGNORED.filter(entry => !lines.has(entry));
+  if (missing.length) await writeFile(file, existing + (existing && !existing.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n');
+}
+
+/** Lets only the current user read or change `file`. Windows ignores POSIX modes, so its ACL is replaced instead. */
+async function ownerOnly(file: string) {
+  if (process.platform !== 'win32') return;
+  const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME;
+  if (!user) throw new Error('Cannot protect .frames/agent-secret: the Windows user name is unknown.');
+  const icacls = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'icacls.exe');
+  await run(icacls, [file, '/inheritance:r', '/grant:r', `${user}:F`], { windowsHide: true });
+}
+
+/**
+ * The project's agent secret, which every agent call must carry. Created once, readable only by the PC's user,
+ * and kept across restarts so connected agents keep working. Concurrent launches all end up with the same secret.
+ */
+export async function agentSecret(project: string): Promise<string> {
+  const folder = join(project, '.frames');
+  const file = join(folder, 'agent-secret');
+  await mkdir(folder, { recursive: true });
+  await ignoreHostState(folder);
+  const existing = (await readIfPresent(file))?.trim();
+  if (existing) return existing;
+  // Protect the file before it holds the secret.
+  const temporary = join(folder, `.agent-secret-${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, '', { flag: 'wx', mode: 0o600 });
+    await ownerOnly(temporary);
+    await writeFile(temporary, randomBytes(32).toString('base64url') + '\n');
+    // A link never replaces a secret another launch created first.
+    await link(temporary, file).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
+  return (await readFile(file, 'utf8')).trim();
+}

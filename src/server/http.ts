@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { maxAppStorageBytes } from '../domain/html-app.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
+import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
 async function readBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
@@ -28,7 +29,12 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 /** A download header naming the file as saved on the board, with a plain-ASCII fallback for old clients. */
 const attachment = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory) {
+/** Whether an `Authorization` header carries the agent secret. Without a secret, no agent call is accepted. */
+function authorizedAgent(header: string | undefined, secret: string | undefined) {
+  if (!secret || !header?.startsWith('Bearer ')) return false;
+  return timingSafeEqual(createHash('sha256').update(header.slice(7)).digest(), createHash('sha256').update(secret).digest());
+}
+export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution.
   const cookieName = `frames_${digest(store.boardId)}`;
   const server = createServer(async (request, response) => {
@@ -44,6 +50,23 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       const token = request.headers.cookie?.split(';').map(cookie => cookie.trim())
         .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
       const participantId = token && browserToken.test(token) ? `browser-${digest(token)}` : undefined;
+      if (url.pathname.startsWith('/api/agent/')) {
+        if (!authorizedAgent(request.headers.authorization, agentSecret)) {
+          return reply(401, { error: { code: 'unauthorized', message: 'Use the agent secret in .frames/agent-secret.' } });
+        }
+        if (url.pathname === '/api/agent/tools' && request.method === 'GET') return reply(200, { tools: AGENT_TOOLS });
+        if (url.pathname === '/api/agent/call' && request.method === 'POST') {
+          let name = '';
+          try { name = decodeURIComponent(String(request.headers['x-frames-agent'] ?? '')); } catch { /* Reported as a missing name. */ }
+          const body = await readBody(request, 2_000_000);
+          if (!body) return reply(413, { error: { code: 'too_large', message: 'Calls can be up to 2 MB.', details: { limit: 2_000_000 } } });
+          let call: unknown;
+          try { call = JSON.parse(body.toString('utf8')); }
+          catch { return reply(400, { error: { code: 'invalid_arguments', message: 'Send the call as JSON.' } }); }
+          const result = await callAgentTool(store, name, call);
+          return reply(result.status, result.body);
+        }
+      }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId });
       // The participant this browser saves as; it appears on the board after its first save.
       if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId });

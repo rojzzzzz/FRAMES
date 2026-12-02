@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { ProjectStore } from './store.ts';
 import { clientDirectory, createBoardServer } from './http.ts';
 import { acquireHostLock } from './host-lock.ts';
+import { agentSecret } from './agent-secret.ts';
 
 export async function openBrowser(url: string): Promise<void> {
   const executable = process.platform === 'win32' ? 'rundll32.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
@@ -18,6 +19,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
+  const secret = await agentSecret(project);
   const owned = await acquireHostLock(project);
   const browser = async (url: string) => {
     if (options.noOpen) return;
@@ -28,7 +30,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   let drain: (() => Promise<void>) | undefined;
   try {
     const store = await ProjectStore.open(project);
-    const server = createBoardServer(store, owned.instanceId);
+    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     const drainServer = async () => {
       const closed = once(server, 'close');
