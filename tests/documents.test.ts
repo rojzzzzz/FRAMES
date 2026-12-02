@@ -30,6 +30,24 @@ describe('Markdown documents', () => {
     expect(() => apply(withAssets(), { type: 'create', object: document({ images: { 'notes.md': md } }) })).toThrow('document');
     expect(() => apply(withAssets(), { type: 'create', object: document({ images: ['a.png'] }) })).toThrow('document');
   });
+  it('can have images attached after being added, which survive reopening', () => {
+    const added = apply(withAssets(), { type: 'create', object: document({ images: {} }) });
+    const created = added.objects[0];
+    const attached = apply(added, { type: 'set', objectId: 'report', field: 'images', value: { 'img/figure.png': png }, expected: created.versions.images, incarnation: created.incarnation });
+    const reopened = parseBoard(serializeBoard(attached)).objects[0];
+    expect(reopened.content).toEqual({ text: 'findings.md', assetId: md, images: { 'img/figure.png': png } });
+    expect(reopened.versions.images).toBe(attached.revision);
+    expect(() => apply(attached, { type: 'set', objectId: 'report', field: 'images', value: {}, expected: created.versions.images, incarnation: created.incarnation })).toThrow('newer changes');
+  });
+  it('only take attached images registered on this board', () => {
+    const added = apply(withAssets(), { type: 'create', object: document({ images: {} }) }), created = added.objects[0];
+    const attach = (value: unknown) => () => apply(added, { type: 'set', objectId: 'report', field: 'images', value, expected: created.versions.images, incarnation: created.incarnation });
+    expect(attach({ 'a.png': 'c'.repeat(64) })).toThrow('document');
+    expect(attach({ 'notes.md': md })).toThrow('document');
+    expect(attach(['a.png'])).toThrow('document');
+    const withNote = apply(withAssets(), { type: 'create', object: object('note') }), note = withNote.objects[0];
+    expect(() => apply(withNote, { type: 'set', objectId: note.id, field: 'images', value: {}, expected: note.incarnation, incarnation: note.incarnation })).toThrow('document');
+  });
   it('cannot be shown as an image', () => {
     expect(() => apply(withAssets(), { type: 'create', object: { ...object('picture', 'image'), content: { text: '', assetId: md } } })).toThrow('image');
   });
