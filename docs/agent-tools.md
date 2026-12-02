@@ -63,7 +63,7 @@ These are initial values; F16 measures them and may change them. `board_info` re
 | Outline page | 200 entries |
 | Search results per page | 50 |
 | IDs per `read_objects` call | 50 |
-| Serialized JSON per read_objects page | 2 MB |
+| Serialized JSON per `read_objects` page | 2 MB |
 | Document source returned per object | 100,000 characters |
 | Objects or connectors per write call | 500 |
 | Inline text for `attach_asset` | 1,000,000 characters |
@@ -92,7 +92,7 @@ Images and documents are created with `attach_asset`; pen strokes and other cont
 
 ### `board_info`
 
-No input. Returns the board and the caller's identity.
+No input. Returns the board and the caller's identity. The hint includes up to four section names, each capped at 32 characters.
 
 ```json
 {
@@ -132,8 +132,8 @@ Returns the full current content of objects or connectors.
 
 | Input | Meaning |
 | --- | --- |
-| ids | 1 to 50 object or connector IDs, in the order to return them |
-| cursor | Optional continuation with the same IDs in the same order |
+| `ids` | 1 to 50 object or connector IDs, in the order to return them |
+| `cursor` | Optional continuation with the same IDs in the same order |
 
 ```json
 { "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
