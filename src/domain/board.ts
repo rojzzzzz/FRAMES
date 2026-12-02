@@ -147,7 +147,7 @@ export function namesOf(board: Pick<Board, 'participants' | 'history'>, particip
   }
   return names.filter(Boolean);
 }
-export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number };
+export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number; taskId?: string };
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
@@ -501,7 +501,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (touched.has(target)) throw new BoardError('A change contains duplicate object fields.'); touched.add(target);
   }
   const next = clone(board), revision = board.revision + 1;
-  const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [] };
+  const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
   function order(order: string[]) {
     entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
     next.order = clone(order); next.orderRevision = revision;

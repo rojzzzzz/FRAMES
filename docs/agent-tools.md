@@ -2,7 +2,7 @@
 
 Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
 
-Status: this is the contract AG-09 to AG-12 implement. A tool exists once its task is done.
+Status: the HTTP endpoint and `apply_changes` work (AG-09). The read tools arrive with AG-10, the other write tools with AG-11 and `frames mcp` with AG-12.
 
 ## Connecting
 
@@ -36,11 +36,13 @@ Any other client can call the host directly.
 | `GET /api/agent/tools` | `{ "tools": [{ "name", "description", "inputSchema" }] }` |
 | `POST /api/agent/call` with `{ "requestId", "taskId"?, "tool", "arguments" }` | `200` with the tool's result, or an error status with the [error object](#errors) |
 
-`requestId` is required and unique per change (1 to 128 characters). Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries.
+`requestId` is required and unique per change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. `taskId` uses the same characters. Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries.
 
 `taskId` is optional. It groups the changes made for one piece of work, so they can be shown and undone together (F15). MCP callers pass it as a `taskId` argument on any write tool.
 
 Request bodies are limited to 2 MB.
+
+The name in `X-Frames-Agent` is the agent's participant on the board: 1 to 40 characters, no `@` or line breaks. A name always maps to the same participant, ignoring letter case. When a person on the board already uses the name, the agent appears as `Name (agent)`.
 
 ## IDs and revisions
 

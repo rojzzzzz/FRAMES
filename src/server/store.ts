@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   const temporary = join(file, '..', `.board-${randomUUID()}.tmp`);
@@ -79,7 +79,8 @@ export class ProjectStore {
     }
   }
   idle(): Promise<void> { return this.chain; }
-  change(request: ChangeRequest, participantId?: string): Promise<Board> {
+  /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N". */
+  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<Board> {
     const operation = this.chain.then(async () => {
       await this.verifyAssets(request);
       const actorId = participantId ?? this.current.ownerId;
@@ -89,7 +90,7 @@ export class ProjectStore {
         let number = Object.keys(board.participants).length;
         while (names.has(`collaborator ${number}`)) number++;
         board = { ...board, participants: {
-          ...board.participants, [actorId]: { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
+          ...board.participants, [actorId]: profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
         } };
       }
       const next = applyRequest(board, request, actorId);
