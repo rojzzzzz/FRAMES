@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type Board, type ChangeRequest, type HistoryEntry, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   const temporary = join(file, '..', `.board-${randomUUID()}.tmp`);
@@ -81,26 +81,48 @@ export class ProjectStore {
   idle(): Promise<void> { return this.chain; }
   /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N". */
   change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<Board> {
-    const operation = this.chain.then(async () => {
-      await this.verifyAssets(request);
-      const actorId = participantId ?? this.current.ownerId;
-      let board = this.current;
-      if (!Object.hasOwn(board.participants, actorId)) {
-        const names = new Set(Object.values(board.participants).map(actor => actor.name.toLocaleLowerCase()));
-        let number = Object.keys(board.participants).length;
-        while (names.has(`collaborator ${number}`)) number++;
-        board = { ...board, participants: {
-          ...board.participants, [actorId]: profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
-        } };
-      }
-      const next = applyRequest(board, request, actorId);
-      if (next !== this.current) {
-        try { await this.writer(this.file, next); }
-        catch { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.'); }
-        this.current = next;
-      }
-      return this.read();
+    return this.serialize(() => this.commit(request, participantId, profile));
+  }
+
+  /** Prepare and save an agent write under the same lock as browser saves. */
+  changeAgent<T>(participantId: string, prepare: (board: Board) => Promise<{
+    result: T;
+    request?: ChangeRequest;
+    profile?: Pick<Actor, 'name' | 'kind'>;
+    receipt?: HistoryEntry['agentReceipt'];
+  }>): Promise<T> {
+    return this.serialize(async () => {
+      const { result, request, profile, receipt } = await prepare(this.read());
+      if (request) await this.commit(request, participantId, profile, receipt);
+      return result;
     });
-    this.chain = operation.then(() => {}, () => {}); return operation;
+  }
+
+  private serialize<T>(run: () => Promise<T>): Promise<T> {
+    const operation = this.chain.then(run);
+    this.chain = operation.then(() => {}, () => {});
+    return operation;
+  }
+
+  private async commit(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>, receipt?: HistoryEntry['agentReceipt']): Promise<Board> {
+    await this.verifyAssets(request);
+    const actorId = participantId ?? this.current.ownerId;
+    let board = this.current;
+    if (!Object.hasOwn(board.participants, actorId)) {
+      const names = new Set(Object.values(board.participants).map(actor => actor.name.toLocaleLowerCase()));
+      let number = Object.keys(board.participants).length;
+      while (names.has(`collaborator ${number}`)) number++;
+      board = { ...board, participants: {
+        ...board.participants, [actorId]: profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
+      } };
+    }
+    const next = applyRequest(board, request, actorId);
+    if (next !== this.current) {
+      if (receipt) next.history.at(-1)!.agentReceipt = receipt;
+      try { await this.writer(this.file, next); }
+      catch { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.'); }
+      this.current = next;
+    }
+    return this.read();
   }
 }
