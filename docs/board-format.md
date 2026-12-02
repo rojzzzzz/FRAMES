@@ -145,7 +145,7 @@ HTML documents can omit `content.images` or use an empty map. The same `asset` a
 
 Editing a Markdown document uploads its revised UTF-8 bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
 
-Dropping images onto a Markdown document links those its Markdown names by file name. One board save registers the image assets and replaces the document's `content.images` using the revisioned `images` field, which only documents have. Its starting revision is also the object's incarnation.
+Images dropped onto a Markdown document, or pasted while it is the only selected object, show where its Markdown names them by file name, ignoring case; other images are added as their own objects. One board save registers the image assets and sets the document's complete `content.images` map using the revisioned `images` field, which only documents have. Its starting revision is also the object's incarnation.
 
 ## Commands and history
 
@@ -154,7 +154,7 @@ Dropping images onto a Markdown document links those its Markdown names by file 
 | Command | Payload |
 | --- | --- |
 | `create` | New semantic `object` |
-| `set` | `objectId`, `field` (`text`, `geometry`, `style`, `parent`), `value`, `expected` field revision, `incarnation` |
+| `set` | `objectId`, `field` (`text`, `geometry`, `style`, `parent`, and for documents `assetId` and `images`), `value`, `expected` field revision, `incarnation` |
 | `delete` | `objectId`, `expected` object revision, `incarnation` |
 | `order` | Complete back-to-front `order`, `expected` order revision |
 | `asset` | Uploaded `asset` (`id`, `mediaType`, `size`, `name`); a no-op when already registered |

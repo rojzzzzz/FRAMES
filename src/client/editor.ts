@@ -179,11 +179,10 @@ export class Editor {
   }
   /** Adds an image object for an uploaded asset, registering the asset in the same save. */
   addImage(asset: NewAsset, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
-    const board = this.state.board, id = crypto.randomUUID(), now = new Date().toISOString();
+    const board = this.state.board, id = crypto.randomUUID();
     const image = newObject(board, id, 'image', { ...geometry, rotation: 0 }, null);
     image.content = { text: asset.name, assetId: asset.id };
-    const registered: Asset = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
-    this.changed({ ...board, assets: { ...board.assets, [asset.id]: matchingAsset(board.assets, asset) ?? registered }, objects: [...board.objects, image], order: [...board.order, id] });
+    this.changed({ ...board, assets: registered(board, [asset]), objects: [...board.objects, image], order: [...board.order, id] });
     return id;
   }
   /** Registers a document's source and any named Markdown images in the same save. */

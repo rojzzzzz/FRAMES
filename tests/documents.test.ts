@@ -39,14 +39,14 @@ describe('Markdown documents', () => {
     expect(reopened.versions.images).toBe(attached.revision);
     expect(() => apply(attached, { type: 'set', objectId: 'report', field: 'images', value: {}, expected: created.versions.images, incarnation: created.incarnation })).toThrow('newer changes');
   });
-  it('only attach images registered on this board', () => {
+  it('only take attached images registered on this board', () => {
     const added = apply(withAssets(), { type: 'create', object: document({ images: {} }) }), created = added.objects[0];
     const attach = (value: unknown) => () => apply(added, { type: 'set', objectId: 'report', field: 'images', value, expected: created.versions.images, incarnation: created.incarnation });
     expect(attach({ 'a.png': 'c'.repeat(64) })).toThrow('document');
     expect(attach({ 'notes.md': md })).toThrow('document');
     expect(attach(['a.png'])).toThrow('document');
-    const note = apply(withAssets(), { type: 'create', object: object('note') }).objects[0];
-    expect(() => apply(apply(withAssets(), { type: 'create', object: object('note') }), { type: 'set', objectId: note.id, field: 'images', value: {}, expected: note.incarnation, incarnation: note.incarnation })).toThrow('document');
+    const withNote = apply(withAssets(), { type: 'create', object: object('note') }), note = withNote.objects[0];
+    expect(() => apply(withNote, { type: 'set', objectId: note.id, field: 'images', value: {}, expected: note.incarnation, incarnation: note.incarnation })).toThrow('document');
   });
   it('cannot be shown as an image', () => {
     expect(() => apply(withAssets(), { type: 'create', object: { ...object('picture', 'image'), content: { text: '', assetId: md } } })).toThrow('image');

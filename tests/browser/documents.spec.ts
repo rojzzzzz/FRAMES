@@ -278,12 +278,12 @@ test('a dropped HTML preview isolates the board while keeping the document card 
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('an image dropped onto a Markdown document added without it shows in every browser and survives a restart', async ({ page, browser }) => {
+test('images dropped or pasted onto a Markdown document added without them show in every browser and survive a restart', async ({ page, browser }) => {
   const folder = await project('Late images '); let host = await startHost(folder);
   const other = await (await browser.newContext()).newPage();
   try {
     await Promise.all([page.goto(host.url), other.goto(host.url)]);
-    await addMarkdown(page, '# Findings\n\n![Capacity chart](figures/chart.png)\n');
+    await addMarkdown(page, '# Findings\n\n![Capacity chart](figures/chart.png)\n\n![Cycle chart](Cycles.PNG)\n');
     const { id } = (await board(page, host.url)).objects[0];
     await expect(node(other, id).getByText('[Capacity chart]')).toBeVisible();
 
@@ -299,9 +299,18 @@ test('an image dropped onto a Markdown document added without it shows in every 
     await transfer.dispose();
     await expect(node(page, id).getByRole('img', { name: 'Capacity chart' })).toBeVisible();
     await saved(page);
+    await node(page, id).click();
+    await page.evaluate(bytes => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([new Uint8Array(bytes)], 'cycles.png', { type: 'image/png' }));
+      window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, [...png]);
+    await expect(node(page, id).getByRole('img', { name: 'Cycle chart' })).toBeVisible();
+    await saved(page);
 
     const attached = await board(page, host.url);
     expect(attached.objects.map(o => o.type)).toEqual(['document']);
+    expect(Object.keys(attached.objects[0].content.images as object).sort()).toEqual(['Cycles.PNG', 'figures/chart.png']);
     const imageId = (attached.objects[0].content.images as Record<string, string>)['figures/chart.png'];
     expect(attached.assets[imageId]).toMatchObject({ mediaType: 'image/png', name: 'chart.png' });
     const chart = node(other, id).getByRole('img', { name: 'Capacity chart' });

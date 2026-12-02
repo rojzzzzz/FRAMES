@@ -404,7 +404,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       const clip = readClip(e.clipboardData?.getData(CLIP_TYPE) ?? '');
       if (clip) { e.preventDefault(); place(clip, ++pastes.current); return; }
       const files = [...e.clipboardData?.files ?? []].filter(addable);
-      if (files.length) { e.preventDefault(); void addFiles(files); }
+      if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
     };
     const removeSelection = (e: KeyboardEvent) => {
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented || e.isComposing || e.repeat ||
@@ -471,7 +471,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       void instance.fitBounds(titledFrame, { padding: '14%', duration: 180 });
     }
   }
-  /** Adds documents and images, including any images a Markdown document names in the same upload or `onto` which they were dropped. */
+  /** Adds documents and images. Images a Markdown document names show in it when they come with it or land on it (`onto`). */
   async function addFiles(files: File[], at?: { x: number; y: number }, onto?: string) {
     try {
       const documents = files.filter(f => isDocumentType(fileType(f))), pictures = files.filter(f => isImageType(fileType(f)));
@@ -481,10 +481,12 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         return asset;
       }));
       const shown = new Set<string>(), added: string[] = [];
-      const target = editor.getSnapshot().board.objects.find(o => o.id === onto && o.type === 'document');
-      const targetAsset = target && editor.getSnapshot().board.assets[String(target.content.assetId)];
+      const current = editor.getSnapshot().board, target = current.objects.find(o => o.id === onto && o.type === 'document');
+      const targetAsset = target && current.assets[String(target.content.assetId)];
       if (target && targetAsset?.mediaType === MARKDOWN_TYPE && uploaded.length) {
-        const images = matchImages(await markdownSource(targetAsset.id, assetUrl(targetAsset.id)), uploaded);
+        // An unreadable document links nothing, so its images still land on the board.
+        const source = await markdownSource(targetAsset.id, assetUrl(targetAsset.id)).catch(() => '');
+        const images = matchImages(source, uploaded);
         for (const image of Object.values(images)) shown.add(image.id);
         editor.attachImages(target.id, images);
         if (shown.size) added.push(target.id);
