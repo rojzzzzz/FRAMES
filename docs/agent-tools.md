@@ -1,0 +1,243 @@
+# Agent tool reference
+
+Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
+
+Status: this is the contract AG-09 to AG-12 implement. A tool exists once its task is done.
+
+## Connecting
+
+### Through MCP
+
+Add `frames mcp` to the agent's MCP configuration, started in the project folder:
+
+```json
+{ "command": "frames", "args": ["mcp"] }
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--project PATH` | Project folder, when the agent starts elsewhere |
+| `--name NAME` | Name on the board; defaults to the MCP client's name |
+
+`frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first.
+
+MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors).
+
+### Over HTTP
+
+Any other client can call the host directly.
+
+1. Read `.frames/server.lock` for `url`, then check that `GET <url>api/host` returns the same `instanceId`.
+2. Read the secret from `.frames/agent-secret`.
+3. Send every request with `Authorization: Bearer <secret>` and `X-Frames-Agent: <URL-encoded name>`.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/agent/tools` | `{ "tools": [{ "name", "description", "inputSchema" }] }` |
+| `POST /api/agent/call` with `{ "requestId", "taskId"?, "tool", "arguments" }` | `200` with the tool's result, or an error status with the [error object](#errors) |
+
+`requestId` is required and unique per change (1 to 128 characters). Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries.
+
+`taskId` is optional. It groups the changes made for one piece of work, so they can be shown and undone together (F15). MCP callers pass it as a `taskId` argument on any write tool.
+
+Request bodies are limited to 2 MB.
+
+## IDs and revisions
+
+- The board has one `revision`, increased by every change. Every result includes it.
+- Objects, connectors and discussions have stable IDs. The host creates IDs for new items; an ID is never reused after removal.
+- Within one call, new items can refer to each other by a `ref` the agent chooses. The result maps each `ref` to its new ID.
+- Write tools take `basedOn`: the board revision the agent last read. A change to a field that someone else changed after `basedOn` rejects the whole call with `stale`. Read again, then retry. Fields nobody changed are safe to write even when the board moved on.
+- Every call is atomic: all of its changes are applied, or none are.
+
+Unknown fields already on the board are kept when an agent updates an object.
+
+## Limits
+
+These are initial values; F16 measures them and may change them. `board_info` returns the current ones.
+
+| Limit | Value |
+| --- | --- |
+| Outline page | 200 entries |
+| Search results per page | 50 |
+| IDs per `read_objects` call | 50 |
+| Document source returned per object | 100,000 characters |
+| Objects or connectors per write call | 500 |
+| Inline text for `attach_asset` | 1,000,000 characters |
+| File for `attach_asset` | 25 MB |
+
+Paged results return `next`, a cursor to pass as `cursor` for the following page. A cursor is valid until the board changes; an outdated cursor returns `stale_cursor`.
+
+## Objects in tool input
+
+Write tools describe objects in a flat form:
+
+| Field | Meaning |
+| --- | --- |
+| `type` | `note`, `text`, `shape`, `sticker`, `section` or `group` |
+| `text` | Note, text box or shape label, section title, or sticker emoji |
+| `shape` | Shape outline for `shape` objects, from the [shape list](board-format.md#shapes); default `rectangle` |
+| `x`, `y` | Canvas position of the top-left corner, or relative to `parent` |
+| `width`, `height` | Size, 64–8192 by 48–8192. Defaults: 240×180 (circles and rounded squares 180×180), sections 640×420 |
+| `rotation` | Clockwise degrees; default 0 |
+| `style` | Any [style field](board-format.md#object) (`fill`, `stroke`, `color`, `textSize`, …); omitted fields use the browser's defaults |
+| `parent` | ID or `ref` of a section or group |
+
+Images and documents are created with `attach_asset`; pen strokes and other content with `apply_changes`.
+
+## Reading
+
+### `board_info`
+
+No input. Returns the board and the caller's identity.
+
+```json
+{
+  "boardId": "board-…", "title": "Launch plan", "revision": 418,
+  "hint": "rev 418 · 112 objects · 6 sections: Roadmap, Risks, … +2 more",
+  "you": { "participantId": "agent-…", "name": "Planner" },
+  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "writeItems": 500 }
+}
+```
+
+### `board_outline`
+
+Lists what is on the board, without bodies.
+
+| Input | Meaning |
+| --- | --- |
+| `within` | Optional section or group ID; lists only what it contains, at any depth |
+| `cursor`, `limit` | Paging; `limit` up to the outline page size |
+
+```json
+{
+  "revision": 418,
+  "entries": [
+    { "id": "object-…", "type": "section", "title": "Roadmap", "parent": null },
+    { "id": "object-…", "type": "shape", "shape": "diamond", "title": "Ship?", "parent": "object-…" },
+    { "id": "connector-…", "type": "connector", "from": "object-…", "to": "object-…", "title": "yes" }
+  ],
+  "next": "…"
+}
+```
+
+`title` is the first line of the object's text, up to 120 characters; a document's file name; a connector's label. Entries follow the board's back-to-front order; connectors come after the objects.
+
+### `read_objects`
+
+Returns the full current content of objects or connectors.
+
+| Input | Meaning |
+| --- | --- |
+| `ids` | 1 to 50 object or connector IDs |
+
+```json
+{ "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
+```
+
+Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; images return their asset record only. An unknown or removed ID fails the call with `not_found`.
+
+### `search_board`
+
+Finds text on the board: object text, section titles, connector labels, document file names and Markdown or HTML source.
+
+| Input | Meaning |
+| --- | --- |
+| `query` | Text to find, 1 to 200 characters, case-insensitive |
+| `cursor`, `limit` | Paging; `limit` up to the search page size |
+
+Returns outline entries with a `match` excerpt of up to 200 characters around the first hit.
+
+## Writing
+
+Every write tool takes `basedOn` and an optional `taskId`, and returns at least `{ "revision" }`.
+
+### `create_diagram`
+
+Creates shapes and the arrows between them in one step.
+
+| Input | Meaning |
+| --- | --- |
+| `nodes` | Up to 500 objects in the [flat form](#objects-in-tool-input), each with a `ref`; `type` defaults to `shape` |
+| `edges` | `{ "from", "to", "label"?, "arrow"?, "fromSide"?, "toSide"? }`; `from` and `to` are node `ref`s or existing IDs; `arrow` is `none`, `end` (default) or `both` |
+| `section` | Optional title; puts the diagram in a new section sized to fit |
+| `at` | Optional `{ x, y }` for the diagram's top-left corner |
+| `direction` | `right` (default) or `down`, for the automatic layout |
+
+When nodes omit `x` and `y`, the host lays them out in layers following the edges, in `direction`. Without `at`, the diagram goes to the right of the existing content. Nodes with `x` and `y` keep them, relative to `at` or the section. Edge sides default to the sides facing each other.
+
+```json
+{ "revision": 419, "created": { "start": "object-…", "ship": "object-…" }, "connectors": ["connector-…"], "section": "object-…" }
+```
+
+### `add_objects`
+
+| Input | Meaning |
+| --- | --- |
+| `objects` | Objects in the [flat form](#objects-in-tool-input), with `x` and `y`; an optional `ref` per object |
+| `connectors` | Optional, as `edges` in `create_diagram` |
+
+Returns `created` (ref to ID, or a list of IDs in input order when no refs are given) and `connectors`.
+
+### `update_objects`
+
+| Input | Meaning |
+| --- | --- |
+| `objects` | `{ "id", …fields to change }` using the [flat form](#objects-in-tool-input); `style` fields merge into the current style |
+| `connectors` | Optional `{ "id", "label"?, "arrow"?, "stroke"?, "from"?, "to"?, "fromSide"?, "toSide"? }` |
+| `remove` | Optional object and connector IDs to delete; connectors of a removed object go with it |
+
+Changing any of `x`, `y`, `width`, `height` or `rotation` writes the object's geometry field; the others keep their current values. A removed section or group must be empty or be removed with its contents in the same call.
+
+### `attach_asset`
+
+Puts an image, Markdown or HTML file on the board.
+
+| Input | Meaning |
+| --- | --- |
+| `path` | File inside the project folder, absolute or relative to it |
+| `text`, `name` | Instead of `path`: inline Markdown or HTML and its file name (`.md`, `.html`) |
+| `x`, `y`, `width`, `height`, `parent` | Placement in the [flat form](#objects-in-tool-input); without a position, the object goes to the right of the existing content |
+| `objectId` | Optional existing image or document to show the new file in instead of creating an object |
+
+The media type comes from the file's content and extension; the [board format](board-format.md#images-documents-and-assets) lists accepted types. A Markdown file's relative image paths that point to images inside the project folder are attached with it. The board keeps its own copy, so later edits to the file show only after attaching it again with `objectId`.
+
+```json
+{ "revision": 420, "objectId": "object-…", "assetId": "<sha256>", "mediaType": "text/html" }
+```
+
+### `apply_changes`
+
+Applies [board commands](board-format.md#commands-and-history) directly, for anything the other tools do not cover.
+
+| Input | Meaning |
+| --- | --- |
+| `commands` | Up to 500 of `create`, `set`, `delete`, `order`, `connect`, `set-connection` and `disconnect` |
+
+Commands carry their own `expected` revisions and `incarnation`, read from `read_objects`; `basedOn` is still required. New objects and connectors need an ID unused on the board. Files are registered with `attach_asset`, not the `asset` command. Discussion commands and `rename` are not accepted.
+
+## Errors
+
+Every error has the same shape:
+
+```json
+{ "error": { "code": "stale", "message": "object-… changed after revision 412.", "details": { … } } }
+```
+
+| Code | HTTP | Meaning | `details` |
+| --- | --- | --- | --- |
+| `unauthorized` | 401 | Missing or wrong secret | |
+| `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
+| `unknown_tool` | 404 | No tool with that name | |
+| `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
+| `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |
+| `stale` | 409 | A field changed after `basedOn` | `conflicts`: `{ id, field, basedOn, changedAt, current }` per field |
+| `stale_cursor` | 409 | The board changed since the cursor was issued | |
+| `invalid_change` | 422 | The change breaks a board rule, such as a parent cycle or a non-empty container removed | `id` |
+| `path_refused` | 403 | The path is outside the project folder or inside `.frames` | `path` |
+| `file_not_found` | 404 | No file at the path | `path` |
+| `unsupported_file` | 415 | The file type is not accepted | `path`, `mediaType` |
+| `too_large` | 413 | A file, text or call exceeds its limit | `limit` |
+| `request_conflict` | 409 | The `requestId` was already used for a different call | |
+
+Messages are written for people and may change; branch on `code`.
