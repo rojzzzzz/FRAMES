@@ -149,7 +149,7 @@ Images dropped onto a Markdown document, or pasted while it is the only selected
 
 ## Commands and history
 
-`POST /api/commands` accepts `{ "id": "unique-request-id", "commands": [...] }`. These are internal initial application operations, not the complete F10 public tool contract.
+`POST /api/commands` accepts `{ "id": "unique-request-id", "commands": [...] }`. These are the host's internal operations; agents use [the agent tools](agent-tools.md), whose `apply_changes` accepts most of them.
 
 | Command | Payload |
 | --- | --- |

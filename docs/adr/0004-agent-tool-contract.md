@@ -1,0 +1,65 @@
+# ADR 0004 — How agents connect to the board
+
+Status: Accepted by the user, 2026-12-01. Covers the transport, identity, file and library choices for F10 ([#10](https://github.com/rojzzzzz/FRAMES/issues/10)). The tools themselves are specified in [the agent tool reference](../agent-tools.md).
+
+## Context
+
+F10 needs a documented tool contract that any agent client can use to read and edit the board, without a model provider, and that a third adapter can drive without schema changes. The ticket leaves the transport open: MCP is a candidate, not a requirement.
+
+The host already serializes every change through one authority with field revisions and attributed history ([ADR 0001](0001-authoritative-board-history.md), [ADR 0002](0002-production-board-and-startup.md)). Agent reads follow [ADR 0003](0003-agent-context-selection.md): small capped results, fetched on demand. Agents run as separate processes on the host PC, in the project folder, with their own tools and permissions. They write files there, including HTML pages and, later, Python GUIs, and want to show those files on the board.
+
+The host's port changes between launches, the project folder may be shared through Git, and a later Funnel link (F07) exposes the host to remote browsers.
+
+## Options considered
+
+| Question | Options | Chosen |
+| --- | --- | --- |
+| Where the contract lives | An MCP server inside the host; a per-agent CLI; one contract on the host's HTTP API with thin adapters | One contract on the host, with `frames mcp` as its MCP adapter. Other adapters call the same HTTP API. |
+| Who may call it | Anyone who reaches the port; an OS-level check of the calling process; a local secret | A local secret only the PC's user can read |
+| How files arrive | Agents upload bytes; agents name a file in the project folder | A path inside the project folder, or short text sent directly |
+| MCP implementation | Hand-written JSON-RPC; the official SDK | The official `@modelcontextprotocol/sdk`, pinned to an exact version |
+| Tool shape | Raw board commands only; curated tools only; curated tools plus raw commands | Curated tools first, `apply_changes` for the rest |
+
+## Decision
+
+### One contract, served by the host
+
+The tool definitions, validation and results live in the host. It serves them under `/api/agent/`: `GET /api/agent/tools` lists the tools and `POST /api/agent/call` runs one. Every write becomes ordinary board commands that pass through the same authority, checks, history and browser updates as a human edit. There is no second document model and no inference service.
+
+### `frames mcp` is a thin adapter
+
+`frames mcp` is a stdio MCP server that an agent starts from the project folder (or with `--project PATH`). It finds the running host through `.frames/server.lock`, checks its identity through `/api/host`, and looks the host up again when it restarts on a new port. It reads the secret, relays each MCP tool call to `/api/agent/call`, and returns the result. It holds no board state and adds no tools of its own. It does not start a host: with no board open, calls fail with `host_unavailable`.
+
+Adding `frames mcp` to an agent's MCP configuration changes none of the agent's own tools, accounts or permissions. FRAMES does not edit agent configuration files.
+
+### Local secret and agent identity
+
+On first start the host writes `.frames/agent-secret`, a random 256-bit value, readable only by the PC's user (an owner-only ACL on Windows, mode 0600 elsewhere). It also writes `.frames/.gitignore` so the secret and the host lock are never committed with the board's assets. The secret is never sent to browsers and is not part of the board or a portable archive.
+
+Every `/api/agent/` request must carry the secret. Requests without it, or with a wrong one, are refused before any board work. Anyone who can read the project folder as the PC's user can act as an agent; the secret keeps out browsers, other users and remote collaborators.
+
+Each agent appears on the board as its own participant of kind `agent`, named by the client (`frames mcp` uses the MCP client's name unless `--name` is given). A name always maps to the same participant. Every change it makes records its request ID, and its task ID when given, in history.
+
+### Files come from the project folder
+
+`attach_asset` takes a path inside the project folder. The host resolves the real path, following symbolic links and junctions, and refuses anything outside the folder or inside `.frames`. Short generated text can be sent inline instead, so an agent can attach a Markdown note without writing a file first. Accepted types and size limits are those of [the board format](../board-format.md#images-documents-and-assets).
+
+### Curated tools first
+
+Agents use a few tools that match what they want to do: read the board, create a diagram in one step, add or update objects, attach a file. Host-generated IDs, references between new items and sensible defaults keep calls short. `apply_changes` takes board commands directly for anything those tools do not cover.
+
+Each call is one atomic board change: all of it is applied or none of it is. A write carries the board revision the agent read (`basedOn`). A field changed by someone else after that revision rejects the call with the conflicting fields; it never overwrites newer work. Selective partial application and task undo stay with F14 and F15.
+
+## Consequences
+
+- Any client that can send HTTP with the secret can use the board; MCP clients need only `frames mcp`. A third adapter needs no schema change.
+- Agent edits appear in the browser, attributed and undoable through the same history as human edits.
+- Agents attach their own HTML and Markdown files without uploading bytes, and cannot read host files outside the project folder, or FRAMES's own state inside `.frames`, through the board.
+- The secret protects against other users and remote access, not against software already running as the PC's user. That software can already edit the board file directly.
+- The MCP SDK becomes a pinned runtime dependency of the `frames` command, listed in the third-party notices.
+
+## Not covered
+
+- Page sizes and caps are initial values in the reference; F16 measures and may change them.
+- Discussion and mention tools arrive with F16 (AG-07). Session runtimes and adapters for specific agent products are F11–F13.
+- Selective conflict handling and task undo are F14 and F15.
