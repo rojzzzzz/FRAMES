@@ -2,7 +2,7 @@
 
 Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
 
-Status: the HTTP endpoint and `apply_changes` work (AG-09). The read tools arrive with AG-10, the other write tools with AG-11 and `frames mcp` with AG-12.
+The HTTP endpoint, four read tools and `apply_changes` are available. The other write tools arrive with AG-11 and `frames mcp` with AG-12.
 
 ## Connecting
 
@@ -63,6 +63,7 @@ These are initial values; F16 measures them and may change them. `board_info` re
 | Outline page | 200 entries |
 | Search results per page | 50 |
 | IDs per `read_objects` call | 50 |
+| Serialized JSON per `read_objects` page | 2 MB |
 | Document source returned per object | 100,000 characters |
 | Objects or connectors per write call | 500 |
 | Inline text for `attach_asset` | 1,000,000 characters |
@@ -91,14 +92,14 @@ Images and documents are created with `attach_asset`; pen strokes and other cont
 
 ### `board_info`
 
-No input. Returns the board and the caller's identity.
+No input. Returns the board and the caller's identity. The hint includes up to four section names, each capped at 32 characters.
 
 ```json
 {
   "boardId": "board-…", "title": "Launch plan", "revision": 418,
   "hint": "rev 418 · 112 objects · 6 sections: Roadmap, Risks, … +2 more",
   "you": { "participantId": "agent-…", "name": "Planner" },
-  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "writeItems": 500 }
+  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "readPageBytes": 2000000, "writeItems": 500 }
 }
 ```
 
@@ -108,7 +109,7 @@ Lists what is on the board, without bodies.
 
 | Input | Meaning |
 | --- | --- |
-| `within` | Optional section or group ID; lists only what it contains, at any depth |
+| `within` | Optional section or group ID; lists descendants at any depth and connectors with both ends inside |
 | `cursor`, `limit` | Paging; `limit` up to the outline page size |
 
 ```json
@@ -131,13 +132,14 @@ Returns the full current content of objects or connectors.
 
 | Input | Meaning |
 | --- | --- |
-| `ids` | 1 to 50 object or connector IDs |
+| `ids` | 1 to 50 object or connector IDs, in the order to return them |
+| `cursor` | Optional continuation with the same IDs in the same order |
 
 ```json
 { "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
 ```
 
-Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; images return their asset record only. An unknown or removed ID fails the call with `not_found`.
+Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID returns `not_found`. A document whose source file is missing returns `file_not_found`.
 
 ### `search_board`
 
@@ -148,7 +150,7 @@ Finds text on the board: object text, section titles, connector labels, document
 | `query` | Text to find, 1 to 200 characters, case-insensitive |
 | `cursor`, `limit` | Paging; `limit` up to the search page size |
 
-Returns outline entries with a `match` excerpt of up to 200 characters around the first hit.
+Returns outline entries with a `match` excerpt of up to 200 characters around the first hit. Search skips missing document source files and still searches their board text and file names.
 
 ## Writing
 
