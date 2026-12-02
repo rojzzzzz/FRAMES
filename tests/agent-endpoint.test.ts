@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, unlink } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -284,4 +284,41 @@ it('lists descendants and their connectors inside a section', async () => {
   expect(outline.body.entries.at(-1)).toEqual({ id: 'wire-peer', type: 'connector', title: 'Roadmap', from: 'inside', to: 'peer' });
   const read = await readTool(board, 'read_objects', { ids: ['wire-peer'] });
   expect(read.body.items[0]).toMatchObject({ id: 'wire-peer', label: 'Roadmap', revision: 2, versions: { label: 2 } });
+});
+
+it('accepts queries containing up to 200 Unicode characters', async () => {
+  const board = await openBoard();
+  const query = '🚀'.repeat(150);
+  await createBoardObjects(board, [{ ...object('launch'), content: { text: '界'.repeat(75) + query + '界'.repeat(75) } }]);
+  const result = await readTool(board, 'search_board', { query });
+  expect(result.status).toBe(200);
+  expect(result.body.entries[0].match).toBe('界'.repeat(25) + query + '界'.repeat(25));
+});
+
+it('reports unavailable document source while searching the rest of the board', async () => {
+  const board = await openBoard();
+  const upload = await fetch(board.url + 'api/assets', {
+    method: 'POST', headers: { 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'release.md' }, body: 'Checklist',
+  });
+  expect(upload.status).toBe(201);
+  const asset = await upload.json();
+  const saved = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: 'seed-damaged-board', commands: [
+        { type: 'asset', asset },
+        { type: 'create', object: { ...object('doc', 'document'), content: { text: '', assetId: asset.id, images: {} } } },
+        { type: 'create', object: { ...object('note'), content: { text: 'Checklist' } } },
+      ],
+    }),
+  });
+  expect(saved.status).toBe(200);
+  await unlink(join(board.folder, '.frames', 'assets', `${asset.id}.md`));
+
+  const searched = await readTool(board, 'search_board', { query: 'Checklist' });
+  expect(searched.status).toBe(200);
+  expect(searched.body.entries.map((item: { id: string }) => item.id)).toEqual(['note']);
+  const read = await readTool(board, 'read_objects', { ids: ['doc'] });
+  expect(read.status).toBe(404);
+  expect(read.body.error).toMatchObject({ code: 'file_not_found', details: { id: 'doc', assetId: asset.id } });
 });

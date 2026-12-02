@@ -2,7 +2,7 @@
 
 Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
 
-Status: the HTTP endpoint and `apply_changes` work (AG-09). The read tools arrive with AG-10, the other write tools with AG-11 and `frames mcp` with AG-12.
+The HTTP endpoint, four read tools and `apply_changes` are available. The other write tools arrive with AG-11 and `frames mcp` with AG-12.
 
 ## Connecting
 
@@ -139,7 +139,7 @@ Returns the full current content of objects or connectors.
 { "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
 ```
 
-Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID fails the call with `not_found`.
+Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID returns `not_found`. A document whose source file is missing returns `file_not_found`.
 
 ### `search_board`
 
@@ -150,7 +150,7 @@ Finds text on the board: object text, section titles, connector labels, document
 | `query` | Text to find, 1 to 200 characters, case-insensitive |
 | `cursor`, `limit` | Paging; `limit` up to the search page size |
 
-Returns outline entries with a `match` excerpt of up to 200 characters around the first hit.
+Returns outline entries with a `match` excerpt of up to 200 characters around the first hit. Search skips missing document source files and still searches their board text and file names.
 
 ## Writing
 

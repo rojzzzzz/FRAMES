@@ -106,12 +106,13 @@ const success = (body: unknown): AgentReply => ({ status: 200, body });
 
 function boardInfo(board: Board, you: { participantId: string; name: string }) {
   const sections = board.objects.filter(object => object.type === 'section');
-  const names = sections.slice(0, 4).map(section => firstLine(section.content.text).slice(0, 32) || section.id.slice(0, 32));
+  const names = sections.slice(0, 4).map(section => capText(firstLine(section.content.text), 32) || section.id.slice(0, 32));
   if (sections.length > names.length) names.push(`… +${sections.length - names.length} more`);
   const hint = `rev ${board.revision} · ${board.objects.length} objects · ${sections.length} sections${names.length ? `: ${names.join(', ')}` : ''}`;
   return success({ boardId: board.id, title: board.title, revision: board.revision, hint, you, limits });
 }
 
+const capText = (text: string, limit: number) => text.length <= limit ? text : [...text.slice(0, limit * 2)].slice(0, limit).join('');
 const firstLine = (value: string) => value.split(/[\r\n\u2028\u2029]/, 1)[0];
 
 
@@ -121,7 +122,7 @@ type OutlineEntry =
 
 function objectTitle(board: Board, item: BoardObject) {
   const title = item.type === 'document' ? objectAsset(board, item)?.name ?? item.content.text : item.content.text;
-  return firstLine(title).slice(0, 120);
+  return capText(firstLine(title), 120);
 }
 
 function objectEntry(board: Board, item: BoardObject): OutlineEntry {
@@ -132,7 +133,7 @@ function objectEntry(board: Board, item: BoardObject): OutlineEntry {
 }
 
 function connectionEntry(item: Connection): OutlineEntry {
-  return { id: item.id, type: 'connector', from: item.ends.source.objectId, to: item.ends.target.objectId, title: firstLine(item.label).slice(0, 120) };
+  return { id: item.id, type: 'connector', from: item.ends.source.objectId, to: item.ends.target.objectId, title: capText(firstLine(item.label), 120) };
 }
 
 function orderedObjects(board: Board) {
@@ -219,12 +220,16 @@ function boardOutline(board: Board, input: unknown): AgentReply {
     if (!CONTAINER_TYPES.includes(container.type)) return invalidArgument('within', 'Send a section or group ID.');
     members = containerMembers(board, within);
   }
-  const entries = [
-    ...objects.filter(item => !members || members.has(item.id)).map(item => objectEntry(board, item)),
-    ...board.connections.filter(item => !members || (members.has(item.ends.source.objectId) && members.has(item.ends.target.objectId))).map(connectionEntry),
-  ];
+  const scopedObjects = members ? objects.filter(item => members.has(item.id)) : objects;
+  const scopedConnections = members
+    ? board.connections.filter(item => members.has(item.ends.source.objectId) && members.has(item.ends.target.objectId))
+    : board.connections;
   const end = offset + size;
-  return pageResult(board, scope, 'entries', entries.slice(offset, end), end < entries.length ? end : undefined);
+  const entries = [
+    ...scopedObjects.slice(offset, end).map(item => objectEntry(board, item)),
+    ...scopedConnections.slice(Math.max(0, offset - scopedObjects.length), Math.max(0, end - scopedObjects.length)).map(connectionEntry),
+  ];
+  return pageResult(board, scope, 'entries', entries, end < scopedObjects.length + scopedConnections.length ? end : undefined);
 }
 
 function objectAsset(board: Board, item: BoardObject) {
@@ -235,7 +240,11 @@ function objectAsset(board: Board, item: BoardObject) {
 async function documentSource(store: ProjectStore, assetId: string) {
   const registered = store.registeredAsset(assetId);
   if (!registered) return undefined;
-  const bytes = await readFile(registered.file);
+  const bytes = await readFile(registered.file).catch(error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (!bytes) return undefined;
   return registered.mediaType === HTML_TYPE ? decodeHtml(bytes) : new TextDecoder().decode(bytes);
 }
 
@@ -260,11 +269,13 @@ async function readObjects(store: ProjectStore, board: Board, input: unknown): P
   for (let index = offset; index < ids.length; index += 1) {
     const id = ids[index];
     const object = objects.get(id);
-    const item = object ? await readObject(store, board, object) : connections.get(id);
+    const result = object ? await readObject(store, board, object) : { item: connections.get(id)! };
+    if ('error' in result) return result.error;
+    const { item } = result;
     const bytes = Buffer.byteLength(JSON.stringify(item)) + 1;
     if (bytes > remaining) {
       if (items.length) return pageResult(board, scope, 'items', items, index);
-      return failure(413, 'too_large', `Object ${JSON.stringify(id)} exceeds the read response limit.`, { limit: limits.readPageBytes, id });
+      return failure(413, 'too_large', `Board item ${JSON.stringify(id)} exceeds the read response limit.`, { limit: limits.readPageBytes, id });
     }
     remaining -= bytes;
     items.push(item);
@@ -272,21 +283,27 @@ async function readObjects(store: ProjectStore, board: Board, input: unknown): P
   return pageResult(board, scope, 'items', items);
 }
 
-async function readObject(store: ProjectStore, board: Board, item: BoardObject) {
-  if (item.type !== 'image' && item.type !== 'document') return item;
+async function readObject(store: ProjectStore, board: Board, item: BoardObject): Promise<{ item: BoardObject } | { error: AgentReply }> {
+  if (item.type !== 'image' && item.type !== 'document') return { item };
   const asset = objectAsset(board, item);
-  if (!asset) return item;
-  if (!isDocumentType(asset.mediaType)) return { ...item, asset };
+  if (!asset) return { item };
+  if (!isDocumentType(asset.mediaType)) return { item: { ...item, asset } };
   const source = await documentSource(store, asset.id);
-  if (source === undefined) return { ...item, asset };
-  return { ...item, asset, source: source.slice(0, limits.sourceChars), ...(source.length > limits.sourceChars ? { truncated: true } : {}) };
+  if (source === undefined) {
+    return { error: failure(404, 'file_not_found', `The source file for ${JSON.stringify(item.id)} is missing.`, { id: item.id, assetId: asset.id }) };
+  }
+  const capped = capText(source, limits.sourceChars);
+  return { item: { ...item, asset, source: capped, ...(capped.length < source.length ? { truncated: true } : {}) } };
 }
 
 function matchExcerpt(text: string, pattern: RegExp) {
   const match = pattern.exec(text);
   if (!match) return undefined;
-  const start = Math.max(0, match.index - Math.floor((200 - match[0].length) / 2));
-  return text.slice(start, start + 200);
+  const hitLength = [...match[0]].length;
+  const beforeCount = Math.floor((200 - hitLength) / 2);
+  const before = [...text.slice(Math.max(0, match.index - beforeCount * 2), match.index)];
+  const prefix = before.slice(Math.max(0, before.length - beforeCount)).join('');
+  return capText(prefix + text.slice(match.index, match.index + 400), 200);
 }
 
 async function objectMatch(store: ProjectStore, board: Board, object: BoardObject, pattern: RegExp) {
@@ -304,7 +321,7 @@ async function searchBoard(store: ProjectStore, board: Board, input: unknown): P
   const problem = readArguments(input, ['query', 'cursor', 'limit']);
   if (problem) return problem;
   const { query, cursor, limit } = input as Record<string, unknown>;
-  if (typeof query !== 'string' || query.length < 1 || query.length > 200) {
+  if (typeof query !== 'string' || query.length < 1 || [...query.slice(0, 402)].length > 200) {
     return invalidArgument('query', 'Send a query of 1 to 200 characters.');
   }
   const scope = ['search_board', query];
