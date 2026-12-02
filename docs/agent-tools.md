@@ -2,7 +2,7 @@
 
 Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
 
-The HTTP endpoint, four read tools and `apply_changes` are available. The other write tools arrive with AG-11 and `frames mcp` with AG-12.
+The read and write tools below are available over HTTP. The `frames mcp` adapter is tracked in AG-12.
 
 ## Connecting
 
@@ -65,7 +65,7 @@ These are initial values; F16 measures them and may change them. `board_info` re
 | IDs per `read_objects` call | 50 |
 | Serialized JSON per `read_objects` page | 2 MB |
 | Document source returned per object | 100,000 characters |
-| Objects or connectors per write call | 500 |
+| Board commands per write call (including generated commands) | 500 |
 | Inline text for `attach_asset` | 1,000,000 characters |
 | File for `attach_asset` | 25 MB |
 
@@ -162,13 +162,13 @@ Creates shapes and the arrows between them in one step.
 
 | Input | Meaning |
 | --- | --- |
-| `nodes` | Up to 500 objects in the [flat form](#objects-in-tool-input), each with a `ref`; `type` defaults to `shape` |
+| `nodes` | Objects in the [flat form](#objects-in-tool-input), each with a `ref`; `type` defaults to `shape` |
 | `edges` | `{ "from", "to", "label"?, "arrow"?, "fromSide"?, "toSide"? }`; `from` and `to` are node `ref`s or existing IDs; `arrow` is `none`, `end` (default) or `both` |
 | `section` | Optional title; puts the diagram in a new section sized to fit |
 | `at` | Optional `{ x, y }` for the diagram's top-left corner |
 | `direction` | `right` (default) or `down`, for the automatic layout |
 
-When nodes omit `x` and `y`, the host lays them out in layers following the edges, in `direction`. Without `at`, the diagram goes to the right of the existing content. Nodes with `x` and `y` keep them, relative to `at` or the section. Edge sides default to the sides facing each other.
+A section must fit within the board size limits. When nodes omit `x` and `y`, the host lays them out in layers following the edges, in `direction`. Without `at`, the diagram goes to the right of the existing content. Nodes with `x` and `y` keep them, relative to `at` or the section. Edge sides default to the sides facing each other.
 
 ```json
 { "revision": 419, "created": { "start": "object-…", "ship": "object-…" }, "connectors": ["connector-…"], "section": "object-…" }
@@ -191,7 +191,7 @@ Returns `created` (ref to ID, or a list of IDs in input order when no refs are g
 | `connectors` | Optional `{ "id", "label"?, "arrow"?, "stroke"?, "from"?, "to"?, "fromSide"?, "toSide"? }` |
 | `remove` | Optional object and connector IDs to delete; connectors of a removed object go with it |
 
-Changing any of `x`, `y`, `width`, `height` or `rotation` writes the object's geometry field; the others keep their current values. A removed section or group must be empty or be removed with its contents in the same call.
+Changing any of `x`, `y`, `width`, `height` or `rotation` writes the object's geometry field; the others keep their current values. A removed section or group must be empty or be removed with its contents in the same call. An existing object keeps its type.
 
 ### `attach_asset`
 

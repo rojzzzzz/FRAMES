@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoardError, MARKDOWN_TYPE, portableName, type BoardObject, type NewAsset } from '../domain/board';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app';
 import type { Editor } from './editor';
-import { imagePaths, Markdown } from './markdown';
+import { Markdown } from './markdown';
+import { imagePaths } from '../domain/markdown-images';
 
 /** Markdown sources already read, by asset: a document added in this browser shows before the host serves its file. */
 const sources = new Map<string, string>();

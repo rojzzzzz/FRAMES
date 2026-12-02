@@ -30,14 +30,19 @@ export function isTextOpacity(value: unknown): value is number {
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
-export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId', 'images'] as const;
+export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape'] as const;
 export type Field = (typeof OBJECT_FIELDS)[number];
-/** Fields only a document has: its source file and the images its Markdown shows. */
-const DOCUMENT_FIELDS: readonly Field[] = ['assetId', 'images'];
+/** Fields stored in an object's content. */
+const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape'] as const;
 /** The fields an object of `type` has. */
-export const fieldsOf = (type: string): readonly Field[] => type === 'document' ? OBJECT_FIELDS : OBJECT_FIELDS.filter(field => !DOCUMENT_FIELDS.includes(field));
+export const fieldsOf = (type: string): readonly Field[] => OBJECT_FIELDS.filter(field => {
+  if (field === 'assetId') return type === 'document' || type === 'image';
+  if (field === 'images') return type === 'document';
+  if (field === 'shape') return type === 'shape';
+  return true;
+});
 /** Fields kept in an object's `content`. */
-const inContent = (field: Field): field is 'text' | 'assetId' | 'images' => field === 'text' || DOCUMENT_FIELDS.includes(field);
+const inContent = (field: Field): field is (typeof CONTENT_FIELDS)[number] => (CONTENT_FIELDS as readonly Field[]).includes(field);
 export const CONTAINER_TYPES = ['group', 'section'];
 /** Outlines a `shape` object can take, named in its `content.shape`. */
 export const SHAPE_KINDS = ['rectangle', 'circle', 'pill', 'diamond', 'rounded', 'hexagon', 'parallelogram', 'cylinder', 'horizontal-cylinder', 'document', 'cloud', 'person', 'table'] as const;
@@ -105,7 +110,7 @@ export type Effect = {
 };
 export type HistoryEntry = {
   id: string; revision: number; actorId: string; timestamp: string; kind: 'change';
-  effects: Effect[]; taskId?: string; [key: string]: unknown;
+  effects: Effect[]; taskId?: string; agentReceipt?: { fingerprint: string; result: Record<string, unknown> }; [key: string]: unknown;
 };
 export type Board = {
   format: 'frames-board'; version: 1; id: string; title: string;
@@ -348,6 +353,7 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
 export function valueAt(object: BoardObject, field: Field): unknown {
+  if (field === 'shape') return object.content.shape ?? shapeKind(object);
   if (inContent(field)) return object.content[field];
   return field === 'parent' ? object.parent ?? null : object[field];
 }
@@ -491,7 +497,8 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
-      if (command.field === 'assetId' && (object.type !== 'document' || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
+      if (command.field === 'assetId' && (!fieldsOf(object.type).includes('assetId') || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
+      if (command.field === 'shape' && (object.type !== 'shape' || !(SHAPE_KINDS as readonly unknown[]).includes(command.value))) throw new BoardError('Invalid shape outline.');
       if (command.field === 'images' && (object.type !== 'document' || !record(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
       if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');

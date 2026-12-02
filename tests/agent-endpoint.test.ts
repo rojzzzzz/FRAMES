@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
-import { readFile, stat, unlink } from 'node:fs/promises';
+import { mkdir, readFile, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -125,7 +125,7 @@ it('lists the tools an agent can call', async () => {
 
   expect(response.status).toBe(200);
   const { tools } = await response.json();
-  expect(tools.map((tool: any) => tool.name)).toEqual(['board_info', 'board_outline', 'read_objects', 'search_board', 'apply_changes']);
+  expect(tools.map((tool: any) => tool.name)).toEqual(['board_info', 'board_outline', 'read_objects', 'search_board', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'apply_changes']);
   expect(tools.find((tool: any) => tool.name === 'apply_changes').inputSchema).toMatchObject({ type: 'object', required: ['basedOn', 'commands'] });
 });
 
@@ -321,4 +321,120 @@ it('reports unavailable document source while searching the rest of the board', 
   const read = await readTool(board, 'read_objects', { ids: ['doc'] });
   expect(read.status).toBe(404);
   expect(read.body.error).toMatchObject({ code: 'file_not_found', details: { id: 'doc', assetId: asset.id } });
+});
+
+it('creates a diagram atomically and returns the original IDs for concurrent retries', async () => {
+  const board = await openBoard();
+  const call = {
+    requestId: 'diagram', tool: 'create_diagram',
+    arguments: {
+      basedOn: 0, section: 'Release', direction: 'down',
+      nodes: [{ ref: 'plan', text: 'Plan' }, { ref: 'ship', text: 'Ship' }],
+      edges: [{ from: 'plan', to: 'ship' }],
+    },
+  };
+  const invalid = await callTool(board, 'Planner', { ...call, arguments: { ...call.arguments, edges: [{ from: 'plan', to: 'missing' }] } });
+  expect(invalid.body.error.code).toBe('not_found');
+  expect((await (await fetch(board.url + 'api/board')).json()).revision).toBe(0);
+
+  const [first, retry] = await Promise.all([callTool(board, 'Planner', call), callTool(board, 'Planner', call)]);
+  expect(first.status).toBe(200);
+  expect(retry).toEqual(first);
+  const { created, connectors, section, revision } = first.body;
+  const result = await readTool(board, 'read_objects', { ids: [created.plan, created.ship, connectors[0]] });
+  expect(result.body.revision).toBe(revision);
+  const [plan, ship, edge] = result.body.items;
+  expect(plan.parent).toBe(section);
+  expect(ship.parent).toBe(section);
+  expect(ship.geometry.y).toBeGreaterThan(plan.geometry.y + plan.geometry.height);
+  expect(edge.ends).toEqual({ source: { objectId: plan.id, handle: 'bottom' }, target: { objectId: ship.id, handle: 'top' } });
+});
+
+
+const writeTool = (board: Awaited<ReturnType<typeof openBoard>>, tool: string, args: object, id = crypto.randomUUID()) =>
+  callTool(board, 'Planner', { requestId: id, tool, arguments: args });
+
+it('adds referenced objects and safely merges updates against browser changes', async () => {
+  const board = await openBoard();
+  const added = await writeTool(board, 'add_objects', {
+    basedOn: 0, objects: [
+      { ref: 'note', type: 'note', x: 8, y: 16, parent: 'group' },
+      { ref: 'group', type: 'group', x: 40, y: 40 },
+    ], connectors: [{ from: 'group', to: 'note' }],
+  });
+  expect(added.status).toBe(200);
+  const { note, group } = added.body.created;
+
+  const seeded = await writeTool(board, 'apply_changes', { basedOn: 1, commands: [{
+    type: 'create', object: { ...object('extension'), extra: { retained: true }, style: { ...object().style, extra: 'paint' } },
+  }] });
+  expect(seeded.status).toBe(200);
+  const browser = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'human-edit', commands: [{ type: 'set', objectId: 'extension', field: 'text', expected: 2, incarnation: 2, value: 'Human edit' }] }),
+  });
+  expect(browser.status).toBe(200);
+
+  const stale = await writeTool(board, 'update_objects', {
+    basedOn: 2, objects: [{ id: note, text: 'Do not save' }, { id: 'extension', text: 'Old draft' }],
+  });
+  expect(stale.body.error).toMatchObject({ code: 'stale', details: { conflicts: [
+    { id: 'extension', field: 'text', basedOn: 2, changedAt: 3, current: 'Human edit' },
+  ] } });
+  const raw = await writeTool(board, 'apply_changes', { basedOn: 2, commands: [
+    { type: 'set', objectId: 'extension', field: 'text', expected: 3, incarnation: 2, value: 'Still stale' },
+  ] });
+  expect(raw.status).toBe(409);
+
+  const read = await readTool(board, 'read_objects', { ids: [note] });
+  expect(read.body.items[0]).toMatchObject({ content: { text: '' }, parent: group });
+  const invalidRemoval = await writeTool(board, 'update_objects', { basedOn: 3, objects: [], remove: [group] });
+  expect(invalidRemoval.body.error.code).toBe('invalid_change');
+  const accepted = await writeTool(board, 'update_objects', {
+    basedOn: 2, objects: [{ id: 'extension', style: { color: '#123456' }, x: 500 }], remove: [group, note],
+  });
+  expect(accepted).toEqual({ status: 200, body: { revision: 4 } });
+  const current = await readTool(board, 'read_objects', { ids: ['extension'] });
+  expect(current.body.items[0]).toMatchObject({
+    extra: { retained: true }, content: { text: 'Human edit' }, style: { extra: 'paint', color: '#123456' }, geometry: { x: 500 },
+  });
+  const removed = await readTool(board, 'read_objects', { ids: [group, note, added.body.connectors[0]] });
+  expect(removed.body.error.code).toBe('not_found');
+});
+
+it('refuses paths outside the project and paths into its state, including junctions', async () => {
+  const board = await openBoard();
+  const outside = await project('Outside agent project ');
+  folders.push(outside);
+  await writeFile(join(outside, 'private.md'), 'Outside');
+  await writeFile(join(board.folder, '.frames', 'private.md'), 'Private state');
+  await symlink(outside, join(board.folder, 'outside'), 'junction');
+  await symlink(join(board.folder, '.frames'), join(board.folder, 'state'), 'junction');
+  for (const path of [join(outside, 'private.md'), 'outside/private.md', '.frames/private.md', 'state/private.md']) {
+    const result = await writeTool(board, 'attach_asset', { basedOn: 0, path });
+    expect(result).toMatchObject({ status: 403, body: { error: { code: 'path_refused', details: { path } } } });
+  }
+  expect((await (await fetch(board.url + 'api/board')).json()).revision).toBe(0);
+});
+
+it('copies Markdown and its local images, and replaces an attachment without replacing the card', async () => {
+  const board = await openBoard();
+  const pictures = join(board.folder, 'figures');
+  await mkdir(pictures);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>';
+  await writeFile(join(pictures, 'chart.svg'), svg);
+  await writeFile(join(board.folder, 'report.md'), '![Chart][chart]\n\n[chart]: figures/chart.svg');
+  const attached = await writeTool(board, 'attach_asset', { basedOn: 0, path: 'report.md' });
+  expect(attached.status).toBe(200);
+  const { objectId } = attached.body;
+  const read = await readTool(board, 'read_objects', { ids: [objectId] });
+  const { content } = read.body.items[0];
+  expect(Object.keys(content.images)).toEqual(['figures/chart.svg']);
+  const image = await fetch(board.url + 'api/assets/' + content.images['figures/chart.svg']);
+  expect(await image.text()).toBe(svg);
+
+  const replacement = await writeTool(board, 'attach_asset', { basedOn: 1, objectId, name: 'fresh.html', text: '<h1>Fresh</h1>' });
+  expect(replacement).toMatchObject({ status: 200, body: { revision: 2, objectId, mediaType: 'text/html' } });
+  const after = await readTool(board, 'read_objects', { ids: [objectId] });
+  expect(after.body.items[0]).toMatchObject({ incarnation: 1, source: '<h1>Fresh</h1>', content: { images: {} } });
 });

@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useCallback, useRef, useState, us
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import { ASSET_TYPES, clone, CONTAINER_TYPES, HTML_TYPE, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
-import { Editor, OBJECT_DEFAULTS, newObject } from './editor';
+import { Editor, newObject } from './editor';
+import { OBJECT_DEFAULTS } from '../domain/object-defaults';
 import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';

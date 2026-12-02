@@ -1,4 +1,5 @@
 import { Fragment, memo, type CSSProperties, type ReactNode } from 'react';
+import { fence, label, markdownDefinitions } from '../domain/markdown-images';
 
 /**
  * Renders Markdown as static React elements. Nothing is parsed as HTML, so markup in a document
@@ -25,28 +26,14 @@ type Block =
   | { kind: 'table'; align: Align[]; head: string[]; rows: string[][] };
 type Links = { links: Map<string, { href: string; title?: string }>; footnotes: Map<string, string>; numbers: Map<string, number> };
 
-const fence = /^ {0,3}(`{3,}|~{3,})/;
 const heading = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 const rule = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const quote = /^ {0,3}> ?/;
 const bullet = /^( *)([-*+]|\d{1,9}[.)])(\s+|$)/;
 const delimiterRow = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-const linkDefinition = /^ {0,3}\[([^\]^][^\]]*)\]:\s*<?(\S+?)>?(?:\s+["'(](.*)["')])?\s*$/;
-const footnoteDefinition = /^ {0,3}\[\^([^\]]+)\]:\s*(.*)$/;
-const label = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function parse(source: string) {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n'), kept: string[] = [];
-  const links: Links['links'] = new Map(), footnotes = new Map<string, string>();
-  for (let i = 0, open = ''; i < lines.length; i++) {
-    const line = lines[i], marker = line.match(fence)?.[1];
-    if (open) { if (marker?.[0] === open[0] && marker.length >= open.length) open = ''; kept.push(line); continue; }
-    if (marker) { open = marker; kept.push(line); continue; }
-    const footnote = line.match(footnoteDefinition), link = line.match(linkDefinition);
-    if (footnote) footnotes.set(label(footnote[1]), footnote[2]);
-    else if (link) { if (!links.has(label(link[1]))) links.set(label(link[1]), { href: link[2], title: link[3] }); }
-    else kept.push(line);
-  }
+  const { kept, links, footnotes } = markdownDefinitions(source);
   // Footnotes are numbered in the order the text first cites them.
   const numbers = new Map<string, number>(), ordered = new Map<string, string>();
   for (const [, cited] of kept.join('\n').matchAll(/\[\^([^\]]+)\]/g)) {
@@ -235,14 +222,4 @@ function findClosing(text: string, delimiter: string, from: number): number {
     if (delimiter.length === 1 && text.startsWith(delimiter.repeat(2), i)) i++;
   }
   return -1;
-}
-
-/** The image paths a Markdown text shows, as written in it: `figures/chart.png` for `![Chart](figures/chart.png)`. */
-export function imagePaths(source: string): string[] {
-  const { links } = parse(source), paths = new Set<string>();
-  for (const [, inner, direct, reference] of source.matchAll(/!\[([^\]]*)\](?:\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?[^)]*\)|\[([^\]]*)\])?/g)) {
-    const path = direct ?? links.get(label(reference || inner))?.href;
-    if (path && !/^[a-z][a-z0-9+.-]*:/i.test(path)) paths.add(path);
-  }
-  return [...paths];
 }
