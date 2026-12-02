@@ -1,8 +1,9 @@
+import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { ASSET_TYPES, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES, isImageType, versionOf, type Board, type Command, type NewAsset } from '../domain/board.ts';
 import { imagePaths } from '../domain/markdown-images.ts';
-import { invalid, missing, newObject, nextPosition, WriteError, type WritePlan } from './agent-write.ts';
+import { invalid, missing, newObject, nextPosition, WriteError, writeLimit, type WritePlan } from './agent-write-common.ts';
 import type { ProjectStore } from './store.ts';
 
 const extensionTypes = new Map(Object.entries(ASSET_TYPES).map(([type, extension]) => ['.' + extension, type]));
@@ -37,7 +38,7 @@ async function projectFile(project: string, root: string, path: string) {
 }
 
 async function sourceBytes(actual: string, path: string): Promise<Buffer> {
-  const file = await open(actual, 'r').catch(error => {
+  const file = await open(actual, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)).catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new WriteError(404, 'file_not_found', 'There is no file at this path.', { path });
     throw error;
   });
@@ -93,6 +94,10 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   const type = isImageType(mediaType) ? 'image' : 'document';
   if (existing && existing.type !== type) throw new WriteError(422, 'invalid_change', 'Replace an image with an image or a document with a document.', { id: existing.id });
 
+  const geometry = Object.fromEntries(Object.entries({ x, y, width, height }).filter(([, value]) => value !== undefined));
+  // One command registers the source, and replacement can also change placement.
+  const cardCommands = existing ? 2 + Number(parent !== undefined) + Number(Object.keys(geometry).length > 0) : 1;
+  const imageLimit = writeLimit - 1 - cardCommands;
   const assets: NewAsset[] = [await store.addAsset(bytes, mediaType, filename)];
   const asset = assets[0];
   const images: Record<string, string> = Object.create(null);
@@ -112,7 +117,7 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
       if (!image) continue;
       const data = await sourceBytes(image.actual, reference);
       if (!imageMatches(data, imageType)) continue;
-      if (assets.length >= 499) throw new WriteError(413, 'too_large', 'The document refers to too many images.', { limit: 498 });
+      if (assets.length - 1 >= imageLimit) throw new WriteError(413, 'too_large', 'The document refers to too many images.', { limit: imageLimit });
       const attached = await store.addAsset(data, imageType, basename(image.requested));
       assets.push(attached);
       images[reference] = attached.id;
@@ -128,7 +133,6 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
     if (type === 'document') fresh.content.images = images;
     commands.push({ type: 'create', object: fresh });
   } else if (existing) {
-    const geometry = Object.fromEntries(Object.entries({ x, y, width, height }).filter(([, value]) => value !== undefined));
     const fields = { assetId: asset.id, images: type === 'document' ? images : undefined, parent, geometry: Object.keys(geometry).length ? geometry : undefined };
     for (const field of ['assetId', 'images', 'parent', 'geometry'] as const) {
       const value = fields[field];

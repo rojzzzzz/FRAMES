@@ -1,18 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { BoardError, CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canvasGeometry, valueAt, versionOf, type Actor, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject, type ObjectStyle, type ShapeKind } from '../domain/board.ts';
-import { OBJECT_DEFAULTS } from '../domain/object-defaults.ts';
+import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, valueAt, versionOf, type Actor, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
+import { invalid, measure, missing, newObject, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
 import { attachAsset } from './agent-asset.ts';
 import type { ProjectStore } from './store.ts';
 
 export const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-export const writeLimit = 500;
+
 export const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
 type Schema = {
   type?: string; anyOf?: Schema[]; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[];
   additionalProperties?: boolean; items?: Schema; minItems?: number; maxItems?: number;
-  minimum?: number; maximum?: number; maxLength?: number; pattern?: string;
+  minimum?: number; maximum?: number; exclusiveMaximum?: number; maxLength?: number; pattern?: string;
 };
 const object = (properties: Record<string, Schema>, required: string[] = []): Schema =>
   ({ type: 'object', properties, required, additionalProperties: false });
@@ -22,14 +22,16 @@ const choice = (values: readonly unknown[]): Schema => ({ enum: values });
 const integer = (minimum: number, maximum?: number): Schema => ({ type: 'integer', minimum, ...(maximum === undefined ? {} : { maximum }) });
 const id = { type: 'string', pattern: idPattern.source };
 const number = { type: 'number' };
+const coordinate = { ...number, minimum: -MAX_COORDINATE, maximum: MAX_COORDINATE };
+const paint = { type: 'string', pattern: PAINT_PATTERN.source };
 const size = ({ min, max }: { min: number; max: number }): Schema => ({ ...number, minimum: min, maximum: max });
-const placement = { x: number, y: number, width: size(OBJECT_SIZE_LIMITS.width), height: size(OBJECT_SIZE_LIMITS.height), parent: { anyOf: [id, choice([null])] } };
+const placement = { x: coordinate, y: coordinate, width: size(OBJECT_SIZE_LIMITS.width), height: size(OBJECT_SIZE_LIMITS.height), parent: { anyOf: [id, choice([null])] } };
 const style = object({
-  fill: string(100), stroke: string(100), color: string(100), textStyle: choice(TEXT_STYLES), textAlign: choice(TEXT_ALIGNMENTS),
-  textSize: integer(8, 96), textOpacity: integer(0, 100), strokePattern: choice(STROKE_PATTERNS), strokeWidth: integer(1, 32), fillTransparency: integer(0, 100),
+  fill: paint, stroke: paint, color: paint, textStyle: choice(TEXT_STYLES), textAlign: choice(TEXT_ALIGNMENTS),
+  textSize: integer(TEXT_SIZE_LIMITS.min, TEXT_SIZE_LIMITS.max), textOpacity: integer(0, 100), strokePattern: choice(STROKE_PATTERNS), strokeWidth: integer(1, 32), fillTransparency: integer(0, 100),
 });
 const types = ['note', 'text', 'shape', 'sticker', 'section', 'group'];
-const fields = { type: choice(types), text: string(200_000), shape: choice(SHAPE_KINDS), rotation: number, style, ...placement };
+const fields = { type: choice(types), text: string(200_000), shape: choice(SHAPE_KINDS), rotation: { ...number, minimum: 0, exclusiveMaximum: 360 }, style, ...placement };
 const sides: Handle[] = ['top', 'right', 'bottom', 'left'];
 const edgeFields = { from: id, to: id, label: string(1000), arrow: choice(['none', 'end', 'both']), fromSide: choice(sides), toSide: choice(sides) };
 const edge = object(edgeFields, ['from', 'to']);
@@ -39,13 +41,13 @@ const tool = (description: string, properties: Record<string, Schema>, required:
 export const writeTools = {
   create_diagram: tool('Create a diagram with connected nodes and optional section in one change.', {
     nodes: array(object({ ref: id, ...fields }, ['ref']), 1), edges: array(edge), section: string(200_000),
-    at: object({ x: number, y: number }, ['x', 'y']), direction: choice(['right', 'down']),
+    at: object({ x: coordinate, y: coordinate }, ['x', 'y']), direction: choice(['right', 'down']),
   }, ['nodes']),
   add_objects: tool('Add positioned board objects and connectors in one change.', {
     objects: array(object({ ref: id, ...fields }, ['type', 'x', 'y'])), connectors: array(edge),
   }, ['objects']),
   update_objects: tool('Edit or remove existing objects and connectors in one change.', {
-    objects: array(object({ id, ...fields }, ['id'])), connectors: array(object({ id, ...edgeFields, stroke: string(100) }, ['id'])), remove: array(id),
+    objects: array(object({ id, ...fields }, ['id'])), connectors: array(object({ id, ...edgeFields, stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['id'])), remove: array(id),
   }, ['objects']),
   attach_asset: tool('Attach an image, Markdown or HTML file from the project, or supply inline Markdown or HTML.', {
     path: string(32_767), name: string(255), text: string(1_000_000), objectId: id, ...placement,
@@ -56,20 +58,8 @@ export const writeTools = {
 };
 
 type ToolName = keyof typeof writeTools;
-type Placement = Partial<Pick<Geometry, 'x' | 'y' | 'width' | 'height'>> & { parent?: string | null };
-type ObjectInput = Placement & { ref?: string; type?: string; text?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
-type EdgeInput = { from?: string; to?: string; label?: string; arrow?: Connection['style']['arrow']; fromSide?: Handle; toSide?: Handle; stroke?: string };
-export type WritePlan = { commands: Command[]; result?: Record<string, unknown> };
 type Conflict = { id: string; field: string; basedOn: number; changedAt: number; current: unknown };
-
-export class WriteError extends BoardError {
-  constructor(status: number, readonly code: string, message: string, readonly details?: Record<string, unknown>) { super(message, status); }
-}
-
-export function invalid(path: string, message = 'Check the tool schema for this argument.'): never {
-  throw new WriteError(400, 'invalid_arguments', message, { path });
-}
-
+type EdgeInput = { from?: string; to?: string; label?: string; arrow?: Connection['style']['arrow']; fromSide?: Handle; toSide?: Handle; stroke?: string };
 function validate(schema: Schema, value: unknown, path: string) {
   if (schema.anyOf) {
     for (const alternative of schema.anyOf) {
@@ -92,7 +82,7 @@ function validate(schema: Schema, value: unknown, path: string) {
     value.forEach((item, i) => validate(schema.items!, item, path + '/' + i));
   } else if (schema.type === 'number' || schema.type === 'integer') {
     if (typeof value !== 'number' || !Number.isFinite(value) || (schema.type === 'integer' && !Number.isSafeInteger(value)) ||
-        value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity)) invalid(path);
+        value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity) || value >= (schema.exclusiveMaximum ?? Infinity)) invalid(path);
   } else if (schema.type === 'string') {
     if (typeof value !== 'string' || (schema.pattern && !new RegExp(schema.pattern).test(value))) invalid(path);
     if (schema.maxLength !== undefined && value.length > schema.maxLength) {
@@ -106,24 +96,25 @@ const stableJson = (value: unknown) => JSON.stringify(value, (_, item: unknown) 
 
 export async function writeAgentTool(store: ProjectStore, participantId: string, profileFor: (board: Board) => Pick<Actor, 'name' | 'kind'>,
   requestId: string, toolName: unknown, input: unknown, task: unknown) {
-  if (typeof toolName !== 'string' || !Object.hasOwn(writeTools, toolName)) {
-    throw new WriteError(404, 'unknown_tool', 'There is no tool called ' + JSON.stringify(toolName) + '.');
-  }
-  const name = toolName as ToolName;
-  validate(writeTools[name].inputSchema, input, 'arguments');
-  const args = input as Record<string, unknown>;
-  const taskId = task ?? args.taskId;
-  if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid('taskId');
-  const fingerprint = createHash('sha256').update(stableJson([name, taskId, Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'taskId'))])).digest('hex');
+  const taskId = task ?? (record(input) ? input.taskId : undefined);
+  const argumentsForReceipt = record(input) ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'taskId')) : input;
+  const fingerprint = createHash('sha256').update(stableJson([toolName, taskId, argumentsForReceipt])).digest('hex');
 
   return store.changeAgent(participantId, async board => {
     const earlier = board.history.find(entry => entry.id === requestId);
     if (earlier) {
-      if (earlier.actorId !== participantId || (earlier.agentReceipt ? earlier.agentReceipt.fingerprint !== fingerprint : name !== 'apply_changes')) {
+      if (earlier.actorId !== participantId || (earlier.agentReceipt ? earlier.agentReceipt.fingerprint !== fingerprint : toolName !== 'apply_changes')) {
         throw new WriteError(409, 'request_conflict', 'This requestId was already used for another change. Send a new one.');
       }
       return { result: earlier.agentReceipt?.result ?? { revision: earlier.revision } };
     }
+    if (typeof toolName !== 'string' || !Object.hasOwn(writeTools, toolName)) {
+      throw new WriteError(404, 'unknown_tool', 'There is no tool called ' + JSON.stringify(toolName) + '.');
+    }
+    const name = toolName as ToolName;
+    validate(writeTools[name].inputSchema, input, 'arguments');
+    if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid('taskId');
+    const args = input as Record<string, unknown>;
     const basedOn = args.basedOn as number;
     if (basedOn > board.revision) invalid('basedOn', 'basedOn is newer than the board.');
     const plan = await planWrite(name, args, board, store);
@@ -146,12 +137,6 @@ async function planWrite(name: ToolName, args: Record<string, unknown>, board: B
     case 'add_objects': return createObjects(board, args.objects as ObjectInput[], (args.connectors ?? []) as EdgeInput[]);
     case 'create_diagram': return createDiagram(board, args as unknown as DiagramInput);
   }
-}
-
-export function missing(board: Board, key: string): never {
-  throw new WriteError(404, 'not_found', 'No board item or ref named ' + key + '.', {
-    ids: [key], removedAt: Object.hasOwn(board.tombstones, key) ? { [key]: board.tombstones[key] } : {},
-  });
 }
 
 function checkRevision(board: Board, basedOn: number, commands: Command[]) {
@@ -187,22 +172,6 @@ function checkRevision(board: Board, basedOn: number, commands: Command[]) {
   if (conflicts.size) throw new WriteError(409, 'stale', 'The board has newer changes. Read it again before retrying.', { conflicts: [...conflicts.values()] });
 }
 
-const measure = (input: ObjectInput) => ({
-  width: input.width ?? (input.type === 'section' ? 640 : input.shape === 'circle' || input.shape === 'rounded' ? 180 : 240),
-  height: input.height ?? (input.type === 'section' ? 420 : 180),
-});
-export function nextPosition(board: Board) {
-  return { x: board.objects.length ? Math.max(...board.objects.map(item => {
-    const box = canvasGeometry(board, item.id);
-    return box.x + box.width;
-  })) + 80 : 40, y: 40 };
-}
-export function newObject(type: string, placement: Placement, itemId = randomUUID()): NewObject {
-  const { x = 0, y = 0, parent = null } = placement;
-  const defaults = OBJECT_DEFAULTS[type];
-  return { id: itemId, type, content: { text: defaults.text }, geometry: { x, y, ...measure({ ...placement, type }), rotation: 0 }, parent, style: { ...defaults.style } };
-}
-
 function facing(from: Geometry, to: Geometry): [Handle, Handle] {
   const dx = to.x + to.width / 2 - from.x - from.width / 2;
   const dy = to.y + to.height / 2 - from.y - from.height / 2;
@@ -215,16 +184,12 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
   const added = inputs.map((item, index): NewObject => {
     const type = item.type ?? 'shape';
     if (item.shape && type !== 'shape') invalid('objects/' + index + '/shape', 'Only shapes have an outline.');
-    const defaults = newObject(type, item);
+    const object = newObject(type, item);
     if (item.ref) {
       if (refs.has(item.ref)) invalid('ref', 'Refs must be unique within a call.');
-      refs.set(item.ref, defaults.id);
+      refs.set(item.ref, object.id);
     }
-    return {
-      ...defaults, geometry: { ...defaults.geometry, ...measure(item), rotation: item.rotation ?? 0 },
-      content: { text: item.text ?? defaults.content.text, ...(type === 'shape' ? { shape: item.shape ?? 'rectangle' } : {}) },
-      style: { ...defaults.style, ...item.style },
-    };
+    return object;
   });
   const pool = new Map([...board.objects, ...(section ? [section] : []), ...added].map(item => [item.id, item]));
   function resolve(key: string) {
@@ -234,6 +199,9 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
   }
   for (const [index, item] of added.entries()) {
     const parent = inputs[index].parent;
+    if (section && parent && !refs.has(parent)) {
+      invalid('nodes/' + index + '/parent', 'A node in a new diagram section must use another node ref as its parent.');
+    }
     item.parent = parent ? resolve(parent) : section?.id ?? null;
   }
   // Use the final hierarchy for connector directions, including nodes created in this call.
@@ -248,6 +216,19 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
       x += container.geometry.x; y += container.geometry.y;
     }
     return { ...item.geometry, x, y };
+  }
+  if (section) {
+    const { x, y } = section.geometry;
+    const boxes = added.map(item => box(item.id));
+    const left = Math.min(x, ...boxes.map(box => box.x - 32));
+    const top = Math.min(y, ...boxes.map(box => box.y - 32));
+    const right = Math.max(...boxes.map(box => box.x + box.width + 32));
+    const bottom = Math.max(...boxes.map(box => box.y + box.height + 32));
+    section.geometry = { ...section.geometry, x: left, y: top, width: Math.max(640, right - left), height: Math.max(420, bottom - top) };
+    for (const item of added) if (item.parent === section.id) {
+      item.geometry.x += x - left;
+      item.geometry.y += y - top;
+    }
   }
   const connectors = edges.map(edge => {
     const source = resolve(edge.from!), target = resolve(edge.to!);
@@ -302,12 +283,7 @@ function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosi
     // Positions under an explicit parent use that parent's coordinate system.
     return { ...node, x: section === undefined && !node.parent ? at.x + x : x, y: section === undefined && !node.parent ? at.y + y : y };
   });
-  const frame = section === undefined ? undefined : newObject('section', {
-    ...at,
-    width: Math.max(640, ...positioned.map((node, i) => node.x + sizes[i].width + padding)),
-    height: Math.max(420, ...positioned.map((node, i) => node.y + sizes[i].height + padding)),
-  });
-  if (frame) frame.content.text = section!;
+  const frame = section === undefined ? undefined : newObject('section', { ...at, text: section });
   return createObjects(board, positioned, edges, frame);
 }
 
@@ -317,6 +293,7 @@ function updateObjects(board: Board, { objects, connectors = [], remove = [] }: 
   const removed = new Set(remove);
   const objectById = new Map(board.objects.map(item => [item.id, item]));
   const connectionById = new Map(board.connections.map(item => [item.id, item]));
+  const updatedEnds = new Map<string, Connection['ends']>();
   for (const { id, type, text, shape, style, parent, ...geometry } of objects) {
     const item = objectById.get(id);
     if (!item) missing(board, id);
@@ -335,6 +312,7 @@ function updateObjects(board: Board, { objects, connectors = [], remove = [] }: 
     if (from !== undefined || fromSide !== undefined) ends.source = { ...item.ends.source, objectId: from ?? item.ends.source.objectId, handle: fromSide ?? item.ends.source.handle };
     if (to !== undefined || toSide !== undefined) ends.target = { ...item.ends.target, objectId: to ?? item.ends.target.objectId, handle: toSide ?? item.ends.target.handle };
     for (const endpoint of [ends.source, ends.target]) if (endpoint && !objectById.has(endpoint.objectId)) missing(board, endpoint.objectId);
+    updatedEnds.set(id, { ...item.ends, ...ends });
     const style = { ...(stroke === undefined ? {} : { stroke }), ...(arrow === undefined ? {} : { arrow }) };
     for (const field of ['label', 'style', 'ends'] as const) {
       const value = { label, style, ends }[field];
@@ -345,7 +323,8 @@ function updateObjects(board: Board, { objects, connectors = [], remove = [] }: 
   }
   for (const key of removed) if (!objectById.has(key) && !connectionById.has(key)) missing(board, key);
   for (const item of board.connections) {
-    if ([item.id, item.ends.source.objectId, item.ends.target.objectId].some(id => removed.has(id))) {
+    const ends = updatedEnds.get(item.id) ?? item.ends;
+    if ([item.id, ends.source.objectId, ends.target.objectId].some(id => removed.has(id))) {
       commands.push({ type: 'disconnect', connectionId: item.id, expected: item.revision, incarnation: item.incarnation });
     }
   }

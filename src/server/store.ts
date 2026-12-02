@@ -52,9 +52,9 @@ export class ProjectStore {
       await mkdir(join(file, '..'), { recursive: true });
       const temporary = join(file, '..', `.asset-${randomUUID()}.tmp`);
       try {
-      const handle = await open(temporary, 'wx');
-      try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
-      await rename(temporary, file);
+        const handle = await open(temporary, 'wx');
+        try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
+        await rename(temporary, file);
       } catch (error) { await unlink(temporary).catch(() => {}); throw error; }
     }
     return asset;

@@ -1,5 +1,8 @@
 export type Actor = { id: string; name: string; kind: 'human' | 'agent'; [key: string]: unknown };
 export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
+export const MAX_COORDINATE = 1e7;
+export const PAINT_PATTERN = /^(#[0-9a-fA-F]{6}|transparent)$/;
+export const CONNECTOR_PAINT_PATTERN = /^#[0-9a-fA-F]{6}$/;
 export const OBJECT_SIZE_LIMITS = {
   width: { min: 64, max: 8192 },
   height: { min: 48, max: 8192 },
@@ -21,7 +24,7 @@ export function isStrokeWidth(value: unknown): value is number {
 export function isFillTransparency(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
 }
-const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
+export const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
 export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
 export function isTextAlignment(value: unknown): value is (typeof TEXT_ALIGNMENTS)[number] { return TEXT_ALIGNMENTS.some(option => option === value); }
 export function isTextOpacity(value: unknown): value is number {
@@ -187,12 +190,12 @@ function date(v: unknown): v is string { return typeof v === 'string' && Number.
 function geometry(v: unknown): v is Geometry {
   const { width, height } = OBJECT_SIZE_LIMITS;
   return record(v) && ['x', 'y', 'width', 'height', 'rotation'].every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
-    Math.abs(v.x) <= 1e7 && Math.abs(v.y) <= 1e7 &&
+    Math.abs(v.x) <= MAX_COORDINATE && Math.abs(v.y) <= MAX_COORDINATE &&
     v.width >= width.min && v.width <= width.max && v.height >= height.min && v.height <= height.max &&
     v.rotation >= 0 && v.rotation < 360;
 }
 function style(v: unknown): v is ObjectStyle {
-  return record(v) && PAINT_FIELDS.every(k => typeof v[k] === 'string' && /^(#[0-9a-fA-F]{6}|transparent)$/.test(v[k]));
+  return record(v) && PAINT_FIELDS.every(k => typeof v[k] === 'string' && PAINT_PATTERN.test(v[k]));
 }
 function stylePatch(v: unknown, current: ObjectStyle) {
   return record(v) && Object.keys(v).every(k => STYLE_FIELDS.includes(k)) &&
@@ -218,7 +221,7 @@ export function isNewObject(v: unknown): v is NewObject {
 const handles = ['top', 'right', 'bottom', 'left'];
 function endpoint(v: unknown): v is Endpoint { return record(v) && id(v.objectId) && handles.includes(v.handle); }
 function ends(v: unknown): v is ConnectionEnds { return record(v) && endpoint(v.source) && endpoint(v.target) && v.source.objectId !== v.target.objectId; }
-function connectionStyle(v: unknown): v is ConnectionStyle { return record(v) && typeof v.stroke === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.stroke) && ['none', 'end', 'both'].includes(v.arrow); }
+function connectionStyle(v: unknown): v is ConnectionStyle { return record(v) && typeof v.stroke === 'string' && CONNECTOR_PAINT_PATTERN.test(v.stroke) && ['none', 'end', 'both'].includes(v.arrow); }
 function label(v: unknown): v is string { return typeof v === 'string' && v.length <= MAX_LABEL_LENGTH; }
 /** Whether `v` is a valid connector to create, as a `connect` command carries it. */
 export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
@@ -354,6 +357,7 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
 export function valueAt(object: BoardObject, field: Field): unknown {
   if (field === 'shape') return object.content.shape ?? shapeKind(object);
+  if (field === 'images') return object.content.images ?? {};
   if (inContent(field)) return object.content[field];
   return field === 'parent' ? object.parent ?? null : object[field];
 }

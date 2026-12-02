@@ -340,6 +340,8 @@ it('creates a diagram atomically and returns the original IDs for concurrent ret
   const [first, retry] = await Promise.all([callTool(board, 'Planner', call), callTool(board, 'Planner', call)]);
   expect(first.status).toBe(200);
   expect(retry).toEqual(first);
+  const changed = await callTool(board, 'Planner', { ...call, arguments: {} });
+  expect(changed).toMatchObject({ status: 409, body: { error: { code: 'request_conflict' } } });
   const { created, connectors, section, revision } = first.body;
   const result = await readTool(board, 'read_objects', { ids: [created.plan, created.ship, connectors[0]] });
   expect(result.body.revision).toBe(revision);
@@ -423,7 +425,10 @@ it('copies Markdown and its local images, and replaces an attachment without rep
   await mkdir(pictures);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>';
   await writeFile(join(pictures, 'chart.svg'), svg);
-  await writeFile(join(board.folder, 'report.md'), '![Chart][chart]\n\n[chart]: figures/chart.svg');
+  await writeFile(join(pictures, 'example.svg'), svg.replace('40', '80'));
+  await writeFile(join(board.folder, 'report.md'), [
+    '![Chart][chart]', '', '[chart]: figures/chart.svg', '', '~~~md', '![Example](figures/example.svg)', '~~~',
+  ].join('\n'));
   const attached = await writeTool(board, 'attach_asset', { basedOn: 0, path: 'report.md' });
   expect(attached.status).toBe(200);
   const { objectId } = attached.body;
@@ -437,4 +442,59 @@ it('copies Markdown and its local images, and replaces an attachment without rep
   expect(replacement).toMatchObject({ status: 200, body: { revision: 2, objectId, mediaType: 'text/html' } });
   const after = await readTool(board, 'read_objects', { ids: [objectId] });
   expect(after.body.items[0]).toMatchObject({ incarnation: 1, source: '<h1>Fresh</h1>', content: { images: {} } });
+});
+
+it('replaces the source of an older HTML card whose image map is absent', async () => {
+  const board = await openBoard();
+  const upload = await fetch(board.url + 'api/assets', {
+    method: 'POST', headers: { 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'old.html' }, body: '<h1>Old</h1>',
+  });
+  const asset = await upload.json();
+  const seeded = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'legacy-card', commands: [
+      { type: 'asset', asset },
+      { type: 'create', object: { ...object('legacy', 'document'), content: { text: '', assetId: asset.id } } },
+    ] }),
+  });
+  expect(seeded.status).toBe(200);
+  const result = await writeTool(board, 'attach_asset', { basedOn: 1, objectId: 'legacy', name: 'new.html', text: '<h1>New</h1>' });
+  expect(result).toMatchObject({ status: 200, body: { revision: 2, objectId: 'legacy' } });
+});
+
+it('keeps a rewired connector when deleting its former endpoint', async () => {
+  const board = await openBoard();
+  const added = await writeTool(board, 'add_objects', {
+    basedOn: 0, objects: ['first', 'second', 'third'].map((ref, i) => ({ ref, type: 'note', x: i * 300, y: 0 })),
+    connectors: [{ from: 'first', to: 'second' }],
+  });
+  const { first, third } = added.body.created;
+  const [id] = added.body.connectors;
+  const updated = await writeTool(board, 'update_objects', {
+    basedOn: 1, objects: [], connectors: [{ id, from: third }], remove: [first],
+  });
+  expect(updated.status).toBe(200);
+  const read = await readTool(board, 'read_objects', { ids: [id] });
+  expect(read.body.items[0].ends.source.objectId).toBe(third);
+});
+
+it('fits explicit negative and nested positions in a diagram section', async () => {
+  const board = await openBoard();
+  const diagram = await writeTool(board, 'create_diagram', {
+    basedOn: 0, section: 'Nested', at: { x: 100, y: 100 },
+    nodes: [
+      { ref: 'container', type: 'group', x: -100, y: -40 },
+      { ref: 'inside', parent: 'container', x: 750, y: 520 },
+    ],
+  });
+  expect(diagram.status).toBe(200);
+  const { created, section } = diagram.body;
+  const read = await readTool(board, 'read_objects', { ids: [section, created.container, created.inside] });
+  const [frame, group, child] = read.body.items.map((item: { geometry: object }) => item.geometry);
+  expect(group.x).toBeGreaterThanOrEqual(0);
+  expect(group.y).toBeGreaterThanOrEqual(0);
+  expect(frame.x + group.x).toBe(0);
+  expect(frame.y + group.y).toBe(60);
+  expect(frame.width).toBeGreaterThanOrEqual(group.x + child.x + child.width);
+  expect(frame.height).toBeGreaterThanOrEqual(group.y + child.y + child.height);
 });
