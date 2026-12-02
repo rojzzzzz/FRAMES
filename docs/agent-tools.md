@@ -63,6 +63,7 @@ These are initial values; F16 measures them and may change them. `board_info` re
 | Outline page | 200 entries |
 | Search results per page | 50 |
 | IDs per `read_objects` call | 50 |
+| Serialized JSON per read_objects page | 2 MB |
 | Document source returned per object | 100,000 characters |
 | Objects or connectors per write call | 500 |
 | Inline text for `attach_asset` | 1,000,000 characters |
@@ -98,7 +99,7 @@ No input. Returns the board and the caller's identity.
   "boardId": "board-…", "title": "Launch plan", "revision": 418,
   "hint": "rev 418 · 112 objects · 6 sections: Roadmap, Risks, … +2 more",
   "you": { "participantId": "agent-…", "name": "Planner" },
-  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "writeItems": 500 }
+  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "readPageBytes": 2000000, "writeItems": 500 }
 }
 ```
 
@@ -108,7 +109,7 @@ Lists what is on the board, without bodies.
 
 | Input | Meaning |
 | --- | --- |
-| `within` | Optional section or group ID; lists only what it contains, at any depth |
+| `within` | Optional section or group ID; lists descendants at any depth and connectors with both ends inside |
 | `cursor`, `limit` | Paging; `limit` up to the outline page size |
 
 ```json
@@ -131,13 +132,14 @@ Returns the full current content of objects or connectors.
 
 | Input | Meaning |
 | --- | --- |
-| `ids` | 1 to 50 object or connector IDs |
+| ids | 1 to 50 object or connector IDs, in the order to return them |
+| cursor | Optional continuation with the same IDs in the same order |
 
 ```json
 { "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
 ```
 
-Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; images return their asset record only. An unknown or removed ID fails the call with `not_found`.
+Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID fails the call with `not_found`.
 
 ### `search_board`
 

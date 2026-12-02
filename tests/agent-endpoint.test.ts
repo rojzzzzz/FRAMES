@@ -125,8 +125,8 @@ it('lists the tools an agent can call', async () => {
 
   expect(response.status).toBe(200);
   const { tools } = await response.json();
-  expect(tools.map((tool: any) => tool.name)).toEqual(['apply_changes']);
-  expect(tools[0].inputSchema).toMatchObject({ type: 'object', required: ['basedOn', 'commands'] });
+  expect(tools.map((tool: any) => tool.name)).toEqual(['board_info', 'board_outline', 'read_objects', 'search_board', 'apply_changes']);
+  expect(tools.find((tool: any) => tool.name === 'apply_changes').inputSchema).toMatchObject({ type: 'object', required: ['basedOn', 'commands'] });
 });
 
 it('ignores a task ID on a browser save, so only agents add changes to a task', async () => {
@@ -136,4 +136,152 @@ it('ignores a task ID on a browser save, so only agents add changes to a task', 
 
   const saved = await (await fetch(board.url + 'api/board')).json();
   expect(saved.history[0]).not.toHaveProperty('taskId');
+});
+
+const readTool = (board: Awaited<ReturnType<typeof openBoard>>, tool: string, args = {}) =>
+  callTool(board, 'Planner', { requestId: 'read-board', tool, arguments: args });
+
+it('describes the current board and agent without changing the revision', async () => {
+  const board = await openBoard();
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  const info = await readTool(board, 'board_info');
+  expect(info).toEqual({
+    status: 200,
+    body: {
+      boardId: saved.id, title: saved.title, revision: 0, hint: 'rev 0 · 0 objects · 0 sections',
+      you: { participantId: expect.stringMatching(/^agent-/), name: 'Planner' },
+      limits: { outlinePage: 200, searchPage: 50, readIds: 50, sourceChars: 100000, readPageBytes: 2000000, writeItems: 500 },
+    },
+  });
+  expect((await (await fetch(board.url + 'api/board')).json()).revision).toBe(0);
+});
+
+async function createBoardObjects(board: Awaited<ReturnType<typeof openBoard>>, objects: ReturnType<typeof object>[]) {
+  const result = await callTool(board, 'Planner', {
+    requestId: crypto.randomUUID(), tool: 'apply_changes',
+    arguments: { basedOn: 0, commands: objects.map(item => ({ type: 'create', object: item })) },
+  });
+  expect(result.status).toBe(200);
+  return result.body.revision;
+}
+
+it('pages a large outline and rejects its continuation after a board edit', async () => {
+  const board = await openBoard();
+  await createBoardObjects(board, Array.from({ length: 201 }, (_, i) => ({
+    ...object(`note-${i}`), content: { text: `Note ${i}\nMore detail` },
+  })));
+
+  const first = await readTool(board, 'board_outline');
+  expect(first.status).toBe(200);
+  expect(first.body.entries).toHaveLength(200);
+  expect(first.body.entries[0]).toEqual({ id: 'note-0', type: 'note', title: 'Note 0', parent: null });
+  expect(first.body.revision).toBe(1);
+
+  const cursor = first.body.next;
+  const last = await readTool(board, 'board_outline', { cursor });
+  expect(last).toEqual({
+    status: 200,
+    body: { revision: 1, entries: [{ id: 'note-200', type: 'note', title: 'Note 200', parent: null }] },
+  });
+  await createBoardObjects(board, [object('later')]);
+  const stale = await readTool(board, 'board_outline', { cursor });
+  expect(stale.status).toBe(409);
+  expect(stale.body.error.code).toBe('stale_cursor');
+});
+
+it('reads complete records in requested order and identifies unknown and removed IDs', async () => {
+  const board = await openBoard();
+  await createBoardObjects(board, [object('first'), object('second'), object('removed')]);
+  const result = await readTool(board, 'read_objects', { ids: ['second', 'first'] });
+  expect(result.status).toBe(200);
+  expect(result.body.revision).toBe(1);
+  expect(result.body.items).toMatchObject([
+    { ...object('second'), revision: 1, versions: { text: 1 }, provenance: { createdBy: expect.stringMatching(/^agent-/) } },
+    { ...object('first'), revision: 1 },
+  ]);
+
+  const removed = await callTool(board, 'Planner', {
+    requestId: 'remove-note', tool: 'apply_changes',
+    arguments: { basedOn: 1, commands: [{ type: 'delete', objectId: 'removed', incarnation: 1, expected: 1 }] },
+  });
+  expect(removed.status).toBe(200);
+  const missing = await readTool(board, 'read_objects', { ids: ['first', 'unknown', 'removed'] });
+  expect(missing.status).toBe(404);
+  expect(missing.body.error).toMatchObject({ code: 'not_found', details: { ids: ['unknown', 'removed'], removedAt: { removed: 2 } } });
+});
+
+it('finds literal case-insensitive matches in notes and beyond the document read cap', async () => {
+  const board = await openBoard();
+  const source = 'a'.repeat(100_010) + '\nA [SHIP] checklist';
+  const upload = await fetch(board.url + 'api/assets', {
+    method: 'POST', headers: { 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'release.md' }, body: source,
+  });
+  expect(upload.status).toBe(201);
+  const asset = await upload.json();
+  const saved = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: 'seed-search', commands: [
+        { type: 'asset', asset },
+        { type: 'create', object: { ...object('note'), content: { text: 'A [Ship] note' } } },
+        { type: 'create', object: { ...object('release', 'document'), content: { text: '', assetId: asset.id, images: {} } } },
+      ],
+    }),
+  });
+  expect(saved.status).toBe(200);
+  const first = await readTool(board, 'search_board', { query: '[ship]', limit: 1 });
+  expect(first.status).toBe(200);
+  expect(first.body.entries).toEqual([{ id: 'note', type: 'note', parent: null, title: 'A [Ship] note', match: 'A [Ship] note' }]);
+  const last = await readTool(board, 'search_board', { query: '[ship]', cursor: first.body.next });
+  expect(last.body.revision).toBe(1);
+  expect(last.body.entries).toMatchObject([{ id: 'release', type: 'document', title: 'release.md', match: expect.stringContaining('[SHIP]') }]);
+  expect(last.body.entries[0].match.length).toBeLessThanOrEqual(200);
+
+  const read = await readTool(board, 'read_objects', { ids: ['release'] });
+  expect(read.body.items[0]).toMatchObject({ asset: { id: asset.id, name: 'release.md' }, source: 'a'.repeat(100_000), truncated: true });
+});
+
+it('pages large object records at the byte limit without dropping requested IDs', async () => {
+  const board = await openBoard();
+  const ids = ['large-1', 'large-2', 'large-3', 'large-4'];
+  for (const id of ids) {
+    await createBoardObjects(board, [{ ...object(id), content: { text: '界'.repeat(180_000) } }]);
+  }
+  const first = await readTool(board, 'read_objects', { ids });
+  expect(first.status).toBe(200);
+  expect(first.body.items.map((item: { id: string }) => item.id)).toEqual(ids.slice(0, 3));
+  expect(Buffer.byteLength(JSON.stringify(first.body))).toBeLessThanOrEqual(2_000_000);
+  const last = await readTool(board, 'read_objects', { ids, cursor: first.body.next });
+  expect(last.body.items.map((item: { id: string }) => item.id)).toEqual(ids.slice(3));
+  expect(last.body.revision).toBe(first.body.revision);
+  expect(last.body.next).toBeUndefined();
+});
+
+it('lists descendants and their connectors inside a section', async () => {
+  const board = await openBoard();
+  await createBoardObjects(board, [
+    object('section', 'section'),
+    { ...object('group', 'group'), parent: 'section' },
+    { ...object('inside'), parent: 'group' },
+    { ...object('peer'), parent: 'section' },
+    object('outside'),
+  ]);
+  const connected = await callTool(board, 'Planner', {
+    requestId: 'wire-notes', tool: 'apply_changes',
+    arguments: {
+      basedOn: 1,
+      commands: ['peer', 'outside'].map(target => ({
+        type: 'connect', connection: {
+          id: `wire-${target}`, label: 'Roadmap', style: { stroke: '#222222', arrow: 'end' },
+          ends: { source: { objectId: 'inside', handle: 'right' }, target: { objectId: target, handle: 'left' } },
+        },
+      })),
+    },
+  });
+  expect(connected.status).toBe(200);
+  const outline = await readTool(board, 'board_outline', { within: 'section' });
+  expect(outline.body.entries.map((item: { id: string }) => item.id)).toEqual(['group', 'inside', 'peer', 'wire-peer']);
+  expect(outline.body.entries.at(-1)).toEqual({ id: 'wire-peer', type: 'connector', title: 'Roadmap', from: 'inside', to: 'peer' });
+  const read = await readTool(board, 'read_objects', { ids: ['wire-peer'] });
+  expect(read.body.items[0]).toMatchObject({ id: 'wire-peer', label: 'Roadmap', revision: 2, versions: { label: 2 } });
 });
