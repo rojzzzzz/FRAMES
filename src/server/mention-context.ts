@@ -34,7 +34,8 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const message = discussion?.messages.find(item => item.id === input.messageId);
   if (!discussion || !message) throw new Error('The request is not on this board.');
   const objects = new Map(board.objects.map(item => [item.id, item]));
-  const origin = objects.get(discussion.origin.objectId);
+  const originId = discussion.origin.objectId;
+  const origin = originId === null ? undefined : objects.get(originId);
   const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => objects.get(id) ?? []);
   // Selected artifacts are the explicit attachments: board files only, never a host path.
   const artifacts = selected.filter(item => item.type === 'document' || item.type === 'image');
@@ -43,7 +44,8 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
       from: board.participants[message.authorId]?.name ?? 'Someone', agent: input.agentName,
     },
-    origin: origin ? await withCappedSource(store, board, origin) : { id: discussion.origin.objectId, type: discussion.origin.type, removed: true },
+    origin: origin ? await withCappedSource(store, board, origin) : originId === null ? null
+      : { id: originId, type: discussion.origin.type, removed: true },
     selection: await fitBudget(store, board, selected.filter(item => !artifacts.includes(item)), MENTION_LIMITS.selectionChars),
     attachments: await attachmentsOf(store, board, artifacts),
     board: { title: board.title, revision: board.revision, hint: boardHint(board) },

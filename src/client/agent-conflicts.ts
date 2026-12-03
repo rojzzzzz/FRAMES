@@ -27,8 +27,8 @@ export function taskConflicts(board: Board, taskId: string): ConflictView[] {
 }
 
 /** Objects with an undecided agent change, each mapped to the discussion and request that hold the decision. */
-export function pendingReviews(board: Board): Map<string, { objectId: string; requestId: string }> {
-  const reviews = new Map<string, { objectId: string; requestId: string }>();
+export function pendingReviews(board: Board): Map<string, { objectId: string | null; requestId: string }> {
+  const reviews = new Map<string, { objectId: string | null; requestId: string }>();
   for (const entry of board.history) {
     if (!entry.taskId || !entry.conflicts?.length) continue;
     const discussion = board.discussions.find(d => d.messages.some(m => m.id === entry.taskId));

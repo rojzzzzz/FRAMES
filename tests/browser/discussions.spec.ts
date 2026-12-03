@@ -88,8 +88,41 @@ test('a discussion leads back to the list of all discussions without closing', a
     await panel(page).getByRole('button', { name: 'All discussions' }).click();
     const list = page.getByRole('complementary', { name: 'Discussions' });
     await expect(list).toBeVisible();
+    await expect(list.getByRole('listitem').first()).toContainText('Board discussion');
     await expect(page.getByRole('complementary', { name: 'Discussion', exact: true })).toBeHidden();
     await list.getByRole('button', { name: /Note 1/ }).click();
     await expect(panel(page).getByRole('article')).toContainText('First thought');
   } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('collaborators open the board discussion on an empty board and keep it after restart', async ({ page: first, browser }) => {
+  const folder = await project('Board discussion ');
+  let host = await startHost(folder);
+  const second = await browser.newPage();
+  const open = async (page: Page) => {
+    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    const list = page.getByRole('complementary', { name: 'Discussions' });
+    await expect(list.getByRole('listitem').first().getByRole('button')).toHaveAccessibleName(/Board discussion/);
+    await list.getByRole('button', { name: /Board discussion/ }).click();
+  };
+  try {
+    await first.goto(host.url);
+    await second.goto(host.url);
+    await open(first);
+    await open(second);
+    await Promise.all([send(first, 'Ready to launch?'), send(second, 'Checking now')]);
+    await expect(messages(first)).toHaveCount(2);
+    await expect(messages(second)).toHaveCount(2);
+    await expect(messages(first).filter({ hasText: 'Checking now' })).toBeVisible();
+    const discussions = (await board(first, host.url)).discussions;
+    expect(discussions).toHaveLength(1);
+    expect(new Set(discussions[0].messages.map(message => message.authorId)).size).toBe(2);
+
+    await host.stop();
+    host = await startHost(folder);
+    await first.goto(host.url);
+    await open(first);
+    await expect(messages(first)).toHaveCount(2);
+    expect((await board(first, host.url)).discussions).toEqual(discussions);
+  } finally { await second.close(); await host.stop(); await cleanup(folder); }
 });

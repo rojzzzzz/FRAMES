@@ -127,3 +127,30 @@ test('a mention whose board context cannot be read fails visibly in the discussi
     expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ authorId: id('Codex'), text: expect.stringContaining('could not gather') });
   } finally { await store.idle(); await cleanup(folder); }
 });
+
+test('a board discussion mention can read the whole board and posts its result in the same discussion', async () => {
+  const runs: Run[] = [];
+  const reader: AgentAdapter = { async open() { return { async run(raw, { call }) {
+    const payload = raw as MentionPayload;
+    runs.push({ agent: 'Codex', payload });
+    const reply = await call('read_objects', { ids: ['origin', 'other'] });
+    expect(reply.body).toMatchObject({ items: [{ id: 'origin' }, { id: 'other' }] });
+    return { status: 'completed', explanation: 'Reviewed both notes.' };
+  } }; } };
+  const { folder, store, sessions, id } = await setup({ Codex: reader });
+  try {
+    await store.change({ id: 'second-note', commands: [{ type: 'create', object: object('other') }] });
+    await store.change({ id: 'first-board-post', commands: [{ type: 'discuss', discussion: {
+      id: 'board-thread', objectId: null, message: { id: 'hello', text: 'Review the board', mentions: [] },
+    } }] }, 'browser-guest');
+    const request = { id: 'ask-board', commands: [{ type: 'discuss' as const, discussion: {
+      id: 'stale-thread', objectId: null, message: { id: 'ask', text: '@Codex review both notes', mentions: [id('Codex')] },
+    } }] };
+    await store.change(request, 'browser-guest');
+    await sessions.dispatchMentions(request, 'browser-guest');
+    await expect.poll(() => sessions.progress(null).map(task => task.status)).toEqual(['completed']);
+    expect(runs).toHaveLength(1);
+    expect(runs[0].payload).toMatchObject({ request: { discussionId: 'board-thread' }, origin: null, selection: { items: [] } });
+    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Reviewed both notes.', authorId: id('Codex') });
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});

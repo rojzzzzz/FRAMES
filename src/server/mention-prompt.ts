@@ -15,12 +15,15 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
 export function mentionPrompt(payload: MentionPayload): string {
-  const { request, board } = payload;
+  const { request, board, origin } = payload;
   return [
     `${request.from} mentioned you as @${request.agent} in a discussion on the FRAMES board "${board.title}".`,
-    'Their request is in request.text in the context below. The context holds only the object they started the discussion from (origin), the objects they selected (selection) and the board files they attached (attachments), plus a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
+    origin === null ? 'This request comes from the board discussion. Use the whole board as context for it.'
+      : 'The origin is the object the discussion started from.',
+    'Their request is in request.text in the context below. The context includes the origin when present, selected objects (selection), attached board files (attachments) and a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
     'Use the FRAMES board tools for anything else on the board: board_outline lists objects and sections, search_board finds text, read_objects returns full content by ID. Results are paged; follow `next` only as far as you need.',
-    `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Place new objects next to the origin, to its right, so they appear near the request. Use attach_asset for Markdown or HTML documents and images.`,
+    `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Use attach_asset for Markdown or HTML documents and images.`,
+    origin === null ? 'Place new objects in a suitable spot using the board layout.' : 'Place new objects to the right of the origin, near the request.',
     'Read project files with your own tools when the request needs them. Change project files only when the request explicitly asks you to. If a tool you need is unavailable or denied, say so instead of working around it.',
     'Your final reply is posted under the request in the discussion. Answer the request directly and briefly; mention what you added to the board.',
     '',

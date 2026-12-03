@@ -9,16 +9,15 @@ export type OriginName = (type: string, object?: BoardObject) => string;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 const backIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
-const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 60);
 const taskStatus: Record<AgentTaskStatus, string> = {
   queued: 'Queued', active: 'Active', completed: 'Completed', interrupted: 'Interrupted', failed: 'Failed',
 };
 
-function useAgentProgress(boardId: string, objectId: string) {
+function useAgentProgress(boardId: string, objectId: string | null) {
   const [progress, setProgress] = useState<AgentTaskProgress[]>([]);
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ board: boardId, object: objectId });
+    const params = new URLSearchParams({ board: boardId, ...(objectId === null ? { scope: 'board' } : { object: objectId }) });
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
@@ -37,19 +36,19 @@ function useAgentProgress(boardId: string, objectId: string) {
   return new Map(progress.map(task => [task.requestId, task]));
 }
 
-function originOf(board: Board, objectId: string, discussions: Discussion[], name: OriginName) {
+function originOf(board: Board, objectId: string | null, discussions: Discussion[], name: OriginName) {
+  if (objectId === null) return { title: 'Board discussion', removal: undefined };
   const object = board.objects.find(o => o.id === objectId), removal = object ? undefined : originRemoval(board, discussions[0]);
-  const text = excerpt(object?.content.text ?? removal?.text ?? '');
-  return { object, removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)), text };
+  return { removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)) };
 }
 
 /** The open discussion of one object: its messages, oldest first, and a box to add one. */
 export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onBack, onResolve, onReveal, onRename }: {
-  onRename: () => void; onBack: () => void; board: Board; objectId: string; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
+  onRename: () => void; onBack: () => void; board: Board; objectId: string | null; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
 }) {
   const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
-  const { removal, title, text } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
+  const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
   const selectedRequest = useRef<HTMLElement>(null), progress = useAgentProgress(board.id, objectId);
   const messagesById = new Map(messages.map(message => [message.id, message]));
   const results = new Map(board.history.flatMap(entry => {
@@ -68,7 +67,7 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header with-back">
       <button className="icon-button" aria-label="All discussions" onClick={onBack}>{backIcon}</button>
-      <h2>{removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
+      <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
@@ -133,8 +132,8 @@ function Composer({ participants, onSend, autoFocus }: { participants: Record<st
 }
 
 /** Every discussion on the board, including those whose object was removed. */
-export function DiscussionList({ board, name, onOpen, onClose }: { board: Board; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void }) {
-  const origins = [...new Set(board.discussions.map(d => d.origin.objectId))];
+export function DiscussionList({ board, name, onOpen, onClose }: { board: Board; name: OriginName; onOpen: (objectId: string | null) => void; onClose: () => void }) {
+  const origins = [...new Set([null, ...board.discussions.map(d => d.origin.objectId)])];
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header">
       <h2>Discussions</h2>
@@ -142,11 +141,11 @@ export function DiscussionList({ board, name, onOpen, onClose }: { board: Board;
     </header>
     <ul className="discussion-index">
       {origins.map(objectId => {
-        const discussions = discussionsOf(board, objectId), { removal, title, text } = originOf(board, objectId, discussions, name);
+        const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
         const count = messageCount(board, objectId);
-        return <li key={objectId}><button onClick={() => onOpen(objectId)}>
+        return <li key={objectId === null ? 'board' : 'object-' + objectId}><button onClick={() => onOpen(objectId)}>
           <span className="discussion-origin"><strong>{title}</strong></span>
-          <span className="discussion-count">{removal ? 'Removed · ' : ''}{count}</span>
+          {count > 0 && <span className="discussion-count">{removal ? 'Removed · ' : ''}{count}</span>}
         </button></li>;
       })}
     </ul>

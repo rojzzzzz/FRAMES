@@ -37,23 +37,23 @@ export function messageParts(message: Message, board: Pick<Board, 'participants'
 }
 
 /** Discussions started from an object, oldest first. */
-export const discussionsOf = (board: Board, objectId: string): Discussion[] => board.discussions.filter(d => d.origin.objectId === objectId);
+export const discussionsOf = (board: Board, objectId: string | null): Discussion[] => board.discussions.filter(d => d.origin.objectId === objectId);
 /** Every message about an object in the order they were written; unsaved ones come last. */
-export const messagesOf = (board: Board, objectId: string): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
+export const messagesOf = (board: Board, objectId: string | null): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
   .map((message, index) => ({ message, index }))
   .sort((a, b) => Number(a.message.authorId === PENDING_AUTHOR) - Number(b.message.authorId === PENDING_AUTHOR) || a.message.createdAt.localeCompare(b.message.createdAt) || a.index - b.index)
   .map(({ message }) => message);
-export const messageCount = (board: Board, objectId: string) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.length, 0);
+export const messageCount = (board: Board, objectId: string | null) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.length, 0);
 
 export function generatedObjectSources(board: Board) {
-  const sources = new Map<string, { objectId: string; requestId: string }>();
+  const sources = new Map<string, { objectId: string | null; requestId: string }>();
   if (!board.discussions.length) return sources;
   const origins = new Map(board.discussions.flatMap(d => d.messages.map(m => [m.id, d.origin.objectId] as const)));
   for (const entry of board.history) {
     // Writes for a request carry its task ID, whether FRAMES relayed them or the agent used its own board tools.
     if (!entry.taskId || entry.id.startsWith(agentTaskResultPrefix)) continue;
     const objectId = origins.get(entry.taskId);
-    if (!objectId) continue;
+    if (objectId === undefined) continue;
     for (const effect of entry.effects) {
       if (effect.target === 'object' && effect.objectId && !effect.before.exists && effect.after.exists) {
         sources.set(effect.objectId, { objectId, requestId: entry.taskId });
