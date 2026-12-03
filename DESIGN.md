@@ -69,6 +69,11 @@ typography:
     fontSize: "13px"
     fontWeight: 400
     lineHeight: "18px"
+  emoji:
+    fontFamily: "Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif"
+    fontSize: "24px"
+    fontWeight: 400
+    lineHeight: "1"
 rounded:
   note: "2px"
   section: "4px"
@@ -106,7 +111,7 @@ Read this guide when designing FRAMES UI or branded assets. For UI work, locate 
 
 ## Typography
 
-Use Archivo Black for brand headings. Use Segoe UI for section titles, controls, and board copy. Use Consolas for paths and technical values. The horizontal logo uses its original lettering.
+Use Archivo Black for brand headings. Use Segoe UI for section titles, controls, and board copy. Use Consolas for paths and technical values. Draw stickers and the emoji picker with the platform's color emoji font, never as text. The horizontal logo uses its original lettering.
 
 ## Layout
 
