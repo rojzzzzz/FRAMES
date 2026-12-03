@@ -181,5 +181,5 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       reply(error instanceof BoardError ? error.status : 503, { error: (error as Error).message });
     }
   });
-  return server;
+  return Object.assign(server, { idleAgentTasks: () => tasks?.idle() });
 }

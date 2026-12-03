@@ -308,8 +308,9 @@ Open the origin's discussion in the browser to see queued, active and
 terminal progress. The agent's explanation is saved in the discussion and
 shown under its request. Generated objects link back to that request.
 The browser can reload while the host runs and continue following progress.
-The ordinary FRAMES launch provides no adapter, and mentions do not invoke
-this path. Context selection and mention dispatch remain F16 work.
+The default launch leaves task dispatch disabled. Enable the Claude Code
+adapter explicitly for a trusted project. Context selection and mention
+dispatch remain F16 work.
 
 The fixed inputs and executable examples are in
 [`tests/agent-sessions.test.ts`](../tests/agent-sessions.test.ts) and
@@ -317,3 +318,68 @@ The fixed inputs and executable examples are in
 After `npm ci`, run `npm run build`, then
 `npx vitest run tests/agent-sessions.test.ts` and
 `npx playwright test tests/browser/agent-sessions.spec.ts`.
+
+### Claude Code on Windows
+
+Install the native Claude Code executable on the host PATH and verify the
+existing login with `claude auth status`. Run `frames --local --claude-code`
+from the trusted project folder. Stop an existing FRAMES host for that folder
+before enabling the adapter. The integration uses Claude Code's
+[programmatic CLI](https://code.claude.com/docs/en/headless) and requires a
+version with `--permission-prompts none` (verified with 2.1.334).
+
+In the browser, start a discussion on a board object and save a message for
+each test request. From PowerShell in the project folder, use the local URL
+printed by FRAMES to look up the IDs in `(Invoke-RestMethod "${url}api/board").discussions`
+and submit the chosen message:
+
+```powershell
+$url = 'http://127.0.0.1:PORT/'
+$secret = (Get-Content .frames/agent-secret -Raw).Trim()
+Invoke-RestMethod "${url}api/agent/tasks" -Method Post -ContentType 'application/json' `
+  -Headers @{ Authorization = "Bearer $secret"; 'X-Frames-Agent' = 'Claude Code' } `
+  -Body (@{
+    discussionId = 'SAVED_DISCUSSION_ID'
+    requestId = 'SAVED_MESSAGE_ID'
+    payload = @{ scenario = 'discussion' }
+  } | ConvertTo-Json)
+```
+
+| Scenario | Result |
+| --- | --- |
+| `discussion` | Asks Claude Code to reply with a token for the discussion without using tools or editing files. |
+| `resume` | Asks Claude Code to recall that token in the same session. Use the same agent name and a new saved message. |
+| `write` | Explicitly asks Claude Code to create `frames-claude-smoke.md` using its native Write tool if the file is absent. Use a disposable project. |
+
+The discussion shows task progress and the attributed reply or failure.
+FRAMES starts Claude Code with a new session ID, sends the fixed request on
+stdin, and accepts a result for that session. Later requests launch the CLI
+with `--resume`. A conversation ID by itself cannot deliver a request.
+The binding exists for the life of the host. Start a new discussion test
+after restarting FRAMES. FRAMES accepts only the scenario field and uses
+fixed prompts without conversation text from the board.
+
+Claude Code uses the host login and its configured tools, settings, and
+permission rules. Headless mode skips its workspace trust prompt, so enable
+it only for projects whose local configuration and hooks you trust. The
+project is the CLI's working directory. The process has the host user's
+filesystem access. Any tool request that would need interactive approval
+is denied in the headless run. FRAMES records a reported denial as
+`permission_denied`. If Claude Code returns without confirming the fixture
+write, the task reports `write_not_completed`. A missing executable produces `runtime_unavailable`.
+Sign-in or other CLI failures appear as `runtime_error`, and a run exceeding
+two minutes reports `runtime_timeout`.
+
+To run the live browser smoke test with the existing host login:
+
+```powershell
+npm run build
+$env:FRAMES_LIVE_CLAUDE = '1'
+npx playwright test tests/browser/claude-code.spec.ts
+Remove-Item Env:FRAMES_LIVE_CLAUDE
+```
+
+The test uses a disposable project and its own Claude Code permission
+rules to verify a discussion reply, session resume, an allowed write, and
+a denied write. The deterministic tests run with
+`npx vitest run tests/claude-code.test.ts tests/agent-sessions.test.ts`.

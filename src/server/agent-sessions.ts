@@ -43,6 +43,10 @@ export class AgentSessions {
 
   constructor(private readonly store: ProjectStore, private readonly adapter: AgentAdapter) {}
 
+  async idle(): Promise<void> {
+    await Promise.all([...this.sessions.values()].map(queue => queue.tail));
+  }
+
   progress(objectId: string): AgentTaskProgress[] {
     return [...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress);
   }
