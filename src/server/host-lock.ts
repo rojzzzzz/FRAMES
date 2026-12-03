@@ -36,15 +36,23 @@ async function readLock(file: string) {
   return undefined;
 }
 
-async function liveURL(lock: Lock) {
+async function liveHost(lock: Lock) {
   if (typeof lock.url !== 'string') return;
   try {
     const url = new URL(lock.url);
     if (url.origin !== `http://127.0.0.1:${url.port}` || !url.port || url.href !== url.origin + '/') return;
     const response = await fetch(new URL('api/host', url), { signal: AbortSignal.timeout(400), redirect: 'error' });
-    const host = await response.json() as { app?: unknown; instanceId?: unknown } | null;
-    if (response.ok && host?.app === 'frames' && host.instanceId === lock.instanceId) return url.href;
+    const host = await response.json() as { app?: unknown; instanceId?: unknown; boardId?: unknown } | null;
+    if (response.ok && host?.app === 'frames' && host.instanceId === lock.instanceId) {
+      return { url: url.href, instanceId: lock.instanceId, boardId: host.boardId };
+    }
   } catch { /* The host may still be starting. */ }
+}
+
+/** Finds this project's running host without acquiring or changing its lock. */
+export async function findRunningHost(project: string) {
+  const entry = await readLock(join(project, '.frames', 'server.lock')).catch(() => undefined);
+  if (entry) return liveHost(entry.lock);
 }
 
 async function legacyProcessEnded(pid: number, lockWrittenAt: number) {
@@ -127,8 +135,8 @@ export async function acquireHostLock(project: string): Promise<HostLock> {
     try {
       const existing = await readLock(file);
       if (!guard || (existing && !existing.lock.guarded)) {
-        const url = existing && await liveURL(existing.lock);
-        if (url) return { reused: true, url };
+        const host = existing && await liveHost(existing.lock);
+        if (host) return { reused: true, url: host.url };
       }
       if (guard && existing !== undefined &&
           (!existing || existing.lock.guarded || await legacyProcessEnded(existing.lock.pid, existing.mtimeMs))) {

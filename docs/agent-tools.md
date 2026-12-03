@@ -2,7 +2,7 @@
 
 Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
 
-The read and write tools below are available over HTTP. The `frames mcp` adapter is tracked in AG-12.
+The read and write tools below are available over MCP and HTTP.
 
 ## Connecting
 
@@ -20,6 +20,8 @@ Add `frames mcp` to the agent's MCP configuration, started in the project folder
 | `--name NAME` | Name on the board; defaults to the MCP client's name |
 
 `frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first.
+
+If your Windows MCP client cannot launch the npm command shim, use `node` as the command and pass the absolute path to the installed `bin/frames.mjs` as the first argument, followed by `mcp` and the options above.
 
 MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors).
 

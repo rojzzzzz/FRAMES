@@ -2,13 +2,22 @@
 import { resolve } from 'node:path';
 import { access } from 'node:fs/promises';
 
+async function load(module) {
+  const entry = new URL('../dist/server/' + module + '.js', import.meta.url);
+  await access(entry).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
+  return import(entry.href);
+}
+
 if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error('FRAMES requires Node.js 24 LTS or newer. Install it, then run frames again.'); process.exitCode = 1;
 } else {
   try {
     const args = process.argv.slice(2); let project = process.cwd(), noOpen = false, port = 0, hasProject = false;
-    if (args.includes('--help') || args.includes('-h')) {
-      console.log('frames [project-folder] [--port number] [--no-open]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.');
+    if (args[0] === 'mcp') {
+      const { mcp } = await import('./mcp.mjs');
+      await mcp(args.slice(1), load);
+    } else if (args.includes('--help') || args.includes('-h')) {
+      console.log('frames [project-folder] [--port number] [--no-open]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.');
     } else {
       for (let index = 0; index < args.length; index++) {
         const value = args[index];
@@ -19,8 +28,7 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
         } else if (value.startsWith('-')) throw new Error(`Unknown option ${value}. Run frames --help.`);
         else { if (hasProject) throw new Error('Choose one project folder. Quote paths that contain spaces.'); project = resolve(value); hasProject = true; }
       }
-      await access(new URL('../dist/server/host.js', import.meta.url)).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
-      const { launch } = await import('../dist/server/host.js');
+      const { launch } = await load('host');
       const host = await launch(project, { noOpen, port });
       console.log(`FRAMES ${host.url}${host.reused ? ' (already running)' : ''}`);
       if (!host.reused) {
