@@ -147,10 +147,9 @@ export type AgentChange = {
 };
 /** A collaborator's decision on one conflicting field of an agent task, made against the field's revision `against`. */
 export type Resolution = { taskId: string; revision: number; id: string; field: string; choice: 'keep' | 'apply'; against: number };
-export type TaskUndo = { taskId: string; unresolved: { id: string; field: string }[] };
 export type HistoryEntry = Partial<AgentChange> & {
   id: string; revision: number; actorId: string; timestamp: string; kind: 'change';
-  effects: Effect[]; taskId?: string; resolution?: Resolution; taskUndo?: TaskUndo; [key: string]: unknown;
+  effects: Effect[]; taskId?: string; resolution?: Resolution; [key: string]: unknown;
 };
 export type Board = {
   format: 'frames-board'; version: 1; id: string; title: string;
@@ -192,7 +191,7 @@ export function namesOf(board: Pick<Board, 'participants' | 'history'>, particip
   }
   return names.filter(Boolean);
 }
-export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number; undoTask?: string; taskId?: string; resolve?: Resolution };
+export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number; taskId?: string; resolve?: Resolution };
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
@@ -388,7 +387,7 @@ export function parseBoard(source: string): Board {
   for (const [objectId, removedAt] of Object.entries(board.tombstones)) {
     if (!id(objectId) || !revision(removedAt) || removedAt > board.revision || ids.has(objectId)) throw new BoardError('Invalid removed-object identity.');
   }
-  const receipts = new Set<string>(), undoneTasks = new Set<string>(), changedTasks = new Set<string>();
+  const receipts = new Set<string>();
   for (const [index, entry] of board.history.entries()) {
     if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !board.participants[entry.actorId] || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
     receipts.add(entry.id);
@@ -408,20 +407,10 @@ export function parseBoard(source: string): Board {
         !revision(decision.against) || !origin.conflicts?.some(c => c.id === decision.id && c.field === decision.field) ||
         board.history.slice(0, index).some(e => e.resolution && sameDecision(e.resolution, decision))) throw new BoardError('Invalid decision on an agent change.');
     }
-    if (entry.taskUndo !== undefined) {
-      const undo = entry.taskUndo;
-      if (!record(undo) || !id(undo.taskId) || undoneTasks.has(undo.taskId) || !changedTasks.has(undo.taskId) ||
-          board.participants[entry.actorId].kind !== 'human' || !Array.isArray(undo.unresolved) ||
-          !undo.unresolved.every(target => record(target) && id(target.id) && typeof target.field === 'string')) {
-        throw new BoardError('Invalid agent task undo history.');
-      }
-      undoneTasks.add(undo.taskId);
-    }
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
       if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'participant'].includes(effect.target) || (effect.target === 'participant' && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message'].includes(effect.target) && !id(effect.discussionId)) || (effect.target === 'message' && !id(effect.messageId)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
     }
-    if (entry.taskId && board.participants[entry.actorId].kind === 'agent' && hasTaskChanges(entry)) changedTasks.add(entry.taskId);
   }
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
   return board;
@@ -504,198 +493,12 @@ export function setLocal(object: BoardObject, field: Field, value: unknown): Boa
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
-/** Apply an inverse to the working board and stamp it with the compensating revision. */
-function reverseEffect(next: Board, effect: Effect, revision: number, actorId: string, now: string): Effect {
-  const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
-  if (effect.target === 'order') {
-    reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
-    next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
-  } else if (effect.target === 'object') {
-    const key = effect.objectId!, current = next.objects.find(o => o.id === key);
-    reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
-    reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
-    if (current) reversed.incarnation = current.incarnation;
-    next.objects = next.objects.filter(o => o.id !== key);
-    if (effect.before.exists) {
-      const restored = clone(effect.before.value as BoardObject);
-      restored.revision = revision;
-      restored.versions = { ...restored.versions, ...Object.fromEntries(fieldsOf(restored.type).map(field => [field, revision])) } as BoardObject['versions'];
-      restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
-      next.objects.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
-    } else next.tombstones[key] = revision;
-  } else if (effect.target === 'connection') {
-    const key = effect.connectionId!, current = next.connections.find(c => c.id === key);
-    reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
-    reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
-    next.connections = next.connections.filter(c => c.id !== key);
-    if (effect.before.exists) {
-      const restored = clone(effect.before.value as Connection);
-      restored.revision = revision;
-      restored.versions = { ...restored.versions, ...Object.fromEntries(CONNECTION_FIELDS.map(field => [field, revision])) } as Connection['versions'];
-      restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
-      next.connections.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
-    } else next.tombstones[key] = revision;
-  } else if (effect.target === 'field') {
-    const object = next.objects.find(o => o.id === effect.objectId);
-    if (!object) throw new BoardError('The object is no longer available.', 409);
-    const field = effect.field as Field, value = clone(effect.before.value);
-    reversed.before = { exists: true, value: clone(valueAt(object, field)) }; reversed.beforeVersion = versionOf(object, field);
-    if (inContent(field)) object.content = { ...object.content, [field]: value };
-    else if (field === 'parent') object.parent = value as string | null;
-    else Object.assign(object, { [field]: value });
-    object.revision = revision; object.versions = { ...object.versions, [field]: revision };
-    object.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now };
-  } else if (effect.target === 'connection-field') {
-    const connection = next.connections.find(c => c.id === effect.connectionId);
-    if (!connection) throw new BoardError('The connector is no longer available.', 409);
-    const field = effect.field as ConnectionField;
-    reversed.before = { exists: true, value: clone(connection[field]) }; reversed.beforeVersion = connection.versions[field];
-    Object.assign(connection, { [field]: clone(effect.before.value) });
-    connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
-    connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
-  }
-  return reversed;
-}
-const undoableTargets = ['object', 'field', 'order', 'connection', 'connection-field'];
-const relatedFields: Partial<Record<string, Field>> = { parent: 'geometry', geometry: 'parent', assetId: 'images', images: 'assetId' };
-export const taskUndoOf = (board: Board, taskId: string) => board.history.find(entry => entry.taskUndo?.taskId === taskId)?.taskUndo;
-export const hasTaskChanges = (entry: HistoryEntry) => entry.effects.some(effect => undoableTargets.includes(effect.target));
-
-function undoAgentTask(board: Board, requestId: string, taskId: string, actorId: string, now: string): Board {
-  if (taskUndoOf(board, taskId)) return board;
-  const entries = board.history.filter(entry => entry.taskId === taskId && board.participants[entry.actorId].kind === 'agent');
-  if (!entries.some(hasTaskChanges)) throw new BoardError('This agent task has no board changes to undo.', 409);
-
-  const changes = entries.slice().reverse().flatMap(entry => entry.effects.map((effect, index) => ({
-    effect, revision: entry.revision, following: entry.effects[index + 1],
-    paired: effect.objectId && effect.field && relatedFields[effect.field]
-      ? entry.effects.find(other => other.objectId === effect.objectId && other.field === relatedFields[effect.field!])
-      : undefined,
-  })).reverse().filter(({ effect }) => undoableTargets.includes(effect.target)));
-  const blocked = new Set<Effect>();
-  const revision = board.revision + 1;
-  const reorder = (effect: Effect) => {
-    if (effect.target !== 'order') return false;
-    const before = effect.before.value as string[], after = effect.after.value as string[];
-    if (equal(before, after)) return true;
-    const beforeIds = new Set(before), afterIds = new Set(after);
-    return !equal(before.filter(key => afterIds.has(key)), after.filter(key => beforeIds.has(key)));
-  };
-  // Membership changes have independent object ownership. Only a newer layer change blocks undoing a reorder.
-  const foreignLayers = board.history.flatMap(entry => entry.taskId === taskId ? [] :
-    entry.effects.filter(reorder).map(effect => ({ effect, revision: entry.revision })));
-  const foreignOrder = foreignLayers.at(-1)?.revision ?? 0;
-  const changedLayer = (key: string, createdAt: number) => foreignLayers.some(({ effect, revision }) => {
-    if (revision <= createdAt) return false;
-    const before = effect.before.value as string[], after = effect.after.value as string[];
-    const oldIndex = before.indexOf(key), newIndex = after.indexOf(key);
-    if (oldIndex < 0 || newIndex < 0) return false;
-    const present = new Set(after), nowBehind = new Set(after.slice(0, newIndex));
-    return before.some((id, index) => present.has(id) && nowBehind.has(id) !== (index < oldIndex));
-  });
-
-  // Related changes can occur in either order in a batch. Stage all inverses before checking dependencies.
-  // If a retained relationship would become invalid, omit one inverse that changed it and stage again.
-  for (;;) {
-    const next = { ...board, ...clone({
-      objects: board.objects, connections: board.connections, order: board.order, tombstones: board.tombstones,
-    }) };
-    const effects: Effect[] = [], applied: Effect[] = [];
-    const unresolved = new Map<string, TaskUndo['unresolved'][number]>();
-    const logical = new Map<string, Record<string, number>>();
-    for (const change of changes) {
-      const { effect, following, paired } = change;
-      const key = effect.objectId ?? effect.connectionId ?? 'board';
-      const field = effect.field ?? effect.target;
-      const skip = () => unresolved.set(key + '/' + field, { id: key, field });
-      if (blocked.has(effect) || (paired && blocked.has(paired))) { skip(); continue; }
-
-      if (effect.target === 'order') {
-        if (!reorder(effect)) continue;
-        if (foreignOrder > change.revision) { skip(); continue; }
-        const previous = effect.before.value as string[];
-        const present = new Set(next.order), moved = new Set(previous);
-        const ordered = previous.filter(id => present.has(id));
-        let index = 0;
-        const order = next.order.map(id => moved.has(id) ? ordered[index++] : id);
-        if (!equal(order, next.order)) effects.push(reverseEffect(next, { ...effect, before: { exists: true, value: order } }, revision, actorId, now));
-        continue;
-      }
-
-      const item = effect.objectId ? next.objects.find(o => o.id === key) : next.connections.find(c => c.id === key);
-      const clocks = logical.get(key) ?? item?.versions;
-      if (effect.field) {
-        if (!item || item.incarnation !== effect.incarnation || (clocks?.[field] ?? item.incarnation) !== change.revision) { skip(); continue; }
-        // Geometry depends on its parent, and document image mappings depend on the file.
-        const related = relatedFields[field];
-        if ((related && (clocks?.[related] ?? 0) > change.revision) ||
-            (paired && !applied.includes(paired) && clocks?.[paired.field!] !== change.revision)) { skip(); continue; }
-        logical.set(key, { ...clocks, [field]: effect.beforeVersion });
-      } else if (effect.after.exists) {
-        const created = effect.after.value as BoardObject | Connection;
-        if (!item || item.incarnation !== created.incarnation || Object.values(clocks ?? {}).some(clock => clock > change.revision) ||
-            (effect.target === 'object' && changedLayer(key, change.revision)) ||
-            next.discussions.some(d => d.origin.objectId === key && d.origin.incarnation === item.incarnation)) { skip(); continue; }
-        logical.delete(key);
-      } else {
-        if (item || next.tombstones[key] !== change.revision) { skip(); continue; }
-        logical.set(key, (effect.before.value as BoardObject | Connection).versions);
-      }
-
-      effects.push(reverseEffect(next, effect, revision, actorId, now));
-      applied.push(effect);
-      if (effect.target === 'object') {
-        const order = next.order.filter(id => id !== key);
-        if (effect.before.exists) {
-          const previous = following?.target === 'order' ? following.before.value as string[] : [];
-          const at = previous.indexOf(key);
-          const successor = at < 0 ? undefined : previous.slice(at + 1).find(id => order.includes(id));
-          const predecessor = at < 0 ? undefined : previous.slice(0, at).findLast(id => order.includes(id));
-          order.splice(successor ? order.indexOf(successor) : predecessor ? order.indexOf(predecessor) + 1 : order.length, 0, key);
-        }
-        effects.push(reverseEffect(next, { target: 'order', beforeVersion: next.orderRevision, before: { exists: true, value: order }, after: { exists: true, value: next.order } }, revision, actorId, now));
-      }
-    }
-
-    const parent = invalidParent(next);
-    const dangling = danglingConnection(next);
-    if (parent || dangling) {
-      const connector = next.connections.find(c => c.id === dangling);
-      const objects = new Map(next.objects.map(o => [o.id, o]));
-      const chain = new Set<string>();
-      for (let key = parent; key && !chain.has(key); key = objects.get(key)?.parent ?? undefined) chain.add(key);
-      const cause = applied.findLast(effect => {
-        if (effect.connectionId === dangling && dangling && (!effect.field || effect.field === 'ends')) return true;
-        const key = effect.objectId;
-        if (!key) return false;
-        if (connector && !objects.has(key) && [connector.ends.source.objectId, connector.ends.target.objectId].includes(key)) return true;
-        return !!parent && (effect.target === 'object' || effect.field === 'parent') &&
-          (chain.has(key) || (!objects.has(parent) && objects.get(key)?.parent === parent));
-      });
-      if (!cause) throw new BoardError('The task cannot be reversed while keeping the board valid.', 409);
-      blocked.add(cause);
-      continue;
-    }
-    next.revision = revision; next.updatedAt = now;
-    next.history = [...board.history, {
-      id: requestId, revision, actorId, timestamp: now, kind: 'change', effects, taskUndo: { taskId, unresolved: [...unresolved.values()] },
-    }];
-    return parseBoard(serializeBoard(next));
-  }
-}
-
-
 export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString(), agentChange?: AgentChange): Board {
-  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined && request.undoTask === undefined && request.resolve === undefined && !agentChange?.conflicts?.length) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
+  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined && request.resolve === undefined && !agentChange?.conflicts?.length) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
   const receipt = board.history.find(e => e.id === request.id);
   if (receipt) {
     if (receipt.actorId !== actorId) throw new BoardError('This save belongs to a different participant.', 409);
     return board;
-  }
-  if (request.undoTask !== undefined) {
-    if (!id(request.undoTask) || request.commands.length || request.revert !== undefined || request.resolve !== undefined ||
-        board.participants[actorId].kind !== 'human') throw new BoardError('Invalid agent task undo request.');
-    return undoAgentTask(board, request.id, request.undoTask, actorId, now);
   }
   if (request.revert !== undefined) {
     if (request.commands.length || (request.expectedRevision ?? request.revert) !== board.revision || !Number.isInteger(request.revert) || request.revert < 1 || request.revert > board.revision) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
@@ -706,12 +509,60 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       if (pending.length && entry.reverts === pending.at(-1)!.revision) pending.pop(); else pending.push(entry);
     }
     if (pending.length) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
-    if (!original || original.taskUndo || original.actorId !== actorId || original.effects.some(e => !undoableTargets.includes(e.target) && e.target !== 'asset'))
+    if (!original || original.actorId !== actorId || original.effects.some(e => !['object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(e.target)))
       throw new BoardError('This action cannot be undone.', 409);
     const next = clone(board), revision = board.revision + 1;
     const effects: Effect[] = [];
     for (const effect of [...original.effects].reverse()) {
-      if (effect.target !== 'asset') effects.push(reverseEffect(next, effect, revision, actorId, now));
+      if (effect.target === 'asset') continue; // Assets may be shared and remain registered.
+      const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
+      if (effect.target === 'order') {
+        reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
+        next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
+      } else if (effect.target === 'object') {
+        const key = effect.objectId!, current = next.objects.find(o => o.id === key);
+        reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
+        reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
+        next.objects = next.objects.filter(o => o.id !== key);
+        if (effect.before.exists) {
+          const restored = clone(effect.before.value as BoardObject);
+          restored.revision = revision;
+          restored.versions = { ...restored.versions, ...Object.fromEntries(fieldsOf(restored.type).map(field => [field, revision])) } as BoardObject['versions'];
+          restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
+          next.objects.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
+        } else next.tombstones[key] = revision;
+      } else if (effect.target === 'connection') {
+        const key = effect.connectionId!, current = next.connections.find(c => c.id === key);
+        reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
+        reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
+        next.connections = next.connections.filter(c => c.id !== key);
+        if (effect.before.exists) {
+          const restored = clone(effect.before.value as Connection);
+          restored.revision = revision;
+          restored.versions = { ...restored.versions, ...Object.fromEntries(CONNECTION_FIELDS.map(field => [field, revision])) } as Connection['versions'];
+          restored.provenance = { ...restored.provenance, updatedBy: actorId, updatedAt: now };
+          next.connections.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
+        } else next.tombstones[key] = revision;
+      } else if (effect.target === 'field') {
+        const object = next.objects.find(o => o.id === effect.objectId);
+        if (!object) throw new BoardError('The object is no longer available.', 409);
+        const field = effect.field as Field, value = clone(effect.before.value);
+        reversed.before = { exists: true, value: clone(valueAt(object, field)) }; reversed.beforeVersion = versionOf(object, field);
+        if (inContent(field)) object.content = { ...object.content, [field]: value };
+        else if (field === 'parent') object.parent = value as string | null;
+        else Object.assign(object, { [field]: value });
+        object.revision = revision; object.versions = { ...object.versions, [field]: revision };
+        object.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now };
+      } else if (effect.target === 'connection-field') {
+        const connection = next.connections.find(c => c.id === effect.connectionId);
+        if (!connection) throw new BoardError('The connector is no longer available.', 409);
+        const field = effect.field as ConnectionField;
+        reversed.before = { exists: true, value: clone(connection[field]) }; reversed.beforeVersion = connection.versions[field];
+        Object.assign(connection, { [field]: clone(effect.before.value) });
+        connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
+        connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
+      }
+      effects.push(reversed);
     }
     next.revision = revision; next.updatedAt = now;
     next.history.push({ id: request.id, revision, actorId, timestamp: now, kind: 'change', effects, reverts: original.revision });

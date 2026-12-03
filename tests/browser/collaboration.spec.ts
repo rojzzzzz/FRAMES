@@ -178,7 +178,6 @@ test('a host restart retries a save whose acknowledgement fails after the connec
     await page.goto(host.url);
     const id = await addNote(page, host.url, 'Before the interrupted save', 130);
     await expect(status(page)).toHaveText('Saved');
-    const historyBeforeSave = (await readBoard(page, host.url)).history.length;
     const polling = /\/api\/board\?/;
     await page.route('**/api/commands', async route => {
       if (++attempts > 1) return route.continue();
@@ -201,7 +200,7 @@ test('a host restart retries a save whose acknowledgement fails after the connec
     expect(attempts).toBe(2);
     const board = await readBoard(page, host.url);
     expect(board.objects[0].content.text).toBe('Saved during the interruption');
-    expect(board.history).toHaveLength(historyBeforeSave + 1);
+    expect(board.history).toHaveLength(3);
   } finally {
     release();
     await host.stop();

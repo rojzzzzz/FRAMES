@@ -16,7 +16,6 @@ import { TextBoxDrawing } from './text-box-drawing';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { generatedObjectSources, messageCount } from './discussion';
-import { AgentTaskList, standaloneTasks } from './task-undo';
 import { pendingReviews } from './agent-conflicts';
 import { NameField } from './name-field';
 import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSource } from './document';
@@ -324,7 +323,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The object whose discussion is open, or the list of every discussion. */
-  const [discussionView, setDiscussionView] = useState<{ objectId: string; requestId?: string } | 'list' | 'agent-tasks' | null>(null);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string; requestId?: string } | 'list' | null>(null);
   const openDiscussion = useCallback((objectId: string, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
@@ -621,13 +620,10 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     });
     void flow.current?.fitBounds(bounds(objects), { padding: '14%', duration: 180 });
   }
-  const agentTasks = standaloneTasks(board);
-  const undoTask = (taskId: string) => editor.undoTask(taskId);
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
       {board.discussions.length > 0 && <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
-      {agentTasks.length > 0 && <button aria-pressed={discussionView === 'agent-tasks'} onClick={() => setDiscussionView(open => open === 'agent-tasks' ? null : 'agent-tasks')}>Agent tasks</button>}
       <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
@@ -702,10 +698,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onOpen={objectId => {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {discussionView === 'agent-tasks' && <AgentTaskList board={board} tasks={agentTasks} onClose={() => setDiscussionView(null)} onUndo={undoTask}/>}
-      {discussionView && typeof discussionView !== 'string' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
+      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
         requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}
-        onUndo={undoTask}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>

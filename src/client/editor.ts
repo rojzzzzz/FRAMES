@@ -262,8 +262,8 @@ export class Editor {
     [order[index], order[destination]] = [order[destination], order[index]];
     this.changed({ ...this.state.board, order: containersBehind(this.state.board, order) });
   }
-  get canUndo() { return !this.reversing && !this.deciding && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.undoRevisions.length > 0 && !this.hasUnsaved(); }
-  get canRedo() { return !this.reversing && !this.deciding && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.redoRevisions.length > 0 && !this.hasUnsaved(); }
+  get canUndo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.undoRevisions.length > 0 && !this.hasUnsaved(); }
+  get canRedo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.redoRevisions.length > 0 && !this.hasUnsaved(); }
   async reverse(direction: 'undo' | 'redo') {
     if (direction === 'undo' ? !this.canUndo : !this.canRedo) return;
     const target = (direction === 'undo' ? this.undoRevisions : this.redoRevisions).at(-1)!;
@@ -297,26 +297,6 @@ export class Editor {
       if (rejected) { this.reverseRetry = undefined; this.undoRevisions = []; this.redoRevisions = []; }
       this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage, conflict: false });
     } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
-  }
-  async undoTask(taskId: string): Promise<void> {
-    await this.save();
-    if (!this.state.connected || this.state.conflict || this.hasUnsaved() || this.reversing || this.deciding) {
-      throw new BoardError('Save your board changes before undoing an agent task.', 409);
-    }
-    this.deciding = true;
-    const previousRevision = this.base.revision;
-    this.publish({ ...this.state });
-    try {
-      const confirmed = await this.transport({ id: crypto.randomUUID(), commands: [], undoTask: taskId });
-      const draft = diff(this.base, this.state.board);
-      this.undoRevisions = []; this.redoRevisions = [];
-      if (hasNewerChanges(draft, confirmed, previousRevision)) {
-        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
-        return;
-      }
-      this.base = clone(confirmed);
-      this.publish({ ...this.state, board: overlay(confirmed, draft) });
-    } finally { this.deciding = false; this.publish({ ...this.state }); this.schedule(); }
   }
   /** Saves a decision on an agent proposal held back by newer work. Rejects with the host's reason, such as the field changing again. */
   async resolve(taskId: string, conflict: ConflictView, choice: 'keep' | 'apply'): Promise<void> {
