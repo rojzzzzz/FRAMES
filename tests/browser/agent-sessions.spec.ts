@@ -1,0 +1,83 @@
+import { once } from 'node:events';
+import { expect, test } from '@playwright/test';
+import { createBoardServer } from '../../src/server/http';
+import { ProjectStore } from '../../src/server/store';
+import { deterministicAgent } from '../../src/server/deterministic-agent';
+import { cleanup, object, project } from '../helpers';
+import { node } from './canvas';
+
+test('a dedicated session queues requests and keeps their results attached to the origin', async ({ page }) => {
+  const folder = await project('Agent sessions ');
+  const store = await ProjectStore.open(folder);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', {
+    async open(binding) {
+      const session = await deterministicAgent.open(binding);
+      return {
+        async run(payload, context) {
+          if (context.requestId === 'first') await gate;
+          return session.run(payload, context);
+        },
+      };
+    },
+  });
+  try {
+    await store.change({ id: 'seed', commands: [
+      { type: 'create', object: object('origin') },
+      { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'first', text: 'Plan release', mentions: [] } } },
+      { type: 'reply', discussionId: 'thread', message: { id: 'second', text: 'Review release', mentions: [] } },
+      { type: 'reply', discussionId: 'thread', message: { id: 'third', text: 'Check dependencies', mentions: [] } },
+    ] });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No fixture host address');
+    const url = `http://127.0.0.1:${address.port}/`;
+    const dispatch = (requestId: string, agent: string, payload: object) => fetch(url + 'api/agent/tasks', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fixture-secret', 'X-Frames-Agent': agent },
+      body: JSON.stringify({ discussionId: 'thread', requestId, payload }),
+    });
+    await page.goto(url);
+    await node(page, 'origin').getByRole('button', { name: 'Discussion, 3 messages' }).click();
+    const panel = page.getByRole('complementary', { name: 'Discussion' });
+    const first = panel.getByRole('article').filter({ hasText: 'Plan release' });
+    const second = panel.getByRole('article').filter({ hasText: 'Review release' });
+    const payload = { outcome: 'completed', output: { text: 'Release checklist', x: 420, y: 100, basedOn: 1 } };
+    const accepted = await dispatch('first', 'Planner', payload);
+    expect(accepted.status).toBe(202);
+    const duplicate = await dispatch('first', 'planner', payload);
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({ requestId: 'first', taskId: 'first' });
+    expect((await dispatch('second', 'Planner', { outcome: 'interrupted' })).status).toBe(202);
+    expect((await dispatch('third', 'Reviewer', { outcome: 'permission_denied' })).status).toBe(202);
+    await expect(first).toContainText('Active');
+    await expect(second).toContainText('Queued');
+    await expect(panel.getByText('Permission denied.')).toBeVisible();
+    const message = panel.getByRole('combobox', { name: 'Message' });
+    await message.fill('A person can edit while the agent runs');
+    await message.press('Enter');
+    await expect.poll(() => store.read().discussions[0].messages.map(message => message.text)).toContain('A person can edit while the agent runs');
+    await expect(first).toContainText('Active');
+    release();
+    await expect(first).toContainText('Completed');
+    await expect(second).toContainText('Interrupted');
+    await page.reload();
+    expect((await dispatch('first', 'Planner', payload)).status).toBe(200);
+    expect(store.read().objects.filter(item => item.content.text === 'Release checklist')).toHaveLength(1);
+    const generated = store.read().objects.find(item => item.content.text === 'Release checklist')!;
+    await node(page, generated.id).getByRole('button', { name: 'Agent request' }).click();
+    await expect(first).toContainText('Completed');
+    await expect(first).toBeFocused();
+    await expect(panel.getByText('Created a note.')).toBeVisible();
+  } finally {
+    release();
+    const closed = server.listening ? once(server, 'close') : Promise.resolve();
+    server.close();
+    server.closeAllConnections();
+    await closed;
+    await store.idle();
+    await cleanup(folder);
+  }
+});

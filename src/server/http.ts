@@ -9,6 +9,7 @@ import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html
 import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
+import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
 async function readBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
@@ -34,9 +35,10 @@ function authorizedAgent(header: string | undefined, secret: string | undefined)
   if (!secret || !header?.startsWith('Bearer ')) return false;
   return timingSafeEqual(createHash('sha256').update(header.slice(7)).digest(), createHash('sha256').update(secret).digest());
 }
-export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string) {
+export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution.
   const cookieName = `frames_${digest(store.boardId)}`;
+  const tasks = adapter && new AgentSessions(store, adapter);
   const server = createServer(async (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
@@ -55,7 +57,8 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           return reply(401, { error: { code: 'unauthorized', message: 'Use the agent secret in .frames/agent-secret.' } });
         }
         if (url.pathname === '/api/agent/tools' && request.method === 'GET') return reply(200, { tools: AGENT_TOOLS });
-        if (url.pathname === '/api/agent/call' && request.method === 'POST') {
+        const dispatch = url.pathname === '/api/agent/tasks' && tasks;
+        if ((url.pathname === '/api/agent/call' || dispatch) && request.method === 'POST') {
           let name = '';
           try { name = decodeURIComponent(String(request.headers['x-frames-agent'] ?? '')); } catch { /* Reported as a missing name. */ }
           const body = await readBody(request, 2_000_000);
@@ -64,12 +67,20 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           try { call = JSON.parse(body.toString('utf8')); }
           catch { return reply(400, { error: { code: 'invalid_arguments', message: 'Send the call as JSON.' } }); }
           try {
-            const result = await callAgentTool(store, name, call);
+            const result = dispatch ? dispatch.dispatch(name, call) : await callAgentTool(store, name, call);
             return reply(result.status, result.body);
           } catch {
             return reply(503, { error: { code: 'host_error', message: 'The FRAMES host could not complete the request.' } });
           }
         }
+      }
+      if (url.pathname === '/api/agent-task-progress' && request.method === 'GET') {
+        if (url.searchParams.get('board') !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });
+        if (!tasks) {
+          response.writeHead(204, { 'Cache-Control': 'no-store' });
+          return response.end();
+        }
+        return reply(200, tasks.progress(url.searchParams.get('object') ?? ''));
       }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId });
       // The participant this browser saves as; it appears on the board after its first save.
