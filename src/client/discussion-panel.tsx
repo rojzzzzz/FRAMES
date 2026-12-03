@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { PENDING_AUTHOR, type Actor, type Board, type BoardObject, type Discussion } from '../domain/board';
+import { PENDING_AUTHOR, referencedObject, type Actor, type Board, type BoardObject, type Discussion } from '../domain/board';
 import { agentTaskResultPrefix, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
@@ -39,7 +39,7 @@ function useAgentProgress(boardId: string, objectId: string) {
 function originOf(board: Board, objectId: string, discussions: Discussion[], name: OriginName) {
   const object = board.objects.find(o => o.id === objectId), removal = object ? undefined : originRemoval(board, discussions[0]);
   const text = excerpt(object?.content.text ?? removal?.text ?? '');
-  return { object, removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object), text };
+  return { object, removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)), text };
 }
 
 /** The open discussion of one object: its messages, oldest first, and a box to add one. */

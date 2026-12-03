@@ -73,11 +73,19 @@ function objectIds(board: Board): string[] {
 function nextObjectNumber(board: Board): number {
   return Math.max(objectIds(board).length, ...board.objects.map(o => o.nameNumber ?? 0), ...board.history.flatMap(e => e.effects.map(f => (f.after.value as BoardObject | undefined)?.nameNumber ?? 0))) + 1;
 }
+/** The most recent saved object, even after removal, for references that outlive it. */
+export function referencedObject(board: Board, id: string): BoardObject | undefined {
+  const current = board.objects.find(o => o.id === id);
+  if (current) return current;
+  for (const entry of [...board.history].reverse()) for (const effect of entry.effects) {
+    if (effect.target === 'object' && effect.objectId === id && effect.before.exists) return effect.before.value as BoardObject;
+  }
+}
 /** The same readable reference for people and agents, including older saved objects. */
 export function objectName(board: Board, object: BoardObject): string {
   if (object.name) return object.name;
   const file = board.assets[String(object.content.assetId)];
-  const text = ((object.type === 'image' || object.type === 'document') && file ? file.name : object.content.text.split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
+  const text = ((object.type === 'image' || object.type === 'document') && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
   if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
   const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypes[object.type] ?? 'Object';
   return `${kind[0].toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;

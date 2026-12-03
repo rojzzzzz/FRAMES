@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { objectName, type Board } from '../domain/board';
+import { objectName, referencedObject, type Board } from '../domain/board';
 import { compare, taskConflicts, type ConflictView, type Part } from './agent-conflicts';
 
 export type Resolve = (taskId: string, conflict: ConflictView, choice: 'keep' | 'apply') => Promise<void>;
@@ -28,7 +28,7 @@ export function ConflictReview({ board, taskId, agentName, onResolve, onReveal }
   if (!conflicts.length) return null;
   const who = (id: string) => board.participants[id]?.name ?? 'Someone';
   const nameOf = (c: ConflictView) => {
-    const object = board.objects.find(o => o.id === c.id);
+    const object = referencedObject(board, c.id);
     return object ? objectName(board, object) : c.field === 'order' ? 'Board' : 'Removed object';
   };
   async function decide(c: ConflictView, choice: 'keep' | 'apply') {

@@ -1,4 +1,4 @@
-import { objectName } from '../domain/board';
+import { objectName, versionOf } from '../domain/board';
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
@@ -716,9 +716,12 @@ Promise.all([
   .catch(error => root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong></header><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {
- const [value, setValue] = useState(object.name ?? '');
- return <div className="rename-overlay" onPointerDown={onClose}><form role="dialog" aria-label="Rename object" className="rename-object" onPointerDown={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); onSave(value.trim()); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+ const openedAt = useRef(versionOf(object, 'name'));
+ const [error, setError] = useState('');
+ const [value, setValue] = useState(object.name ?? ''), dialog = useRef<HTMLDialogElement>(null);
+ useEffect(() => { const trigger = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => trigger?.focus(); }, []);
+ return <dialog ref={dialog} aria-label="Rename object" onCancel={e => { e.preventDefault(); onClose(); }}><form className="rename-object" onPointerDown={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); if (versionOf(object, 'name') !== openedAt.current) { setError('This name has newer changes. Close and reopen Rename.'); return; } onSave(value.trim()); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
  <input autoFocus aria-label="Object name" maxLength={120} value={value} onChange={e => setValue(e.target.value)} onFocus={e => e.currentTarget.select()}/>
- <button type="submit">Save</button><button type="button" onClick={onClose}>Cancel</button>
- </form></div>;
+ <button type="submit">Save</button><button type="button" onClick={onClose}>Cancel</button>{error && <p role="alert">{error}</p>}
+ </form></dialog>;
 }
