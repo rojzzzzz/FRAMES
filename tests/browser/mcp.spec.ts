@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cleanup, project, repository, startHost } from '../helpers';
 import { node } from './canvas';
@@ -31,12 +32,22 @@ test('an MCP client discovers the board tools and adds a note seen in the browse
     const result = note.structuredContent as { created: { note: string }; revision: number };
     expect(result.revision).toBe(1);
     await expect(node(page, result.created.note)).toHaveText('A note from MCP');
+
+    const boardFile = join(folder, '.frames', 'board.json');
+    await rename(boardFile, boardFile + '.backup');
+    await mkdir(boardFile);
+    const failedSave = await client.callTool({
+      name: 'add_objects',
+      arguments: { basedOn: 1, objects: [{ type: 'note', text: 'A note that could not save', x: 400, y: 40 }] },
+    });
+    expect(failedSave).toMatchObject({ isError: true, structuredContent: { error: { code: 'host_error' } } });
   } finally {
     await transport.close();
     await host?.stop();
     await cleanup(folder);
   }
 });
+
 test('a running MCP session reconnects after the project host restarts on a different port', async () => {
   const folder = await project('MCP restart ');
   const client = new Client({ name: 'Default MCP name', version: '1.0.0' });

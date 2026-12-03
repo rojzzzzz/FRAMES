@@ -31,6 +31,12 @@ export async function serveMcp(project: string, agentName?: string) {
       });
       const payload: unknown = await response.json();
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid FRAMES response.');
+      if (!response.ok) {
+        const error = 'error' in payload ? payload.error : undefined;
+        if (!error || typeof error !== 'object' || !('code' in error) || !('message' in error)) {
+          return { ok: false, payload: { error: { code: 'host_error', message: 'The FRAMES host could not complete the request.' } } };
+        }
+      }
       return { ok: response.ok, payload: payload as Record<string, unknown> };
     };
     try {
