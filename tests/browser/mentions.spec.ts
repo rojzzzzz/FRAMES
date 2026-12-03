@@ -93,6 +93,8 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(request(guest, 'research first')).toContainText('Active');
     research.open();
     await expect(request(guest, 'research second')).toContainText('Codex looked into: research second');
+    // Only a Discuss on a selection sends that selection; a discussion opened from a link sends no leftover one.
+    expect(payloads.find(payload => payload.request.text.includes('research first'))!.selection.items).toEqual([]);
 
     // A person edits the plan while Claude Code works on it: the stale edit is refused and the failure shows.
     await send(guest, ' rename the plan', 'Claude Code');

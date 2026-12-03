@@ -52,6 +52,9 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const fingerprint = (payload: unknown) => hash(JSON.stringify(payload, (_, value: unknown) =>
   record(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value));
 const runtimeFailure: AgentOutcome = { status: 'failed', code: 'runtime_error', explanation: 'The agent runtime failed.' };
+/** Stands in for a mention payload FRAMES could not build, so the task fails in the discussion instead of vanishing. */
+const unreadableContext = Symbol('unreadable mention context');
+const contextFailure: AgentOutcome = { status: 'failed', code: 'context_unavailable', explanation: 'FRAMES could not gather the board context for this request.' };
 
 /** One host owns one board. Each binding has one adapter session and its own serial queue. */
 export class AgentSessions {
@@ -94,7 +97,8 @@ export class AgentSessions {
       if (!message || message.authorId !== authorId || this.requests.has(message.id)) continue;
       const addressed = message.mentions.find(id => agents.has(id));
       if (!addressed) continue;
-      const payload = await mentionPayload(this.store, { discussionId, messageId: message.id, agentName: board.participants[addressed].name });
+      const payload = await mentionPayload(this.store, { discussionId, messageId: message.id, agentName: board.participants[addressed].name })
+        .catch(() => unreadableContext);
       this.dispatch(agents.get(addressed)!, { discussionId, requestId: message.id, payload });
     }
   }
@@ -162,7 +166,7 @@ export class AgentSessions {
     let step = 0;
     let running = true;
     try {
-      outcome = await (await session).run(payload, {
+      outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
         call: (tool, args) => {
           if (!running) return Promise.resolve(fault(409, 'task_finished', 'This agent task has ended.'));
