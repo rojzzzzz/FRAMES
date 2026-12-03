@@ -74,3 +74,22 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await cleanup(folder);
   }
 });
+
+test('a discussion leads back to the list of all discussions without closing', async ({ page }) => {
+  const folder = await project('Discussion back ');
+  const host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
+    await page.keyboard.press('Escape');
+    await menuItem(page, node(page, id), 'Discuss');
+    await send(page, 'First thought');
+    await panel(page).getByRole('button', { name: 'All discussions' }).click();
+    const list = page.getByRole('complementary', { name: 'Discussions' });
+    await expect(list).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Discussion', exact: true })).toBeHidden();
+    await list.getByRole('button', { name: /Note 1/ }).click();
+    await expect(panel(page).getByRole('article')).toContainText('First thought');
+  } finally { await host.stop(); await cleanup(folder); }
+});

@@ -701,7 +701,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
-        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text, live.filter(id => id !== discussionView.objectId))}
+        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={text => editor.post(discussionView.objectId, text, live.filter(id => id !== discussionView.objectId))}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
@@ -725,8 +725,10 @@ function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClos
  const [error, setError] = useState('');
  const [value, setValue] = useState(object.name ?? ''), dialog = useRef<HTMLDialogElement>(null);
  useEffect(() => { const trigger = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => trigger?.focus(); }, []);
- return <dialog ref={dialog} aria-label="Rename object" onCancel={e => { e.preventDefault(); onClose(); }}><form className="rename-object" onPointerDown={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); if (versionOf(object, 'name') !== openedAt.current) { setError('This name has newer changes. Close and reopen Rename.'); return; } onSave(value.trim()); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+ // Close the modal before it unmounts, so it never lingers in the top layer.
+ const close = () => { dialog.current?.close(); onClose(); };
+ return <dialog ref={dialog} aria-label="Rename object" onCancel={e => { e.preventDefault(); close(); }}><form className="rename-object" onPointerDown={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); if (versionOf(object, 'name') !== openedAt.current) { setError('This name has newer changes. Close and reopen Rename.'); return; } dialog.current?.close(); onSave(value.trim()); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
  <input autoFocus aria-label="Object name" maxLength={120} value={value} onChange={e => setValue(e.target.value)} onFocus={e => e.currentTarget.select()}/>
- <button type="submit">Save</button><button type="button" onClick={onClose}>Cancel</button>{error && <p role="alert">{error}</p>}
+ <button type="submit">Save</button><button type="button" onClick={close}>Cancel</button>{error && <p role="alert">{error}</p>}
  </form></dialog>;
 }
