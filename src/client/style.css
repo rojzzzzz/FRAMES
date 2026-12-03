@@ -203,6 +203,7 @@ main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 @media (max-width: 480px) { .text-formatting-panel { top: 8px; left: 8px; width: 152px; } }
 .discussion-badge { position: absolute; top: -12px; right: -12px; z-index: 4; min-height: 26px; height: 26px; padding: 2px 8px 2px 6px; gap: 4px; border-radius: 13px; font-size: 12px; font-weight: 600; background: var(--surface); border-color: var(--line); box-shadow: 0 2px 6px #26382f1a; }
 .discussion-badge svg { width: 15px; height: 15px; }
+.agent-request { right: auto; left: -12px; }
 .your-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 input.your-name { width: 180px; min-height: 38px; padding: 8px 12px; font-size: 13px; border: 1px solid var(--focus); border-radius: 6px; background: var(--surface); }
 .save-actions button svg { width: 17px; height: 17px; }
@@ -217,6 +218,7 @@ input.your-name { width: 180px; min-height: 38px; padding: 8px 12px; font-size: 
 .discussion-messages article header { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .discussion-messages time { color: var(--muted); font-size: 11px; }
 .discussion-messages p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.discussion-task { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line); }
 .mention { color: var(--accent); font-weight: 600; }
 .discussion-composer { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 .discussion-composer textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; min-height: 38px; max-height: 160px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 14px; line-height: 1.4; }

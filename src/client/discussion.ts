@@ -1,4 +1,5 @@
 import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
+import { agentTaskCallPrefix } from '../domain/agent-task';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
 /** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
@@ -43,6 +44,23 @@ export const messagesOf = (board: Board, objectId: string): Message[] => discuss
   .sort((a, b) => Number(a.message.authorId === PENDING_AUTHOR) - Number(b.message.authorId === PENDING_AUTHOR) || a.message.createdAt.localeCompare(b.message.createdAt) || a.index - b.index)
   .map(({ message }) => message);
 export const messageCount = (board: Board, objectId: string) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.length, 0);
+
+export function generatedObjectSources(board: Board) {
+  const sources = new Map<string, { objectId: string; requestId: string }>();
+  if (!board.discussions.length) return sources;
+  const origins = new Map(board.discussions.flatMap(d => d.messages.map(m => [m.id, d.origin.objectId] as const)));
+  for (const entry of board.history) {
+    if (!entry.taskId || !entry.id.startsWith(agentTaskCallPrefix)) continue;
+    const objectId = origins.get(entry.taskId);
+    if (!objectId) continue;
+    for (const effect of entry.effects) {
+      if (effect.target === 'object' && effect.objectId && !effect.before.exists && effect.after.exists) {
+        sources.set(effect.objectId, { objectId, requestId: entry.taskId });
+      }
+    }
+  }
+  return sources;
+}
 
 /** Who removed a discussion's origin, when, and the text it held, from the board history; undefined while it is on the board. */
 export function originRemoval(board: Board, discussion: Discussion): { by: string; at: string; text: string } | undefined {
