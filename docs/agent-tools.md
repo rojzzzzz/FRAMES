@@ -67,7 +67,7 @@ Unknown fields already on the board are kept when an agent updates an object.
 
 ## Limits
 
-These are initial values; F16 measures them and may change them. `board_info` returns the current ones.
+`board_info` returns the current values. Mention payloads have [their own limits](#mentioning-agents).
 
 | Limit | Value |
 | --- | --- |
@@ -309,8 +309,76 @@ terminal progress. The agent's explanation is saved in the discussion and
 shown under its request. Generated objects link back to that request.
 The browser can reload while the host runs and continue following progress.
 The default launch leaves task dispatch disabled. Enable one agent adapter
-explicitly for a trusted project. Context selection and mention
-dispatch remain F16 work.
+explicitly for a trusted project.
+
+### Mentioning agents
+
+Start FRAMES with `--claude-code`, `--codex`, or both. Each enabled agent
+joins the board as a participant, so anyone with the board link, local or
+through the public link, can type `@Claude Code` or `@Codex` in a discussion.
+There is no sign-in, approval or separate agent role. Saving a message that
+mentions an enabled agent starts its task, and the message ID is the task ID.
+A message goes to the first enabled agent it mentions. Each agent works through
+its requests one at a time, and different agents work in parallel. The discussion
+shows the request as queued, active, completed, interrupted or failed, followed by
+the agent's reply or the failure.
+
+To discuss several objects at once, select them and choose **Discuss** on one
+of them. That object is the origin, and the others go with each message as its
+`selection`. FRAMES sends the agent this context
+([ADR 0003](adr/0003-agent-context-selection.md)):
+
+| Field | Content |
+| --- | --- |
+| `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's name), `agent` |
+| `origin` | Full content of the discussed object, as `read_objects` returns it |
+| `selection` | Full content of selected board objects within the budget; the rest as outline entries in `omitted`, with `truncated: true` |
+| `attachments` | Selected documents and images with Markdown or HTML `source`; the rest in `omitted` |
+| `board` | `title`, `revision` and the one-line `hint` from `board_info` |
+
+| Limit | Value |
+| --- | --- |
+| Selection bodies (serialized JSON) | 16,000 characters |
+| Attachments per mention | 4 |
+| Source per attachment or document origin | 20,000 characters, with `truncated: true` |
+| Board hint | 4 section names of up to 32 characters each, plus counts |
+
+Together these keep a payload under about 120,000 characters, and the hint
+under 240. Tests assert both bounds. On a 600-object board with 30 sections and a
+100-object selection, each payload measured about 25,000 characters, and
+repeated mentions stayed the same size. The board tool page sizes above stay
+as they are: with them, a single outline or search page of that board
+fits in one tool result. Earlier turns, the rest of the board and project files are never
+sent. The agent reads more with `board_outline`, `search_board` and
+`read_objects`, and reads project files with its own tools.
+
+The adapter starts each run with `frames mcp --name <agent>` added for that
+run only: Claude Code receives `--mcp-config` and permission to use the
+`mcp__frames` board tools, and Codex receives a thread `config` with an
+`mcp_servers.frames` entry whose tools are approved
+(`default_tools_approval_mode: "approve"`). Neither agent's configuration
+files, project tools or other permission rules change. Approval is not
+pre-granted for anything else, so a request that would need it fails with
+`permission_denied`, `permission_required` or `interaction_required`. The prompt asks the agent to pass the task ID on
+every board write, to place new objects to the right of the origin, and to
+change project files only when the request asks. Objects written with that
+task ID show **Agent request**, which leads back to the request. A missing
+tool, a denied permission or a refused stale write ends the task with that
+failure shown under the request. FRAMES does not substitute a service of its own.
+A mention run may take up to ten minutes.
+
+The deterministic browser test is
+[`tests/browser/mentions.spec.ts`](../tests/browser/mentions.spec.ts). To run
+the live remote smoke test, use a host that is signed in to Tailscale Funnel,
+Claude Code and Codex. It publishes a Funnel link while it runs, and a remote
+browser mentions both agents through that link:
+
+```powershell
+npm run build
+$env:FRAMES_TEST_FUNNEL = '1'; $env:FRAMES_LIVE_MENTIONS = '1'
+npx playwright test tests/browser/mentions-live.spec.ts
+Remove-Item Env:FRAMES_TEST_FUNNEL, Env:FRAMES_LIVE_MENTIONS
+```
 
 The fixed inputs and executable examples are in
 [`tests/agent-sessions.test.ts`](../tests/agent-sessions.test.ts) and

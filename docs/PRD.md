@@ -219,7 +219,7 @@ Context-selection tests follow the acceptance scenarios in [ADR 0003](adr/0003-a
 
 ### Explicitly open decisions
 
-- **Q13 — Context selection:** Resolved 2026-11-28 in [ADR 0003](adr/0003-agent-context-selection.md). The selection budget, hint cap and page sizes are still to be measured in F16.
+- **Q13 — Context selection:** Resolved 2026-11-28 in [ADR 0003](adr/0003-agent-context-selection.md). F16 set and measured the selection budget, hint cap and page sizes ([mentioning agents](agent-tools.md#mentioning-agents)).
 - **Canvas foundation and collaboration:** Choose a genuinely compatible open-source foundation after validating document rendering, synchronization, and task undo together. Excalidraw is a researched candidate, not a selected engine.
 - **Integration mechanics:** Validate runtime-specific instruction delivery, session recovery, progress, cancellation, and permission interactions for Claude Code and Codex without modifying their configured capabilities.
 - **Schema and retention:** Design the versioned schema, revision retention, safe import/export, recovery, and asset lifecycle around the preservation requirements. Preserve metadata rather than prematurely flattening the document.

@@ -1,4 +1,5 @@
 import { access, realpath, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,6 +9,7 @@ import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
 import { codexAgent } from './codex.ts';
 import { claudeCodeAgent } from './claude-code.ts';
+import { connectAgents, type AgentAdapter } from './agent-sessions.ts';
 import { startFunnel } from './funnel.ts';
 
 export async function openBrowser(url: string): Promise<void> {
@@ -19,7 +21,6 @@ export async function openBrowser(url: string): Promise<void> {
   });
 }
 export async function launch(projectPath: string, options: { port?: number; noOpen?: boolean; share?: boolean; claudeCode?: boolean; codex?: boolean; funnel?: typeof startFunnel; opener?: (url: string) => Promise<void>; warn?: (message: string) => void } = {}) {
-  if (options.claudeCode && options.codex) throw new Error('Choose one agent integration.');
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
@@ -38,9 +39,15 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   try {
     const store = await ProjectStore.open(project);
     const sharing: { publicOrigin?: string } = {};
-    const adapter = options.codex ? codexAgent(store.project) : options.claudeCode ? claudeCodeAgent(store.project) : undefined;
+    // Each enabled agent reaches the board through `frames mcp`, started by the agent for its own runs.
+    const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project] };
+    const agents: Record<string, AgentAdapter> = {};
+    if (options.claudeCode) agents['Claude Code'] = claudeCodeAgent(store.project, undefined, [], boardTools);
+    if (options.codex) agents.Codex = codexAgent(store.project, undefined, [], boardTools);
+    const adapter = Object.keys(agents).length ? connectAgents(agents) : undefined;
     const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
+    await server.agentsConnected();
     const drainServer = async () => {
       const closed = once(server, 'close');
       server.close();

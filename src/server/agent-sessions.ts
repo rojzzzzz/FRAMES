@@ -3,6 +3,7 @@ import { MAX_MESSAGE_LENGTH, nameProblem } from '../domain/board.ts';
 import { agentTaskCallPrefix, agentTaskResultPrefix, type AgentTaskProgress } from '../domain/agent-task.ts';
 import { agentId, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
 import { idPattern, record } from './agent-write.ts';
+import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
 
 export type AgentOutcome =
@@ -20,7 +21,23 @@ export interface AgentSession {
 }
 
 export interface AgentAdapter {
-  open(binding: { boardId: string; agentId: string }): Promise<AgentSession>;
+  /** Agents collaborators can address as `@Name`. A saved mention of one starts its task. */
+  readonly agents?: readonly string[];
+  open(binding: { boardId: string; agentId: string; name: string }): Promise<AgentSession>;
+}
+
+/** One adapter that serves each named agent with its own adapter, so collaborators can mention any of them. */
+export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdapter {
+  const key = (name: string) => name.normalize('NFC').toLocaleLowerCase();
+  const byName = new Map(Object.entries(adapters).map(([name, adapter]) => [key(name), adapter]));
+  return {
+    agents: Object.keys(adapters),
+    async open(binding) {
+      const adapter = byName.get(key(binding.name));
+      if (!adapter) throw new Error(`No agent named ${binding.name} is connected.`);
+      return adapter.open(binding);
+    },
+  };
 }
 
 type Dispatch = {
@@ -42,6 +59,45 @@ export class AgentSessions {
   private readonly sessions = new Map<string, { session?: Promise<AgentSession>; tail: Promise<void> }>();
 
   constructor(private readonly store: ProjectStore, private readonly adapter: AgentAdapter) {}
+
+  /** Adds each connected agent to the board as a participant, so collaborators can mention it. */
+  async connect(): Promise<void> {
+    for (const name of this.adapter.agents ?? []) {
+      const participantId = agentId(this.store.boardId, name);
+      await this.store.changeAgent(participantId, async board => {
+        if (board.participants[participantId]) return { result: undefined };
+        const profile = agentProfile(board, participantId, name);
+        return { result: undefined, profile, request: {
+          id: `agent-join-${hash(participantId).slice(0, 32)}`, commands: [{ type: 'rename', participantId, name: profile.name }],
+        } };
+      });
+    }
+  }
+
+  /**
+   * Starts a task for each new message in a saved browser change that mentions a connected agent.
+   * A message goes to the first connected agent it mentions; saving it again starts nothing.
+   */
+  async dispatchMentions(request: unknown, authorId: string): Promise<void> {
+    const names = this.adapter.agents ?? [];
+    if (!names.length || !record(request) || !Array.isArray(request.commands)) return;
+    const board = this.store.read();
+    if (board.participants[authorId]?.kind !== 'human') return;
+    const agents = new Map(names.map(name => [agentId(board.id, name), name]));
+    for (const command of request.commands) {
+      if (!record(command)) continue;
+      const started = command.type === 'discuss' && record(command.discussion) ? command.discussion : undefined;
+      const discussionId = started ? started.id : command.type === 'reply' ? command.discussionId : undefined;
+      const sent = started ? started.message : command.type === 'reply' ? command.message : undefined;
+      if (typeof discussionId !== 'string' || !record(sent)) continue;
+      const message = board.discussions.find(item => item.id === discussionId)?.messages.find(item => item.id === sent.id);
+      if (!message || message.authorId !== authorId || this.requests.has(message.id)) continue;
+      const addressed = message.mentions.find(id => agents.has(id));
+      if (!addressed) continue;
+      const payload = await mentionPayload(this.store, { discussionId, messageId: message.id, agentName: board.participants[addressed].name });
+      this.dispatch(agents.get(addressed)!, { discussionId, requestId: message.id, payload });
+    }
+  }
 
   async idle(): Promise<void> {
     await Promise.all([...this.sessions.values()].map(queue => queue.tail));
@@ -77,7 +133,8 @@ export class AgentSessions {
     if (board.history.some(entry => entry.taskId === requestId && entry.id === this.resultId(requestId))) {
       return fault(409, 'request_finished', 'This request already has a saved result.');
     }
-    if (board.history.some(entry => entry.taskId === requestId && entry.id.startsWith(agentTaskCallPrefix))) {
+    // Agents may also write through their own board tools (`frames mcp`) with the request's task ID.
+    if (board.history.some(entry => entry.taskId === requestId)) {
       return fault(409, 'request_incomplete', 'This request already changed the board without saving a result.');
     }
     const progress: AgentTaskProgress = {
@@ -88,7 +145,7 @@ export class AgentSessions {
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     queue.tail = queue.tail.then(() => {
-      const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId }));
+      const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId, name }));
       // Forget a failed open so the next task tries again.
       session.catch(() => { if (queue.session === session) queue.session = undefined; });
       return this.run(task, name, payload, session);

@@ -118,7 +118,7 @@ A connector binds to object identities and a side (`top`, `right`, `bottom`, `le
 }
 ```
 
-A discussion binds to its origin's object identity and incarnation, never to a position, so moving the origin changes nothing. Removing the origin keeps the discussion: the object's tombstone and the history entry that removed it say who removed it, when, and what it held. Messages are only added, never edited or removed, so concurrent replies never conflict; each holds 1 to 10,000 characters. `mentions` lists the IDs of the participants the text addresses as `@Name`. The authority stamps `createdBy`, `authorId` and the times. Discussions, messages, objects and connectors share one identity space.
+A discussion binds to its origin's object identity and incarnation, never to a position, so moving the origin changes nothing. Removing the origin keeps the discussion: the object's tombstone and the history entry that removed it say who removed it, when, and what it held. Messages are only added, never edited or removed, so concurrent replies never conflict; each holds 1 to 10,000 characters. `mentions` lists the IDs of the participants the text addresses as `@Name`. An optional `selection` lists up to 100 IDs of the other board objects selected when the message was sent; a mentioned agent receives them as context. It holds board IDs only, never file paths. The authority stamps `createdBy`, `authorId` and the times. Discussions, messages, objects and connectors share one identity space.
 
 ## Images, documents and assets
 
@@ -177,8 +177,8 @@ The app's `localStorage` is replaced by card storage: one key-value store per co
 | `connect` | New `connection` (`id`, `ends`, `label`, `style`) |
 | `set-connection` | `connectionId`, `field` (`ends`, `label`, `style`), `value`, `expected` field revision, `incarnation` |
 | `disconnect` | `connectionId`, `expected` connector revision, `incarnation` |
-| `discuss` | New `discussion` (`id`, `objectId` of an object on the board, first `message` with `id`, `text`, `mentions`) |
-| `reply` | `discussionId`, new `message` (`id`, `text`, `mentions`) |
+| `discuss` | New `discussion` (`id`, `objectId` of an object on the board, first `message` with `id`, `text`, `mentions`, optional `selection`) |
+| `reply` | `discussionId`, new `message` (`id`, `text`, `mentions`, optional `selection`) |
 | `rename` | `participantId` of the participant saving, new `name` |
 
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.

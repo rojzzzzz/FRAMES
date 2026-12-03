@@ -165,7 +165,7 @@ function cellAt(target: EventTarget | null): [number, number] | undefined {
 }
 const FILLS: [string, string][] = [['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], ['#ffffff', 'White'], ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist']];
 const STROKES: [string, string][] = [['#4f6357', 'Moss'], ['#26382f', 'Ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue']];
-type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number] } | { type: 'connector'; id: string } | { type: 'canvas' };
+type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number]; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
 function ShapeSvg({ kind, width, height, className, fill, stroke, strokeWidth }: { kind: ShapeKind; width: number; height: number; className?: string; fill: string; stroke: string; strokeWidth: number }) {
   const outline = shapeOutline(kind, width, height);
   return <svg className={className} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
@@ -544,7 +544,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   function openObjectMenu(e: { preventDefault(): void; clientX: number; clientY: number; target: EventTarget | null }, id: string) {
     e.preventDefault();
     const ids = live.includes(id) ? live : [id];
-    choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined } });
+    choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
   /** Inserts or deletes table rows and columns; the table grows or shrinks with them so its cells keep their size. */
   function editCells(o: BoardObject, edit: TableEdit) {
@@ -553,7 +553,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     editor.update(o.id, 'text', writeTable(next));
     editor.update(o.id, 'geometry', { width: clamp(o.geometry.width * next[0].length / cells[0].length, width), height: clamp(o.geometry.height * next.length / cells.length, height) });
   }
-  function objectMenu(ids: string[], cell?: [number, number]) {
+  /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
+  function objectMenu(ids: string[], cell?: [number, number], origin = ids[0]) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
     const colourable = objects.filter(o => !['text', 'image', 'document', 'group', 'sticker'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
     const strokesOnly = colourable.every(o => o.type === 'stroke');
@@ -575,6 +576,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
           onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
+        {ids.length > 1 && <MenuItem onSelect={run(() => openDiscussion(origin))}>Discuss</MenuItem>}
         {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}
         {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
       </>}
@@ -699,11 +701,11 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
-        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}
+        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text, live.filter(id => id !== discussionView.objectId))}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
-        {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
+        {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell, menu.target.origin) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>

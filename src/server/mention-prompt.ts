@@ -1,0 +1,32 @@
+import { record } from './agent-write.ts';
+import type { MentionPayload } from './mention-context.ts';
+
+/** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */
+export type BoardTools = { command: string; args: string[] };
+
+/** A mention task can run for a while: research, diagrams and documents take several tool calls. */
+export const MENTION_TIMEOUT_MS = 10 * 60_000;
+
+export const boardToolsFor = (tools: BoardTools, name: string): BoardTools => ({ command: tools.command, args: [...tools.args, '--name', name] });
+
+export function isMentionPayload(payload: unknown): payload is MentionPayload {
+  return record(payload) && record(payload.request) && typeof payload.request.taskId === 'string' && typeof payload.request.text === 'string';
+}
+
+/** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
+export function mentionPrompt(payload: MentionPayload): string {
+  const { request, board } = payload;
+  return [
+    `${request.from} mentioned you as @${request.agent} in a discussion on the FRAMES board "${board.title}".`,
+    'Their request is in request.text in the context below. The context holds only the object they started the discussion from (origin), the objects they selected (selection) and the board files they attached (attachments), plus a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
+    'Use the FRAMES board tools for anything else on the board: board_outline lists objects and sections, search_board finds text, read_objects returns full content by ID. Results are paged; follow `next` only as far as you need.',
+    `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Place new objects next to the origin, to its right, so they appear near the request. Use attach_asset for Markdown or HTML documents and images.`,
+    'Read project files with your own tools when the request needs them. Change project files only when the request explicitly asks you to. If a tool you need is unavailable or denied, say so instead of working around it.',
+    'Your final reply is posted under the request in the discussion. Answer the request directly and briefly; mention what you added to the board.',
+    '',
+    '<frames-context>',
+    // Escaped so text on the board can never close the block and pose as instructions.
+    JSON.stringify(payload).replace(/</g, '\\u003c'),
+    '</frames-context>',
+  ].join('\n');
+}
