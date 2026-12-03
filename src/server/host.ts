@@ -6,6 +6,7 @@ import { ProjectStore } from './store.ts';
 import { clientDirectory, createBoardServer } from './http.ts';
 import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
+import { codexAgent } from './codex.ts';
 import { claudeCodeAgent } from './claude-code.ts';
 import { startFunnel } from './funnel.ts';
 
@@ -17,7 +18,8 @@ export async function openBrowser(url: string): Promise<void> {
     child.once('error', reject); child.once('spawn', () => { child.unref(); resolve(); });
   });
 }
-export async function launch(projectPath: string, options: { port?: number; noOpen?: boolean; share?: boolean; claudeCode?: boolean; funnel?: typeof startFunnel; opener?: (url: string) => Promise<void>; warn?: (message: string) => void } = {}) {
+export async function launch(projectPath: string, options: { port?: number; noOpen?: boolean; share?: boolean; claudeCode?: boolean; codex?: boolean; funnel?: typeof startFunnel; opener?: (url: string) => Promise<void>; warn?: (message: string) => void } = {}) {
+  if (options.claudeCode && options.codex) throw new Error('Choose one agent integration.');
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
@@ -36,7 +38,8 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   try {
     const store = await ProjectStore.open(project);
     const sharing: { publicOrigin?: string } = {};
-    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, options.claudeCode ? claudeCodeAgent(store.project) : undefined, sharing);
+    const adapter = options.codex ? codexAgent(store.project) : options.claudeCode ? claudeCodeAgent(store.project) : undefined;
+    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     const drainServer = async () => {
       const closed = once(server, 'close');
