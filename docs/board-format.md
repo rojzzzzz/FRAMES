@@ -141,11 +141,25 @@ A `document` object has a source asset ID in `content.assetId` and its file name
 
 Every asset a document names must be registered on the board. A Markdown document shows up to 500 images, each path up to 1,000 characters. The canvas renders Markdown as static content, links open only `http`, `https` and `mailto` addresses, and images load only through `content.images`. HTML markup in Markdown shows as text.
 
-HTML documents can omit `content.images` or use an empty map. Browser uploads and agent attachments register assets through the same board commands. `GET /api/assets/<id>/preview` decodes a registered HTML file using its encoding declaration or UTF-8 by default and serves a static projection for a sandboxed frame. The preview supports semantic HTML, embedded CSS, basic inline SVG, and embedded PNG, JPEG, GIF, and WebP images. Its policy blocks scripts, network loads, navigation links, and form submission. Download preserves the uploaded source.
+HTML documents can omit `content.images` or use an empty map. Browser uploads and agent attachments register assets through the same board commands. `GET /api/assets/<id>/preview` decodes a registered HTML file using its encoding declaration or UTF-8 by default and serves a static projection for a sandboxed frame. The preview supports semantic HTML, embedded CSS, basic inline SVG, and embedded PNG, JPEG, GIF, and WebP images. Its policy blocks scripts, network loads, navigation links, and form submission; [HTML apps](#html-apps) run the original file on request. Download preserves the uploaded source.
 
 Editing a Markdown document uploads its revised UTF-8 bytes, which may be empty. One board save registers the immutable asset and updates the existing document's `content.assetId` using the revisioned `assetId` field. For documents saved before this field had a revision, its starting revision is the object's incarnation. The attributed history entry records the old and new asset IDs, and the board retains both assets. Download uses the current saved asset and the document's file name.
 
 Images dropped onto a Markdown document, or pasted while it is the only selected object, show where its Markdown names them by file name, ignoring case; other images are added as their own objects. One board save registers the image assets and sets the document's complete `content.images` map using the revisioned `images` field, which only documents have. Its starting revision is also the object's incarnation.
+
+## HTML apps
+
+HTML cards run their scripts ([ADR 0005](adr/0005-html-cards-run-scripts.md)). A card shows the static preview until a collaborator presses **Run**, and **Stop** returns it to the preview. Running affects only that collaborator's browser and doesn't change the board.
+
+`GET /api/html-apps/<objectId>/<incarnation>/<assetId>` serves the card's original HTML, decoded like the preview, inside a small bootstrap page. The address works only while that object, at that incarnation, shows that HTML asset, and only for a browser with a board participant cookie. The response policy:
+
+- sandboxes the page with scripts and forms allowed, but no same-origin access, so the app cannot read the board, its cookie or other host endpoints;
+- allows only inline and `data:`/`blob:` scripts, styles, images, fonts and media, and blocks workers, navigation of the board and form submission;
+- blocks all network connections, WebRTC included, through `Connection-Allowlist`, and turns off camera, microphone, location, clipboard and similar device permissions.
+
+The bootstrap parses the app only after the browser reports that it enforces the network block. Otherwise the card asks for an up-to-date browser such as Edge or Chrome. The app's source is unchanged, and Download still returns the uploaded bytes.
+
+The app's `localStorage` is replaced by card storage: one key-value store per collaborator per card, up to 48 KB of JSON. Each change is posted to the board page, which saves it with `PUT` to the same address, with the `X-Frames-Board` header and an increasing `X-Frames-App-Revision`. The host keeps the highest revision, so late or reordered saves from reloads and other tabs can't roll state back. A save the host hasn't confirmed is kept in the tab's session storage and sent before the app runs again. Card storage lives in `.frames/app-storage/<participant>/<card>.json`, where `<card>` hashes the board, object, incarnation and asset IDs. It is not part of `board.json`, history or undo, and replacing the card's file or recreating the card starts with empty storage.
 
 ## Commands and history
 
