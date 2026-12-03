@@ -308,8 +308,8 @@ Open the origin's discussion in the browser to see queued, active and
 terminal progress. The agent's explanation is saved in the discussion and
 shown under its request. Generated objects link back to that request.
 The browser can reload while the host runs and continue following progress.
-The default launch leaves task dispatch disabled. Enable the Claude Code
-adapter explicitly for a trusted project. Context selection and mention
+The default launch leaves task dispatch disabled. Enable one agent adapter
+explicitly for a trusted project. Context selection and mention
 dispatch remain F16 work.
 
 The fixed inputs and executable examples are in
@@ -384,5 +384,65 @@ The test uses a disposable project and its own Claude Code permission
 rules to verify a discussion reply, session resume, an allowed write, and
 a denied write. The deterministic tests run with
 `npx vitest run tests/claude-code.test.ts tests/agent-sessions.test.ts`.
+
+### Codex on Windows
+
+Install Codex on the host PATH and verify the existing login with
+`codex login status`. The native executable and the Windows npm installation
+are supported. From a trusted project, run `frames --local --codex`. Stop
+an existing FRAMES host for that folder before enabling the adapter.
+
+Use the same PowerShell request above with `X-Frames-Agent` set to `Codex`
+and a separate saved discussion message for each scenario.
+
+| Scenario | Result |
+| --- | --- |
+| `discussion` | Posts a Codex-generated token to the discussion. The prompt asks for a reply without tools or file edits. |
+| `resume` | Recalls the previous token using the same agent name while the FRAMES host is running. |
+| `write` | Asks Codex to create `frames-codex-smoke.md` with its native file edit tool if the file is absent. Use a disposable project. |
+
+The adapter launches the [Codex App Server](https://developers.openai.com/codex/app-server/)
+over stdio in the project directory. It starts a dedicated thread with
+`thread/start`, sends each fixed prompt with `turn/start`, and reloads
+that thread with `thread/resume` on subsequent requests. The binding is
+kept in the FRAMES host's memory. After restarting FRAMES, run a new
+discussion request. The payload accepts only the scenario field.
+
+Codex loads the host account, tools, and permission settings. The adapter
+passes the working directory and leaves approval and sandbox settings to
+Codex. If Codex requests an approval or other client interaction, FRAMES
+ends that unattended request. The discussion shows the status and failure
+explanation. The progress endpoint exposes the codes `permission_required`
+and `interaction_required`, as well as `runtime_unavailable`
+for a missing executable, `session_unavailable` for an unavailable binding,
+`runtime_error` for launch or sign-in failures, and `runtime_timeout` after two
+minutes. If Codex cannot reload a thread, send a new discussion request to
+start a fresh binding. A write reports `fixture_exists` when the file is already present
+and `write_not_completed` when the expected file does not appear.
+
+The live browser smoke uses the existing Codex login. Run the write
+scenario under a project already trusted in Codex. The test creates a
+disposable subfolder with native workspace-write configuration and checks
+the discussion reply, token recall, and file contents.
+
+```powershell
+npm run build
+$env:FRAMES_CODEX_TRUSTED_PROJECT = 'C:\path\to\trusted-project'
+$env:FRAMES_LIVE_CODEX = 'write'
+npx playwright test tests/browser/codex.spec.ts
+Remove-Item Env:FRAMES_CODEX_TRUSTED_PROJECT
+```
+
+To verify the approval outcome, run the same browser smoke where the host's
+native policy prompts for approval on a file edit in the test project.
+
+```powershell
+$env:FRAMES_LIVE_CODEX = 'approval'
+npx playwright test tests/browser/codex.spec.ts
+Remove-Item Env:FRAMES_LIVE_CODEX
+```
+
+The deterministic lifecycle and approval tests run with
+`npx vitest run tests/codex.test.ts tests/agent-sessions.test.ts`.
 
 Object names: `add_objects`, diagram nodes and `update_objects` accept `name` (up to 120 characters). Set it to an empty string to restore the automatic name. Outline titles and the `title` on read objects resolve the same name shown in discussions. Custom names are stored on the object and use ordinary field revision conflict protection.

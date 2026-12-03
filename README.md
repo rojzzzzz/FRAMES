@@ -69,6 +69,8 @@ The board listens on localhost and is shared through Tailscale Funnel while FRAM
 
 Run `frames --local --claude-code` in a trusted project to enable the fixed Claude Code integration requests using the host's existing login. See the [Windows setup and smoke tests](docs/agent-tools.md#claude-code-on-windows).
 
+Run `frames --local --codex` to enable fixed Codex requests with the host's existing login. See the [Windows setup and smoke tests](docs/agent-tools.md#codex-on-windows).
+
 ## Storage and decisions
 
 - [Versioned working document](docs/board-format.md)
