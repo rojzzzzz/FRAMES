@@ -77,7 +77,7 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
     x?: number; y?: number; width?: number; height?: number; parent?: string | null;
   };
   if (path === undefined ? text === undefined || !name : !path || text !== undefined || name !== undefined) {
-    invalid('path', 'Send either a file path or inline text and its name.');
+    invalid('arguments/path', 'Send either a file path or inline text and its name.');
   }
   const existing = objectId === undefined ? undefined : board.objects.find(item => item.id === objectId);
   if (objectId !== undefined && !existing) missing(board, objectId);
@@ -85,7 +85,7 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   const root = path === undefined ? store.project : await realpath(store.project);
   const file = path === undefined ? undefined : await projectFile(store.project, root, path);
   const filename = file ? basename(file.requested) : name!;
-  if (/[\\/]/.test(filename)) invalid('name', 'Use a file name without a folder.');
+  if (/[\\/]/.test(filename)) invalid('arguments/name', 'Use a file name without a folder.');
   const mediaType = extensionTypes.get(extname(filename).toLowerCase());
   const unsupported = () => new WriteError(415, 'unsupported_file', 'Use a supported image, Markdown or HTML file.', { path, mediaType });
   if (!mediaType || (!file && isImageType(mediaType))) throw unsupported();

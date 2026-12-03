@@ -169,7 +169,25 @@ const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
 export class BoardError extends Error {
   status: number;
-  constructor(message: string, status = 400) { super(message); this.status = status; }
+  /** The object, connector, discussion or file the rejected change was about. */
+  id?: string;
+  constructor(message: string, status = 400, id?: string) { super(message); this.status = status; if (id !== undefined) this.id = id; }
+}
+/** The board item a command changes or creates. */
+function commandTarget(command: unknown): string | undefined {
+  if (!record(command)) return;
+  for (const key of ['objectId', 'connectionId', 'discussionId']) if (typeof command[key] === 'string') return command[key];
+  for (const key of ['object', 'connection', 'discussion', 'asset']) {
+    const item = command[key];
+    if (record(item) && typeof item.id === 'string') return item.id;
+  }
+}
+function aboutCommand(error: unknown, command: unknown) {
+  if (error instanceof BoardError && error.id === undefined) {
+    const id = commandTarget(command);
+    if (id !== undefined) error.id = id;
+  }
+  return error;
 }
 /** An object followed by everything nested inside it. */
 export function subtree(board: Board, id: string): string[] {
@@ -364,22 +382,22 @@ export function parseBoard(source: string): Board {
   return board;
 }
 const parentMessage = 'Objects can only be placed in an existing group or section.';
-function invalidParent(board: Board): boolean {
+/** The missing, non-container or cyclic parent of the first misplaced object. */
+function invalidParent(board: Board): string | undefined {
   const byId = new Map(board.objects.map(o => [o.id, o]));
-  return board.objects.some(object => {
+  for (const object of board.objects) {
     const seen = new Set([object.id]);
     for (let parent = object.parent; parent; parent = byId.get(parent)!.parent) {
       const container = byId.get(parent);
-      if (!container || !CONTAINER_TYPES.includes(container.type) || seen.has(parent)) return true;
+      if (!container || !CONTAINER_TYPES.includes(container.type) || seen.has(parent)) return parent;
       seen.add(parent);
     }
-    return false;
-  });
+  }
 }
 export const versionOf = (object: BoardObject, field: Field): number => object.versions[field] ?? object.incarnation;
-function danglingConnection(board: Board): boolean {
+function danglingConnection(board: Board): string | undefined {
   const ids = new Set(board.objects.map(o => o.id));
-  return board.connections.some(c => !ids.has(c.ends.source.objectId) || !ids.has(c.ends.target.objectId));
+  return board.connections.find(c => !ids.has(c.ends.source.objectId) || !ids.has(c.ends.target.objectId))?.id;
 }
 export function createBoard(title: string, actor: Actor, now = new Date().toISOString(), boardId: string = crypto.randomUUID()): Board {
   return { format: 'frames-board', version: 1, id: boardId, title, revision: 0, orderRevision: 0, createdAt: now, updatedAt: now,
@@ -475,7 +493,10 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const touched = new Set<string>(), creates = new Set<string>();
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
     board.discussions.some(d => d.id === v || d.messages.some(m => m.id === v));
+  let current: unknown;
+  try {
   for (const command of request.commands) {
+    current = command;
     if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'rename') {
       if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
@@ -543,6 +564,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     const target = `${command.objectId}:${command.type === 'set' ? command.field : 'delete'}`;
     if (touched.has(target)) throw new BoardError('A change contains duplicate object fields.'); touched.add(target);
   }
+  } catch (error) { throw aboutCommand(error, current); }
   const next = clone(board), revision = board.revision + 1;
   const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...agentChange, ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
   function order(order: string[]) {
@@ -554,7 +576,9 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     provenance: { ...(record(v.provenance) ? clone(v.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
   });
   const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], authorId: actorId, createdAt: now });
+  try {
   for (const command of request.commands) {
+    current = command;
     if (command.type === 'create') {
       const fields = fieldsOf(command.object.type);
       const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
@@ -613,10 +637,13 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       }
     }
   }
-  if (invalidParent(next)) throw new BoardError(parentMessage);
+  } catch (error) { throw aboutCommand(error, current); }
+  const misplaced = invalidParent(next);
+  if (misplaced) throw new BoardError(parentMessage, 400, misplaced);
   const unregistered = unregisteredFiles(next);
   if (unregistered) throw new BoardError(unregistered);
-  if (danglingConnection(next)) throw new BoardError('Connectors must join two objects on this board. Remove a connector before removing its object.');
+  const dangling = danglingConnection(next);
+  if (dangling) throw new BoardError('Connectors must join two objects on this board. Remove a connector before removing its object.', 400, dangling);
   next.revision = revision; next.updatedAt = now; next.history.push(entry);
   return parseBoard(serializeBoard(next));
 }

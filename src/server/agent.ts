@@ -80,11 +80,14 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   } catch (error) {
     if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);
     if (!(error instanceof BoardError)) throw error;
-    if (error.status === 409) return failure(409, 'stale', error.message);
-    return failure(422, 'invalid_change', error.message);
+    if (error.status === 409) {
+      return failure(409, 'stale', error.message, { revision: store.read().revision, conflicts: error.id ? [{ id: error.id }] : [] });
+    }
+    return failure(422, 'invalid_change', error.message, error.id ? { id: error.id } : undefined);
   }
 }
 
+/** `path` names the argument within the call, as in `arguments/limit`. */
 const invalidArgument = (path: string, message: string) => failure(400, 'invalid_arguments', message, { path });
 const success = (body: unknown): AgentReply => ({ status: 200, body });
 
@@ -147,15 +150,15 @@ function containerMembers(board: Board, within: string) {
 function readArguments(args: unknown, keys: string[]): AgentReply | undefined {
   if (!record(args)) return invalidArgument('arguments', 'Send an arguments object.');
   const unknown = Object.keys(args).find(key => !keys.includes(key));
-  if (unknown !== undefined) return invalidArgument(unknown, 'This tool does not accept that argument.');
+  if (unknown !== undefined) return invalidArgument('arguments/' + unknown, 'This tool does not accept that argument.');
 }
 
 function pageOffset(board: Board, scope: unknown[], cursor: unknown): number | AgentReply {
   if (cursor === undefined) return 0;
   const prefix = cursorScope(board, scope);
   const parts = typeof cursor === 'string' && cursor.length <= 80 && /^([0-9a-f]{24})\.([0-9]{1,16})\.([0-9]{1,16})$/.exec(cursor);
-  if (!parts || !Number.isSafeInteger(Number(parts[3]))) return invalidArgument('cursor', 'Use the continuation returned by this tool.');
-  if (parts[1] !== prefix) return invalidArgument('cursor', 'Use a continuation for the same board and arguments.');
+  if (!parts || !Number.isSafeInteger(Number(parts[3]))) return invalidArgument('arguments/cursor', 'Use the continuation returned by this tool.');
+  if (parts[1] !== prefix) return invalidArgument('arguments/cursor', 'Use a continuation for the same board and arguments.');
   if (Number(parts[2]) !== board.revision) return failure(409, 'stale_cursor', 'The board changed. Start the read again without a cursor.');
   return Number(parts[3]);
 }
@@ -174,7 +177,7 @@ function pageResult(board: Board, scope: unknown[], key: 'entries' | 'items', en
 function pageLimit(limit: unknown, maximum: number): number | AgentReply {
   if (limit === undefined) return maximum;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > maximum) {
-    return invalidArgument('limit', `Send a limit from 1 to ${maximum}.`);
+    return invalidArgument('arguments/limit', `Send a limit from 1 to ${maximum}.`);
   }
   return limit;
 }
@@ -189,7 +192,7 @@ function boardOutline(board: Board, input: unknown): AgentReply {
   if (problem) return problem;
   const { within, cursor, limit } = input as Record<string, unknown>;
   if (within !== undefined && (typeof within !== 'string' || !requestId.test(within))) {
-    return invalidArgument('within', 'Send a section or group ID.');
+    return invalidArgument('arguments/within', 'Send a section or group ID.');
   }
   const scope = ['board_outline', within];
   const offset = pageOffset(board, scope, cursor);
@@ -201,7 +204,7 @@ function boardOutline(board: Board, input: unknown): AgentReply {
   if (within !== undefined) {
     const container = objects.find(item => item.id === within);
     if (!container) return missingIds(board, [within]);
-    if (!CONTAINER_TYPES.includes(container.type)) return invalidArgument('within', 'Send a section or group ID.');
+    if (!CONTAINER_TYPES.includes(container.type)) return invalidArgument('arguments/within', 'Send a section or group ID.');
     members = containerMembers(board, within);
   }
   const scopedObjects = members ? objects.filter(item => members.has(item.id)) : objects;
@@ -237,7 +240,7 @@ async function readObjects(store: ProjectStore, board: Board, input: unknown): P
   if (problem) return problem;
   const { ids, cursor } = input as Record<string, unknown>;
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > limits.readIds || !ids.every(id => typeof id === 'string' && requestId.test(id))) {
-    return invalidArgument('ids', `Send 1 to ${limits.readIds} object or connector IDs.`);
+    return invalidArgument('arguments/ids', `Send 1 to ${limits.readIds} object or connector IDs.`);
   }
   const scope = ['read_objects', ids];
   const offset = pageOffset(board, scope, cursor);
@@ -306,7 +309,7 @@ async function searchBoard(store: ProjectStore, board: Board, input: unknown): P
   if (problem) return problem;
   const { query, cursor, limit } = input as Record<string, unknown>;
   if (typeof query !== 'string' || query.length < 1 || [...query.slice(0, 402)].length > 200) {
-    return invalidArgument('query', 'Send a query of 1 to 200 characters.');
+    return invalidArgument('arguments/query', 'Send a query of 1 to 200 characters.');
   }
   const scope = ['search_board', query];
   const offset = pageOffset(board, scope, cursor);

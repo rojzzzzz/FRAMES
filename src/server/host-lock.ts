@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { link, mkdir, open, unlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,6 +13,8 @@ type HostLock =
   | { reused: false; instanceId: string; ready: (url: string) => Promise<void>; release: () => Promise<void> };
 
 const run = promisify(execFile);
+// Launchers write the lock in one call, so one left unreadable this long was cut short by a crash.
+const ABANDONED_AFTER_MS = 2000;
 
 async function readLock(file: string) {
   try {
@@ -33,6 +35,14 @@ async function readLock(file: string) {
   }
   // An older launcher might still be writing its lock.
   return undefined;
+}
+
+async function abandoned(file: string) {
+  try {
+    return Date.now() - (await stat(file)).mtimeMs > ABANDONED_AFTER_MS;
+  } catch {
+    return false;
+  }
 }
 
 async function liveHost(lock: Lock) {
@@ -123,6 +133,10 @@ export async function acquireHostLock(project: string): Promise<HostLock> {
     let owned = false;
     try {
       const existing = await readLock(file);
+      if (guard && existing === undefined && await abandoned(file)) {
+        await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        continue;
+      }
       if (!guard || (existing && !existing.lock.guarded)) {
         const host = existing && await liveHost(existing.lock);
         if (host) return { reused: true, url: host.url };

@@ -130,3 +130,12 @@ it('undoes an image while keeping its registered asset for redo', () => {
   const redone = applyRequest(undone, { id: 'redo-photo', commands: [], revert: undone.revision }, actor.id);
   expect(redone.objects[0].content.assetId).toBe(asset.id);
 });
+
+it('names the object a rejected change was about', () => {
+  const board = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('a') }, { type: 'create', object: object('b') }] }, actor.id);
+  const [, b] = board.objects;
+  const stale = { type: 'set' as const, objectId: 'b', field: 'text' as const, value: 'Late', expected: b.versions.text - 1, incarnation: b.incarnation };
+  expect(() => applyRequest(board, { id: 'stale', commands: [stale] }, actor.id)).toThrow(expect.objectContaining({ status: 409, id: 'b' }));
+  const cycle = { type: 'set' as const, objectId: 'b', field: 'parent' as const, value: 'b', expected: b.versions.parent, incarnation: b.incarnation };
+  expect(() => applyRequest(board, { id: 'cycle', commands: [cycle] }, actor.id)).toThrow(expect.objectContaining({ id: 'b' }));
+});

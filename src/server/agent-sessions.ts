@@ -84,8 +84,10 @@ export class AgentSessions {
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     queue.tail = queue.tail.then(() => {
-      queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId }));
-      return this.run(task, name, payload, queue.session);
+      const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId }));
+      // Forget a failed open so the next task tries again.
+      session.catch(() => { if (queue.session === session) queue.session = undefined; });
+      return this.run(task, name, payload, session);
     });
     return { status: 202, body: progress };
   }

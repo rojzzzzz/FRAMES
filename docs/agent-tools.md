@@ -246,11 +246,11 @@ Every error has the same shape:
 | `host_error` | 503 | The host could not complete the request, for example when a write could not be saved. From `frames mcp`, also when the board stopped replying: read the board before repeating a write | |
 | `unknown_endpoint` | 404 | No agent endpoint at that address for that method | |
 | `unknown_tool` | 404 | No tool with that name | |
-| `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
+| `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing part of the call, such as `arguments/objects/2/x` or `requestId` |
 | `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |
-| `stale` | 409 | All proposed changes were blocked by revision conflicts | `revision`, `outcome`, and `conflicts`: `{ id, field, basedOn, changedAt, current, proposed, reason }` per conflict. Raw commands may also include the explicit `expected` precondition. |
+| `stale` | 409 | All proposed changes were blocked by revision conflicts | `revision`, `outcome`, and `conflicts`: `{ id, field, basedOn, changedAt, current, proposed, reason }` per conflict. Raw commands may also include the explicit `expected` precondition. When a board rule rejects the change before it is recorded, there is no `outcome`, `revision` is the current one, and each conflict has only its `id`. |
 | `stale_cursor` | 409 | The board changed since the cursor was issued | |
-| `invalid_change` | 422 | The change breaks a board rule, such as a parent cycle or a non-empty container removed | `id` |
+| `invalid_change` | 422 | The change breaks a board rule, such as a parent cycle or a non-empty container removed | `id`, the item the rule is about, such as the removed container |
 | `path_refused` | 403 | The path is outside the project folder or inside `.frames` | `path` |
 | `file_not_found` | 404 | No file at the path | `path` |
 | `unsupported_file` | 415 | The file type is not accepted | `path`, `mediaType` |
