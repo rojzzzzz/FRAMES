@@ -230,4 +230,46 @@ input.your-name { width: 180px; min-height: 38px; padding: 8px 12px; font-size: 
 .discussion-index button { width: 100%; justify-content: space-between; border-color: transparent; text-align: left; padding: 8px 10px; }
 .discussion-origin { display: grid; gap: 2px; min-width: 0; }
 .discussion-count { flex-shrink: 0; color: var(--muted); font-size: 12px; }
+/* Agent proposals held back by newer work: flip between the current value and the agent's, then decide. */
+.conflicts {
+  --agent: #A491F7; --brand-ink: #0A0A0A; --mint: #88F4B3; --mint-hover: light-dark(#72E8A1, #A4F8C5); --mint-press: light-dark(#5EDB8F, #72E8A1);
+  --conflict-surface: light-dark(#F0F1EE, #2A2C34); --old: light-dark(#9D2738, #FFAFBA); --old-surface: light-dark(#FCECEF, #41262E);
+  --new: light-dark(#14633B, #88F4B3); --new-surface: light-dark(#D9F8E5, #253D32);
+  --again: light-dark(#744C00, #FFD27C); --again-surface: light-dark(#FFF1D5, #3D321F);
+  display: grid; gap: 8px; margin-top: 10px;
+}
+.conflict { background: var(--conflict-surface); border-radius: 6px; padding: 10px; }
+.conflict header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.conflict-object { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
+button.conflict-object { min-height: 0; padding: 0; border: 0; background: none; font-size: 13px; }
+button.conflict-object:hover { background: none; }
+button.conflict-object:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.conflict-object span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conflict-swatch { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--swatch-line); background: var(--surface); }
+.conflict-field { flex: none; color: var(--muted); font-size: 12px; }
+.conflict-again { flex: none; color: var(--again); background: var(--again-surface); border-radius: 999px; padding: 0 8px; font-size: 12px; }
+.conflict-toggle { position: relative; display: inline-grid; grid-auto-columns: 1fr; grid-auto-flow: column; margin: 10px 0 8px; padding: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
+.conflict-toggle::before { content: ""; position: absolute; inset: 2px auto 2px 2px; width: calc(50% - 2px); border-radius: 999px; background: var(--ink); transition: transform .16s ease-out, background .16s; }
+.conflict-toggle.agent::before { transform: translateX(100%); background: var(--agent); }
+.conflict-toggle button { position: relative; min-height: 0; padding: 2px 12px; border: 0; border-radius: 999px; background: none; font-size: 12px; font-weight: 600; transition: color .16s; }
+.conflict-toggle button:hover { background: none; }
+.conflict-toggle button[aria-pressed="true"] { color: var(--surface); }
+.conflict-toggle.agent button[aria-pressed="true"] { color: var(--brand-ink); }
+.discussion-messages .conflict-value { margin: 0; min-height: 38px; padding: 8px 10px; background: var(--surface); border-left: 3px solid var(--ink); border-radius: 4px; transition: border-color .16s; }
+.conflict.agent .conflict-value { border-left-color: var(--agent); }
+.conflict-value.mono { font: 13px/18px Consolas, ui-monospace, monospace; }
+.conflict-value del, .conflict-value ins { border-radius: 3px; padding: 0 2px; }
+.conflict-value del { color: var(--old); background: var(--old-surface); text-decoration-thickness: 1px; }
+.conflict-value ins { color: var(--new); background: var(--new-surface); text-decoration: none; font-weight: 600; }
+.discussion-messages .conflict-error { margin: 6px 0 0; color: var(--danger); font-size: 12px; }
+.conflict footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.conflict footer button { min-height: 32px; padding: 5px 12px; border-color: var(--muted); }
+.conflict footer .conflict-apply { background: var(--mint); border-color: var(--brand-ink); color: var(--brand-ink); font-weight: 600; }
+.conflict footer .conflict-apply:hover:not(:disabled) { background: var(--mint-hover); }
+.conflict footer .conflict-apply:active:not(:disabled) { background: var(--mint-press); }
+.discussion-messages .conflict-decided { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; animation: conflict-settle .16s ease-out; }
+.conflict-decided svg { flex: none; color: var(--new); }
+.conflict-decided strong { color: var(--ink); font-weight: 600; }
+@keyframes conflict-settle { from { opacity: 0; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .conflict-toggle::before, .conflict-value, .conflict-decided { transition: none; animation: none; } }
 @media (max-width: 480px) { .discussion-panel { top: auto; left: 12px; right: 12px; bottom: 64px; width: auto; max-width: none; height: min(70%, 480px); } }

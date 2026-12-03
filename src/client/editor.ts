@@ -1,6 +1,7 @@
-import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, conflictTarget, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
+import type { ConflictView } from './agent-conflicts';
 import { mentionsIn } from './discussion';
 
 import { OBJECT_DEFAULTS } from '../domain/object-defaults';
@@ -59,6 +60,7 @@ function hasNewerChanges(commands: Command[], confirmed: Board, revision: number
 export class Editor {
   private base: Board;
   private reversing = false;
+  private deciding = false;
   private staleReverse = false;
   private undoRevisions: number[] = [];
   private redoRevisions: number[] = [];
@@ -296,10 +298,27 @@ export class Editor {
       this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage, conflict: false });
     } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
   }
+  /** Saves a decision on an agent proposal held back by newer work. Rejects with the host's reason, such as the field changing again. */
+  async resolve(taskId: string, conflict: ConflictView, choice: 'keep' | 'apply'): Promise<void> {
+    if (this.running) await this.running;
+    if (this.deciding) throw new BoardError('Another decision is still saving.', 409);
+    const target = conflictTarget(this.base, conflict), { id, field, revision, against, proposed } = conflict;
+    if (choice === 'apply' && !target.command) throw new BoardError('This change can no longer be applied.', 409);
+    const commands: Command[] = choice === 'keep' ? [] : target.command === 'set'
+      ? [{ type: 'set', objectId: id, field: field as Field, value: proposed, expected: against, incarnation: target.incarnation! }]
+      : [{ type: 'set-connection', connectionId: id, field: field as ConnectionField, value: proposed, expected: against, incarnation: target.incarnation! }];
+    this.deciding = true;
+    try {
+      const confirmed = await this.transport({ id: crypto.randomUUID(), commands, resolve: { taskId, revision, id, field, choice, against } });
+      const draft = diff(this.base, this.state.board);
+      this.base = clone(confirmed); this.undoRevisions = []; this.redoRevisions = [];
+      this.publish({ ...this.state, board: overlay(confirmed, draft) });
+    } finally { this.deciding = false; this.schedule(); }
+  }
   hasUnsaved(): boolean { return !!this.retry || !!this.reverseRetry || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
-    if (board.revision <= this.base.revision || this.gestures || this.running || this.reversing || this.retry || this.reverseRetry || this.state.conflict) return true;
+    if (board.revision <= this.base.revision || this.gestures || this.running || this.reversing || this.deciding || this.retry || this.reverseRetry || this.state.conflict) return true;
     // Keep the editor mounted if a collaborator deletes its document while a draft is open.
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
@@ -321,7 +340,7 @@ export class Editor {
   save(): Promise<void> {
     clearTimeout(this.timer);
     if (this.running) return this.running;
-    if (this.reversing) return Promise.resolve();
+    if (this.reversing || this.deciding) return Promise.resolve();
     if (this.reverseRetry) return this.retryReverse();
     if (!this.state.connected || this.state.conflict) return Promise.resolve();
     const work = async () => {

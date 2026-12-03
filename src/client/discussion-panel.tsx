@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { PENDING_AUTHOR, type Actor, type Board, type BoardObject, type Discussion } from '../domain/board';
 import { agentTaskResultPrefix, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
+import { ConflictReview, type Resolve } from './conflict-review';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
 export type OriginName = (type: string, object?: BoardObject) => string;
@@ -42,8 +43,9 @@ function originOf(board: Board, objectId: string, discussions: Discussion[], nam
 }
 
 /** The open discussion of one object: its messages, oldest first, and a box to add one. */
-export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose }: {
+export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onResolve, onReveal }: {
   board: Board; objectId: string; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
+  onResolve: Resolve; onReveal: (objectId: string) => void;
 }) {
   const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
   const { removal, title, text } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
@@ -71,7 +73,8 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
     <ol ref={list} className="discussion-messages">
       {messages.filter(message => !resultIds.has(message.id)).map(message => {
         const task = progress.get(message.id), result = results.get(message.id);
-        const agent = result ? who(result.authorId) : task?.agentName;
+        const proposer = board.history.find(entry => entry.taskId === message.id && entry.conflicts?.length)?.actorId;
+        const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
         return <li key={message.id}><article aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
           ref={message.id === requestId ? selectedRequest : undefined} tabIndex={message.id === requestId ? -1 : undefined}>
           <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time></header>
@@ -79,6 +82,7 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
           {agent && <div className="discussion-task">
             <header><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}</header>
             {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
+            <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
           </div>}
         </article></li>;
       })}
