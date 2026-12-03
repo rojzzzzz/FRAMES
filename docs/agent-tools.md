@@ -257,3 +257,52 @@ Every error has the same shape:
 | `request_conflict` | 409 | The `requestId` was already used for a different call | |
 
 Messages are written for people and may change; branch on `code`.
+
+## Dedicated sessions
+
+The host can be given an `AgentAdapter` when creating its board server. FRAMES
+opens that adapter once per board ID and stable agent participant ID, at the
+start of the first task for that binding. The session object stays on the host
+for its lifetime. The adapter owns native session IDs and credentials. Keep
+them out of task explanations, board writes and tool arguments.
+
+`open({ boardId, agentId })` returns a session with
+`run(payload, { requestId, taskId, call })`. A session runs one request at a
+time in arrival order. Other bindings can run while a task waits. The adapter
+awaits its work and any calls to `call(tool, arguments)` before returning.
+FRAMES scopes each board tool call to the agent and task, generates a distinct
+tool request ID, and uses the same write and revision checks as other agent
+clients. An adapter uses the `basedOn` revision from the content it read.
+
+`run` returns `completed`, `interrupted` or `failed` with an explanation.
+A failure includes a code, such as `capability_unavailable` or
+`permission_denied`. An exception opening or running the adapter produces
+`runtime_error`. FRAMES reports the outcome and advances the queue without
+retrying the adapter or changing its permissions. Tools already committed
+remain in board history if a later step fails.
+
+The lifecycle fixture registers the deterministic adapter directly on the
+host. With an adapter registered, a local caller can send
+`POST /api/agent/tasks` using the existing agent secret and agent-name header.
+The JSON body contains `discussionId`, `requestId` (the ID of a saved
+collaborator message) and an explicit `payload`. Each message addresses one
+task in this fixture, so its ID is also the task ID in board history. The
+first delivery returns HTTP 202. Equivalent delivery to the same board and
+agent returns the same task with HTTP 200. Changing the payload or agent for
+that request returns HTTP 409. After a host restart, FRAMES refuses to
+dispatch requests with a saved result or an earlier task write. Recovering
+unfinished tasks after a host restart belongs to F18.
+
+Open the origin's discussion in the browser to see queued, active and
+terminal progress. The agent's explanation is saved in the discussion and
+shown under its request. Generated objects link back to that request.
+The browser can reload while the host runs and continue following progress.
+The ordinary FRAMES launch provides no adapter, and mentions do not invoke
+this path. Context selection and mention dispatch remain F16 work.
+
+The fixed inputs and executable examples are in
+[`tests/agent-sessions.test.ts`](../tests/agent-sessions.test.ts) and
+[`tests/browser/agent-sessions.spec.ts`](../tests/browser/agent-sessions.spec.ts).
+After `npm ci`, run `npm run build`, then
+`npx vitest run tests/agent-sessions.test.ts` and
+`npx playwright test tests/browser/agent-sessions.spec.ts`.

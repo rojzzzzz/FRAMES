@@ -14,14 +14,14 @@ import { TextBoxFormatting, TextFormatting, hasEditableText, textProperties } fr
 import { TextBoxDrawing } from './text-box-drawing';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
-import { messageCount } from './discussion';
+import { generatedObjectSources, messageCount } from './discussion';
 import { NameField } from './name-field';
 import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string }, 'boardObject'>;
-const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string) => void>(() => {});
+type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string; requestId: string } }, 'boardObject'>;
+const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string, requestId?: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 /** What people call an object: a shape goes by its kind. */
 const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
@@ -99,7 +99,7 @@ const objectMediaType = (board: Board, object: BoardObject) => board.assets[Stri
 const typeable = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
   : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
-  const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages, source } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = names[object.type] ?? 'Object', kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
@@ -126,6 +126,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
       {body}
       {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(object.id); }}><Icon name="discussion"/>{messages}</button>}
+      {source && <button className="discussion-badge agent-request nodrag nopan" aria-label="Agent request"
+        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(source.objectId, source.requestId); }}><Icon name="discussion"/>Agent request</button>}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
     {handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
@@ -257,11 +259,12 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
 function nodesFor(board: Board, selected: string[], editing: string | null, me: string): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
+  const sources = generatedObjectSources(board);
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
     const messages = messageCount(board, o.id);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
+    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${nameOf(o)} ${o.content.text.slice(0, 70)}` });
   };
   board.order.forEach(visit);
@@ -317,8 +320,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The object whose discussion is open, or the list of every discussion. */
-  const [discussionView, setDiscussionView] = useState<{ objectId: string } | 'list' | null>(null);
-  const openDiscussion = useCallback((objectId: string) => { setMenu(null); setDiscussionView({ objectId }); }, []);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string; requestId?: string } | 'list' | null>(null);
+  const openDiscussion = useCallback((objectId: string, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
     setMode(next);
@@ -692,7 +695,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
-        onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}/>}
+        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}

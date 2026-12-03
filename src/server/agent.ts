@@ -44,7 +44,13 @@ export const AGENT_TOOLS = [{
 }, ...Object.entries(writeTools).map(([name, definition]) => ({ name, ...definition }))];
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
-const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${name.normalize('NFC').toLocaleLowerCase()}`).digest('hex').slice(0, 32)}`;
+export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${name.normalize('NFC').toLocaleLowerCase()}`).digest('hex').slice(0, 32)}`;
+
+export function agentProfile(board: Board, participantId: string, name: string) {
+  const known = board.participants[participantId];
+  const collision = nameProblem(board, participantId, name);
+  return { name: known?.name ?? (collision ? name.slice(0, 32) + ' (agent)' : name), kind: 'agent' as const };
+}
 
 /** Runs one tool call from the agent named `name`. */
 export async function callAgentTool(store: ProjectStore, name: string, call: unknown): Promise<AgentReply> {
@@ -54,7 +60,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   const problem = known ? undefined : nameProblem(board, participantId, name);
   if (problem && problem !== 'Someone on this board already has that name.') return failure(400, 'invalid_arguments', `X-Frames-Agent: ${problem}`, { path: 'X-Frames-Agent' });
   // A person already uses this name, so the agent joins under a marked one.
-  const profile = { name: known?.name ?? (problem ? `${name.slice(0, 32)} (agent)` : name), kind: 'agent' as const };
+  const profile = agentProfile(board, participantId, name);
 
   if (!record(call) || typeof call.requestId !== 'string' || !requestId.test(call.requestId)) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
   if (call.tool === 'board_info') {
@@ -67,11 +73,8 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   if (call.tool === 'search_board') return searchBoard(store, board, call.arguments);
 
   try {
-    const result = await writeAgentTool(store, participantId, current => {
-      const known = current.participants[participantId];
-      const collision = nameProblem(current, participantId, name);
-      return { name: known?.name ?? (collision ? name.slice(0, 32) + ' (agent)' : name), kind: 'agent' };
-    }, call.requestId, call.tool, call.arguments, call.taskId);
+    const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),
+      call.requestId, call.tool, call.arguments, call.taskId);
     if (result.outcome === 'conflicted') return failure(409, 'stale', 'The board has newer changes. Read it again before retrying.', result);
     return success(result);
   } catch (error) {
