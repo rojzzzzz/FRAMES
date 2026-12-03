@@ -13,7 +13,7 @@ Display Markdown artifacts as resizable, readable canvas objects backed by real 
 - [ ] A Markdown document renders directly on the canvas, retains its original source, and can be moved/resized without converting its contents into a screenshot.
 - [ ] A second browser can read and download the artifact through server-provided board URLs without knowing a local filesystem path.
 - [ ] Document identities, source, layout, author/editor metadata, referenced assets, and extension metadata survive save/reopen.
-- [ ] Document content remains document content: it cannot execute scripts or turn the artifact endpoint into an arbitrary host-file service.
+- [ ] Document content remains document content: it cannot execute scripts or turn the artifact endpoint into an arbitrary host-file service. HTML documents later gained an explicit, isolated Run action: see [ADR 0005](../../../adr/0005-html-cards-run-scripts.md).
 - [ ] Multi-browser tests exercise a research-like document with headings, links/citations, and an image; served asset bytes match the originals.
 - [ ] An externally supplied document can be added without requiring an agent or FRAMES-operated research service.
 
