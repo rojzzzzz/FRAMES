@@ -1,0 +1,116 @@
+import { once } from 'node:events';
+import { expect, test, type Page } from '@playwright/test';
+import { createBoardServer } from '../../src/server/http';
+import { ProjectStore } from '../../src/server/store';
+import { connectAgents, type AgentAdapter } from '../../src/server/agent-sessions';
+import type { MentionPayload } from '../../src/server/mention-context';
+import { cleanup, object, project } from '../helpers';
+import { menuItem, node } from './canvas';
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
+const request = (page: Page, text: string) => panel(page).getByRole('article').filter({ hasText: text });
+async function send(page: Page, text: string, agent?: string) {
+  const field = panel(page).getByRole('combobox', { name: 'Message' });
+  if (agent) {
+    await field.pressSequentially('@' + agent.slice(0, 3));
+    await panel(page).getByRole('option', { name: agent }).click();
+  }
+  await field.pressSequentially(text); await field.press('Enter');
+  // Task badges are statuses too, so wait for the saved message rather than the save status.
+  await expect(panel(page).getByRole('article').filter({ hasText: text.trim() })).toBeVisible();
+}
+
+/** Opens a gate a fake agent waits on, so the test can see queued and active work. */
+function gate() { let open!: () => void; const opened = new Promise<void>(resolve => { open = resolve; }); return { open, opened }; }
+
+test('a guest mentions Claude Code and Codex and sees their attributed work on the board', async ({ browser }) => {
+  const folder = await project('Mentions ');
+  const store = await ProjectStore.open(folder);
+  const payloads: MentionPayload[] = [];
+  const research = gate(), rename = gate();
+  // Stand-ins for the real CLIs: they use only the task's board tools, as the adapters instruct the agents to.
+  const claude: AgentAdapter = { async open() { return { async run(raw, { call }) {
+    const payload = raw as MentionPayload, { request: ask, board } = payload;
+    payloads.push(payload);
+    const origin = payload.origin as { id: string; geometry: { x: number; y: number; width: number } };
+    if (ask.text.includes('rename')) {
+      await rename.opened;
+      const reply = await call('update_objects', { basedOn: board.revision, objects: [{ id: origin.id, text: 'Renamed by Claude' }] });
+      const error = (reply.body as { error?: { code: string; message: string } }).error;
+      return error ? { status: 'failed', code: error.code, explanation: 'The note changed while I worked. Mention me again to retry.' } : { status: 'completed', explanation: 'Renamed.' };
+    }
+    await call('add_objects', { basedOn: board.revision, objects: [{ type: 'note', text: 'Rollout steps', x: origin.geometry.x + origin.geometry.width + 80, y: origin.geometry.y }] });
+    return { status: 'completed', explanation: 'Added the rollout steps next to the plan.' };
+  } }; } };
+  const codex: AgentAdapter = { async open() { return { async run(raw) {
+    const payload = raw as MentionPayload;
+    payloads.push(payload);
+    if (payload.request.text.includes('first')) await research.opened;
+    return { status: 'completed', explanation: `Codex looked into: ${payload.request.text.replace('@Codex ', '')}` };
+  } }; } };
+  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ 'Claude Code': claude, Codex: codex }));
+  const guest = await (await browser.newContext()).newPage();
+  try {
+    await store.change({ id: 'seed', commands: [
+      { type: 'create', object: { ...object('plan'), content: { text: 'Launch plan' } } },
+      { type: 'create', object: { ...object('budget'), content: { text: 'Budget' }, geometry: { x: 100, y: 400, width: 240, height: 180, rotation: 0 } } },
+    ] });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    await server.agentsConnected();
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No fixture host address');
+    const url = `http://127.0.0.1:${address.port}/`;
+
+    // A guest with only the link: no sign-in, no approval, no agent role.
+    await guest.goto(url);
+    await node(guest, 'budget').click();
+    await node(guest, 'plan').click({ modifiers: ['Control'] });
+    await menuItem(guest, node(guest, 'plan'), 'Discuss');
+    await send(guest, ' diagram the rollout', 'Claude Code');
+    const diagram = request(guest, 'diagram the rollout');
+    await expect(diagram).toContainText('Completed');
+    await expect(diagram).toContainText('Added the rollout steps next to the plan.');
+    await expect(diagram.locator('.mention')).toHaveText('@Claude Code');
+    expect(payloads[0]).toMatchObject({ request: { agent: 'Claude Code' }, origin: { id: 'plan' }, selection: { items: [{ id: 'budget' }] } });
+
+    // The generated note sits next to the plan, attributed to Claude Code, and leads back to the request.
+    const saved1 = store.read(), steps = saved1.objects.find(item => item.content.text === 'Rollout steps')!;
+    const claudeId = Object.values(saved1.participants).find(actor => actor.name === 'Claude Code')!.id;
+    expect(steps.provenance).toMatchObject({ createdBy: claudeId });
+    expect(steps.geometry.x).toBeGreaterThan(100 + 240);
+    await panel(guest).getByRole('button', { name: 'Close discussion' }).click();
+    await node(guest, steps.id).getByRole('button', { name: 'Agent request' }).click();
+    await expect(request(guest, 'diagram the rollout')).toBeFocused();
+
+    // Codex queues its own requests while Claude Code keeps working in parallel.
+    await send(guest, ' research first', 'Codex');
+    await send(guest, ' research second', 'Codex');
+    await expect(request(guest, 'research first')).toContainText('Active');
+    await expect(request(guest, 'research second')).toContainText('Queued');
+    await send(guest, ' diagram again', 'Claude Code');
+    await expect(request(guest, 'diagram again')).toContainText('Completed');
+    await expect(request(guest, 'research first')).toContainText('Active');
+    research.open();
+    await expect(request(guest, 'research second')).toContainText('Codex looked into: research second');
+
+    // A person edits the plan while Claude Code works on it: the stale edit is refused and the failure shows.
+    await send(guest, ' rename the plan', 'Claude Code');
+    await expect(request(guest, 'rename the plan')).toContainText('Active');
+    const plan = store.read().objects.find(item => item.id === 'plan')!;
+    await store.change({ id: 'human-edit', commands: [{ type: 'set', objectId: 'plan', field: 'text', value: 'Launch plan v2', expected: plan.versions.text, incarnation: plan.incarnation }] });
+    rename.open();
+    await expect(request(guest, 'rename the plan')).toContainText('Failed');
+    await expect(request(guest, 'rename the plan')).toContainText('The note changed while I worked.');
+    expect(store.read().objects.find(item => item.id === 'plan')!.content.text).toBe('Launch plan v2');
+  } finally {
+    research.open(); rename.open();
+    const closed = server.listening ? once(server, 'close') : Promise.resolve();
+    server.close();
+    server.closeAllConnections();
+    await closed;
+    await server.idleAgentTasks();
+    await store.idle();
+    await cleanup(folder);
+  }
+});

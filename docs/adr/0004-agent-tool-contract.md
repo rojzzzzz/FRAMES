@@ -61,5 +61,5 @@ Each call commits its result atomically. A write carries the board revision the 
 ## Not covered
 
 - Page sizes and caps are initial values in the reference; F16 measures and may change them.
-- Discussion and mention tools arrive with F16 (AG-07). Session runtimes and adapters for specific agent products are F11–F13.
+- Mentions arrive with F16 (AG-07): a saved `@Agent` message starts the task, and the adapter gives the agent `frames mcp` for that run (see [mentioning agents](../agent-tools.md#mentioning-agents)). Session runtimes and adapters for specific agent products are F11–F13.
 - Task undo is F15.

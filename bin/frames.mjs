@@ -34,7 +34,7 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
     if (args[0] === 'mcp') {
       await mcp(args.slice(1));
     } else if (args.includes('--help') || args.includes('-h')) {
-      console.log('frames [project-folder] [--port number] [--no-open] [--local] [--claude-code | --codex]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.\n--local starts without public sharing.\n--claude-code enables fixed local Claude Code integration requests for a trusted project.\n--codex enables fixed local Codex integration requests for a trusted project.');
+      console.log('frames [project-folder] [--port number] [--no-open] [--local] [--claude-code] [--codex]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.\n--local starts without public sharing.\n--claude-code lets anyone on the board @mention Claude Code. Use only for a trusted project.\n--codex lets anyone on the board @mention Codex. Use only for a trusted project.');
     } else {
       for (let index = 0; index < args.length; index++) {
         const value = args[index];

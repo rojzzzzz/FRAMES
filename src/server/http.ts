@@ -39,6 +39,9 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution.
   const cookieName = `frames_${digest(store.boardId)}`;
   const tasks = adapter && new AgentSessions(store, adapter);
+  // Connected agents join the board as participants so collaborators can mention them.
+  const connected = tasks?.connect() ?? Promise.resolve();
+  connected.catch(() => {});
   const server = createServer(async (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
@@ -103,7 +106,11 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (!request.headers['content-type']?.startsWith('application/json')) return reply(415, { error: 'Board changes must use JSON.' });
         const body = await readBody(request, 4_000_000);
         if (!body) return reply(413, { error: 'This change is too large. Save smaller changes.' });
-        return reply(200, await store.change(JSON.parse(body.toString('utf8')), participantId));
+        const change = JSON.parse(body.toString('utf8'));
+        const saved = await store.change(change, participantId);
+        // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
+        await tasks?.mentioned(change, participantId ?? store.ownerId).catch(() => {});
+        return reply(200, saved);
       }
       if (url.pathname === '/api/assets' && request.method === 'POST') {
         if (request.headers.origin && request.headers.origin !== origin) return reply(403, { error: 'Files must come from this board.' });
@@ -181,5 +188,5 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       reply(error instanceof BoardError ? error.status : 503, { error: (error as Error).message });
     }
   });
-  return Object.assign(server, { idleAgentTasks: () => tasks?.idle() });
+  return Object.assign(server, { idleAgentTasks: () => tasks?.idle(), agentsConnected: () => connected });
 }

@@ -120,9 +120,10 @@ export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, co
   if (existing && existing.mediaType !== asset.mediaType) throw new BoardError('These bytes are already on the board as a different file type.', conflictStatus);
   return existing;
 }
-/** A message in a discussion. The authority stamps its author and time. */
-export type Message = { id: string; text: string; mentions: string[]; authorId: string; createdAt: string; [key: string]: unknown };
-export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions'> & Record<string, unknown>;
+/** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
+export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; authorId: string; createdAt: string; [key: string]: unknown };
+export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection'> & Record<string, unknown>;
+export const MAX_MESSAGE_SELECTION = 100;
 /** A conversation started from a board object. It keeps the object's identity, so it outlives the object. */
 export type Discussion = {
   id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown };
@@ -306,13 +307,18 @@ function messageText(v: unknown): v is string { return typeof v === 'string' && 
 function mentions(v: unknown, b: Board): v is string[] {
   return Array.isArray(v) && v.length <= 100 && new Set(v).size === v.length && v.every(m => typeof m === 'string' && Object.hasOwn(b.participants, m));
 }
+// Board object IDs only, so a message can never point an agent at a host file.
+function selection(v: unknown): v is string[] | undefined {
+  return v === undefined || (Array.isArray(v) && v.length <= MAX_MESSAGE_SELECTION && new Set(v).size === v.length && v.every(id));
+}
 function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
   if (!record(v) || !id(v.id)) throw new BoardError(discussionIdentity);
   if (!messageText(v.text)) throw new BoardError(messageLengthMessage);
   if (!mentions(v.mentions, b)) throw new BoardError('Mentions must name a participant on this board.');
+  if (!selection(v.selection)) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
 }
 function fullMessage(v: unknown, b: Board): v is Message {
-  return record(v) && id(v.id) && messageText(v.text) && mentions(v.mentions, b) && id(v.authorId) && Object.hasOwn(b.participants, v.authorId) && date(v.createdAt);
+  return record(v) && id(v.id) && messageText(v.text) && mentions(v.mentions, b) && selection(v.selection) && id(v.authorId) && Object.hasOwn(b.participants, v.authorId) && date(v.createdAt);
 }
 function fullDiscussion(v: unknown, b: Board): v is Discussion {
   return record(v) && id(v.id) && record(v.origin) && id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string' &&
@@ -655,7 +661,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     versions: { ...(record(v.versions) ? clone(v.versions) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
     provenance: { ...(record(v.provenance) ? clone(v.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
   });
-  const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], authorId: actorId, createdAt: now });
+  const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], ...withSelection(message), authorId: actorId, createdAt: now });
   try {
   for (const command of request.commands) {
     current = command;
@@ -788,7 +794,7 @@ export function diff(base: Board, local: Board): Command[] {
   if (!equal(natural, local.order)) commands.push({ type: 'order', order: clone(local.order), expected: base.orderRevision });
   // Messages are only ever added, so new ones are all a draft holds. A discussion starts while its object is
   // still on the board: before the object's removal in the same draft, or after the object's creation.
-  const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions) });
+  const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions), ...withSelection(m) });
   const early: Command[] = [], saved = new Set(base.objects.map(o => o.id));
   for (const discussion of local.discussions) {
     const previous = base.discussions.find(d => d.id === discussion.id), known = new Set(previous?.messages.map(m => m.id));
@@ -806,7 +812,11 @@ export function diff(base: Board, local: Board): Command[] {
 /** The author of a message this browser has not saved yet: the host stamps the real one on save. */
 export const PENDING_AUTHOR = '';
 export const pendingMessage = (message: NewMessage, now = new Date().toISOString()): Message =>
-  ({ id: message.id, text: message.text, mentions: clone(message.mentions), authorId: PENDING_AUTHOR, createdAt: now });
+  ({ id: message.id, text: message.text, mentions: clone(message.mentions), ...withSelection(message), authorId: PENDING_AUTHOR, createdAt: now });
+/** A message's selection, kept only when it lists something. */
+function withSelection(message: Pick<Message, 'selection'>): Pick<Message, 'selection'> {
+  return message.selection?.length ? { selection: [...message.selection] } : {};
+}
 export function overlay(board: Board, commands: Command[]): Board {
   const local = clone(board);
   for (const c of commands) {

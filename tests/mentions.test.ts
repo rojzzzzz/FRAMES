@@ -1,0 +1,108 @@
+import { expect, test } from 'vitest';
+import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
+import { ProjectStore } from '../src/server/store';
+import { callAgentTool } from '../src/server/agent';
+import { cleanup, object, project } from './helpers';
+
+async function withBoard(run: (store: ProjectStore) => Promise<void>) {
+  const folder = await project('Mentions ');
+  const store = await ProjectStore.open(folder);
+  try { await run(store); } finally { await store.idle(); await cleanup(folder); }
+}
+
+const note = (id: string, text: string, x = 100) => ({ ...object(id), content: { text }, geometry: { x, y: 100, width: 240, height: 180, rotation: 0 } });
+
+test('a mention on one note sends that note, the request and a one-line hint, and no other bodies', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [
+    { type: 'create', object: note('origin', 'Ship the beta') },
+    { type: 'create', object: note('other', 'Unrelated secret plan', 600) },
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Explain this', mentions: [] } } },
+  ] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Claude Code' });
+  expect(payload.request).toMatchObject({ id: 'ask', taskId: 'ask', text: 'Explain this', from: 'Host', agent: 'Claude Code' });
+  expect(payload.origin).toMatchObject({ id: 'origin', content: { text: 'Ship the beta' } });
+  expect(payload.selection).toEqual({ items: [], omitted: [], truncated: false });
+  expect(payload.attachments).toEqual({ items: [], omitted: [], truncated: false });
+  expect(payload.board.hint).toBe('rev 1 · 2 objects · 0 sections');
+  expect(JSON.stringify(payload)).not.toContain('Unrelated secret plan');
+}));
+
+test('a selection over the budget sends bodies within it and lists the rest as outline entries', async () => withBoard(async store => {
+  const ids = Array.from({ length: 40 }, (_, i) => `picked-${i}`);
+  await store.change({ id: 'seed', commands: [
+    { type: 'create', object: note('origin', 'Origin') },
+    ...ids.map((id, i) => ({ type: 'create' as const, object: note(id, `Picked ${i} ` + 'x'.repeat(1000)) })),
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Compare these', mentions: [], selection: ids } } },
+  ] });
+  expect(store.read().discussions[0].messages[0].selection).toEqual(ids);
+  const { selection } = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  expect(selection.truncated).toBe(true);
+  expect(selection.items.length).toBeGreaterThan(0);
+  expect(JSON.stringify(selection.items).length).toBeLessThanOrEqual(MENTION_LIMITS.selectionChars);
+  expect([...selection.items.map(item => (item as { id: string }).id), ...selection.omitted.map(entry => entry.id)]).toEqual(ids);
+  expect(selection.omitted[0]).toEqual({ id: ids[selection.items.length], type: 'note', title: expect.stringMatching(/^Picked/), parent: null });
+}));
+
+test('a selection can name only board objects, never host files', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: note('origin', 'Origin') }] });
+  await expect(store.change({ id: 'bad', commands: [
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Read this', mentions: [], selection: [String.raw`C:\Users\host\secret.txt`] } } },
+  ] })).rejects.toThrow(/selection/i);
+  await expect(store.change({ id: 'bad-relative', commands: [
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Read this', mentions: [], selection: ['../secret.md'] } } },
+  ] })).rejects.toThrow(/selection/i);
+}));
+
+async function attachMarkdown(store: ProjectStore, name: string, text: string) {
+  const reply = await callAgentTool(store, 'Writer', { requestId: `attach-${name}`, tool: 'attach_asset', arguments: { basedOn: store.revision, name, text } });
+  return (reply.body as { objectId: string }).objectId;
+}
+
+test('an attached Markdown artifact arrives with its source, capped and listed past the attachment limit', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: note('origin', 'Origin') }] });
+  const docs: string[] = [];
+  for (let i = 0; i <= MENTION_LIMITS.attachments; i++) docs.push(await attachMarkdown(store, `notes-${i}.md`, `# Notes ${i}\n` + 'y'.repeat(i === 0 ? MENTION_LIMITS.attachmentChars + 50 : 10)));
+  await store.change({ id: 'ask', commands: [
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Summarize', mentions: [], selection: docs } } },
+  ] });
+  const { attachments, selection } = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  expect(selection.items).toEqual([]);
+  const items = attachments.items as { id: string; source: string; truncated?: boolean }[];
+  expect(items.map(item => item.id)).toEqual(docs.slice(0, MENTION_LIMITS.attachments));
+  expect(items[0]).toMatchObject({ truncated: true });
+  expect(items[0].source).toHaveLength(MENTION_LIMITS.attachmentChars);
+  expect(items[1].source).toBe('# Notes 1\n' + 'y'.repeat(10));
+  expect(attachments).toMatchObject({ truncated: true, omitted: [{ id: docs.at(-1), type: 'document' }] });
+}));
+
+test('on a large board the hint stays capped and every mention payload stays within its measured limit', async () => withBoard(async store => {
+  const sections = Array.from({ length: 30 }, (_, i) => ({ ...object(`section-${i}`, 'section'), content: { text: `Section ${i} with a deliberately long title that overflows` } }));
+  const notes = Array.from({ length: 570 }, (_, i) => note(`note-${i}`, `Note ${i} ` + 'z'.repeat(400)));
+  const all = [...sections, ...notes].map(item => ({ type: 'create' as const, object: item }));
+  await store.change({ id: 'seed-1', commands: all.slice(0, 300) });
+  await store.change({ id: 'seed-2', commands: all.slice(300) });
+  const sizes: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const selection = notes.slice(i * 100 + 1, i * 100 + 101).map(item => item.id);
+    await store.change({ id: `ask-${i}`, commands: [i === 0
+      ? { type: 'discuss', discussion: { id: 'thread', objectId: 'note-0', message: { id: `ask-${i}`, text: 'Group these', mentions: [], selection } } }
+      : { type: 'reply', discussionId: 'thread', message: { id: `ask-${i}`, text: 'And these', mentions: [], selection } }] });
+    const payload = await mentionPayload(store, { discussionId: 'thread', messageId: `ask-${i}`, agentName: 'Codex' });
+    expect(payload.board.hint).toBe(`rev ${3 + i} · 600 objects · 30 sections: Section 0 with a deliberately lo, Section 1 with a deliberately lo, Section 2 with a deliberately lo, Section 3 with a deliberately lo, … +26 more`);
+    expect(payload.board.hint.length).toBeLessThanOrEqual(MENTION_LIMITS.hintChars);
+    expect(payload.selection.truncated).toBe(true);
+    sizes.push(JSON.stringify(payload).length);
+  }
+  // Repeated mentions do not grow: each carries only its own origin, selection, attachments and hint.
+  expect(Math.max(...sizes)).toBeLessThanOrEqual(MENTION_LIMITS.payloadChars);
+  expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(200);
+}));
+
+test('a document origin is capped like an attachment', async () => withBoard(async store => {
+  const doc = await attachMarkdown(store, 'long.md', 'w'.repeat(MENTION_LIMITS.attachmentChars * 3));
+  await store.change({ id: 'ask', commands: [
+    { type: 'discuss', discussion: { id: 'thread', objectId: doc, message: { id: 'ask', text: 'Summarize', mentions: [] } } },
+  ] });
+  const { origin } = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  expect(origin).toMatchObject({ id: doc, truncated: true, source: 'w'.repeat(MENTION_LIMITS.attachmentChars) });
+}));

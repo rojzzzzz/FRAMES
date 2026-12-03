@@ -1,5 +1,5 @@
 import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
-import { agentTaskCallPrefix } from '../domain/agent-task';
+import { agentTaskResultPrefix } from '../domain/agent-task';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
 /** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
@@ -50,7 +50,8 @@ export function generatedObjectSources(board: Board) {
   if (!board.discussions.length) return sources;
   const origins = new Map(board.discussions.flatMap(d => d.messages.map(m => [m.id, d.origin.objectId] as const)));
   for (const entry of board.history) {
-    if (!entry.taskId || !entry.id.startsWith(agentTaskCallPrefix)) continue;
+    // Writes for a request carry its task ID, whether FRAMES relayed them or the agent used its own board tools.
+    if (!entry.taskId || entry.id.startsWith(agentTaskResultPrefix)) continue;
     const objectId = origins.get(entry.taskId);
     if (!objectId) continue;
     for (const effect of entry.effects) {

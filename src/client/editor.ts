@@ -229,22 +229,22 @@ export class Editor {
     return { roots, missing };
   }
   /** Starts a discussion from an object with a first message. Returns the discussion's ID. */
-  discuss(objectId: string, text: string): string {
+  discuss(objectId: string, text: string, selection: string[] = []): string {
     const board = this.state.board, origin = board.objects.find(o => o.id === objectId), id = crypto.randomUUID();
     if (!origin) return id;
-    const message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants) });
+    const message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection });
     this.changed({ ...board, discussions: [...board.discussions, { id, origin: { objectId, incarnation: origin.incarnation, type: origin.type }, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] }] });
     return id;
   }
   /** Adds a message to a discussion. */
-  reply(discussionId: string, text: string) {
-    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants) });
+  reply(discussionId: string, text: string, selection: string[] = []) {
+    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection });
     this.changed({ ...board, discussions: board.discussions.map(d => d.id === discussionId ? { ...d, messages: [...d.messages, message] } : d) });
   }
-  /** Adds a message about an object: to its latest discussion, or starting one. */
-  post(objectId: string, text: string) {
+  /** Adds a message about an object: to its latest discussion, or starting one. `selection` lists the other objects selected as it is sent. */
+  post(objectId: string, text: string, selection: string[] = []) {
     const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
-    if (latest) this.reply(latest.id, text); else this.discuss(objectId, text);
+    if (latest) this.reply(latest.id, text, selection); else this.discuss(objectId, text, selection);
   }
   /** Changes the name others see for `participantId`, who may not have saved anything yet. */
   rename(participantId: string, name: string) {

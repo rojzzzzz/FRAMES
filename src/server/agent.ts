@@ -92,15 +92,19 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
 const invalidArgument = (path: string, message: string) => failure(400, 'invalid_arguments', message, { path });
 const success = (body: unknown): AgentReply => ({ status: 200, body });
 
-function boardInfo(board: Board, you: { participantId: string; name: string }) {
+/** One line about the board: revision, object count and up to four section names of up to 32 characters each. */
+export function boardHint(board: Board) {
   const sections = board.objects.filter(object => object.type === 'section');
   const names = sections.slice(0, 4).map(section => capText(objectName(board, section), 32) || section.id.slice(0, 32));
   if (sections.length > names.length) names.push(`… +${sections.length - names.length} more`);
-  const hint = `rev ${board.revision} · ${board.objects.length} objects · ${sections.length} sections${names.length ? `: ${names.join(', ')}` : ''}`;
-  return success({ boardId: board.id, title: board.title, revision: board.revision, hint, you, limits });
+  return `rev ${board.revision} · ${board.objects.length} objects · ${sections.length} sections${names.length ? `: ${names.join(', ')}` : ''}`;
 }
 
-const capText = (text: string, limit: number) => text.length <= limit ? text : [...text.slice(0, limit * 2)].slice(0, limit).join('');
+function boardInfo(board: Board, you: { participantId: string; name: string }) {
+  return success({ boardId: board.id, title: board.title, revision: board.revision, hint: boardHint(board), you, limits });
+}
+
+export const capText = (text: string, limit: number) => text.length <= limit ? text : [...text.slice(0, limit * 2)].slice(0, limit).join('');
 const firstLine = (value: string) => value.split(/[\r\n\u2028\u2029]/, 1)[0];
 
 
@@ -112,7 +116,7 @@ function objectTitle(board: Board, item: BoardObject) {
   return objectName(board, item);
 }
 
-function objectEntry(board: Board, item: BoardObject): OutlineEntry {
+export function objectEntry(board: Board, item: BoardObject): OutlineEntry {
   return {
     id: item.id, type: item.type, title: objectTitle(board, item), parent: item.parent ?? null,
     ...(item.type === 'shape' ? { shape: shapeKind(item) } : {}),
@@ -270,7 +274,7 @@ async function readObjects(store: ProjectStore, board: Board, input: unknown): P
   return pageResult(board, scope, 'items', items);
 }
 
-async function readObject(store: ProjectStore, board: Board, item: BoardObject): Promise<{ item: BoardObject } | { error: AgentReply }> {
+export async function readObject(store: ProjectStore, board: Board, item: BoardObject): Promise<{ item: BoardObject } | { error: AgentReply }> {
   item = { ...item, title: objectName(board, item) };
   if (item.type !== 'image' && item.type !== 'document') return { item };
   const asset = objectAsset(board, item);

@@ -3,6 +3,7 @@ import { lstat, readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { record } from './agent-write.ts';
+import { boardToolsFor, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type BoardTools } from './mention-prompt.ts';
 
 const fixtureName = 'frames-codex-smoke.md';
 const fixtureContent = '# FRAMES Codex smoke';
@@ -18,13 +19,29 @@ const unavailable = failed('runtime_unavailable', 'Install Codex and make codex 
 const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
 const rpc = { initialize: 1, thread: 2, turn: 3 };
 
-export function codexAgent(project: string, executable?: string, prefix: string[] = []): AgentAdapter {
+/** Runs Codex through its App Server in the project. `boardTools` starts `frames mcp` for mention tasks. */
+export function codexAgent(project: string, executable?: string, prefix: string[] = [], boardTools?: BoardTools): AgentAdapter {
   return {
-    async open() {
+    async open({ name }) {
       let threadId: string | undefined;
       let token: string | undefined;
       return {
         async run(payload) {
+          if (isMentionPayload(payload)) {
+            if (!boardTools) return failed('capability_unavailable', 'FRAMES board tools are not configured for Codex.');
+            const command = executable ?? await findCodex();
+            if (!command) return unavailable;
+            // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
+            // Codex keeps its own configuration, approvals and sandbox for everything else.
+            const config = { mcp_servers: { frames: { ...boardToolsFor(boardTools, name), default_tools_approval_mode: 'approve' } } };
+            const result = await runTurn(command, prefix, project, threadId, mentionPrompt(payload), config, MENTION_TIMEOUT_MS);
+            if ('status' in result) {
+              if (result.status === 'failed' && result.code === 'session_unavailable') threadId = undefined;
+              return result;
+            }
+            threadId = result.threadId;
+            return { status: 'completed', explanation: result.reply || 'Codex finished without a reply.' };
+          }
           if (!record(payload) || Object.keys(payload).length !== 1
             || typeof payload.scenario !== 'string' || !Object.hasOwn(prompts, payload.scenario)) {
             return failed('capability_unavailable', 'Choose a supported Codex smoke test.');
@@ -98,7 +115,7 @@ async function findCodex() {
   }
 }
 
-function runTurn(executable: string, prefix: string[], cwd: string, resumeId: string | undefined, prompt: string): Promise<RunResult> {
+function runTurn(executable: string, prefix: string[], cwd: string, resumeId: string | undefined, prompt: string, config?: object, limit = 120_000): Promise<RunResult> {
   return new Promise(resolve => {
     const child = spawn(executable, [...prefix, 'app-server', '--listen', 'stdio://'], {
       cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
@@ -116,7 +133,7 @@ function runTurn(executable: string, prefix: string[], cwd: string, resumeId: st
     const timeout = setTimeout(() => {
       if (result) child.kill();
       else stop(failed('runtime_timeout', 'Codex did not finish in time.'));
-    }, 120_000);
+    }, limit);
     child.once('error', (error: NodeJS.ErrnoException) => stop(error.code === 'ENOENT' ? unavailable : runtimeError));
     child.stdin.on('error', () => stop(runtimeError));
     child.once('close', () => {
@@ -140,8 +157,8 @@ function runTurn(executable: string, prefix: string[], cwd: string, resumeId: st
         if (!record(response)) return stop(runtimeError);
         send({ method: 'initialized' });
         send(resumeId
-          ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true } }
-          : { id: rpc.thread, method: 'thread/start', params: { cwd } });
+          ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true, ...(config ? { config } : {}) } }
+          : { id: rpc.thread, method: 'thread/start', params: { cwd, ...(config ? { config } : {}) } });
       } else if (id === rpc.thread) {
         const thread = record(response) && response.thread;
         if (!record(thread) || typeof thread.id !== 'string' || (resumeId && resumeId !== thread.id)) {

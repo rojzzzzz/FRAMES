@@ -46,7 +46,7 @@ Normal `frames` startup prints a `Share https://...` link. Copy it to teammates;
 
 FRAMES chooses an unused Funnel port (443, 8443, then 10000) and leaves other services alone. If sharing cannot start, the terminal reports the prerequisite and the board stays available locally. `frames --local` skips sharing. Run it again to reopen an existing host and print its current sharing link.
 
-The link grants access to the board and attached files, with no project directory browser. Only share boards whose content may be public. Agent invocation through a public link remains a later feature.
+The link grants access to the board and attached files, with no project directory browser. Only share boards whose content may be public. When FRAMES runs with an agent enabled, anyone with the link can mention that agent, and it works in your project with your login and permissions.
 
 ## Use the board
 
@@ -67,9 +67,7 @@ Starting after a stop reads the same project file and preserves content, object 
 
 The board listens on localhost and is shared through Tailscale Funnel while FRAMES runs. Anyone with its public link can participate. Agent tools remain available only on the local address. The project folder determines board storage. With the board open, start `frames mcp` from that folder to connect an MCP client under its existing runtime permissions. See the [agent tool reference](docs/agent-tools.md) for configuration.
 
-Run `frames --local --claude-code` in a trusted project to enable the fixed Claude Code integration requests using the host's existing login. See the [Windows setup and smoke tests](docs/agent-tools.md#claude-code-on-windows).
-
-Run `frames --local --codex` to enable fixed Codex requests with the host's existing login. See the [Windows setup and smoke tests](docs/agent-tools.md#codex-on-windows).
+Run `frames --claude-code`, `frames --codex`, or both, in a trusted project. Collaborators then type `@Claude Code` or `@Codex` in a discussion, and the agent answers there and puts its work on the board, using the host's existing login. See [mentioning agents](docs/agent-tools.md#mentioning-agents) and the Windows setup for [Claude Code](docs/agent-tools.md#claude-code-on-windows) and [Codex](docs/agent-tools.md#codex-on-windows).
 
 ## Storage and decisions
 
