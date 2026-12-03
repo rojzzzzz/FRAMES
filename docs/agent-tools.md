@@ -365,8 +365,9 @@ it only for projects whose local configuration and hooks you trust. The
 project is the CLI's working directory. The process has the host user's
 filesystem access. Any tool request that would need interactive approval
 is denied in the headless run. FRAMES records a reported denial as
-`permission_denied`. If Claude Code returns without confirming the fixture
-write, the task reports `write_not_completed`. A missing executable produces `runtime_unavailable`.
+`permission_denied`. The write test reports `fixture_exists` if its file is
+already present and `write_not_completed` if Claude Code fails to create the
+expected contents. A missing executable produces `runtime_unavailable`.
 Sign-in or other CLI failures appear as `runtime_error`, and a run exceeding
 two minutes reports `runtime_timeout`.
 

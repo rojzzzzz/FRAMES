@@ -1,16 +1,17 @@
 import { execFile, type ExecException } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, stat } from 'node:fs/promises';
+import { access, lstat, readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { record } from './agent-write.ts';
 
-const writtenReply = 'Created frames-claude-smoke.md.';
+const fixtureName = 'frames-claude-smoke.md';
+const fixtureContent = '# FRAMES Claude Code smoke';
 const prompts = {
   discussion: 'For this FRAMES discussion, invent a token consisting of FRAME- followed by exactly eight random alphanumeric characters. Reply with only that token. Do not use tools or modify any files.',
   resume: 'Reply with only the FRAME token you gave in your previous discussion reply. If you cannot find it in this conversation, reply "No previous token." Do not use tools or modify files.',
-  write: `For this explicit FRAMES smoke test, use the native Write tool to create frames-claude-smoke.md in the current project with exactly "# FRAMES Claude Code smoke" followed by a newline. Only create it if absent. If Write is denied, stop without trying other tools. After a successful Write, reply with exactly: ${writtenReply} Otherwise, explain why the file was not created.`,
+  write: `For this explicit FRAMES smoke test, use the native Write tool to create ${fixtureName} in the current project with exactly "${fixtureContent}" followed by a newline. Only create it if absent. If Write is denied, stop without trying other tools. Report the result briefly.`,
 };
 
 const failure = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
@@ -29,6 +30,10 @@ export function claudeCodeAgent(project: string, executable?: string): AgentAdap
           const scenario = payload.scenario as keyof typeof prompts;
           if (scenario === 'resume' && !discussionToken) {
             return failure('session_unavailable', 'Run the Claude Code discussion test first.');
+          }
+          const fixture = join(project, fixtureName);
+          if (scenario === 'write' && await fixtureExists(fixture)) {
+            return failure('fixture_exists', 'The smoke test file already exists.');
           }
           const command = executable ?? await findClaude();
           const id = sessionId ?? randomUUID();
@@ -62,14 +67,31 @@ export function claudeCodeAgent(project: string, executable?: string): AgentAdap
           if (scenario === 'resume' && reply !== discussionToken) {
             return failure('unexpected_reply', 'Claude Code did not recall the previous discussion token.');
           }
-          if (scenario === 'write' && reply !== writtenReply) {
-            return failure('write_not_completed', reply);
+          if (scenario === 'write' && !await fixtureWritten(fixture)) {
+            return failure('write_not_completed', 'Claude Code did not create the expected smoke test file.');
           }
           return { status: 'completed', explanation: reply };
         },
       };
     },
   };
+}
+
+async function fixtureExists(path: string) {
+  try { await lstat(path); return true; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function fixtureWritten(path: string) {
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.size > Buffer.byteLength(fixtureContent) + 2) return false;
+    const content = await readFile(path, 'utf8');
+    return content === fixtureContent + '\n' || content === fixtureContent + '\r\n';
+  } catch { return false; }
 }
 
 async function findClaude() {
