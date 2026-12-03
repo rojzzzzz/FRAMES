@@ -2,7 +2,7 @@
 
 Agents read and edit a FRAMES board through the tools below. [ADR 0004](adr/0004-agent-tool-contract.md) records why the contract has this shape; [the board format](board-format.md) defines the objects the tools return.
 
-The read and write tools below are available over HTTP. The `frames mcp` adapter is tracked in AG-12.
+The read and write tools below are available over MCP and HTTP.
 
 ## Connecting
 
@@ -19,9 +19,11 @@ Add `frames mcp` to the agent's MCP configuration, started in the project folder
 | `--project PATH` | Project folder, when the agent starts elsewhere |
 | `--name NAME` | Name on the board; defaults to the MCP client's name |
 
-`frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first.
+`frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first. Use an MCP client that supports the 2025-11-25 protocol or an earlier supported revision. If the client name does not meet the board naming rules below, set `--name`.
 
-MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors).
+If your Windows MCP client cannot launch the npm command shim, use `node` as the command and pass the absolute path to the installed `bin/frames.mjs` as the first argument, followed by `mcp` and the options above.
+
+MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors). When tool discovery fails, the MCP request error carries that object in its `data`.
 
 ### Over HTTP
 
@@ -232,6 +234,7 @@ Every error has the same shape:
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
+| `host_error` | — | The host could not complete an MCP request | |
 | `unknown_tool` | 404 | No tool with that name | |
 | `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
 | `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |

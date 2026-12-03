@@ -55,7 +55,7 @@ The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops 
 
 Starting after a stop reads the same project file and preserves content, object identities, layout, rotation, layers, attribution, timestamps and unfamiliar extension metadata. A corrupt or unsupported saved file stops startup with an actionable error instead of creating an empty replacement.
 
-The board is served only on localhost. Public sharing and agent runtimes are separate features. The project folder determines board storage and future working context. Agents run under their existing runtime permissions.
+The board is served only on localhost. Public sharing and agent runtimes are separate features. The project folder determines board storage. With the board open, start `frames mcp` from that folder to connect an MCP client under its existing runtime permissions. See the [agent tool reference](docs/agent-tools.md) for configuration.
 
 ## Storage and decisions
 
