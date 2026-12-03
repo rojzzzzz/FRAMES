@@ -242,7 +242,7 @@ Every error has the same shape:
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
-| `host_error` | — | The host could not complete an MCP request | |
+| `host_error` | 503 | The host could not complete the request, for example when a write could not be saved | |
 | `unknown_tool` | 404 | No tool with that name | |
 | `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
 | `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |
