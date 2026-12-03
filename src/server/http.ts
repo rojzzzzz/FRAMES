@@ -73,6 +73,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
             return reply(503, { error: { code: 'host_error', message: 'The FRAMES host could not complete the request.' } });
           }
         }
+        return reply(404, { error: { code: 'unknown_endpoint', message: 'No agent endpoint at this address for this method.' } });
       }
       if (url.pathname === '/api/agent-task-progress' && request.method === 'GET') {
         if (url.searchParams.get('board') !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });

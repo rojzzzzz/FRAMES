@@ -46,7 +46,7 @@ Each run adds a Delivery diagram and a Markdown card to that board. The client u
 | `GET /api/agent/tools` | `{ "tools": [{ "name", "description", "inputSchema" }] }` |
 | `POST /api/agent/call` with `{ "requestId", "taskId"?, "tool", "arguments" }` | `200` with the tool's result, or an error status with the [error object](#errors) |
 
-`requestId` is required and unique per change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. `taskId` uses the same characters. Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries.
+`requestId` is required and unique per change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. `taskId` uses the same characters. Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries, both when a reply from the running board is lost and when a restarted host serves the same board.
 
 `taskId` is optional. It groups the changes made for one piece of work, so they can be shown and undone together (F15). MCP callers pass it as a `taskId` argument on any write tool.
 
@@ -243,7 +243,8 @@ Every error has the same shape:
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
-| `host_error` | 503 | The host could not complete the request, for example when a write could not be saved | |
+| `host_error` | 503 | The host could not complete the request, for example when a write could not be saved. From `frames mcp`, also when the board stopped replying: read the board before repeating a write | |
+| `unknown_endpoint` | 404 | No agent endpoint at that address for that method | |
 | `unknown_tool` | 404 | No tool with that name | |
 | `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
 | `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |
@@ -290,7 +291,17 @@ task in this fixture, so its ID is also the task ID in board history. The
 first delivery returns HTTP 202. Equivalent delivery to the same board and
 agent returns the same task with HTTP 200. Changing the payload or agent for
 that request returns HTTP 409. After a host restart, FRAMES refuses to
-dispatch requests with a saved result or an earlier task write. Recovering
+dispatch requests with a saved result or an earlier task write.
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `request_missing` | 404 | `requestId` is not a saved collaborator message in that discussion |
+| `request_conflict` | 409 | The request was already delivered with a different payload or agent |
+| `request_finished` | 409 | The request already has a saved result |
+| `request_incomplete` | 409 | The request already changed the board without saving a result |
+| `task_finished` | 409 | Returned to an adapter's `call` after its task has ended |
+
+A task whose result cannot be saved ends with the outcome code `result_save_failed`. Recovering
 unfinished tasks after a host restart belongs to F18.
 
 Open the origin's discussion in the browser to see queued, active and

@@ -1,0 +1,39 @@
+import { open, rename, unlink } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+
+// Antivirus scans and file indexers can keep a fresh file open for a second or more.
+const replaceTimeoutMs = 3000;
+
+/** Renames `source` over `target`, waiting while another Windows program briefly holds `target` open. */
+export async function replaceFile(source: string, target: string): Promise<void> {
+  const deadline = performance.now() + replaceTimeoutMs;
+  for (let wait = 25; ; wait = Math.min(wait * 2, 250)) {
+    try {
+      await rename(source, target);
+      return;
+    } catch (error) {
+      // Windows refuses to replace a file another program has open.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
+      if (performance.now() >= deadline) {
+        throw new Error(`Could not update ${target} because another program kept it open.`, { cause: error });
+      }
+      await delay(wait);
+    }
+  }
+}
+
+/** Writes and flushes `data` to a unique temporary file beside `target`, then replaces `target` with it. */
+export async function writeFileAtomic(target: string, data: string | Buffer): Promise<void> {
+  const temporary = join(target, '..', `.${basename(target)}-${randomUUID()}.tmp`);
+  let handle;
+  try {
+    handle = await open(temporary, 'wx');
+    await handle.writeFile(data); await handle.sync(); await handle.close(); handle = undefined;
+    await replaceFile(temporary, target);
+  } catch (error) {
+    await handle?.close().catch(() => {}); await unlink(temporary).catch(() => {}); throw error;
+  }
+}

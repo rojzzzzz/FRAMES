@@ -1,0 +1,79 @@
+import { it, expect } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { createServer, type IncomingMessage } from 'node:http';
+import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { cleanup, project, repository } from './helpers';
+
+const body = async (request: IncomingMessage) => {
+  let text = '';
+  for await (const chunk of request) text += chunk;
+  return JSON.parse(text) as { requestId: string };
+};
+
+/** A host that drops the connection on chosen agent calls, as a lost response would. */
+async function flakyHost(folder: string, dropCalls: number) {
+  const requestIds: string[] = [];
+  const server = createServer(async (request, response) => {
+    if (request.url === '/api/host') {
+      response.end(JSON.stringify({ app: 'frames', instanceId: 'host-1', boardId: 'board-1' }));
+    } else if (request.url === '/api/agent/call') {
+      const { requestId } = await body(request);
+      requestIds.push(requestId);
+      if (requestIds.length <= dropCalls) request.socket.destroy();
+      else response.end(JSON.stringify({ revision: 1, created: {} }));
+    } else {
+      response.statusCode = 404;
+      response.end('{}');
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  await mkdir(join(folder, '.frames'), { recursive: true });
+  await writeFile(join(folder, '.frames', 'agent-secret'), 'secret');
+  await writeFile(join(folder, '.frames', 'server.lock'), JSON.stringify({ pid: process.pid, instanceId: 'host-1', url, guarded: true }));
+  return { requestIds, close: () => new Promise(resolve => server.close(resolve)) };
+}
+
+async function callThroughMcp(folder: string) {
+  const client = new Client({ name: 'MCP Planner', version: '1.0.0' });
+  const transport = new StdioClientTransport({
+    command: process.execPath, args: [join(repository, 'bin', 'frames.mjs'), 'mcp', '--project', folder], stderr: 'pipe',
+  });
+  await client.connect(transport);
+  try {
+    return await client.callTool({ name: 'add_objects', arguments: { basedOn: 0, objects: [] } });
+  } finally {
+    await transport.close();
+  }
+}
+
+it('retries a lost reply from the running board with the same request ID, so the change applies once', async () => {
+  const folder = await project('MCP lost reply ');
+  const host = await flakyHost(folder, 1);
+  try {
+    const result = await callThroughMcp(folder);
+    expect(result.isError).toBeFalsy();
+    expect(host.requestIds).toHaveLength(2);
+    expect(host.requestIds[1]).toBe(host.requestIds[0]);
+  } finally {
+    await host.close();
+    await cleanup(folder);
+  }
+});
+
+it('says the board did not reply, rather than that no board is running, when every reply is lost', async () => {
+  const folder = await project('MCP no reply ');
+  const host = await flakyHost(folder, 2);
+  try {
+    const result = await callThroughMcp(folder);
+    expect(result).toMatchObject({ isError: true, structuredContent: { error: { code: 'host_error' } } });
+  } finally {
+    await host.close();
+    await cleanup(folder);
+  }
+});

@@ -157,3 +157,19 @@ it('does not retry a definitively rejected undo request', async () => {
     await editor.save(); expect(attempts).toBe(1);
   } finally { editor.dispose(); }
 });
+it('keeps an object in front of the section it sits in when it is sent back or a layer down', () => {
+  const contained = { ...object('inside'), parent: 'section', geometry: { x: 10, y: 10, width: 100, height: 80, rotation: 0 } };
+  const board = applyRequest(createBoard('Project', actor), { id: 'setup', commands: [
+    { type: 'create', object: object('below') }, { type: 'create', object: { ...object('section', 'section'), content: { text: 'Section' } } },
+    { type: 'create', object: contained }, { type: 'create', object: object('above') },
+  ] }, actor.id);
+  const editor = new Editor(board, async request => applyRequest(board, request, actor.id));
+  try {
+    editor.arrange(['inside'], 'back');
+    expect(editor.getSnapshot().board.order).toEqual(['below', 'section', 'inside', 'above']);
+    editor.layer('inside', -1);
+    expect(editor.getSnapshot().board.order).toEqual(['below', 'section', 'inside', 'above']);
+    editor.layer('section', 1);
+    expect(editor.getSnapshot().board.order).toEqual(['below', 'section', 'inside', 'above']);
+  } finally { editor.dispose(); }
+});

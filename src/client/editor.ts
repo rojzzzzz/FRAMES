@@ -1,4 +1,4 @@
-import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { mentionsIn } from './discussion';
@@ -252,13 +252,13 @@ export class Editor {
   arrange(ids: string[], to: 'front' | 'back') {
     const board = this.state.board, moving = new Set(ids.flatMap(id => subtree(board, id)));
     const kept = board.order.filter(id => !moving.has(id)), moved = board.order.filter(id => moving.has(id));
-    this.changed({ ...board, order: to === 'front' ? [...kept, ...moved] : [...moved, ...kept] });
+    this.changed({ ...board, order: containersBehind(board, to === 'front' ? [...kept, ...moved] : [...moved, ...kept]) });
   }
   layer(id: string, direction: -1 | 1) {
     const order = [...this.state.board.order], index = order.indexOf(id), destination = index + direction;
     if (index < 0 || destination < 0 || destination >= order.length) return;
     [order[index], order[destination]] = [order[destination], order[index]];
-    this.changed({ ...this.state.board, order });
+    this.changed({ ...this.state.board, order: containersBehind(this.state.board, order) });
   }
   get canUndo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.undoRevisions.length > 0 && !this.hasUnsaved(); }
   get canRedo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.redoRevisions.length > 0 && !this.hasUnsaved(); }
