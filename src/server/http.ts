@@ -87,7 +87,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           response.writeHead(204, { 'Cache-Control': 'no-store' });
           return response.end();
         }
-        return reply(200, tasks.progress(url.searchParams.get('object') ?? ''));
+        return reply(200, tasks.progress(url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? ''));
       }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.

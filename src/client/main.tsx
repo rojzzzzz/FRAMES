@@ -22,8 +22,8 @@ import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSo
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string; requestId: string }; review?: { objectId: string; requestId: string } }, 'boardObject'>;
-const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string, requestId?: string) => void>(() => {});
+type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string | null; requestId: string }; review?: { objectId: string | null; requestId: string } }, 'boardObject'>;
+const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
@@ -324,8 +324,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The object whose discussion is open, or the list of every discussion. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
-  const [discussionView, setDiscussionView] = useState<{ objectId: string; requestId?: string; selection?: string[] } | 'list' | null>(null);
-  const openDiscussion = useCallback((objectId: string, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string; selection?: string[] } | 'list' | null>(null);
+  const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
     setMode(next);
@@ -626,7 +626,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
-      {board.discussions.length > 0 && <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>}
+      <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>
       <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
@@ -699,9 +699,9 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
       {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onOpen={objectId => {
-        setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
+        setDiscussionView({ objectId }); if (objectId !== null && board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
+      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
         requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={text => editor.post(discussionView.objectId, text, discussionView.selection ?? [])}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}

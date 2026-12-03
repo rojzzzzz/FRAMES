@@ -27,7 +27,7 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
   const folder = await project('Mentions ');
   const store = await ProjectStore.open(folder);
   const payloads: MentionPayload[] = [];
-  const research = gate(), rename = gate();
+  const research = gate(), rename = gate(), boardReview = gate();
   // Stand-ins for the real CLIs: they use only the task's board tools, as the adapters instruct the agents to.
   const claude: AgentAdapter = { async open() { return { async run(raw, { call }) {
     const payload = raw as MentionPayload, { request: ask, board } = payload;
@@ -42,9 +42,13 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await call('add_objects', { basedOn: board.revision, objects: [{ type: 'note', text: 'Rollout steps', x: origin.geometry.x + origin.geometry.width + 80, y: origin.geometry.y }] });
     return { status: 'completed', explanation: 'Added the rollout steps next to the plan.' };
   } }; } };
-  const codex: AgentAdapter = { async open() { return { async run(raw) {
+  const codex: AgentAdapter = { async open() { return { async run(raw, { call }) {
     const payload = raw as MentionPayload;
     payloads.push(payload);
+    if (payload.origin === null) {
+      await boardReview.opened;
+      await call('add_objects', { basedOn: payload.board.revision, objects: [{ type: 'note', text: 'Board review', x: 700, y: 300 }] });
+    }
     if (payload.request.text.includes('first')) await research.opened;
     return { status: 'completed', explanation: `Codex looked into: ${payload.request.text.replace('@Codex ', '')}` };
   } }; } };
@@ -105,8 +109,20 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(request(guest, 'rename the plan')).toContainText('Failed');
     await expect(request(guest, 'rename the plan')).toContainText('The note changed while I worked.');
     expect(store.read().objects.find(item => item.id === 'plan')!.content.text).toBe('Launch plan v2');
+    await panel(guest).getByRole('button', { name: 'All discussions' }).click();
+    await guest.getByRole('complementary', { name: 'Discussions' }).getByRole('button', { name: /Board discussion/ }).click();
+    await send(guest, ' review the board', 'Codex');
+    const review = request(guest, 'review the board');
+    await expect(review).toContainText('Active');
+    boardReview.open();
+    await expect(review).toContainText('Completed');
+    await expect(review).toContainText('Codex looked into: review the board');
+    await panel(guest).getByRole('button', { name: 'Close discussion' }).click();
+    const reviewNote = store.read().objects.find(item => item.content.text === 'Board review')!;
+    await node(guest, reviewNote.id).getByRole('button', { name: 'Agent request' }).click();
+    await expect(review).toBeFocused();
   } finally {
-    research.open(); rename.open();
+    research.open(); rename.open(); boardReview.open();
     const closed = server.listening ? once(server, 'close') : Promise.resolve();
     server.close();
     server.closeAllConnections();

@@ -1,4 +1,4 @@
-import { assetPath, conflictTarget, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, conflictTarget, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import type { ConflictView } from './agent-conflicts';
@@ -228,12 +228,19 @@ export class Editor {
     if (objects.length) this.changed({ ...board, objects: [...board.objects, ...objects], order: [...board.order, ...objects.map(o => o.id)], connections: [...board.connections, ...connections] });
     return { roots, missing };
   }
-  /** Starts a discussion from an object with a first message. Returns the discussion's ID. */
-  discuss(objectId: string, text: string, selection: string[] = []): string {
+  /** Adds the first message in a discussion, or appends it if the board discussion already exists. */
+  discuss(objectId: string | null, text: string, selection: string[] = []): string {
     const board = this.state.board, origin = board.objects.find(o => o.id === objectId), id = crypto.randomUUID();
-    if (!origin) return id;
+    if (objectId !== null && !origin) return id;
+    const existing = objectId === null && board.discussions.find(d => d.origin.objectId === null);
+    if (existing) {
+      this.reply(existing.id, text, selection);
+      return existing.id;
+    }
     const message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection });
-    this.changed({ ...board, discussions: [...board.discussions, { id, origin: { objectId, incarnation: origin.incarnation, type: origin.type }, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] }] });
+    const source = origin ? { objectId: origin.id, incarnation: origin.incarnation, type: origin.type }
+      : BOARD_DISCUSSION_ORIGIN;
+    this.changed({ ...board, discussions: [...board.discussions, { id, origin: source, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] }] });
     return id;
   }
   /** Adds a message to a discussion. */
@@ -241,8 +248,8 @@ export class Editor {
     const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection });
     this.changed({ ...board, discussions: board.discussions.map(d => d.id === discussionId ? { ...d, messages: [...d.messages, message] } : d) });
   }
-  /** Adds a message about an object: to its latest discussion, or starting one. `selection` lists the other objects selected as it is sent. */
-  post(objectId: string, text: string, selection: string[] = []) {
+  /** Posts to the board discussion or the latest discussion of an object. */
+  post(objectId: string | null, text: string, selection: string[] = []) {
     const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
     if (latest) this.reply(latest.id, text, selection); else this.discuss(objectId, text, selection);
   }

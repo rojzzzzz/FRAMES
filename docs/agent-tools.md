@@ -331,7 +331,7 @@ of them. That object is the origin, and the others go with each message as its
 | Field | Content |
 | --- | --- |
 | `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's name), `agent` |
-| `origin` | Full content of the discussed object, as `read_objects` returns it |
+| `origin` | Full content of the discussed object, as `read_objects` returns it. For a board discussion this is `null`, and the agent reads relevant board objects through the tools. |
 | `selection` | Full content of selected board objects within the budget; the rest as outline entries in `omitted`, with `truncated: true` |
 | `attachments` | Selected documents and images with Markdown or HTML `source`; the rest in `omitted` |
 | `board` | `title`, `revision` and the one-line `hint` from `board_info` |
@@ -360,7 +360,8 @@ run only: Claude Code receives `--mcp-config` and permission to use the
 files, project tools or other permission rules change. Approval is not
 pre-granted for anything else, so a request that would need it fails with
 `permission_denied`, `permission_required` or `interaction_required`. The prompt asks the agent to pass the task ID on
-every board write, to place new objects to the right of the origin, and to
+every board write, to place new objects to the right of an origin object or find
+a suitable spot for board-wide work, and to
 change project files only when the request asks. Objects written with that
 task ID show **Agent request**, which leads back to the request. A missing
 tool, a denied permission or a refused stale write ends the task with that

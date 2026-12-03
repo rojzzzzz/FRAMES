@@ -43,7 +43,7 @@ export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdap
 type Dispatch = {
   progress: AgentTaskProgress;
   discussionId: string;
-  objectId: string;
+  objectId: string | null;
   fingerprint: string;
 };
 
@@ -90,7 +90,8 @@ export class AgentSessions {
     for (const command of request.commands) {
       if (!record(command)) continue;
       const started = command.type === 'discuss' && record(command.discussion) ? command.discussion : undefined;
-      const discussionId = started ? started.id : command.type === 'reply' ? command.discussionId : undefined;
+      const discussionId = started?.objectId === null ? board.discussions.find(d => d.origin.objectId === null)?.id
+        : started ? started.id : command.type === 'reply' ? command.discussionId : undefined;
       const sent = started ? started.message : command.type === 'reply' ? command.message : undefined;
       if (typeof discussionId !== 'string' || !record(sent)) continue;
       const message = board.discussions.find(item => item.id === discussionId)?.messages.find(item => item.id === sent.id);
@@ -107,7 +108,7 @@ export class AgentSessions {
     await Promise.all([...this.sessions.values()].map(queue => queue.tail));
   }
 
-  progress(objectId: string): AgentTaskProgress[] {
+  progress(objectId: string | null): AgentTaskProgress[] {
     return [...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress);
   }
 

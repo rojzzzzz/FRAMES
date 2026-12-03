@@ -52,3 +52,17 @@ describe('discussions on board objects', () => {
     expect(parseBoard(JSON.stringify(legacy)).discussions).toEqual([]);
   });
 });
+
+it('merges two first posts from stale clients into the same board discussion', () => {
+  const post = (id: string, text: string) => ({ id: 'save-' + id, commands: [{
+    type: 'discuss' as const, discussion: { id: 'thread-' + id, objectId: null, message: { id, text, mentions: [] } },
+  }] });
+  let board = applyRequest(boardWithNote(), post('m1', 'Launch?'), host.id);
+  board = applyRequest(board, post('m2', 'Ready'), guest.id);
+  const note = board.objects[0];
+  board = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, guest.id);
+  expect(parseBoard(serializeBoard(board)).discussions).toMatchObject([{
+    id: 'thread-m1', origin: { objectId: null },
+    messages: [{ id: 'm1', authorId: host.id }, { id: 'm2', authorId: guest.id }],
+  }]);
+});

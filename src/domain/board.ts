@@ -124,12 +124,13 @@ export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, co
 export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; authorId: string; createdAt: string; [key: string]: unknown };
 export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection'> & Record<string, unknown>;
 export const MAX_MESSAGE_SELECTION = 100;
-/** A conversation started from a board object. It keeps the object's identity, so it outlives the object. */
+export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
+/** A board-wide conversation or one that retains its origin object?s identity after removal. */
 export type Discussion = {
-  id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown };
+  id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown } | typeof BOARD_DISCUSSION_ORIGIN;
   createdBy: string; createdAt: string; messages: Message[]; [key: string]: unknown;
 };
-export type NewDiscussion = { id: string; objectId: string; message: NewMessage };
+export type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
@@ -321,7 +322,9 @@ function fullMessage(v: unknown, b: Board): v is Message {
   return record(v) && id(v.id) && messageText(v.text) && mentions(v.mentions, b) && selection(v.selection) && id(v.authorId) && Object.hasOwn(b.participants, v.authorId) && date(v.createdAt);
 }
 function fullDiscussion(v: unknown, b: Board): v is Discussion {
-  return record(v) && id(v.id) && record(v.origin) && id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string' &&
+  return record(v) && id(v.id) && record(v.origin) &&
+    (v.origin.objectId === null ? v.origin.incarnation === BOARD_DISCUSSION_ORIGIN.incarnation && v.origin.type === BOARD_DISCUSSION_ORIGIN.type
+      : id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string') &&
     id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && date(v.createdAt) &&
     Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every(m => fullMessage(m, b));
 }
@@ -379,8 +382,12 @@ export function parseBoard(source: string): Board {
     ids.add(connection.id);
   }
   if (danglingConnection(board)) throw new BoardError('A connector must join two objects on this board.');
+  let hasBoardDiscussion = false;
   for (const discussion of board.discussions) {
-    if (!fullDiscussion(discussion, board) || ids.has(discussion.id)) throw new BoardError('Invalid or duplicate discussion.');
+    if (!fullDiscussion(discussion, board) || ids.has(discussion.id) || (discussion.origin.objectId === null && hasBoardDiscussion)) {
+      throw new BoardError('Invalid or duplicate discussion.');
+    }
+    if (discussion.origin.objectId === null) hasBoardDiscussion = true;
     ids.add(discussion.id);
     for (const message of discussion.messages) { if (ids.has(message.id)) throw new BoardError('Invalid or duplicate discussion.'); ids.add(message.id); }
   }
@@ -578,6 +585,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const touched = new Set<string>(), creates = new Set<string>();
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
     board.discussions.some(d => d.id === v || d.messages.some(m => m.id === v));
+  let hasBoardDiscussion = board.discussions.some(d => d.origin.objectId === null);
   let current: unknown;
   try {
   for (const command of request.commands) {
@@ -592,9 +600,16 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (command.type === 'discuss' || command.type === 'reply') {
       const message: unknown = command.type === 'discuss' ? (record(command.discussion) ? command.discussion.message : undefined) : command.message;
       checkNewMessage(message, board);
-      if (command.type === 'discuss' && (!id(command.discussion.id) || used(command.discussion.id) || command.discussion.id === message.id)) throw new BoardError(discussionIdentity);
       if (used(message.id)) throw new BoardError(discussionIdentity);
-      if (command.type === 'discuss') creates.add(command.discussion.id);
+      if (command.type === 'discuss') {
+        const global = command.discussion.objectId === null;
+        const createsDiscussion = !global || !hasBoardDiscussion;
+        if (!id(command.discussion.id) || (createsDiscussion && (used(command.discussion.id) || command.discussion.id === message.id))) {
+          throw new BoardError(discussionIdentity);
+        }
+        if (createsDiscussion) creates.add(command.discussion.id);
+        if (global) hasBoardDiscussion = true;
+      }
       creates.add(message.id); continue;
     }
     if (command.type === 'create') {
@@ -680,16 +695,24 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       const connection = { ...clone(command.connection), incarnation: revision, revision, ...created(command.connection, CONNECTION_FIELDS) } as Connection;
       entry.effects.push({ target: 'connection', connectionId: connection.id, before: { exists: false }, after: { exists: true, value: clone(connection) }, beforeVersion: 0 });
       next.connections.push(connection);
-    } else if (command.type === 'discuss') {
-      const origin = next.objects.find(o => o.id === command.discussion.objectId);
-      if (!origin) throw new BoardError('A discussion must start from an object on this board.');
-      const discussion: Discussion = { id: command.discussion.id, origin: { objectId: origin.id, incarnation: origin.incarnation, type: origin.type }, createdBy: actorId, createdAt: now, messages: [stamp(command.discussion.message)] };
-      entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: false }, after: { exists: true, value: clone(discussion) }, beforeVersion: 0 });
-      next.discussions.push(discussion);
-    } else if (command.type === 'reply') {
-      const discussion = next.discussions.find(d => d.id === command.discussionId);
-      if (!discussion) throw new BoardError('This discussion is not on this board.');
-      const message = stamp(command.message);
+    } else if (command.type === 'discuss' || command.type === 'reply') {
+      const discussion = next.discussions.find(d => command.type === 'reply'
+        ? d.id === command.discussionId
+        : command.discussion.objectId === null && d.origin.objectId === null);
+      const message = stamp(command.type === 'reply' ? command.message : command.discussion.message);
+      if (!discussion) {
+        if (command.type === 'reply') throw new BoardError('This discussion is not on this board.');
+        const objectId = command.discussion.objectId;
+        const object = next.objects.find(o => o.id === objectId);
+        if (objectId !== null && !object) throw new BoardError('A discussion must start from an object on this board.');
+        const origin: Discussion['origin'] = object
+          ? { objectId: object.id, incarnation: object.incarnation, type: object.type }
+          : BOARD_DISCUSSION_ORIGIN;
+        const started: Discussion = { id: command.discussion.id, origin, createdBy: actorId, createdAt: now, messages: [message] };
+        entry.effects.push({ target: 'discussion', discussionId: started.id, before: { exists: false }, after: { exists: true, value: clone(started) }, beforeVersion: 0 });
+        next.discussions.push(started);
+        continue;
+      }
       entry.effects.push({ target: 'message', discussionId: discussion.id, messageId: message.id, before: { exists: false }, after: { exists: true, value: clone(message) }, beforeVersion: 0 });
       discussion.messages.push(message);
     } else if (command.type === 'rename') {
@@ -797,8 +820,14 @@ export function diff(base: Board, local: Board): Command[] {
   const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions), ...withSelection(m) });
   const early: Command[] = [], saved = new Set(base.objects.map(o => o.id));
   for (const discussion of local.discussions) {
-    const previous = base.discussions.find(d => d.id === discussion.id), known = new Set(previous?.messages.map(m => m.id));
-    const added = discussion.messages.filter(m => !known.has(m.id)), objectId = discussion.origin.objectId;
+    const objectId = discussion.origin.objectId;
+    const previous = base.discussions.find(d => objectId === null ? d.origin.objectId === null : d.id === discussion.id);
+    const known = new Set(previous?.messages.map(m => m.id));
+    const added = discussion.messages.filter(m => !known.has(m.id));
+    if (objectId === null) {
+      for (const message of added) early.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(message) } });
+      continue;
+    }
     // An object made and removed within one draft never reaches the board, so neither can its discussion.
     if (!previous && !saved.has(objectId) && !ids.has(objectId)) continue;
     const target = previous || saved.has(objectId) ? early : commands;
@@ -828,9 +857,17 @@ export function overlay(board: Board, commands: Command[]): Board {
     else if (c.type === 'disconnect') local.connections = local.connections.filter(x => x.id !== c.connectionId);
     else if (c.type === 'set-connection') local.connections = local.connections.map(x => x.id === c.connectionId ? setConnectionLocal(x, c.field, c.value) : x);
     else if (c.type === 'discuss') {
-      const origin = local.objects.find(o => o.id === c.discussion.objectId);
-      local.discussions.push({ id: c.discussion.id, origin: { objectId: c.discussion.objectId, incarnation: origin?.incarnation ?? 0, type: origin?.type ?? 'object' },
-        createdBy: PENDING_AUTHOR, createdAt: new Date().toISOString(), messages: [pendingMessage(c.discussion.message)] });
+      const { objectId, id } = c.discussion;
+      const message = pendingMessage(c.discussion.message);
+      const existing = objectId === null && local.discussions.find(d => d.origin.objectId === null);
+      if (existing) {
+        existing.messages.push(message);
+      } else {
+        const object = local.objects.find(o => o.id === objectId);
+        const origin: Discussion['origin'] = objectId === null ? BOARD_DISCUSSION_ORIGIN
+          : { objectId, incarnation: object?.incarnation ?? 0, type: object?.type ?? 'object' };
+        local.discussions.push({ id, origin, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] });
+      }
     } else if (c.type === 'rename') local.participants = withName(local.participants, c.participantId, c.name);
     else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
     else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
