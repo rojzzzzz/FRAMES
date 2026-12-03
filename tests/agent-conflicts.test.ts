@@ -1,0 +1,85 @@
+import { expect, it } from 'vitest';
+import { applyRequest, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
+import { compare, taskConflicts } from '../src/client/agent-conflicts';
+import { object } from './helpers';
+
+const human = { id: 'host-1', name: 'Host', kind: 'human' as const };
+const agent = { id: 'agent-1', name: 'Claude', kind: 'agent' as const };
+
+/** A note the agent read at revision 1, a human then retitled, and a late agent write proposing other text. */
+function conflicted(): Board {
+  let board = createBoard('Conflicts', human);
+  board.participants[agent.id] = agent;
+  board = applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, human.id);
+  const note = board.objects[0];
+  board = applyRequest(board, { id: 'human-edit', commands: [{ type: 'set', objectId: 'note', field: 'text', value: 'Human title', expected: note.versions.text, incarnation: note.incarnation }] }, human.id);
+  return applyRequest(board, { id: 'late-agent', taskId: 'task-1', commands: [] }, agent.id, undefined, {
+    basedOn: 1, conflicts: [{ id: 'note', field: 'text', basedOn: 1, changedAt: 2, current: 'Human title', proposed: 'Agent title', reason: 'changed' }],
+    agentReceipt: { fingerprint: 'f', result: {} },
+  });
+}
+
+it('records keeping the current value on the originating task without changing the object', () => {
+  const board = conflicted();
+  const kept = applyRequest(board, { id: 'keep', commands: [], resolve: { taskId: 'task-1', revision: 3, id: 'note', field: 'text', choice: 'keep', against: 2 } }, human.id);
+  expect(kept.objects[0].content.text).toBe('Human title');
+  expect(kept.history.at(-1)).toMatchObject({ actorId: human.id, effects: [], resolution: { taskId: 'task-1', revision: 3, id: 'note', field: 'text', choice: 'keep', against: 2 } });
+  expect(parseBoard(serializeBoard(kept))).toEqual(kept);
+});
+
+const decide = (choice: 'keep' | 'apply', against = 2) => ({ taskId: 'task-1', revision: 3, id: 'note', field: 'text', choice, against });
+const applyText = (value: string, expected = 2) => ({ type: 'set' as const, objectId: 'note', field: 'text' as const, value, expected, incarnation: 1 });
+
+it('applies the agent proposal as the collaborator’s own attributed change', () => {
+  const applied = applyRequest(conflicted(), { id: 'apply', commands: [applyText('Agent title')], resolve: decide('apply') }, human.id);
+  expect(applied.objects[0].content.text).toBe('Agent title');
+  expect(applied.history.at(-1)).toMatchObject({ actorId: human.id, resolution: { choice: 'apply' }, effects: [{ target: 'field', after: { value: 'Agent title' } }] });
+});
+
+it('asks to choose again when the field changed after the collaborator compared it', () => {
+  const board = applyRequest(conflicted(), { id: 'again', commands: [applyText('Newest title')] }, human.id);
+  expect(() => applyRequest(board, { id: 'keep', commands: [], resolve: decide('keep') }, human.id)).toThrow('changed again');
+  const kept = applyRequest(board, { id: 'keep', commands: [], resolve: decide('keep', board.revision) }, human.id);
+  expect(kept.objects[0].content.text).toBe('Newest title');
+});
+
+it('accepts one decision per conflict, from a collaborator, carrying only the proposed value', () => {
+  const board = conflicted();
+  const kept = applyRequest(board, { id: 'keep', commands: [], resolve: decide('keep') }, human.id);
+  expect(() => applyRequest(kept, { id: 'apply', commands: [applyText('Agent title')], resolve: decide('apply') }, human.id)).toThrow('already decided');
+  expect(() => applyRequest(board, { id: 'tampered', commands: [applyText('Something else')], resolve: decide('apply') }, human.id)).toThrow('proposed value');
+  expect(() => applyRequest(board, { id: 'by-agent', commands: [], resolve: decide('keep') }, agent.id)).toThrow('Invalid decision');
+  expect(() => applyRequest(board, { id: 'unknown', commands: [], resolve: { ...decide('keep'), field: 'geometry' } }, human.id)).toThrow('not waiting');
+});
+
+it('rejects a saved decision that names no conflict', () => {
+  const kept = applyRequest(conflicted(), { id: 'keep', commands: [], resolve: decide('keep') }, human.id);
+  const tampered = JSON.parse(serializeBoard(kept));
+  tampered.history.at(-1).resolution.field = 'geometry';
+  expect(() => parseBoard(JSON.stringify(tampered))).toThrow('Invalid decision');
+});
+
+it('lists a task’s conflicts against the latest board, with each saved decision', () => {
+  const board = applyRequest(conflicted(), { id: 'again', commands: [applyText('Newest title')] }, human.id);
+  expect(taskConflicts(board, 'other-task')).toEqual([]);
+  expect(taskConflicts(board, 'task-1')).toEqual([{ revision: 3, id: 'note', field: 'text', objectId: 'note', current: 'Newest title', proposed: 'Agent title', against: 4, applicable: true, reason: 'changed' }]);
+  const kept = applyRequest(board, { id: 'keep', commands: [], resolve: decide('keep', 4) }, human.id);
+  expect(taskConflicts(kept, 'task-1')[0]).toMatchObject({ decision: { choice: 'keep', by: human.id, at: kept.updatedAt } });
+});
+
+it('offers only keeping the current board when the proposal cannot be applied', () => {
+  const board = conflicted(), note = board.objects[0];
+  const removed = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, human.id);
+  expect(taskConflicts(removed, 'task-1')[0]).toMatchObject({ objectId: undefined, current: null, applicable: false });
+});
+
+it('marks the words each side changes, and shows a partial geometry proposal against the same fields', () => {
+  expect(compare('text', 'Ship to 40 partners by March 14', 'Ship to 25 partners by March 7')).toEqual({
+    current: [{ text: 'Ship to ' }, { text: '40', changed: true }, { text: ' partners by March ' }, { text: '14', changed: true }],
+    proposed: [{ text: 'Ship to ' }, { text: '25', changed: true }, { text: ' partners by March ' }, { text: '7', changed: true }],
+  });
+  expect(compare('text', 'Timeline', 'Agent timeline').proposed).toEqual([{ text: 'Agent timeline', changed: true }]);
+  const geometry = compare('geometry', { x: 320, y: 200, width: 280, height: 160, rotation: 0 }, { y: 240, width: 360 });
+  expect(geometry.current.map(p => p.text).join('')).toBe('y 200  w 280');
+  expect(geometry.proposed.filter(p => p.changed).map(p => p.text)).toEqual(['240', '360']);
+});

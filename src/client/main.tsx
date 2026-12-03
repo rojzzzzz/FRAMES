@@ -695,7 +695,9 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
-        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}/>}
+        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}
+        onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
+        onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
