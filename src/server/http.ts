@@ -63,8 +63,12 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           let call: unknown;
           try { call = JSON.parse(body.toString('utf8')); }
           catch { return reply(400, { error: { code: 'invalid_arguments', message: 'Send the call as JSON.' } }); }
-          const result = await callAgentTool(store, name, call);
-          return reply(result.status, result.body);
+          try {
+            const result = await callAgentTool(store, name, call);
+            return reply(result.status, result.body);
+          } catch {
+            return reply(503, { error: { code: 'host_error', message: 'The FRAMES host could not complete the request.' } });
+          }
         }
       }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId });

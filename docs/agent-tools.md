@@ -29,6 +29,14 @@ MCP tools have the names and input schemas below. A result is returned as `struc
 
 Any other client can call the host directly.
 
+Open a scratch project's board with `frames`. From the FRAMES checkout, run the [standalone HTTP example](../scripts/agent-example.mjs) with Node.js 24 or later.
+
+```sh
+node scripts/agent-example.mjs "<project folder>"
+```
+
+Each run adds a Delivery diagram and a Markdown card to that board. The client updates one shape, verifies that a stale edit is rejected, and reads back the shape and document. It prints the board, participant, task, request, object and asset IDs as JSON. It uses only Node.js built-ins and the public HTTP contract.
+
 1. Read `.frames/server.lock` for `url`, then check that `GET <url>api/host` returns the same `instanceId`.
 2. Read the secret from `.frames/agent-secret`.
 3. Send every request with `Authorization: Bearer <secret>` and `X-Frames-Agent: <URL-encoded name>`.
@@ -234,7 +242,7 @@ Every error has the same shape:
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
-| `host_error` | — | The host could not complete an MCP request | |
+| `host_error` | 503 | The host could not complete the request, for example when a write could not be saved | |
 | `unknown_tool` | 404 | No tool with that name | |
 | `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
 | `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |

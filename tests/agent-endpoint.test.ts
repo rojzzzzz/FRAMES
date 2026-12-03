@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -53,6 +53,22 @@ async function callTool(board: { url: string; secret: string }, agent: string, b
   });
   return { status: response.status, body: await response.json() };
 }
+
+it('returns a structured HTTP error when an agent write cannot save', async () => {
+  const board = await openBoard();
+  const file = join(board.folder, '.frames', 'board.json');
+  await rename(file, file + '.backup');
+  await mkdir(file);
+
+  const result = await callTool(board, 'Planner', {
+    requestId: 'failed-save', tool: 'add_objects',
+    arguments: { basedOn: 0, objects: [{ type: 'note', text: 'Unsaved', x: 40, y: 40 }] },
+  });
+  expect(result).toMatchObject({ status: 503, body: { error: { code: 'host_error', message: expect.any(String) } } });
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  expect(saved.revision).toBe(0);
+  expect(saved.history).toEqual([]);
+});
 
 it('records an agent edit under the agent name, with its request and task', async () => {
   const board = await openBoard();
