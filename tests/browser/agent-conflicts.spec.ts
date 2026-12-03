@@ -80,6 +80,13 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
     for (const page of [first, second]) for (const id of [plan, timeline]) await expect(review(page, id)).toHaveCount(0);
     const decisions = (await board(first, host.url)).history.filter(entry => entry.resolution).map(entry => entry.resolution);
     expect(decisions).toMatchObject([{ taskId, id: plan, choice: 'apply' }, { taskId, id: timeline, choice: 'keep' }]);
+    await panel(first).getByRole('button', { name: 'Undo board changes' }).click();
+    await expect(panel(first).getByText('Board changes undone')).toBeVisible();
+    for (const page of [first, second]) {
+      await expect(node(page, plan)).toHaveCSS('transform', /, 40, /);
+      await expect(text(page, plan)).toHaveValue('Ship beta to 25 partners by March 7');
+      await expect(text(page, timeline)).toHaveValue('Timeline v3');
+    }
   } finally {
     await second.close();
     await host.stop();

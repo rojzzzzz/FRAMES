@@ -3,7 +3,7 @@ import { objectName, referencedObject, type Board } from '../domain/board';
 import { compare, taskConflicts, type ConflictView, type Part } from './agent-conflicts';
 
 export type Resolve = (taskId: string, conflict: ConflictView, choice: 'keep' | 'apply') => Promise<void>;
-const fieldNames: Record<string, string> = {
+export const boardFieldNames: Record<string, string> = {
   name: 'Name', text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images',
   label: 'Label', ends: 'Ends', object: 'Removal', connector: 'Removal', order: 'Layer order',
 };
@@ -46,12 +46,12 @@ export function ConflictReview({ board, taskId, agentName, onResolve, onReveal }
       const again = seen.current.get(key) !== c.against || /changed again/i.test(errors[key] ?? '');
       const shown = side[key] ?? 'agent', { current, proposed } = compare(c.field, c.current, c.proposed);
       const object = board.objects.find(o => o.id === c.id), fill = typeof object?.style.fill === 'string' ? object.style.fill : undefined;
-      return <section key={key} className={`conflict ${shown}`} aria-label={`${name}, ${fieldNames[c.field] ?? c.field}`}>
+      return <section key={key} className={`conflict ${shown}`} aria-label={`${name}, ${boardFieldNames[c.field] ?? c.field}`}>
         <header>
           {c.objectId ? <button type="button" className="conflict-object" onClick={() => onReveal(c.objectId!)}>
             <i className="conflict-swatch" style={fill ? { background: fill } : undefined}/><span>{name}</span>
           </button> : <span className="conflict-object">{name}</span>}
-          {again ? <span className="conflict-again">Changed again</span> : <span className="conflict-field">{fieldNames[c.field] ?? c.field}</span>}
+          {again ? <span className="conflict-again">Changed again</span> : <span className="conflict-field">{boardFieldNames[c.field] ?? c.field}</span>}
         </header>
         <div className={`conflict-toggle ${shown}`} role="group" aria-label="Compare">
           <button type="button" aria-pressed={shown === 'current'} onClick={() => setSide(s => ({ ...s, [key]: 'current' }))}>Current</button>
