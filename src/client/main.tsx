@@ -9,19 +9,20 @@ import { bounds, normalizeRotation, resizeGeometry } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
-import { SHAPE_PICKER, shapeName, shapeOutline, shapeSize } from './shapes';
+import { SHAPE_PICKER, shapeOutline, shapeSize } from './shapes';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance, type StrokeAppearance } from './pen';
 import { TextBoxFormatting, TextFormatting, hasEditableText, textProperties } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { generatedObjectSources, messageCount } from './discussion';
+import { pendingReviews } from './agent-conflicts';
 import { NameField } from './name-field';
 import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string; requestId: string } }, 'boardObject'>;
+type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string; requestId: string }; review?: { objectId: string; requestId: string } }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string, requestId?: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
@@ -97,7 +98,7 @@ const objectMediaType = (board: Board, object: BoardObject) => board.assets[Stri
 const typeable = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
   : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
-  const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages, source } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages, source, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = names[object.type] ?? 'Object', kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
@@ -122,8 +123,10 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
-      {messages > 0 && <button className="discussion-badge nodrag nopan" aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}`}
-        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(object.id); }}><Icon name="discussion"/>{messages}</button>}
+      {(messages > 0 || review) && <button className="discussion-badge nodrag nopan"
+        aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
+        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
+        <Icon name="discussion"/>{messages > 0 && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
       {source && <button className="discussion-badge agent-request nodrag nopan" aria-label="Agent request"
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(source.objectId, source.requestId); }}><Icon name="discussion"/>Agent request</button>}
       {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
@@ -257,12 +260,12 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
 function nodesFor(board: Board, selected: string[], editing: string | null, me: string): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
-  const sources = generatedObjectSources(board);
+  const sources = generatedObjectSources(board), reviews = pendingReviews(board);
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
     const messages = messageCount(board, o.id);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
+    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), review: reviews.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
   };
   board.order.forEach(visit);
