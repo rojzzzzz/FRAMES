@@ -46,6 +46,12 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
     expect(late.body).toMatchObject({ outcome: 'partial' });
     await expect(node(first, plan)).toHaveCSS('transform', /, 120, /);
 
+    // Each object with a held-back change carries a dot that opens the agent task holding it.
+    const review = (page: Page, id: string) => node(page, id).getByRole('button', { name: /agent changes to review/ });
+    await expect(review(second, timeline)).toBeVisible();
+    await review(second, timeline).click();
+    await expect(panel(second).getByRole('region', { name: /Timeline v2, Text/ })).toBeVisible();
+    await panel(second).getByRole('button', { name: 'Close discussion' }).click();
     const planConflict = panel(first).getByRole('region', { name: /Ship beta to 40 partners by March 14, Text/ });
     await expect(planConflict.locator('ins')).toHaveText(['25', '7']);
     await planConflict.getByRole('button', { name: 'Current', exact: true }).click();
@@ -71,6 +77,7 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
     await expect(panel(first).getByRole('button', { name: 'Keep current' })).toHaveCount(0);
     for (const page of [first, second]) await expect(text(page, timeline)).toHaveValue('Timeline v3');
 
+    for (const page of [first, second]) for (const id of [plan, timeline]) await expect(review(page, id)).toHaveCount(0);
     const decisions = (await board(first, host.url)).history.filter(entry => entry.resolution).map(entry => entry.resolution);
     expect(decisions).toMatchObject([{ taskId, id: plan, choice: 'apply' }, { taskId, id: timeline, choice: 'keep' }]);
   } finally {

@@ -26,6 +26,22 @@ export function taskConflicts(board: Board, taskId: string): ConflictView[] {
   }));
 }
 
+/** Objects with an undecided agent change, each mapped to the discussion and request that hold the decision. */
+export function pendingReviews(board: Board): Map<string, { objectId: string; requestId: string }> {
+  const reviews = new Map<string, { objectId: string; requestId: string }>();
+  for (const entry of board.history) {
+    if (!entry.taskId || !entry.conflicts?.length) continue;
+    const discussion = board.discussions.find(d => d.messages.some(m => m.id === entry.taskId));
+    if (!discussion) continue;
+    for (const conflict of entry.conflicts) {
+      if (reviews.has(conflict.id) || !board.objects.some(o => o.id === conflict.id) ||
+        decisionOn(board, { revision: entry.revision, id: conflict.id, field: conflict.field })) continue;
+      reviews.set(conflict.id, { objectId: discussion.origin.objectId, requestId: entry.taskId });
+    }
+  }
+  return reviews;
+}
+
 export type Part = { text: string; changed?: true };
 const geometryKeys: [string, string][] = [['x', 'x'], ['y', 'y'], ['width', 'w'], ['height', 'h'], ['rotation', 'rotation']];
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
