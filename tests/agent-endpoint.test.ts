@@ -557,3 +557,37 @@ it('answers an unknown agent address or method with the documented error object'
     expect((await response.json()).error.code).toBe('unknown_endpoint');
   }
 });
+
+it('names the container when removing it would strand its contents', async () => {
+  const board = await openBoard();
+  const added = await writeTool(board, 'add_objects', { basedOn: 0, objects: [
+    { ref: 'group', type: 'group', x: 0, y: 0 }, { ref: 'note', type: 'note', x: 8, y: 8, parent: 'group' },
+  ] });
+  const { group } = added.body.created;
+  const removal = await writeTool(board, 'update_objects', { basedOn: 1, objects: [], remove: [group] });
+  expect(removal).toMatchObject({ status: 422, body: { error: { code: 'invalid_change', details: { id: group } } } });
+});
+
+it('points invalid_arguments at the failing argument within the call', async () => {
+  const board = await openBoard();
+  expect((await writeTool(board, 'add_objects', { basedOn: 0, objects: [{ type: 'note', x: 0, y: 0 }] })).status).toBe(200);
+  const cases: [string, object, string][] = [
+    ['add_objects', { basedOn: 1, objects: [{ ref: 'a', type: 'note', x: 0, y: 0 }, { ref: 'a', type: 'note', x: 0, y: 0 }] }, 'arguments/objects/1/ref'],
+    ['add_objects', { basedOn: 1, objects: [{ type: 'note', x: 'left', y: 0 }] }, 'arguments/objects/0/x'],
+    ['apply_changes', { basedOn: 1, commands: [{ type: 'create', object: object('fine') }, { type: 'set', objectId: 'fine', field: 'colour', value: 1, expected: 1, incarnation: 1 }] }, 'arguments/commands/1'],
+    ['board_outline', { limit: 0 }, 'arguments/limit'],
+    ['board_outline', { colour: 'red' }, 'arguments/colour'],
+  ];
+  for (const [tool, args, path] of cases) {
+    const result = await callTool(board, 'Planner', { requestId: crypto.randomUUID(), tool, arguments: args });
+    expect({ tool, result }).toMatchObject({ tool, result: { status: 400, body: { error: { code: 'invalid_arguments', details: { path } } } } });
+  }
+});
+
+it('reports an unknown tool even when its requestId was used before', async () => {
+  const board = await openBoard();
+  const used = await callTool(board, 'Planner', { requestId: 'used-once', tool: 'add_objects', arguments: { basedOn: 0, objects: [{ type: 'note', x: 0, y: 0 }] } });
+  expect(used.status).toBe(200);
+  const unknown = await callTool(board, 'Planner', { requestId: 'used-once', tool: 'paint_board', arguments: {} });
+  expect(unknown).toMatchObject({ status: 404, body: { error: { code: 'unknown_tool' } } });
+});

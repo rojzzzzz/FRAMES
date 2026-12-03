@@ -89,3 +89,25 @@ test('the deterministic adapter reports failures and advances its queue', async 
     await cleanup(folder);
   }
 });
+
+test('opens the agent again for the next task after a failed open', async () => {
+  const folder = await project();
+  const store = await board(folder);
+  let attempts = 0;
+  const adapter: AgentAdapter = {
+    async open() {
+      if (++attempts === 1) throw new Error('runtime not ready');
+      return { async run() { return { status: 'completed', explanation: 'Finished.' }; } };
+    },
+  };
+  const sessions = new AgentSessions(store, adapter);
+  try {
+    expect(sessions.dispatch('Planner', request('one', null)).status).toBe(202);
+    await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['failed']);
+    expect(sessions.dispatch('Planner', request('two', null)).status).toBe(202);
+    await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['failed', 'completed']);
+    expect(attempts).toBe(2);
+  } finally {
+    await cleanup(folder);
+  }
+});

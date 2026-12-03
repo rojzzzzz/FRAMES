@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { constants } from 'node:fs';
-import { open, readFile } from 'node:fs/promises';
+import { mkdir, open, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireHostLock } from '../src/server/host-lock';
@@ -59,3 +59,34 @@ it.skipIf(process.platform !== 'win32')('releases the lock while another program
     await cleanup(folder);
   }
 });
+
+it('starts when a crash left server.lock truncated', async () => {
+  const folder = await project();
+  try {
+    const file = join(folder, '.frames', 'server.lock');
+    await mkdir(join(folder, '.frames'), { recursive: true });
+    await writeFile(file, '{"pid":12');
+    const old = new Date(Date.now() - 60_000);
+    await utimes(file, old, old);
+    const owned = await acquireHostLock(folder);
+    expect(owned.reused).toBe(false);
+    if (!owned.reused) await owned.release();
+  } finally {
+    await cleanup(folder);
+  }
+});
+
+it('waits for a launcher that is still writing server.lock', async () => {
+  const folder = await project();
+  try {
+    const file = join(folder, '.frames', 'server.lock');
+    await mkdir(join(folder, '.frames'), { recursive: true });
+    await writeFile(file, '{"pid":12');
+    const acquiring = acquireHostLock(folder);
+    await delay(300);
+    await writeFile(file, JSON.stringify({ pid: process.pid, instanceId: 'older-launcher' }));
+    await expect(acquiring).rejects.toThrow(/already has a FRAMES host starting/);
+  } finally {
+    await cleanup(folder);
+  }
+}, 15000);

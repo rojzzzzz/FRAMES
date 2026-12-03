@@ -100,6 +100,9 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
   const fingerprint = createHash('sha256').update(stableJson([toolName, taskId, argumentsForReceipt])).digest('hex');
 
   return store.changeAgent(participantId, async board => {
+    if (typeof toolName !== 'string' || !Object.hasOwn(writeTools, toolName)) {
+      throw new WriteError(404, 'unknown_tool', 'There is no tool called ' + JSON.stringify(toolName) + '.');
+    }
     const earlier = board.history.find(entry => entry.id === requestId);
     if (earlier) {
       if (earlier.actorId !== participantId || (earlier.agentReceipt ? earlier.agentReceipt.fingerprint !== fingerprint : toolName !== 'apply_changes')) {
@@ -107,15 +110,12 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
       }
       return { result: earlier.agentReceipt?.result ?? { revision: earlier.revision } };
     }
-    if (typeof toolName !== 'string' || !Object.hasOwn(writeTools, toolName)) {
-      throw new WriteError(404, 'unknown_tool', 'There is no tool called ' + JSON.stringify(toolName) + '.');
-    }
     const name = toolName as ToolName;
     validate(writeTools[name].inputSchema, input, 'arguments');
-    if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid('taskId');
+    if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid(task === undefined ? 'arguments/taskId' : 'taskId');
     const args = input as Record<string, unknown>;
     const basedOn = args.basedOn as number;
-    if (basedOn > board.revision) invalid('basedOn', 'basedOn is newer than the board.');
+    if (basedOn > board.revision) invalid('arguments/basedOn', 'basedOn is newer than the board.');
     const plan = await planWrite(name, args, board, store).catch(error => {
       // A planner may need an existing object to construct the structural commands.
       const key = error instanceof WriteError && error.code === 'not_found' ? (error.details?.ids as string[] | undefined)?.[0] : undefined;
@@ -176,7 +176,7 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
   function checkTarget<T extends BoardObject | Connection>(target: T | undefined, id: string, field: string,
     command: { expected: number; incarnation: number }, proposed: unknown, value: (item: T) => [number, unknown]) {
     if (typeof id !== 'string' || !idPattern.test(id) || !Number.isSafeInteger(command.expected) || command.expected < 0 ||
-        !Number.isSafeInteger(command.incarnation) || command.incarnation < 0) invalid('commands', 'Send a target ID, expected revision and incarnation.');
+        !Number.isSafeInteger(command.incarnation) || command.incarnation < 0) invalid(at, 'Send a target ID, expected revision and incarnation.');
     if (!target) {
       const removedAt = Object.hasOwn(board.tombstones, id) ? board.tombstones[id] : 0;
       if (removedAt <= basedOn && removedAt <= command.expected) missing(board, id);
@@ -197,11 +197,13 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
     if (target && target.incarnation > basedOn) add(id, field, target.incarnation, target, proposed, 'incarnation');
     else if (!target && removedAt > basedOn) add(id, field, removedAt, null, proposed, 'removed');
   }
-  for (const command of commands) {
+  let at = 'arguments/commands';
+  for (const [index, command] of commands.entries()) {
+    at = 'arguments/commands/' + index;
     const previous = conflicts.length;
     switch (command.type) {
       case 'set':
-        if (!OBJECT_FIELDS.includes(command.field) || command.value === undefined) invalid('commands', 'Send a supported object field and value.');
+        if (!OBJECT_FIELDS.includes(command.field) || command.value === undefined) invalid(at, 'Send a supported object field and value.');
         checkTarget(objects.get(command.objectId), command.objectId, command.field, command, command.value,
           item => [versionOf(item, command.field), valueAt(item, command.field)]);
         if (command.field === 'parent' && conflicts.length === previous) checkReference(command.value, 'parent', command.value);
@@ -210,7 +212,7 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
         checkTarget(objects.get(command.objectId), command.objectId, 'object', command, null, item => [item.revision, item]);
         break;
       case 'set-connection': {
-        if (!CONNECTION_FIELDS.includes(command.field) || command.value === undefined) invalid('commands', 'Send a supported connector field and value.');
+        if (!CONNECTION_FIELDS.includes(command.field) || command.value === undefined) invalid(at, 'Send a supported connector field and value.');
         checkTarget(connectors.get(command.connectionId), command.connectionId, command.field, command, command.value,
           item => [item.versions[command.field], item[command.field]]);
         if (command.field === 'ends' && conflicts.length === previous) {
@@ -224,7 +226,7 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
         checkTarget(connectors.get(command.connectionId), command.connectionId, 'connector', command, null, item => [item.revision, item]);
         break;
       case 'order':
-        if (!Array.isArray(command.order) || !Number.isSafeInteger(command.expected) || command.expected < 0) invalid('commands', 'Send an order and its expected revision.');
+        if (!Array.isArray(command.order) || !Number.isSafeInteger(command.expected) || command.expected < 0) invalid(at, 'Send an order and its expected revision.');
         if (command.expected !== board.orderRevision || board.orderRevision > basedOn) {
           add(board.id, 'order', board.orderRevision, board.order, command.order, 'changed', command.expected);
         }
@@ -249,14 +251,14 @@ function facing(from: Geometry, to: Geometry): [Handle, Handle] {
   return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
 }
 
-function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], section?: NewObject): WritePlan {
+function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], section?: NewObject, list: 'objects' | 'nodes' = 'objects'): WritePlan {
   const refs = new Map<string, string>();
   const added = inputs.map((item, index): NewObject => {
     const type = item.type ?? 'shape';
-    if (item.shape && type !== 'shape') invalid('objects/' + index + '/shape', 'Only shapes have an outline.');
+    if (item.shape && type !== 'shape') invalid('arguments/' + list + '/' + index + '/shape', 'Only shapes have an outline.');
     const object = newObject(type, item);
     if (item.ref) {
-      if (refs.has(item.ref)) invalid('ref', 'Refs must be unique within a call.');
+      if (refs.has(item.ref)) invalid('arguments/' + list + '/' + index + '/ref', 'Refs must be unique within a call.');
       refs.set(item.ref, object.id);
     }
     return object;
@@ -270,7 +272,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
   for (const [index, item] of added.entries()) {
     const parent = inputs[index].parent;
     if (section && parent && !refs.has(parent)) {
-      invalid('nodes/' + index + '/parent', 'A node in a new diagram section must use another node ref as its parent.');
+      invalid('arguments/nodes/' + index + '/parent', 'A node in a new diagram section must use another node ref as its parent.');
     }
     item.parent = parent ? resolve(parent) : section?.id ?? null;
   }
@@ -354,7 +356,7 @@ function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosi
     return { ...node, x: section === undefined && !node.parent ? at.x + x : x, y: section === undefined && !node.parent ? at.y + y : y };
   });
   const frame = section === undefined ? undefined : newObject('section', { ...at, text: section });
-  return createObjects(board, positioned, edges, frame);
+  return createObjects(board, positioned, edges, frame, 'nodes');
 }
 
 type UpdateInput = { basedOn: number; objects: (ObjectInput & { id: string })[]; connectors?: (EdgeInput & { id: string })[]; remove?: string[] };
@@ -365,20 +367,20 @@ function updateObjects(board: Board, { basedOn, objects, connectors = [], remove
   const connectionById = new Map(board.connections.map(item => [item.id, item]));
   const updatedEnds = new Map<string, Connection['ends']>();
   const removedSinceRead = (id: string) => Object.hasOwn(board.tombstones, id) && board.tombstones[id] > basedOn;
-  for (const { id, type, text, shape, style, parent, ...geometry } of objects) {
+  for (const [index, { id, type, text, shape, style, parent, ...geometry }] of objects.entries()) {
     const item = objectById.get(id);
-    if (removed.has(id)) invalid('objects', 'An object cannot be updated and removed in one call.');
+    if (removed.has(id)) invalid('arguments/objects/' + index + '/id', 'An object cannot be updated and removed in one call.');
     if (!item && !removedSinceRead(id)) missing(board, id);
-    if (item && type !== undefined && type !== item.type) invalid('type', 'An existing object keeps its type.');
+    if (item && type !== undefined && type !== item.type) invalid('arguments/objects/' + index + '/type', 'An existing object keeps its type.');
     if (parent && !objectById.has(parent) && !removedSinceRead(parent)) missing(board, parent);
     for (const [field, value] of Object.entries({ text, shape, style, parent, geometry: Object.keys(geometry).length ? geometry : undefined })) {
       if (value !== undefined) commands.push({ type: 'set', objectId: id, field: field as Field, value, expected: item ? versionOf(item, field as Field) : basedOn, incarnation: item?.incarnation ?? 0 });
     }
   }
-  for (const { id, label, stroke, arrow, from, to, fromSide, toSide } of connectors) {
+  for (const [index, { id, label, stroke, arrow, from, to, fromSide, toSide }] of connectors.entries()) {
     const item = connectionById.get(id);
     if (!item && !removedSinceRead(id)) missing(board, id);
-    if (removed.has(id)) invalid('connectors', 'A connector cannot be updated and removed in one call.');
+    if (removed.has(id)) invalid('arguments/connectors/' + index + '/id', 'A connector cannot be updated and removed in one call.');
     const ends: { source?: Partial<Connection['ends']['source']>; target?: Partial<Connection['ends']['target']> } = {};
     if (from !== undefined || fromSide !== undefined) ends.source = { ...item?.ends.source, objectId: from ?? item?.ends.source.objectId, handle: fromSide ?? item?.ends.source.handle };
     if (to !== undefined || toSide !== undefined) ends.target = { ...item?.ends.target, objectId: to ?? item?.ends.target.objectId, handle: toSide ?? item?.ends.target.handle };
