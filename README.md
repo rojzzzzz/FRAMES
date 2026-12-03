@@ -38,6 +38,16 @@ frames "C:\Projects\My project"
 
 The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops the host. A free local port is chosen automatically. `frames --port 5300` requests a fixed port, and `frames --no-open` starts without opening a browser.
 
+## Share the board
+
+On the host PC, install Tailscale, sign in, and run `tailscale funnel 3000` once. Follow its setup link to enable HTTPS and Funnel, then press Ctrl+C. See [Tailscale Funnel setup](https://tailscale.com/kb/1223/funnel).
+
+Normal `frames` startup prints a `Share https://...` link. Copy it to teammates; they open it in a browser without installing Tailscale or signing in. Keep the terminal and PC running. Stopping FRAMES removes its Funnel route. Restarting uses the same public address when its port is available, and open browsers reconnect automatically.
+
+FRAMES chooses an unused Funnel port (443, 8443, then 10000) and leaves other services alone. If sharing cannot start, the terminal reports the prerequisite and the board stays available locally. `frames --local` skips sharing. Run it again to reopen an existing host and print its current sharing link.
+
+The link grants access to the board and attached files, with no project directory browser. Only share boards whose content may be public. Agent invocation through a public link remains a later feature.
+
 ## Use the board
 
 - Drag empty canvas in **Select** (V) to box-select objects. Switch to **Hand** (H) to pan with a drag, or hold Space to pan temporarily.
@@ -55,7 +65,7 @@ The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops 
 
 Starting after a stop reads the same project file and preserves content, object identities, layout, rotation, layers, attribution, timestamps and unfamiliar extension metadata. A corrupt or unsupported saved file stops startup with an actionable error instead of creating an empty replacement.
 
-The board is served only on localhost. Public sharing and agent runtimes are separate features. The project folder determines board storage. With the board open, start `frames mcp` from that folder to connect an MCP client under its existing runtime permissions. See the [agent tool reference](docs/agent-tools.md) for configuration.
+The board listens on localhost and is shared through Tailscale Funnel while FRAMES runs. Anyone with its public link can participate. Agent tools remain available only on the local address. The project folder determines board storage. With the board open, start `frames mcp` from that folder to connect an MCP client under its existing runtime permissions. See the [agent tool reference](docs/agent-tools.md) for configuration.
 
 ## Storage and decisions
 

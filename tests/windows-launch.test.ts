@@ -93,7 +93,7 @@ function expectCommitTime(timestamp: string, beforeRequest: number) {
 }
 
 function windowsCommand(folder: string, startOnly = false) {
-  const args = ['/d', '/s', '/c', `""%FRAMES_TEST_COMMAND%"${startOnly ? ' --no-open' : ''}"`];
+  const args = ['/d', '/s', '/c', `""%FRAMES_TEST_COMMAND%" --local${startOnly ? ' --no-open' : ''}"`];
   const options = {
     cwd: folder,
     env: { ...process.env, FRAMES_TEST_COMMAND: join(repository, 'frames.cmd') },
