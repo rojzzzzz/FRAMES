@@ -59,8 +59,9 @@ The name in `X-Frames-Agent` is the agent's participant on the board: 1 to 40 ch
 - The board has one `revision`, increased by every change. Every result includes it.
 - Objects, connectors and discussions have stable IDs. The host creates IDs for new items; an ID is never reused after removal.
 - Within one call, new items can refer to each other by a `ref` the agent chooses. The result maps each `ref` to its new ID.
-- Write tools take `basedOn`: the board revision the agent last read. A change to a field that someone else changed after `basedOn` rejects the whole call with `stale`. Read again, then retry. Fields nobody changed are safe to write even when the board moved on.
-- Every call is atomic: all of its changes are applied, or none are.
+- Write tools take `basedOn`, the board revision the agent read. A proposal conflicts if its field changed after that revision, its target was removed or restored since that read, or an explicit precondition no longer matches. Geometry and style each have one revision for the entire field.
+- Safe independent fields can apply in the same call. A partial response is HTTP 200 with `outcome: "partial"` and `conflicts`. Structural commands (such as deletion and connector cleanup) are checked as a unit. Attachments keep the source and image map together. The host commits accepted effects and conflict records in one save.
+- When every change is blocked, HTTP 409 `stale` includes `outcome: "conflicted"`, `revision` and `conflicts` in `error.details`. That revision records the attempt even when the board objects stay as they were. A retry with the original request ID returns the original outcome. Read again and use a new request ID to submit a revised proposal.
 
 Unknown fields already on the board are kept when an agent updates an object.
 
@@ -246,7 +247,7 @@ Every error has the same shape:
 | `unknown_tool` | 404 | No tool with that name | |
 | `invalid_arguments` | 400 | Input does not match the tool's schema | `path`, the failing argument |
 | `not_found` | 404 | IDs or refs that are not on the board | `ids`, and `removedAt` with each removed ID's revision |
-| `stale` | 409 | A field changed after `basedOn` | `conflicts`: `{ id, field, basedOn, changedAt, current }` per field |
+| `stale` | 409 | All proposed changes were blocked by revision conflicts | `revision`, `outcome`, and `conflicts`: `{ id, field, basedOn, changedAt, current, proposed, reason }` per conflict. Raw commands may also include the explicit `expected` precondition. |
 | `stale_cursor` | 409 | The board changed since the cursor was issued | |
 | `invalid_change` | 422 | The change breaks a board rule, such as a parent cycle or a non-empty container removed | `id` |
 | `path_refused` | 403 | The path is outside the project folder or inside `.frames` | `path` |

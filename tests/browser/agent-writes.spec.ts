@@ -4,7 +4,88 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { cleanup, project, repository, startHost } from '../helpers';
-import { board, node } from './canvas';
+import { board, menuItem, node, saved } from './canvas';
+
+test('late public tool writes preserve newer browser work and replay their conflicts after restart', async ({ page: first, browser }) => {
+  const folder = await project('Late agent ');
+  let host = await startHost(folder);
+  const second = await browser.newPage();
+  try {
+    const secret = (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
+    async function call(requestId: string, tool: string, args: object) {
+      const response = await fetch(host.url + 'api/agent/call', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}`, 'X-Frames-Agent': 'Delayed planner' },
+        body: JSON.stringify({ requestId, tool, arguments: args }),
+      });
+      return { status: response.status, body: await response.json() };
+    }
+    const seed = await call('seed', 'add_objects', { basedOn: 0, objects: [
+      { ref: 'shared', type: 'note', text: 'Before', x: 40, y: 40 },
+      { ref: 'removed', type: 'note', text: 'Remove me', x: 400, y: 40 },
+      { ref: 'other', type: 'note', text: 'Other task', x: 740, y: 40 },
+    ] });
+    expect(seed.status).toBe(200);
+    const { shared, removed, other } = seed.body.created;
+    const read = await call('read', 'read_objects', { ids: [shared, removed] });
+    const proposal = { basedOn: read.body.revision, taskId: 'delayed-task', objects: [
+      { id: shared, text: 'Late draft', x: 160 }, { id: removed, text: 'Late deleted draft' },
+    ] };
+    const text = (page: typeof first, id: string) => node(page, id).getByRole('textbox', { name: 'Note text' });
+    await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    await node(first, shared).dblclick();
+    await text(first, shared).fill('Newer human text');
+    await first.keyboard.press('Escape');
+    await saved(first);
+    await expect(text(second, shared)).toHaveValue('Newer human text');
+    await menuItem(second, node(second, removed), 'Delete');
+    await saved(second);
+    await expect(node(first, removed)).toHaveCount(0);
+
+    const late = await call('late', 'update_objects', proposal);
+    expect(late.status).toBe(200);
+    expect(late.body).toMatchObject({ outcome: 'partial', revision: 4, conflicts: [
+      { id: shared, field: 'text', basedOn: 1, changedAt: 2, current: 'Newer human text', proposed: 'Late draft' },
+      { id: removed, field: 'text', basedOn: 1, changedAt: 3, current: null, proposed: 'Late deleted draft' },
+    ] });
+    for (const page of [first, second]) {
+      await expect(text(page, shared)).toHaveValue('Newer human text');
+      await expect(node(page, shared)).toHaveCSS('transform', /, 160, /);
+      await expect(node(page, removed)).toHaveCount(0);
+    }
+    const unrelated = await call('other-task', 'update_objects', {
+      basedOn: proposal.basedOn, taskId: 'other-task', objects: [{ id: other, text: 'Other task continued' }],
+    });
+    expect(unrelated.status).toBe(200);
+    await expect(text(second, other)).toHaveValue('Other task continued');
+    await node(second, other).dblclick();
+    await text(second, other).fill('Human work continued');
+    await second.keyboard.press('Escape');
+    await saved(second);
+    await expect(text(first, other)).toHaveValue('Human work continued');
+    const lastRevision = (await board(first, host.url)).revision;
+
+    await host.stop();
+    host = await startHost(folder);
+    await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    expect(await call('late', 'update_objects', proposal)).toEqual(late);
+    for (const page of [first, second]) {
+      await expect(text(page, shared)).toHaveValue('Newer human text');
+      await expect(text(page, other)).toHaveValue('Human work continued');
+      await expect(node(page, removed)).toHaveCount(0);
+      const reopened = await board(page, host.url);
+      expect(reopened.revision).toBe(lastRevision);
+      const attempts = reopened.history.filter(entry => entry.id === 'late');
+      expect(attempts).toHaveLength(1);
+      expect(attempts[0]).toMatchObject({ taskId: 'delayed-task', revision: 4, basedOn: 1, conflicts: late.body.conflicts });
+      expect(reopened.participants[attempts[0].actorId]).toMatchObject({ name: 'Delayed planner', kind: 'agent' });
+    }
+  } finally {
+    await second.close();
+    await host.stop();
+    await cleanup(folder);
+  }
+});
 
 test('a standalone HTTP client publishes an attributed diagram and Markdown document', async ({ page }) => {
   const folder = await project('Standalone agent ');
@@ -32,7 +113,8 @@ test('a standalone HTTP client publishes an attributed diagram and Markdown docu
     expect(saved.history.map(entry => [entry.id, entry.actorId, entry.taskId, entry.revision])).toEqual([
       [requestIds.diagram, participantId, taskId, initial.revision + 1],
       [requestIds.update, participantId, taskId, initial.revision + 2],
-      [requestIds.document, participantId, taskId, initial.revision + 3],
+      [taskId + ':stale', participantId, taskId, initial.revision + 3],
+      [requestIds.document, participantId, taskId, initial.revision + 4],
     ]);
   } finally {
     await host?.stop();

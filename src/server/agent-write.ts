@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, valueAt, versionOf, type Actor, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
+import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
 import { invalid, measure, missing, newObject, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
 import { attachAsset } from './agent-asset.ts';
 import type { ProjectStore } from './store.ts';
@@ -58,7 +58,6 @@ export const writeTools = {
 };
 
 type ToolName = keyof typeof writeTools;
-type Conflict = { id: string; field: string; basedOn: number; changedAt: number; current: unknown };
 type EdgeInput = { from?: string; to?: string; label?: string; arrow?: Connection['style']['arrow']; fromSide?: Handle; toSide?: Handle; stroke?: string };
 function validate(schema: Schema, value: unknown, path: string) {
   if (schema.anyOf) {
@@ -117,14 +116,28 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
     const args = input as Record<string, unknown>;
     const basedOn = args.basedOn as number;
     if (basedOn > board.revision) invalid('basedOn', 'basedOn is newer than the board.');
-    const plan = await planWrite(name, args, board, store);
-    if (!plan.commands.length) invalid('arguments', 'Send at least one change.');
+    const plan = await planWrite(name, args, board, store).catch(error => {
+      // A planner may need an existing object to construct the structural commands.
+      const key = error instanceof WriteError && error.code === 'not_found' ? (error.details?.ids as string[] | undefined)?.[0] : undefined;
+      const removedAt = key && Object.hasOwn(board.tombstones, key) ? board.tombstones[key] : 0;
+      if (!key || removedAt <= basedOn) throw error;
+      const conflict: AgentConflict = { id: key, field: 'object', basedOn, changedAt: removedAt,
+        current: null, proposed: argumentsForReceipt, reason: 'removed' };
+      return { commands: [], conflicts: [conflict], result: undefined };
+    });
+    const planningConflicts = 'conflicts' in plan ? plan.conflicts : [];
+    if (!plan.commands.length && !planningConflicts.length) invalid('arguments', 'Send at least one change.');
     if (plan.commands.length > writeLimit) throw new WriteError(413, 'too_large', 'Too many changes in the call.', { limit: writeLimit });
-    checkRevision(board, basedOn, plan.commands);
-    const result = { revision: board.revision + 1, ...plan.result };
+    const { commands, conflicts } = partitionChanges(board, basedOn, plan.commands, name);
+    conflicts.push(...planningConflicts);
+    const result = {
+      revision: board.revision + 1,
+      ...(commands.length ? plan.result : {}),
+      ...(conflicts.length ? { outcome: commands.length ? 'partial' : 'conflicted', conflicts } : {}),
+    };
     return {
-      result, receipt: { fingerprint, result }, profile: profileFor(board),
-      request: { id: requestId, taskId, commands: plan.commands },
+      result, agentChange: { basedOn, ...(conflicts.length ? { conflicts } : {}), agentReceipt: { fingerprint, result } },
+      profile: profileFor(board), request: { id: requestId, taskId, commands },
     };
   });
 }
@@ -139,37 +152,94 @@ async function planWrite(name: ToolName, args: Record<string, unknown>, board: B
   }
 }
 
-function checkRevision(board: Board, basedOn: number, commands: Command[]) {
-  const conflicts = new Map<string, Conflict>();
-  function check(id: string, field: string, changedAt: number, current: unknown, expected = changedAt) {
-    if (expected !== changedAt || changedAt > basedOn) {
-      conflicts.set(id + ':' + field, { id, field, basedOn, changedAt, current });
+function partitionChanges(board: Board, basedOn: number, commands: Command[], tool: ToolName) {
+  const objects = new Map(board.objects.map(item => [item.id, item]));
+  const connectors = new Map(board.connections.map(item => [item.id, item]));
+  const created = new Set(commands.flatMap(command => command.type === 'create' ? [command.object?.id] : []));
+  const removed = new Set(commands.flatMap(command => command.type === 'delete' ? [command.objectId] : command.type === 'disconnect' ? [command.connectionId] : []));
+  const reparented = new Set(commands.flatMap(command => command.type === 'set' && command.field === 'parent' ? [command.objectId] : []));
+  const conflicts: AgentConflict[] = [];
+  const blocked = new Set<string>();
+  function group(command: Command) {
+    // Keep document source and image maps, and structure and its dependent commands, together.
+    if (tool === 'attach_asset') return 'attachment';
+    if (command.type === 'set' && !removed.has(command.objectId) && command.field !== 'parent' &&
+        !(command.field === 'geometry' && reparented.has(command.objectId))) return JSON.stringify([command.objectId, command.field]);
+    if (command.type === 'set-connection' && !removed.has(command.connectionId) && command.field !== 'ends') return JSON.stringify([command.connectionId, command.field]);
+    return 'structure';
+  }
+  function add(id: string, field: string, changedAt: number, current: unknown, proposed: unknown,
+    reason: AgentConflict['reason'], expected?: number) {
+    conflicts.push({ id, field, basedOn, changedAt, current: current ?? null, proposed, reason,
+      ...(tool === 'apply_changes' && expected !== undefined ? { expected } : {}) });
+  }
+  function checkTarget<T extends BoardObject | Connection>(target: T | undefined, id: string, field: string,
+    command: { expected: number; incarnation: number }, proposed: unknown, value: (item: T) => [number, unknown]) {
+    if (typeof id !== 'string' || !idPattern.test(id) || !Number.isSafeInteger(command.expected) || command.expected < 0 ||
+        !Number.isSafeInteger(command.incarnation) || command.incarnation < 0) invalid('commands', 'Send a target ID, expected revision and incarnation.');
+    if (!target) {
+      const removedAt = Object.hasOwn(board.tombstones, id) ? board.tombstones[id] : 0;
+      if (removedAt <= basedOn && removedAt <= command.expected) missing(board, id);
+      add(id, field, removedAt, null, proposed, 'removed', command.expected);
+      return;
     }
+    const [changedAt, current] = value(target);
+    if (command.incarnation !== target.incarnation || target.incarnation > basedOn) {
+      add(id, field, target.incarnation, current, proposed, 'incarnation', command.incarnation);
+    } else if (command.expected !== changedAt || changedAt > basedOn) {
+      add(id, field, changedAt, current, proposed, 'changed', command.expected);
+    }
+  }
+  function checkReference(id: unknown, field: string, proposed: unknown) {
+    if (typeof id !== 'string' || created.has(id)) return;
+    const target = objects.get(id);
+    const removedAt = Object.hasOwn(board.tombstones, id) ? board.tombstones[id] : 0;
+    if (target && target.incarnation > basedOn) add(id, field, target.incarnation, target, proposed, 'incarnation');
+    else if (!target && removedAt > basedOn) add(id, field, removedAt, null, proposed, 'removed');
   }
   for (const command of commands) {
+    const previous = conflicts.length;
     switch (command.type) {
       case 'set':
-      case 'delete': {
-        const item = board.objects.find(object => object.id === command.objectId);
-        if (!item) missing(board, command.objectId);
-        if (command.type === 'delete') check(item.id, 'object', item.revision, item, command.expected);
-        else if (OBJECT_FIELDS.includes(command.field)) check(item.id, command.field, versionOf(item, command.field), valueAt(item, command.field), command.expected);
-        check(item.id, 'incarnation', item.incarnation, item.incarnation, command.incarnation);
+        if (!OBJECT_FIELDS.includes(command.field) || command.value === undefined) invalid('commands', 'Send a supported object field and value.');
+        checkTarget(objects.get(command.objectId), command.objectId, command.field, command, command.value,
+          item => [versionOf(item, command.field), valueAt(item, command.field)]);
+        if (command.field === 'parent' && conflicts.length === previous) checkReference(command.value, 'parent', command.value);
+        break;
+      case 'delete':
+        checkTarget(objects.get(command.objectId), command.objectId, 'object', command, null, item => [item.revision, item]);
+        break;
+      case 'set-connection': {
+        if (!CONNECTION_FIELDS.includes(command.field) || command.value === undefined) invalid('commands', 'Send a supported connector field and value.');
+        checkTarget(connectors.get(command.connectionId), command.connectionId, command.field, command, command.value,
+          item => [item.versions[command.field], item[command.field]]);
+        if (command.field === 'ends' && conflicts.length === previous) {
+          const ends = command.value as Partial<Connection['ends']> | null;
+          checkReference(ends?.source?.objectId, 'ends', command.value);
+          checkReference(ends?.target?.objectId, 'ends', command.value);
+        }
         break;
       }
-      case 'set-connection':
-      case 'disconnect': {
-        const item = board.connections.find(connection => connection.id === command.connectionId);
-        if (!item) missing(board, command.connectionId);
-        if (command.type === 'disconnect') check(item.id, 'connector', item.revision, item, command.expected);
-        else if (CONNECTION_FIELDS.includes(command.field)) check(item.id, command.field, item.versions[command.field], item[command.field], command.expected);
-        check(item.id, 'incarnation', item.incarnation, item.incarnation, command.incarnation);
+      case 'disconnect':
+        checkTarget(connectors.get(command.connectionId), command.connectionId, 'connector', command, null, item => [item.revision, item]);
         break;
-      }
-      case 'order': check(board.id, 'order', board.orderRevision, board.order, command.expected); break;
+      case 'order':
+        if (!Array.isArray(command.order) || !Number.isSafeInteger(command.expected) || command.expected < 0) invalid('commands', 'Send an order and its expected revision.');
+        if (command.expected !== board.orderRevision || board.orderRevision > basedOn) {
+          add(board.id, 'order', board.orderRevision, board.order, command.order, 'changed', command.expected);
+        }
+        break;
+      case 'create':
+        checkReference(command.object?.parent, 'parent', command.object);
+        break;
+      case 'connect':
+        checkReference(command.connection?.ends?.source?.objectId, 'ends', command.connection);
+        checkReference(command.connection?.ends?.target?.objectId, 'ends', command.connection);
+        break;
     }
+    if (conflicts.length > previous) blocked.add(group(command));
   }
-  if (conflicts.size) throw new WriteError(409, 'stale', 'The board has newer changes. Read it again before retrying.', { conflicts: [...conflicts.values()] });
+  return { commands: commands.filter(command => !blocked.has(group(command))), conflicts };
 }
 
 function facing(from: Geometry, to: Geometry): [Handle, Handle] {
@@ -287,41 +357,45 @@ function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosi
   return createObjects(board, positioned, edges, frame);
 }
 
-type UpdateInput = { objects: (ObjectInput & { id: string })[]; connectors?: (EdgeInput & { id: string })[]; remove?: string[] };
-function updateObjects(board: Board, { objects, connectors = [], remove = [] }: UpdateInput): WritePlan {
+type UpdateInput = { basedOn: number; objects: (ObjectInput & { id: string })[]; connectors?: (EdgeInput & { id: string })[]; remove?: string[] };
+function updateObjects(board: Board, { basedOn, objects, connectors = [], remove = [] }: UpdateInput): WritePlan {
   const commands: Command[] = [];
   const removed = new Set(remove);
   const objectById = new Map(board.objects.map(item => [item.id, item]));
   const connectionById = new Map(board.connections.map(item => [item.id, item]));
   const updatedEnds = new Map<string, Connection['ends']>();
+  const removedSinceRead = (id: string) => Object.hasOwn(board.tombstones, id) && board.tombstones[id] > basedOn;
   for (const { id, type, text, shape, style, parent, ...geometry } of objects) {
     const item = objectById.get(id);
-    if (!item) missing(board, id);
     if (removed.has(id)) invalid('objects', 'An object cannot be updated and removed in one call.');
-    if (type !== undefined && type !== item.type) invalid('type', 'An existing object keeps its type.');
-    if (parent && !objectById.has(parent)) missing(board, parent);
+    if (!item && !removedSinceRead(id)) missing(board, id);
+    if (item && type !== undefined && type !== item.type) invalid('type', 'An existing object keeps its type.');
+    if (parent && !objectById.has(parent) && !removedSinceRead(parent)) missing(board, parent);
     for (const [field, value] of Object.entries({ text, shape, style, parent, geometry: Object.keys(geometry).length ? geometry : undefined })) {
-      if (value !== undefined) commands.push({ type: 'set', objectId: id, field: field as Field, value, expected: versionOf(item, field as Field), incarnation: item.incarnation });
+      if (value !== undefined) commands.push({ type: 'set', objectId: id, field: field as Field, value, expected: item ? versionOf(item, field as Field) : basedOn, incarnation: item?.incarnation ?? 0 });
     }
   }
   for (const { id, label, stroke, arrow, from, to, fromSide, toSide } of connectors) {
     const item = connectionById.get(id);
-    if (!item) missing(board, id);
+    if (!item && !removedSinceRead(id)) missing(board, id);
     if (removed.has(id)) invalid('connectors', 'A connector cannot be updated and removed in one call.');
-    const ends: Partial<Connection['ends']> = {};
-    if (from !== undefined || fromSide !== undefined) ends.source = { ...item.ends.source, objectId: from ?? item.ends.source.objectId, handle: fromSide ?? item.ends.source.handle };
-    if (to !== undefined || toSide !== undefined) ends.target = { ...item.ends.target, objectId: to ?? item.ends.target.objectId, handle: toSide ?? item.ends.target.handle };
-    for (const endpoint of [ends.source, ends.target]) if (endpoint && !objectById.has(endpoint.objectId)) missing(board, endpoint.objectId);
-    updatedEnds.set(id, { ...item.ends, ...ends });
+    const ends: { source?: Partial<Connection['ends']['source']>; target?: Partial<Connection['ends']['target']> } = {};
+    if (from !== undefined || fromSide !== undefined) ends.source = { ...item?.ends.source, objectId: from ?? item?.ends.source.objectId, handle: fromSide ?? item?.ends.source.handle };
+    if (to !== undefined || toSide !== undefined) ends.target = { ...item?.ends.target, objectId: to ?? item?.ends.target.objectId, handle: toSide ?? item?.ends.target.handle };
+    for (const endpoint of [ends.source, ends.target]) if (endpoint?.objectId && !objectById.has(endpoint.objectId) && !removedSinceRead(endpoint.objectId)) missing(board, endpoint.objectId);
+    if (item) updatedEnds.set(id, { source: { ...item.ends.source, ...ends.source }, target: { ...item.ends.target, ...ends.target } });
     const style = { ...(stroke === undefined ? {} : { stroke }), ...(arrow === undefined ? {} : { arrow }) };
     for (const field of ['label', 'style', 'ends'] as const) {
       const value = { label, style, ends }[field];
       if (value !== undefined && (typeof value === 'string' || Object.keys(value).length)) {
-        commands.push({ type: 'set-connection', connectionId: id, field, value, expected: item.versions[field], incarnation: item.incarnation });
+        commands.push({ type: 'set-connection', connectionId: id, field, value, expected: item?.versions[field] ?? basedOn, incarnation: item?.incarnation ?? 0 });
       }
     }
   }
-  for (const key of removed) if (!objectById.has(key) && !connectionById.has(key)) missing(board, key);
+  for (const key of removed) if (!objectById.has(key) && !connectionById.has(key)) {
+    if (!removedSinceRead(key)) missing(board, key);
+    commands.push({ type: 'delete', objectId: key, expected: basedOn, incarnation: 0 });
+  }
   for (const item of board.connections) {
     const ends = updatedEnds.get(item.id) ?? item.ends;
     if ([item.id, ends.source.objectId, ends.target.objectId].some(id => removed.has(id))) {

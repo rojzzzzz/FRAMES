@@ -67,11 +67,13 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   if (call.tool === 'search_board') return searchBoard(store, board, call.arguments);
 
   try {
-    return success(await writeAgentTool(store, participantId, current => {
+    const result = await writeAgentTool(store, participantId, current => {
       const known = current.participants[participantId];
       const collision = nameProblem(current, participantId, name);
       return { name: known?.name ?? (collision ? name.slice(0, 32) + ' (agent)' : name), kind: 'agent' };
-    }, call.requestId, call.tool, call.arguments, call.taskId));
+    }, call.requestId, call.tool, call.arguments, call.taskId);
+    if (result.outcome === 'conflicted') return failure(409, 'stale', 'The board has newer changes. Read it again before retrying.', result);
+    return success(result);
   } catch (error) {
     if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);
     if (!(error instanceof BoardError)) throw error;

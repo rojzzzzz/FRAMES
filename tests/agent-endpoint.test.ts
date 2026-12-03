@@ -394,30 +394,64 @@ it('adds referenced objects and safely merges updates against browser changes', 
   expect(browser.status).toBe(200);
 
   const stale = await writeTool(board, 'update_objects', {
-    basedOn: 2, objects: [{ id: note, text: 'Do not save' }, { id: 'extension', text: 'Old draft' }],
+    basedOn: 2, objects: [{ id: note, text: 'Independent edit' }, { id: 'extension', text: 'Old draft' }],
   });
-  expect(stale.body.error).toMatchObject({ code: 'stale', details: { conflicts: [
-    { id: 'extension', field: 'text', basedOn: 2, changedAt: 3, current: 'Human edit' },
-  ] } });
-  const raw = await writeTool(board, 'apply_changes', { basedOn: 2, commands: [
-    { type: 'set', objectId: 'extension', field: 'text', expected: 3, incarnation: 2, value: 'Still stale' },
+  expect(stale.status).toBe(200);
+  expect(stale.body).toMatchObject({ outcome: 'partial', conflicts: [
+    { id: 'extension', field: 'text', basedOn: 2, changedAt: 3, current: 'Human edit', proposed: 'Old draft' },
   ] });
+  const rawArguments = { basedOn: 2, commands: [
+    { type: 'set', objectId: 'extension', field: 'text', expected: 3, incarnation: 2, value: 'Still stale' },
+  ] };
+  const rawId = crypto.randomUUID();
+  const raw = await writeTool(board, 'apply_changes', rawArguments, rawId);
   expect(raw.status).toBe(409);
+  expect(raw.body.error).toMatchObject({ code: 'stale', details: { outcome: 'conflicted', revision: 5 } });
+  expect(await writeTool(board, 'apply_changes', rawArguments, rawId)).toEqual(raw);
 
   const read = await readTool(board, 'read_objects', { ids: [note] });
-  expect(read.body.items[0]).toMatchObject({ content: { text: '' }, parent: group });
-  const invalidRemoval = await writeTool(board, 'update_objects', { basedOn: 3, objects: [], remove: [group] });
+  expect(read.body.items[0]).toMatchObject({ content: { text: 'Independent edit' }, parent: group });
+  const invalidRemoval = await writeTool(board, 'update_objects', { basedOn: 5, objects: [], remove: [group] });
   expect(invalidRemoval.body.error.code).toBe('invalid_change');
   const accepted = await writeTool(board, 'update_objects', {
-    basedOn: 2, objects: [{ id: 'extension', style: { color: '#123456' }, x: 500 }], remove: [group, note],
+    basedOn: 5, objects: [{ id: 'extension', style: { color: '#123456' }, x: 500 }], remove: [group, note],
   });
-  expect(accepted).toEqual({ status: 200, body: { revision: 4 } });
+  expect(accepted).toEqual({ status: 200, body: { revision: 6 } });
   const current = await readTool(board, 'read_objects', { ids: ['extension'] });
   expect(current.body.items[0]).toMatchObject({
     extra: { retained: true }, content: { text: 'Human edit' }, style: { extra: 'paint', color: '#123456' }, geometry: { x: 500 },
   });
   const removed = await readTool(board, 'read_objects', { ids: [group, note, added.body.connectors[0]] });
   expect(removed.body.error.code).toBe('not_found');
+});
+
+it('keeps a connector with its object when a delayed removal conflicts', async () => {
+  const board = await openBoard();
+  const added = await writeTool(board, 'add_objects', { basedOn: 0, objects: [
+    { ref: 'a', type: 'note', x: 0, y: 0 }, { ref: 'b', type: 'note', x: 300, y: 0 },
+  ], connectors: [{ from: 'a', to: 'b' }] });
+  expect(added.status).toBe(200);
+  const { a, b } = added.body.created;
+  const connector = added.body.connectors[0];
+  const human = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'human-edit', commands: [{
+      type: 'set', objectId: a, field: 'text', expected: 1, incarnation: 1, value: 'Keep this note',
+    }] }),
+  });
+  expect(human.status).toBe(200);
+
+  const late = await writeTool(board, 'update_objects', {
+    basedOn: 1, objects: [{ id: b, text: 'Independent text' }], remove: [a],
+  });
+  expect(late).toMatchObject({ status: 200, body: { outcome: 'partial', conflicts: [
+    { id: a, field: 'object', changedAt: 2, current: { content: { text: 'Keep this note' } }, proposed: null },
+  ] } });
+  const current = await readTool(board, 'read_objects', { ids: [a, b, connector] });
+  expect(current.status).toBe(200);
+  expect(current.body.items).toMatchObject([
+    { id: a, content: { text: 'Keep this note' } }, { id: b, content: { text: 'Independent text' } }, { id: connector },
+  ]);
 });
 
 it('refuses paths outside the project and paths into its state, including junctions', async () => {
