@@ -111,9 +111,17 @@ export type Effect = {
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number;
   [key: string]: unknown;
 };
-export type HistoryEntry = {
+export type AgentConflict = {
+  id: string; field: string; basedOn: number; changedAt: number; current: unknown; proposed: unknown;
+  reason: 'changed' | 'removed' | 'incarnation'; expected?: number;
+};
+export type AgentChange = {
+  basedOn: number; conflicts?: AgentConflict[];
+  agentReceipt: { fingerprint: string; result: Record<string, unknown> };
+};
+export type HistoryEntry = Partial<AgentChange> & {
   id: string; revision: number; actorId: string; timestamp: string; kind: 'change';
-  effects: Effect[]; taskId?: string; agentReceipt?: { fingerprint: string; result: Record<string, unknown> }; [key: string]: unknown;
+  effects: Effect[]; taskId?: string; [key: string]: unknown;
 };
 export type Board = {
   format: 'frames-board'; version: 1; id: string; title: string;
@@ -324,6 +332,16 @@ export function parseBoard(source: string): Board {
   for (const [index, entry] of board.history.entries()) {
     if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !board.participants[entry.actorId] || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
     receipts.add(entry.id);
+    if (entry.basedOn !== undefined && (!revision(entry.basedOn) || entry.basedOn >= entry.revision ||
+        board.participants[entry.actorId].kind !== 'agent' || !record(entry.agentReceipt) ||
+        typeof entry.agentReceipt.fingerprint !== 'string' || !record(entry.agentReceipt.result))) throw new BoardError('Invalid agent history receipt.');
+    if (entry.conflicts !== undefined && (!revision(entry.basedOn) || !Array.isArray(entry.conflicts) ||
+        !entry.conflicts.length || !entry.conflicts.every(conflict => record(conflict) && id(conflict.id) &&
+          typeof conflict.field === 'string' && conflict.basedOn === entry.basedOn &&
+          revision(conflict.changedAt) && conflict.changedAt < entry.revision &&
+          ['changed', 'removed', 'incarnation'].includes(conflict.reason) &&
+          Object.hasOwn(conflict, 'current') && Object.hasOwn(conflict, 'proposed') &&
+          (conflict.expected === undefined || revision(conflict.expected))))) throw new BoardError('Invalid agent history conflict.');
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
       if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'participant'].includes(effect.target) || (effect.target === 'participant' && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message'].includes(effect.target) && !id(effect.discussionId)) || (effect.target === 'message' && !id(effect.messageId)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
@@ -366,8 +384,8 @@ export function setLocal(object: BoardObject, field: Field, value: unknown): Boa
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
-export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString()): Board {
-  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
+export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString(), agentChange?: AgentChange): Board {
+  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined && !agentChange?.conflicts?.length) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
   const receipt = board.history.find(e => e.id === request.id);
   if (receipt) {
     if (receipt.actorId !== actorId) throw new BoardError('This save belongs to a different participant.', 409);
@@ -377,6 +395,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (request.commands.length || (request.expectedRevision ?? request.revert) !== board.revision || !Number.isInteger(request.revert) || request.revert < 1 || request.revert > board.revision) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
     const original = board.history[request.revert - 1], pending: HistoryEntry[] = [];
     for (const entry of board.history.slice(request.revert)) {
+      if (entry.conflicts?.length && !entry.effects.length) continue;
       if (entry.actorId !== actorId) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
       if (pending.length && entry.reverts === pending.at(-1)!.revision) pending.pop(); else pending.push(entry);
     }
@@ -512,7 +531,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (touched.has(target)) throw new BoardError('A change contains duplicate object fields.'); touched.add(target);
   }
   const next = clone(board), revision = board.revision + 1;
-  const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
+  const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...agentChange, ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
   function order(order: string[]) {
     entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
     next.order = clone(order); next.orderRevision = revision;

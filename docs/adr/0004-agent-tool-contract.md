@@ -48,7 +48,7 @@ Each agent appears on the board as its own participant of kind `agent`, named by
 
 Agents use a few tools that match what they want to do: read the board, create a diagram in one step, add or update objects, attach a file. Host-generated IDs, references between new items and sensible defaults keep calls short. `apply_changes` takes board commands directly for anything those tools do not cover.
 
-Each call is one atomic board change: all of it is applied or none of it is. A write carries the board revision the agent read (`basedOn`). A field changed by someone else after that revision rejects the call with the conflicting fields; it never overwrites newer work. Selective partial application and task undo stay with F14 and F15.
+Each call commits its result atomically. A write carries the board revision the agent read (`basedOn`). F14 applies safe independent fields and records stale proposals alongside the accepted effects. The tool result reports conflicts and is replayable by request ID after restart. F15 covers task undo.
 
 ## Consequences
 
@@ -62,4 +62,4 @@ Each call is one atomic board change: all of it is applied or none of it is. A w
 
 - Page sizes and caps are initial values in the reference; F16 measures and may change them.
 - Discussion and mention tools arrive with F16 (AG-07). Session runtimes and adapters for specific agent products are F11–F13.
-- Selective conflict handling and task undo are F14 and F15.
+- Task undo is F15.
