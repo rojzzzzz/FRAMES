@@ -142,10 +142,9 @@ export function DiscussionList({ board, name, onOpen, onClose }: { board: Board;
     <ul className="discussion-index">
       {origins.map(objectId => {
         const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
-        const count = messageCount(board, objectId);
         return <li key={objectId === null ? 'board' : 'object-' + objectId}><button onClick={() => onOpen(objectId)}>
           <span className="discussion-origin"><strong>{title}</strong></span>
-          {count > 0 && <span className="discussion-count">{removal ? 'Removed · ' : ''}{count}</span>}
+          {objectId !== null && <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId)}</span>}
         </button></li>;
       })}
     </ul>
