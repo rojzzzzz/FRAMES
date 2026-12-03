@@ -18,7 +18,7 @@ export function object(id: string = crypto.randomUUID(), type = 'note'): NewObje
   return { id, type, content: { text: 'Original · 日本語' }, geometry: { x: 100, y: 100, width: 240, height: 180, rotation: 0 }, style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } };
 }
 export async function startHost(folder: string, extra: string[] = [], entrypoint = join(repository, 'bin', 'frames.mjs')) {
-  const child = spawn(process.execPath, [entrypoint, '--no-open', ...extra], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [entrypoint, '--no-open', '--local', ...extra], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   return waitForHost(child, () => { child.kill('SIGTERM'); });
 }
 export async function waitForHost(child: ChildProcessByStdio<null, Readable, Readable>, terminate: () => void | Promise<void>) {

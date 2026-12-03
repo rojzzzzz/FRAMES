@@ -35,7 +35,7 @@ function authorizedAgent(header: string | undefined, secret: string | undefined)
   if (!secret || !header?.startsWith('Bearer ')) return false;
   return timingSafeEqual(createHash('sha256').update(header.slice(7)).digest(), createHash('sha256').update(secret).digest());
 }
-export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter) {
+export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter, sharing: { publicOrigin?: string } = {}) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution.
   const cookieName = `frames_${digest(store.boardId)}`;
   const tasks = adapter && new AgentSessions(store, adapter);
@@ -45,14 +45,17 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
     };
     try {
       const address = server.address();
-      const origin = address && typeof address === 'object' ? `http://127.0.0.1:${address.port}` : '';
-      if (`http://${request.headers.host}` !== origin) return reply(403, { error: 'Use the local FRAMES address shown in your terminal.' });
+      const localOrigin = address && typeof address === 'object' ? `http://127.0.0.1:${address.port}` : '';
+      const remote = Boolean(sharing.publicOrigin && request.headers.host === new URL(sharing.publicOrigin).host);
+      const origin = remote ? sharing.publicOrigin! : localOrigin;
+      if (!remote && `http://${request.headers.host}` !== localOrigin) return reply(403, { error: 'Use the FRAMES address shown in your terminal.' });
       const url = URL.parse(request.url ?? '/', origin);
       if (!url) return reply(404, { error: 'Not found.' });
       const token = request.headers.cookie?.split(';').map(cookie => cookie.trim())
         .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
       const participantId = token && browserToken.test(token) ? `browser-${digest(token)}` : undefined;
       if (url.pathname.startsWith('/api/agent/')) {
+        if (remote) return reply(403, { error: 'Agent tools are available only on the local address.' });
         if (!authorizedAgent(request.headers.authorization, agentSecret)) {
           return reply(401, { error: { code: 'unauthorized', message: 'Use the agent secret in .frames/agent-secret.' } });
         }
@@ -83,7 +86,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         }
         return reply(200, tasks.progress(url.searchParams.get('object') ?? ''));
       }
-      if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId });
+      if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
       if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId });
       if (url.pathname === '/api/board' && request.method === 'GET') {

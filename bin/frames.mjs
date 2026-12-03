@@ -30,15 +30,16 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error('FRAMES requires Node.js 24 LTS or newer. Install it, then run frames again.'); process.exitCode = 1;
 } else {
   try {
-    const args = process.argv.slice(2); let project = process.cwd(), noOpen = false, port = 0, hasProject = false;
+    const args = process.argv.slice(2); let project = process.cwd(), noOpen = false, port = 0, hasProject = false, share = true;
     if (args[0] === 'mcp') {
       await mcp(args.slice(1));
     } else if (args.includes('--help') || args.includes('-h')) {
-      console.log('frames [project-folder] [--port number] [--no-open]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.');
+      console.log('frames [project-folder] [--port number] [--no-open] [--local]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.\n--local starts without public sharing.');
     } else {
       for (let index = 0; index < args.length; index++) {
         const value = args[index];
         if (value === '--no-open') noOpen = true;
+        else if (value === '--local') share = false;
         else if (value === '--port') {
           const raw = args[++index]; port = Number(raw);
           if (!raw || !/^\d+$/.test(raw) || !Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port must be a number from 0 through 65535.');
@@ -46,8 +47,9 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
         else { if (hasProject) throw new Error('Choose one project folder. Quote paths that contain spaces.'); project = resolve(value); hasProject = true; }
       }
       const { launch } = await load('host');
-      const host = await launch(project, { noOpen, port });
+      const host = await launch(project, { noOpen, port, share });
       console.log(`FRAMES ${host.url}${host.reused ? ' (already running)' : ''}`);
+      if (host.publicUrl) console.log(`Share ${host.publicUrl}`);
       if (!host.reused) {
         const stop = () => { void host.stop().catch(error => { console.error(error.message); process.exitCode = 1; }); };
         process.once('SIGINT', stop); process.once('SIGTERM', stop);
