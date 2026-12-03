@@ -38,7 +38,7 @@ async function setup(adapters: Record<string, AgentAdapter>) {
       ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions } }
       : { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text, mentions } } }] };
     await store.change(request, author);
-    await sessions.mentioned(request, author);
+    await sessions.dispatchMentions(request, author);
     return messageId;
   };
   return { folder, store, sessions, id, say };
@@ -63,7 +63,7 @@ test('a guest mentioning a connected agent starts one task with the mention payl
     expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Claude Code answered.', authorId: id('Claude Code') });
 
     // Saving the same request again, a person-only mention, and the agent's own reply start nothing.
-    await sessions.mentioned({ id: 'save-1', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: ask, text: 'x', mentions: [] } } }] }, 'browser-guest');
+    await sessions.dispatchMentions({ id: 'save-1', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: ask, text: 'x', mentions: [] } } }] }, 'browser-guest');
     await say('@Host please check', [store.read().ownerId]);
     await sessions.idle();
     expect(runs).toHaveLength(1);

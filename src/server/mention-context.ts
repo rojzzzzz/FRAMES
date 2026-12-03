@@ -3,7 +3,7 @@ import { boardHint, capText, objectEntry, readObject } from './agent.ts';
 import type { ProjectStore } from './store.ts';
 
 type Entry = ReturnType<typeof objectEntry>;
-type Part = { items: unknown[]; omitted: Entry[]; truncated: boolean };
+type ContextPart = { items: unknown[]; omitted: Entry[]; truncated: boolean };
 
 /** Payload limits for a mention, measured in tests/mentions.test.ts against a large board. */
 export const MENTION_LIMITS = {
@@ -23,8 +23,8 @@ export const MENTION_LIMITS = {
 export type MentionPayload = {
   request: { id: string; taskId: string; discussionId: string; text: string; from: string; agent: string };
   origin: unknown;
-  selection: Part;
-  attachments: Part;
+  selection: ContextPart;
+  attachments: ContextPart;
   board: { title: string; revision: number; hint: string };
 };
 
@@ -43,20 +43,20 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
       from: board.participants[message.authorId]?.name ?? 'Someone', agent: input.agentName,
     },
-    origin: origin ? await artifact(store, board, origin) : { id: discussion.origin.objectId, type: discussion.origin.type, removed: true },
-    selection: await within(store, board, selected.filter(item => !artifacts.includes(item)), MENTION_LIMITS.selectionChars),
-    attachments: await attached(store, board, artifacts),
+    origin: origin ? await withCappedSource(store, board, origin) : { id: discussion.origin.objectId, type: discussion.origin.type, removed: true },
+    selection: await fitBudget(store, board, selected.filter(item => !artifacts.includes(item)), MENTION_LIMITS.selectionChars),
+    attachments: await attachmentsOf(store, board, artifacts),
     board: { title: board.title, revision: board.revision, hint: boardHint(board) },
   };
 }
 
 /** Bodies in order while their JSON fits `budget`; everything after the first that does not fit becomes an outline entry. */
-async function within(store: ProjectStore, board: Board, objects: BoardObject[], budget: number): Promise<Part> {
-  const part: Part = { items: [], omitted: [], truncated: false };
+async function fitBudget(store: ProjectStore, board: Board, objects: BoardObject[], budget: number): Promise<ContextPart> {
+  const part: ContextPart = { items: [], omitted: [], truncated: false };
   let used = 2;
   for (const object of objects) {
     if (!part.truncated) {
-      const item = await body(store, board, object);
+      const item = await readBody(store, board, object);
       const size = JSON.stringify(item).length + (part.items.length ? 1 : 0);
       if (used + size <= budget) { part.items.push(item); used += size; continue; }
       part.truncated = true;
@@ -66,20 +66,20 @@ async function within(store: ProjectStore, board: Board, objects: BoardObject[],
   return part;
 }
 
-async function attached(store: ProjectStore, board: Board, objects: BoardObject[]): Promise<Part> {
-  const items = await Promise.all(objects.slice(0, MENTION_LIMITS.attachments).map(object => artifact(store, board, object)));
+async function attachmentsOf(store: ProjectStore, board: Board, objects: BoardObject[]): Promise<ContextPart> {
+  const items = await Promise.all(objects.slice(0, MENTION_LIMITS.attachments).map(object => withCappedSource(store, board, object)));
   const omitted = objects.slice(MENTION_LIMITS.attachments).map(object => objectEntry(board, object));
   return { items, omitted, truncated: omitted.length > 0 };
 }
 
 /** An object's body with any document source capped at the attachment limit. */
-async function artifact(store: ProjectStore, board: Board, object: BoardObject) {
-  const item = await body(store, board, object) as Record<string, unknown>;
+async function withCappedSource(store: ProjectStore, board: Board, object: BoardObject) {
+  const item = await readBody(store, board, object) as Record<string, unknown>;
   if (typeof item.source !== 'string' || item.source.length <= MENTION_LIMITS.attachmentChars) return item;
   return { ...item, source: capText(item.source, MENTION_LIMITS.attachmentChars), truncated: true };
 }
 
-async function body(store: ProjectStore, board: Board, object: BoardObject) {
+async function readBody(store: ProjectStore, board: Board, object: BoardObject) {
   const result = await readObject(store, board, object);
   return 'item' in result ? result.item : { ...object, missingSource: true };
 }

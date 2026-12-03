@@ -73,4 +73,4 @@ All results are size-capped and paged. Reads include the revision so later edits
 
 ## Not covered
 
-The exact selection budget, hint cap and page sizes are set and measured in F16 against the capacity fixture (PRD scenario 15). Agent tools and the permission model stay as the PRD approved them.
+F16 set and measured the selection budget, attachment limits, hint cap and page sizes; [mentioning agents](../agent-tools.md#mentioning-agents) records them. Explicit attachments are the board documents and images among the selected objects. Agent tools and the permission model stay as the PRD approved them; [ADR 0004](0004-agent-tool-contract.md) records the one approval a mention run adds, for the board tools.

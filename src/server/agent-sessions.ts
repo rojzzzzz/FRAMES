@@ -78,7 +78,7 @@ export class AgentSessions {
    * Starts a task for each new message in a saved browser change that mentions a connected agent.
    * A message goes to the first connected agent it mentions; saving it again starts nothing.
    */
-  async mentioned(request: unknown, authorId: string): Promise<void> {
+  async dispatchMentions(request: unknown, authorId: string): Promise<void> {
     const names = this.adapter.agents ?? [];
     if (!names.length || !record(request) || !Array.isArray(request.commands)) return;
     const board = this.store.read();

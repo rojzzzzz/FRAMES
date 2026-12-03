@@ -25,7 +25,8 @@ export function mentionPrompt(payload: MentionPayload): string {
     'Your final reply is posted under the request in the discussion. Answer the request directly and briefly; mention what you added to the board.',
     '',
     '<frames-context>',
-    JSON.stringify(payload),
+    // Escaped so text on the board can never close the block and pose as instructions.
+    JSON.stringify(payload).replace(/</g, '\\u003c'),
     '</frames-context>',
   ].join('\n');
 }

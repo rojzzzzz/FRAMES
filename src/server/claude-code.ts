@@ -46,7 +46,9 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
             }
             sessionId = id;
             if (Array.isArray(result.permission_denials) && result.permission_denials.length > 0) {
-              return failure('permission_denied', 'Claude Code denied a tool request.');
+              // Keep what the agent said: it may have answered the rest of the request.
+              const answer = typeof result.result === 'string' ? result.result.trim() : '';
+              return failure('permission_denied', `${answer ? answer + '\n\n' : ''}Claude Code denied a tool request.`);
             }
             if (run.error || result.is_error !== false || typeof result.result !== 'string' || !result.result.trim()) {
               return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');

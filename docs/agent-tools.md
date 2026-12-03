@@ -341,12 +341,14 @@ of them. That object is the origin, and the others go with each message as its
 | Selection bodies (serialized JSON) | 16,000 characters |
 | Attachments per mention | 4 |
 | Source per attachment or document origin | 20,000 characters, with `truncated: true` |
-| Board hint | 240 characters |
-| Whole payload | 120,000 characters |
+| Board hint | 4 section names of up to 32 characters each, plus counts |
 
-On a 600-object board with 30 sections and a 100-object selection, each
-payload measured about 25,000 characters, and repeated mentions stayed the
-same size. Earlier turns, the rest of the board and project files are never
+Together these keep a payload under about 120,000 characters, and the hint
+under 240. Tests assert both bounds. On a 600-object board with 30 sections and a
+100-object selection, each payload measured about 25,000 characters, and
+repeated mentions stayed the same size. The board tool page sizes above stay
+as they are: with them, a single outline or search page of that board
+fits in one tool result. Earlier turns, the rest of the board and project files are never
 sent. The agent reads more with `board_outline`, `search_board` and
 `read_objects`, and reads project files with its own tools.
 

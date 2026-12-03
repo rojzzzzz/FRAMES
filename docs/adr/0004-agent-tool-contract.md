@@ -32,6 +32,10 @@ The tool definitions, validation and results live in the host. It serves them un
 
 Adding `frames mcp` to an agent's MCP configuration changes none of the agent's own tools, accounts or permissions. FRAMES does not edit agent configuration files.
 
+### Mention runs approve only the board tools (F16)
+
+When a collaborator mentions an enabled agent, the adapter adds `frames mcp` for that run only and approves its tools: Claude Code receives `--allowedTools mcp__frames`, and Codex receives `default_tools_approval_mode: "approve"` on the `frames` server in the thread config. A mention runs unattended, so without this the agent stops at its first board read with nobody to answer the prompt (verified live with Codex 0.172). These are FRAMES's own tools, which the agent did not have before, and they reach only the current board through the same checks as any agent client. This is not one of the agent's previously restricted operations (PRD: FRAMES "must not … auto-approve previously restricted operations"). Nothing else is approved: project file edits, shell commands and other tools keep the agent's own rules, and a request that needs their approval fails visibly.
+
 ### Local secret and agent identity
 
 On first start the host writes `.frames/agent-secret`, a random 256-bit value, readable only by the PC's user (an owner-only ACL on Windows, mode 0600 elsewhere). It also writes `.frames/.gitignore` so the secret and the host lock are never committed with the board's assets. The secret is never sent to browsers and is not part of the board or a portable archive.
@@ -60,6 +64,6 @@ Each call commits its result atomically. A write carries the board revision the 
 
 ## Not covered
 
-- Page sizes and caps are initial values in the reference; F16 measures and may change them.
+- F16 measured the page sizes and caps against a 600-object board and kept them; [mentioning agents](../agent-tools.md#mentioning-agents) records the mention payload limits.
 - Mentions arrive with F16 (AG-07): a saved `@Agent` message starts the task, and the adapter gives the agent `frames mcp` for that run (see [mentioning agents](../agent-tools.md#mentioning-agents)). Session runtimes and adapters for specific agent products are F11–F13.
 - Task undo is F15.
