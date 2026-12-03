@@ -1,0 +1,134 @@
+---
+name: FRAMES
+description: Visual identity and interface tokens for the FRAMES project board.
+colors:
+  brand-ink: "#0A0A0A"
+  brand-paper: "#FFFFFF"
+  brand-mint: "#88F4B3"
+  brand-lilac: "#A491F7"
+  canvas-light: "#F5F6F3"
+  canvas-dark: "#17181C"
+  surface-light: "#FFFFFF"
+  surface-dark: "#22242B"
+  ink-light: "#16171A"
+  ink-dark: "#F4F3F7"
+  muted-light: "#50545F"
+  muted-dark: "#B9BCC8"
+  divider-light: "#DADDD7"
+  divider-dark: "#3B3E48"
+  boundary-light: "#70776E"
+  boundary-dark: "#7E8492"
+  grid-light: "#CCD1C9"
+  grid-dark: "#383C45"
+  toolbar-light: "#16171A"
+  toolbar-dark: "#262830"
+  on-toolbar-light: "#FFFFFF"
+  on-toolbar-dark: "#F4F3F7"
+  action-hover-light: "#72E8A1"
+  action-hover-dark: "#A4F8C5"
+  action-active-light: "#5EDB8F"
+  action-active-dark: "#72E8A1"
+  focus-light: "#5233AA"
+  focus-dark: "#C4B5FF"
+  note-mint-light: "#D9F8E5"
+  note-mint-dark: "#253D32"
+  note-lilac-light: "#EBE4FF"
+  note-lilac-dark: "#352C50"
+  note-amber-light: "#FFF0C4"
+  note-amber-dark: "#41351E"
+  success-light: "#14633B"
+  success-dark: "#88F4B3"
+  success-surface-light: "#E6F7ED"
+  success-surface-dark: "#233A30"
+  warning-light: "#744C00"
+  warning-dark: "#FFD27C"
+  warning-surface-light: "#FFF1D5"
+  warning-surface-dark: "#3D321F"
+  danger-light: "#9D2738"
+  danger-dark: "#FFAFBA"
+  danger-surface-light: "#FCECEF"
+  danger-surface-dark: "#41262E"
+typography:
+  display:
+    fontFamily: "Archivo Black, Segoe UI, sans-serif"
+    fontSize: "48px"
+    fontWeight: 400
+    lineHeight: "52px"
+  section:
+    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: "26px"
+  interface:
+    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: "20px"
+  mono:
+    fontFamily: "Consolas, ui-monospace, monospace"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: "18px"
+rounded:
+  note: "2px"
+  section: "4px"
+  control: "6px"
+  toolbar: "12px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  2xl: "32px"
+  3xl: "48px"
+components:
+  button-primary:
+    backgroundColor: "{colors.brand-mint}"
+    textColor: "{colors.brand-ink}"
+    rounded: "{rounded.control}"
+---
+
+# FRAMES design
+
+## Overview
+
+The approved identity uses the Overlapping Sections logo. Two straight black frames offset diagonally echo sections on the board. Mint and lilac accents bring the color of board objects into the mark.
+
+Read this guide when designing FRAMES UI or branded assets. For UI work, locate the affected styles in [the client stylesheet](src/client/style.css) and apply these tokens within the requested scope. Preserve board behavior, saved object colors, and unrelated surfaces.
+
+## Colors
+
+- Use `canvas`, `surface`, `ink`, and `muted` from the active theme. Use `divider` for quiet separators, `boundary` for meaningful outlines and connectors, and `grid` for the board grid.
+- Use brand mint with brand ink for the primary action and the active toolbar tool. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
+- Use themed `focus` for keyboard focus and board selection. Use `focus-dark` for focus on the toolbar in either theme.
+- Use the themed note fills with the theme's `ink`. Use `success`, `warning`, and `danger` as status text and icon colors over their paired status surfaces. Keep the text label visible, such as **Saved**, **Unsaved**, or **Disconnected**.
+
+## Typography
+
+Use Archivo Black for brand headings. Use Segoe UI for section titles, controls, and board copy. Use Consolas for paths and technical values. The horizontal logo uses its original lettering.
+
+## Layout
+
+Use the spacing scale for new layouts and a quiet grid at 20 px intervals on the board. Keep the canvas visually dominant, with tools grouped by action. Size toolbar targets at 44 px where space allows.
+
+## Elevation & Depth
+
+Separate board objects and controls with solid fills and borders. Use the dark toolbar as a stable visual anchor in either theme.
+
+## Shapes
+
+Use the radius tokens for notes, sections, controls, and the toolbar. Show selected objects with a 2 px focus outline and square resize handles. Give keyboard focus a 3 px offset where space allows.
+
+For brand graphics, use the horizontal logo on white at widths of 160 px or more. Leave clear space equal to at least one quarter of the symbol height. Use straight, diagonally offset frames as the supporting motif. Reserve brush texture for the logo and brand graphics.
+
+## Components
+
+- **Board.** Use the themed canvas, a subtle grid, labeled sections, and flat note fills. Keep connectors legible where they cross section and canvas surfaces.
+- **Toolbar.** Use the themed toolbar fill with `on-toolbar` icons. Keep icon strokes consistent and retain the icon in the mint active state.
+- **Controls.** Keep default, hover, pressed, and keyboard-focus states visible. Use 120–160 ms transitions for feedback and honor `prefers-reduced-motion`.
+
+## Do's and Don'ts
+
+- Give controls concise action labels and use layout and grouping to explain the screen.
+- Verify changed UI in light and dark themes, including keyboard focus, selection, and status text. Check at least 4.5:1 for normal text and 3:1 for essential non-text indicators against adjacent colors. [WCAG text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [WCAG non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
