@@ -323,7 +323,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The object whose discussion is open, or the list of every discussion. */
-  const [discussionView, setDiscussionView] = useState<{ objectId: string; requestId?: string } | 'list' | null>(null);
+  // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
+  const [discussionView, setDiscussionView] = useState<{ objectId: string; requestId?: string; selection?: string[] } | 'list' | null>(null);
   const openDiscussion = useCallback((objectId: string, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
@@ -576,7 +577,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
           onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
-        {ids.length > 1 && <MenuItem onSelect={run(() => openDiscussion(origin))}>Discuss</MenuItem>}
+        {ids.length > 1 && <MenuItem onSelect={run(() => { setMenu(null); setDiscussionView({ objectId: origin, selection: ids.filter(id => id !== origin) }); })}>Discuss</MenuItem>}
         {ids.length > 1 && <MenuItem onSelect={run(() => { const id = editor.group(ids); if (id) choose([id]); else setNotice('Only objects in the same section or group can be grouped.'); })}>Group</MenuItem>}
         {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
       </>}
@@ -701,7 +702,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
-        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={text => editor.post(discussionView.objectId, text, live.filter(id => id !== discussionView.objectId))}
+        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={text => editor.post(discussionView.objectId, text, discussionView.selection ?? [])}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>

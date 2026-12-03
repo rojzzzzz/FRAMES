@@ -40,7 +40,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
               return result;
             }
             threadId = result.threadId;
-            return { status: 'completed', explanation: result.reply || 'Codex finished without a reply.' };
+            return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', 'Codex finished without a reply.');
           }
           if (!record(payload) || Object.keys(payload).length !== 1
             || typeof payload.scenario !== 'string' || !Object.hasOwn(prompts, payload.scenario)) {

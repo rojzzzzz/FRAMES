@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { AgentSessions, connectAgents, type AgentAdapter, type AgentOutcome } from '../src/server/agent-sessions';
 import type { MentionPayload } from '../src/server/mention-context';
 import { callAgentTool } from '../src/server/agent';
+import { mkdir, rm } from 'node:fs/promises';
 import { ProjectStore } from '../src/server/store';
 import { generatedObjectSources } from '../src/client/discussion';
 import { cleanup, object, project } from './helpers';
@@ -31,12 +32,12 @@ async function setup(adapters: Record<string, AgentAdapter>) {
   const id = (name: string) => Object.values(store.read().participants).find(actor => actor.name === name)!.id;
   let count = 0;
   /** A guest saves a message the way the browser does, then the host sees the saved change. */
-  const say = async (text: string, mentions: string[], author = 'browser-guest') => {
+  const say = async (text: string, mentions: string[], author = 'browser-guest', selection: string[] = []) => {
     const messageId = `message-${++count}`;
     const started = store.read().discussions.length > 0;
     const request = { id: `save-${count}`, commands: [started
-      ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions } }
-      : { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text, mentions } } }] };
+      ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions, selection } }
+      : { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text, mentions, selection } } }] };
     await store.change(request, author);
     await sessions.dispatchMentions(request, author);
     return messageId;
@@ -108,5 +109,21 @@ test('objects an agent writes for a mention through its own board tools link bac
     await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['completed']);
     const board = store.read(), findings = board.objects.find(item => item.content.text === 'Findings')!;
     expect(generatedObjectSources(board).get(findings.id)).toEqual({ objectId: 'origin', requestId: ask });
+  } finally { await store.idle(); await cleanup(folder); }
+});
+
+test('a mention whose board context cannot be read fails visibly in the discussion', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id, say } = await setup({ Codex: fakeAgent('Codex', runs) });
+  try {
+    const attached = await callAgentTool(store, 'Writer', { requestId: 'attach-notes', tool: 'attach_asset', arguments: { basedOn: store.revision, name: 'notes.md', text: '# Notes' } });
+    const doc = (attached.body as { objectId: string }).objectId;
+    // The document's file can no longer be read, so FRAMES cannot gather the context.
+    const file = store.registeredAsset(store.read().objects.find(item => item.id === doc)!.content.assetId as string)!.file;
+    await rm(file); await mkdir(file);
+    await say('@Codex summarize these notes', [id('Codex')], 'browser-guest', [doc]);
+    await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['failed']);
+    expect(runs).toHaveLength(0);
+    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ authorId: id('Codex'), text: expect.stringContaining('could not gather') });
   } finally { await store.idle(); await cleanup(folder); }
 });

@@ -118,3 +118,26 @@ test('a request cannot close the context block in the prompt, and a denial keeps
     expect(reply.text).toBe('Here is the summary. I could not save the file.\n\nClaude Code denied a tool request.');
   } finally { await cleanup(folder); }
 });
+
+test('a Codex mention that ends without a reply fails instead of completing', async () => {
+  const folder = await project('Codex silent ');
+  try {
+    const mock = join(folder, 'app-server.mjs');
+    await writeFile(mock, `
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start') send({ id, result: { thread: { id: 'dedicated' } } });
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    const { progress, reply } = await mention(folder, 'Codex', codexAgent(folder, process.execPath, [mock], boardTools));
+    expect(progress).toMatchObject({ status: 'failed', error: { code: 'runtime_error' } });
+    expect(reply.text).toBe('Codex finished without a reply.');
+  } finally { await cleanup(folder); }
+});

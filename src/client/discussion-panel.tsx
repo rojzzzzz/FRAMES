@@ -66,7 +66,7 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
     selectedRequest.current?.focus({ preventScroll: true });
   }, [requestId]);
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-    <header className="discussion-header">
+    <header className="discussion-header with-back">
       <button className="icon-button" aria-label="All discussions" onClick={onBack}>{backIcon}</button>
       <h2>{removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
