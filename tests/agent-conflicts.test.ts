@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
-import { compare, taskConflicts } from '../src/client/agent-conflicts';
+import { compare, pendingReviews, taskConflicts } from '../src/client/agent-conflicts';
 import { object } from './helpers';
 
 const human = { id: 'host-1', name: 'Host', kind: 'human' as const };
@@ -82,4 +82,13 @@ it('marks the words each side changes, and shows a partial geometry proposal aga
   const geometry = compare('geometry', { x: 320, y: 200, width: 280, height: 160, rotation: 0 }, { y: 240, width: 360 });
   expect(geometry.current.map(p => p.text).join('')).toBe('y 200  w 280');
   expect(geometry.proposed.filter(p => p.changed).map(p => p.text)).toEqual(['240', '360']);
+});
+
+it('points each object with an undecided change to the agent task that holds it', () => {
+  let board = conflicted();
+  expect(pendingReviews(board).size).toBe(0); // The task is not in a discussion, so nobody can open it.
+  board = applyRequest(board, { id: 'other', commands: [{ type: 'create', object: object('origin') }, { type: 'discuss', discussion: { id: 'talk', objectId: 'origin', message: { id: 'task-1', text: 'Tidy up', mentions: [] } } }] }, human.id);
+  expect(pendingReviews(board).get('note')).toEqual({ objectId: 'origin', requestId: 'task-1' });
+  const kept = applyRequest(board, { id: 'keep', commands: [], resolve: decide('keep') }, human.id);
+  expect(pendingReviews(kept).size).toBe(0);
 });
