@@ -124,9 +124,10 @@ export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, co
 export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; authorId: string; createdAt: string; [key: string]: unknown };
 export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection'> & Record<string, unknown>;
 export const MAX_MESSAGE_SELECTION = 100;
+export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
 export type Discussion = {
-  id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown } | { objectId: null; incarnation: 0; type: "board" };
+  id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown } | typeof BOARD_DISCUSSION_ORIGIN;
   createdBy: string; createdAt: string; messages: Message[]; [key: string]: unknown;
 };
 export type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
@@ -322,7 +323,7 @@ function fullMessage(v: unknown, b: Board): v is Message {
 }
 function fullDiscussion(v: unknown, b: Board): v is Discussion {
   return record(v) && id(v.id) && record(v.origin) &&
-    (v.origin.objectId === null ? v.origin.incarnation === 0 && v.origin.type === 'board'
+    (v.origin.objectId === null ? v.origin.incarnation === BOARD_DISCUSSION_ORIGIN.incarnation && v.origin.type === BOARD_DISCUSSION_ORIGIN.type
       : id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string') &&
     id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && date(v.createdAt) &&
     Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every(m => fullMessage(m, b));
@@ -706,7 +707,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (objectId !== null && !object) throw new BoardError('A discussion must start from an object on this board.');
         const origin: Discussion['origin'] = object
           ? { objectId: object.id, incarnation: object.incarnation, type: object.type }
-          : { objectId: null, incarnation: 0, type: 'board' };
+          : BOARD_DISCUSSION_ORIGIN;
         const started: Discussion = { id: command.discussion.id, origin, createdBy: actorId, createdAt: now, messages: [message] };
         entry.effects.push({ target: 'discussion', discussionId: started.id, before: { exists: false }, after: { exists: true, value: clone(started) }, beforeVersion: 0 });
         next.discussions.push(started);
@@ -863,7 +864,7 @@ export function overlay(board: Board, commands: Command[]): Board {
         existing.messages.push(message);
       } else {
         const object = local.objects.find(o => o.id === objectId);
-        const origin: Discussion['origin'] = objectId === null ? { objectId, incarnation: 0, type: 'board' }
+        const origin: Discussion['origin'] = objectId === null ? BOARD_DISCUSSION_ORIGIN
           : { objectId, incarnation: object?.incarnation ?? 0, type: object?.type ?? 'object' };
         local.discussions.push({ id, origin, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] });
       }
