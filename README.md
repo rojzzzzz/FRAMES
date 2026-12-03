@@ -67,6 +67,8 @@ Starting after a stop reads the same project file and preserves content, object 
 
 The board listens on localhost and is shared through Tailscale Funnel while FRAMES runs. Anyone with its public link can participate. Agent tools remain available only on the local address. The project folder determines board storage. With the board open, start `frames mcp` from that folder to connect an MCP client under its existing runtime permissions. See the [agent tool reference](docs/agent-tools.md) for configuration.
 
+Run `frames --local --claude-code` in a trusted project to enable the fixed Claude Code integration requests using the host's existing login. See the [Windows setup and smoke tests](docs/agent-tools.md#claude-code-on-windows).
+
 ## Storage and decisions
 
 - [Versioned working document](docs/board-format.md)
