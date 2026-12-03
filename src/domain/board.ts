@@ -177,6 +177,19 @@ export function subtree(board: Board, id: string): string[] {
   for (let i = 0; i < ids.length; i++) for (const o of board.objects) if (o.parent === ids[i]) ids.push(o.id);
   return ids;
 }
+/** `order` with every object kept in front of the containers it sits in, moving it just above its container when needed. */
+export function containersBehind(board: Board, order: string[]): string[] {
+  const parentOf = new Map(board.objects.map(o => [o.id, o.parent ?? undefined])), listed = new Set(order), placed = new Set<string>(), waiting = new Map<string, string[]>(), result: string[] = [];
+  const place = (id: string) => {
+    result.push(id); placed.add(id);
+    const children = waiting.get(id) ?? []; waiting.delete(id); children.forEach(place);
+  };
+  for (const id of order) {
+    const parent = parentOf.get(id);
+    if (parent && listed.has(parent) && !placed.has(parent)) waiting.set(parent, [...waiting.get(parent) ?? [], id]); else place(id);
+  }
+  return result;
+}
 /** An object's geometry in canvas coordinates, adding the positions of the containers it sits in. */
 export function canvasGeometry(board: Board, id: string): Geometry {
   const byId = new Map(board.objects.map(o => [o.id, o])), object = byId.get(id)!;

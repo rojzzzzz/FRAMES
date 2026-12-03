@@ -124,7 +124,7 @@ it('keeps one owner-only, git-ignored agent secret across restarts', async () =>
 
   const file = join(board.folder, '.frames', 'agent-secret');
   expect((await readFile(file, 'utf8')).trim()).toBe(board.secret);
-  expect((await readFile(join(board.folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toEqual(expect.arrayContaining(['agent-secret', 'server.lock']));
+  expect((await readFile(join(board.folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toEqual(expect.arrayContaining(['agent-secret', 'server.lock', '*.tmp']));
   if (process.platform === 'win32') {
     const { stdout } = await promisify(execFile)('icacls', [file]);
     const entries = stdout.split(/\r?\n/).map(line => line.replace(file, '').trim()).filter(line => line.includes(':('));
@@ -547,4 +547,13 @@ it('fits explicit negative and nested positions in a diagram section', async () 
   expect(frame.y + group.y).toBe(60);
   expect(frame.width).toBeGreaterThanOrEqual(group.x + child.x + child.width);
   expect(frame.height).toBeGreaterThanOrEqual(group.y + child.y + child.height);
+});
+
+it('answers an unknown agent address or method with the documented error object', async () => {
+  const board = await openBoard();
+  for (const [path, method] of [['api/agent/call', 'GET'], ['api/agent/nothing', 'POST'], ['api/agent/tasks', 'POST']]) {
+    const response = await fetch(board.url + path, { method, headers: { Authorization: `Bearer ${board.secret}` }, body: method === 'POST' ? '{}' : undefined });
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.code).toBe('unknown_endpoint');
+  }
 });

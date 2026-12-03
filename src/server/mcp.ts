@@ -11,6 +11,9 @@ export async function serveMcp(project: string, agentName?: string) {
   const unavailable = {
     error: { code: 'host_unavailable', message: 'Open this project board with frames and try again.', details: { project } },
   };
+  const noReply = {
+    error: { code: 'host_error', message: 'The board did not reply. Check the board before trying again: the change may have been saved.' },
+  };
   const secretFile = join(project, '.frames', 'agent-secret');
   async function request(path: string, body?: string) {
     const host = await findRunningHost(project);
@@ -42,11 +45,10 @@ export async function serveMcp(project: string, agentName?: string) {
     try {
       return await send(host.url);
     } catch {
-      // Retry a lost response only on a verified replacement serving the same board.
+      // The request ID makes a retry safe, on this host or a verified replacement serving the same board.
       const next = await findRunningHost(project);
-      if (next && typeof host.boardId === 'string' && next.boardId === host.boardId && next.instanceId !== host.instanceId) {
-        return send(next.url).catch(() => undefined);
-      }
+      if (!next || typeof host.boardId !== 'string' || next.boardId !== host.boardId) return;
+      return send(next.url).catch(() => ({ ok: false, payload: noReply }));
     }
   }
 

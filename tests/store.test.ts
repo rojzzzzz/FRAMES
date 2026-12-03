@@ -1,4 +1,7 @@
 import { it, expect } from 'vitest';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProjectStore, writeAtomic } from '../src/server/store';
@@ -32,5 +35,17 @@ it('leaves an incompatible/corrupt saved file intact instead of replacing it wit
     await ProjectStore.open(folder); const file = join(folder, '.frames', 'board.json'), source = '{"format":"frames-board","version":999}';
     await writeFile(file, source); await expect(ProjectStore.open(folder)).rejects.toThrow('compatible FRAMES');
     expect(await readFile(file, 'utf8')).toBe(source);
+  } finally { await cleanup(folder); }
+});
+it.skipIf(process.platform !== 'win32')('saves while another program briefly holds the board file open', async () => {
+  const folder = await project('Held board ');
+  try {
+    const store = await ProjectStore.open(folder);
+    const { UV_FS_O_EXLOCK } = constants as typeof constants & { UV_FS_O_EXLOCK: number };
+    const handle = await open(store.file, constants.O_RDONLY | UV_FS_O_EXLOCK);
+    const released = delay(800).finally(() => handle.close());
+    const saved = await store.change({ id: 'held', commands: [{ type: 'create', object: object('held') }] });
+    await released;
+    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(saved);
   } finally { await cleanup(folder); }
 });

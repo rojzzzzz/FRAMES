@@ -1,18 +1,11 @@
-import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
+import { writeFileAtomic } from './replace-file.ts';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
-  const temporary = join(file, '..', `.board-${randomUUID()}.tmp`);
-  let handle;
-  try {
-    handle = await open(temporary, 'wx');
-    await handle.writeFile(serializeBoard(board), 'utf8'); await handle.sync(); await handle.close(); handle = undefined;
-    await rename(temporary, file);
-  } catch (error) {
-    await handle?.close().catch(() => {}); await unlink(temporary).catch(() => {}); throw error;
-  }
+  await writeFileAtomic(file, serializeBoard(board));
 }
 export class ProjectStore {
   readonly project: string;
@@ -50,12 +43,7 @@ export class ProjectStore {
     const file = this.assetFile(asset);
     if (!(await stat(file).then(s => s.size === bytes.length, () => false))) {
       await mkdir(join(file, '..'), { recursive: true });
-      const temporary = join(file, '..', `.asset-${randomUUID()}.tmp`);
-      try {
-        const handle = await open(temporary, 'wx');
-        try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
-        await rename(temporary, file);
-      } catch (error) { await unlink(temporary).catch(() => {}); throw error; }
+      await writeFileAtomic(file, bytes);
     }
     return asset;
   }
@@ -119,7 +107,7 @@ export class ProjectStore {
     const next = applyRequest(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {
       try { await this.writer(this.file, next); }
-      catch { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.'); }
+      catch (error) { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause: error }); }
       this.current = next;
     }
     return this.read();

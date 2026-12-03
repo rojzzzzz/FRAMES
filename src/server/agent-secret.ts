@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-/** Host state in `.frames` that must never be committed with the board's assets. */
-const IGNORED = ['agent-secret', 'server.lock', 'server.lock.pending', 'server.guard'];
+/** Host state in `.frames`, and temporary files a crash can leave behind, that must never be committed with the board. */
+const IGNORED = ['agent-secret', 'server.lock', 'server.lock.pending', 'server.guard', '*.tmp'];
 const readIfPresent = (file: string) => readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
   if (error.code === 'ENOENT') return undefined;
   throw error;

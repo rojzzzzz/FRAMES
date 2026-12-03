@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { link, mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { replaceFile } from './replace-file.ts';
 
 type Lock = { pid: number; instanceId: string; url?: string; guarded?: true };
 type HostLock =
@@ -12,8 +13,6 @@ type HostLock =
   | { reused: false; instanceId: string; ready: (url: string) => Promise<void>; release: () => Promise<void> };
 
 const run = promisify(execFile);
-// Antivirus scans and file indexers can keep a fresh file open for a second or more.
-const replaceTimeoutMs = 3000;
 
 async function readLock(file: string) {
   try {
@@ -102,21 +101,11 @@ async function publishStartingLock(pending: string, file: string, source: string
 
 async function publishReadyLock(pending: string, file: string, lock: Lock) {
   await writeFile(pending, JSON.stringify(lock));
-  const deadline = performance.now() + replaceTimeoutMs;
-  for (let wait = 25; ; wait = Math.min(wait * 2, 250)) {
-    try {
-      await rename(pending, file);
-      return;
-    } catch (error) {
-      // Windows refuses to replace a file another program has open.
-      const code = (error as NodeJS.ErrnoException).code;
-      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
-      if (performance.now() >= deadline) {
-        await unlink(pending).catch(() => {});
-        throw new Error(`Could not update ${file} because another program kept it open. Start FRAMES again.`, { cause: error });
-      }
-      await delay(wait);
-    }
+  try {
+    await replaceFile(pending, file);
+  } catch (error) {
+    await unlink(pending).catch(() => {});
+    throw new Error(`${(error as Error).message} Start FRAMES again.`, { cause: error });
   }
 }
 
