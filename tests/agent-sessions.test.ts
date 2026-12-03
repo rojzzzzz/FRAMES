@@ -23,19 +23,19 @@ test('each board and agent binding opens once and runs one task at a time', asyn
   const firstFolder = await project(), secondFolder = await project();
   const firstBoard = await board(firstFolder), secondBoard = await board(secondFolder);
   const opened: string[] = [];
-  const runs: Array<{ boardId: string; requestId: string; turn: number }> = [];
+  const runs: Array<{ boardId: string; requestId: string; turn: number; nativeSessionId: string }> = [];
   let finishFirst!: (outcome: AgentOutcome) => void;
   const firstRun = new Promise<AgentOutcome>(resolve => { finishFirst = resolve; });
   const adapter: AgentAdapter = {
     async open({ boardId, agentId }) {
       opened.push(`${boardId}/${agentId}`);
       let turn = 0;
-      const nativeSessionId = 'native-session-id-fixture';
+      const nativeSessionId = `native-session-id-fixture-${opened.length}`;
       return {
         async run(_payload, { requestId }) {
-          runs.push({ boardId, requestId, turn: ++turn });
+          runs.push({ boardId, requestId, turn: ++turn, nativeSessionId });
           if (boardId === firstBoard.boardId && requestId === 'one') return firstRun;
-          return { status: 'completed', explanation: nativeSessionId ? 'Finished.' : 'Unavailable.' };
+          return { status: 'completed', explanation: 'Finished.' };
         },
       };
     },
@@ -54,8 +54,12 @@ test('each board and agent binding opens once and runs one task at a time', asyn
     expect(opened).toHaveLength(3);
     finishFirst({ status: 'completed', explanation: 'Finished first.' });
     await expect.poll(() => first.progress('origin').map(task => task.status)).toEqual(['completed', 'completed', 'completed']);
-    expect(runs.find(run => run.requestId === 'two')).toEqual({ boardId: firstBoard.boardId, requestId: 'two', turn: 2 });
-    expect(runs.find(run => run.boardId === secondBoard.boardId)).toMatchObject({ requestId: 'one', turn: 1 });
+    const original = runs.find(run => run.boardId === firstBoard.boardId && run.requestId === 'one')!;
+    expect(runs.find(run => run.requestId === 'two')).toEqual({ ...original, requestId: 'two', turn: 2 });
+    const otherBoard = runs.find(run => run.boardId === secondBoard.boardId)!;
+    expect(otherBoard).toMatchObject({ requestId: 'one', turn: 1 });
+    expect(otherBoard.nativeSessionId).not.toBe(original.nativeSessionId);
+    expect(JSON.stringify(first.progress('origin'))).not.toContain('native-session-id-fixture');
     expect(await readFile(firstBoard.file, 'utf8')).not.toContain('native-session-id-fixture');
     expect(new AgentSessions(firstBoard, adapter).dispatch('Planner', request('one', null))).toMatchObject({
       status: 409, body: { error: { code: 'request_finished' } },

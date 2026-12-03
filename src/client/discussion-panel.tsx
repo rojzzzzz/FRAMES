@@ -56,9 +56,12 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
   const resultIds = new Set([...results.values()].map(message => message.id));
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   useEffect(() => {
-    (selectedRequest.current ?? list.current?.lastElementChild)?.scrollIntoView({ block: 'nearest' });
-    if (requestId) selectedRequest.current?.focus({ preventScroll: true });
+    if (!requestId) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
   }, [messages.length, requestId]);
+  useEffect(() => {
+    selectedRequest.current?.scrollIntoView({ block: 'nearest' });
+    selectedRequest.current?.focus({ preventScroll: true });
+  }, [requestId]);
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header">
       <h2>{title}{text && <span>{text}</span>}</h2>

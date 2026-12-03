@@ -71,6 +71,10 @@ test('a dedicated session queues requests and keeps their results attached to th
     await expect(first).toContainText('Completed');
     await expect(first).toBeFocused();
     await expect(panel.getByText('Created a note.')).toBeVisible();
+    await message.fill('Reviewing the generated checklist');
+    await message.press('Enter');
+    await expect(panel.getByText('Reviewing the generated checklist')).toBeVisible();
+    await expect(message).toBeFocused();
   } finally {
     release();
     const closed = server.listening ? once(server, 'close') : Promise.resolve();
