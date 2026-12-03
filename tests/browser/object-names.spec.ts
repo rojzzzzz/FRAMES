@@ -23,3 +23,30 @@ test('renames from the menu and discussion header, clears names and reloads', as
   await expect(page.getByRole('button', { name: 'Rename Note 1', exact: true })).toBeVisible();
  } finally { await host.stop(); await cleanup(folder); }
 });
+
+test('the rename dialog closes with Save and with Cancel, from the menu and the discussion header', async ({ page }) => {
+ const folder = await project('Rename buttons '); const host = await startHost(folder);
+ try {
+  await page.goto(host.url);
+  await page.getByRole('button', { name: 'Note', exact: true }).click();
+  await saved(page);
+  const id = (await board(page, host.url)).objects[0].id;
+  const dialog = page.getByRole('dialog', { name: 'Rename object' });
+  await menuItem(page, node(page, id), 'Rename');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await menuItem(page, node(page, id), 'Rename');
+  await dialog.getByRole('textbox', { name: 'Object name' }).fill('Launch');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden(); await saved(page);
+  await menuItem(page, node(page, id), 'Discuss');
+  await page.getByRole('button', { name: 'Rename Launch', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Rename Launch', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Object name' }).fill('Release');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden(); await saved(page);
+  await expect(page.getByRole('button', { name: 'Rename Release', exact: true })).toBeVisible();
+ } finally { await host.stop(); await cleanup(folder); }
+});

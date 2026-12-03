@@ -8,6 +8,7 @@ import { ConflictReview, type Resolve } from './conflict-review';
 export type OriginName = (type: string, object?: BoardObject) => string;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
+const backIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
 const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 60);
 const taskStatus: Record<AgentTaskStatus, string> = {
   queued: 'Queued', active: 'Active', completed: 'Completed', interrupted: 'Interrupted', failed: 'Failed',
@@ -43,8 +44,8 @@ function originOf(board: Board, objectId: string, discussions: Discussion[], nam
 }
 
 /** The open discussion of one object: its messages, oldest first, and a box to add one. */
-export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onResolve, onReveal, onRename }: {
-  onRename: () => void; board: Board; objectId: string; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
+export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onBack, onResolve, onReveal, onRename }: {
+  onRename: () => void; onBack: () => void; board: Board; objectId: string; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
 }) {
   const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
@@ -66,6 +67,7 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
   }, [requestId]);
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header">
+      <button className="icon-button" aria-label="All discussions" onClick={onBack}>{backIcon}</button>
       <h2>{removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
