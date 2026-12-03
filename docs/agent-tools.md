@@ -19,11 +19,11 @@ Add `frames mcp` to the agent's MCP configuration, started in the project folder
 | `--project PATH` | Project folder, when the agent starts elsewhere |
 | `--name NAME` | Name on the board; defaults to the MCP client's name |
 
-`frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first.
+`frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first. Use an MCP client that supports the 2025-11-25 protocol or an earlier supported revision. If the client name does not meet the board naming rules below, set `--name`.
 
 If your Windows MCP client cannot launch the npm command shim, use `node` as the command and pass the absolute path to the installed `bin/frames.mjs` as the first argument, followed by `mcp` and the options above.
 
-MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors).
+MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors). When tool discovery fails, the MCP request error carries that object in its `data`.
 
 ### Over HTTP
 

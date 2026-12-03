@@ -8,14 +8,31 @@ async function load(module) {
   return import(entry.href);
 }
 
+async function mcp(args) {
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log('frames mcp [--project path] [--name name]');
+    return;
+  }
+  let project = process.cwd(), name;
+  for (let index = 0; index < args.length; index++) {
+    const option = args[index];
+    if (option !== '--project' && option !== '--name') throw new Error('Unknown option ' + option + '. Run frames mcp --help.');
+    const value = args[++index];
+    if (!value?.trim() || value.startsWith('--')) throw new Error(option + ' requires a value.');
+    if (option === '--project') project = resolve(value);
+    else name = value;
+  }
+  const { serveMcp } = await load('mcp');
+  await serveMcp(project, name);
+}
+
 if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error('FRAMES requires Node.js 24 LTS or newer. Install it, then run frames again.'); process.exitCode = 1;
 } else {
   try {
     const args = process.argv.slice(2); let project = process.cwd(), noOpen = false, port = 0, hasProject = false;
     if (args[0] === 'mcp') {
-      const { mcp } = await import('./mcp.mjs');
-      await mcp(args.slice(1), load);
+      await mcp(args.slice(1));
     } else if (args.includes('--help') || args.includes('-h')) {
       console.log('frames [project-folder] [--port number] [--no-open]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.');
     } else {
