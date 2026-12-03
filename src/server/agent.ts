@@ -1,3 +1,4 @@
+import { objectName } from '../domain/board.ts';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { BoardError, CONTAINER_TYPES, HTML_TYPE, isDocumentType, nameProblem, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
@@ -93,7 +94,7 @@ const success = (body: unknown): AgentReply => ({ status: 200, body });
 
 function boardInfo(board: Board, you: { participantId: string; name: string }) {
   const sections = board.objects.filter(object => object.type === 'section');
-  const names = sections.slice(0, 4).map(section => capText(firstLine(section.content.text), 32) || section.id.slice(0, 32));
+  const names = sections.slice(0, 4).map(section => capText(objectName(board, section), 32) || section.id.slice(0, 32));
   if (sections.length > names.length) names.push(`… +${sections.length - names.length} more`);
   const hint = `rev ${board.revision} · ${board.objects.length} objects · ${sections.length} sections${names.length ? `: ${names.join(', ')}` : ''}`;
   return success({ boardId: board.id, title: board.title, revision: board.revision, hint, you, limits });
@@ -108,8 +109,7 @@ type OutlineEntry =
   | { id: string; type: 'connector'; title: string; from: string; to: string };
 
 function objectTitle(board: Board, item: BoardObject) {
-  const title = item.type === 'document' ? objectAsset(board, item)?.name ?? item.content.text : item.content.text;
-  return capText(firstLine(title), 120);
+  return objectName(board, item);
 }
 
 function objectEntry(board: Board, item: BoardObject): OutlineEntry {
@@ -271,6 +271,7 @@ async function readObjects(store: ProjectStore, board: Board, input: unknown): P
 }
 
 async function readObject(store: ProjectStore, board: Board, item: BoardObject): Promise<{ item: BoardObject } | { error: AgentReply }> {
+  item = { ...item, title: objectName(board, item) };
   if (item.type !== 'image' && item.type !== 'document') return { item };
   const asset = objectAsset(board, item);
   if (!asset) return { item };
