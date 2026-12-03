@@ -20,7 +20,7 @@ export async function startFunnel(target: string, sharing: { publicOrigin?: stri
   const name = state.Self.DNSName.replace(/\.$/, '');
   const publicUrl = `https://${name}${port === 443 ? '' : ':' + port}/`;
   const child = fork(new URL('../../bin/funnel-worker.mjs', import.meta.url), ['funnel', '--https=' + port, target], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
-  const exited = once(child, 'exit').catch(() => undefined);
+  const exited = once(child, 'exit').then(() => {}).catch(() => {});
   const stop = async () => { if (child.connected) child.disconnect(); await exited; };
   try {
     await new Promise<void>((resolve, reject) => {
