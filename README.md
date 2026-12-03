@@ -42,7 +42,7 @@ The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops 
 
 On the host PC, install Tailscale, sign in, and run `tailscale funnel 3000` once. Follow its setup link to enable HTTPS and Funnel, then press Ctrl+C. See [Tailscale Funnel setup](https://tailscale.com/kb/1223/funnel).
 
-Normal `frames` startup prints a `Share https://...` link. Copy it to teammates; they open it in a browser without installing Tailscale or signing in. Keep the terminal and PC running. Stopping FRAMES removes its Funnel route. Restarting uses the same public address when its port is available, and open browsers reconnect automatically.
+Normal `frames` startup prints a `Share https://...` link. Copy it to teammates; they open it in a browser without installing Tailscale or signing in. Keep the terminal and PC running. Stopping FRAMES removes its Funnel route, including after forced host termination. If Funnel disconnects, FRAMES retries automatically and prints the restored link. Restarting uses the same public address when its port is available, and open browsers reconnect automatically.
 
 FRAMES chooses an unused Funnel port (443, 8443, then 10000) and leaves other services alone. If sharing cannot start, the terminal reports the prerequisite and the board stays available locally. `frames --local` skips sharing. Run it again to reopen an existing host and print its current sharing link.
 

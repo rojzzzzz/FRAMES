@@ -28,7 +28,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     catch { (options.warn ?? console.error)(`Could not open your browser. Open ${url}`); }
   };
   if (owned.reused) {
-    const info = await (await fetch(owned.url + 'api/host')).json() as { publicUrl?: string };
+    const info = await (await fetch(owned.url + 'api/host', { signal: AbortSignal.timeout(2000) })).json() as { publicUrl?: string };
     await browser(owned.url); return { url: owned.url, publicUrl: info.publicUrl, reused: true, stop: async () => {} };
   }
   let drain: (() => Promise<void>) | undefined;
@@ -51,12 +51,31 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     const url = `http://127.0.0.1:${address.port}/`;
     await owned.ready(url);
     let funnel: Awaited<ReturnType<typeof startFunnel>> | undefined;
-    if (options.share) {
-      try { funnel = await (options.funnel ?? startFunnel)(url, sharing); }
-      catch (error) { (options.warn ?? console.error)(`Public sharing unavailable. ${(error as Error).message}`); }
-    }
     let stopping: Promise<void> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let connecting: Promise<void> | undefined;
+    let attempted = false;
+    const connect = async () => {
+      const recovery = attempted; attempted = true;
+      try {
+        funnel = await (options.funnel ?? startFunnel)(url, sharing);
+        if (recovery) (options.warn ?? console.error)(`Share ${funnel.publicUrl}`);
+        void funnel.closed.then(() => {
+          if (stopping) return;
+          (options.warn ?? console.error)('Public sharing disconnected. FRAMES will retry automatically.');
+          retry = setTimeout(() => { connecting = connect(); }, 3000);
+        });
+      } catch (error) {
+        (options.warn ?? console.error)(`Public sharing unavailable. ${(error as Error).message}`);
+        if (!stopping) retry = setTimeout(() => { connecting = connect(); }, 10000);
+      }
+    };
+    if (options.share) {
+      connecting = connect(); await connecting;
+    }
     const stop = () => stopping ??= (async () => {
+      clearTimeout(retry);
+      await connecting;
       await funnel?.stop();
       await drainServer();
       await owned.release();
