@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import type { Board } from '../domain/board';
+import { objectName, type Board } from '../domain/board';
 import { compare, taskConflicts, type ConflictView, type Part } from './agent-conflicts';
 
 export type Resolve = (taskId: string, conflict: ConflictView, choice: 'keep' | 'apply') => Promise<void>;
 const fieldNames: Record<string, string> = {
-  text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images',
+  name: 'Name', text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images',
   label: 'Label', ends: 'Ends', object: 'Removal', connector: 'Removal', order: 'Layer order',
 };
 const keyOf = (c: ConflictView) => `${c.revision}:${c.id}:${c.field}`;
@@ -29,7 +29,7 @@ export function ConflictReview({ board, taskId, agentName, onResolve, onReveal }
   const who = (id: string) => board.participants[id]?.name ?? 'Someone';
   const nameOf = (c: ConflictView) => {
     const object = board.objects.find(o => o.id === c.id);
-    return object?.content.text.replace(/\s+/g, ' ').trim().slice(0, 40) || (object ? object.type[0].toUpperCase() + object.type.slice(1) : c.field === 'order' ? 'Board' : 'Removed object');
+    return object ? objectName(board, object) : c.field === 'order' ? 'Board' : 'Removed object';
   };
   async function decide(c: ConflictView, choice: 'keep' | 'apply') {
     const key = keyOf(c);

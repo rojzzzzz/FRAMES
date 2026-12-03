@@ -384,3 +384,5 @@ The test uses a disposable project and its own Claude Code permission
 rules to verify a discussion reply, session resume, an allowed write, and
 a denied write. The deterministic tests run with
 `npx vitest run tests/claude-code.test.ts tests/agent-sessions.test.ts`.
+
+Object names: `add_objects`, diagram nodes and `update_objects` accept `name` (up to 120 characters). Set it to an empty string to restore the automatic name. Outline titles and the `title` on read objects resolve the same name shown in discussions. Custom names are stored on the object and use ordinary field revision conflict protection.

@@ -43,8 +43,8 @@ function originOf(board: Board, objectId: string, discussions: Discussion[], nam
 }
 
 /** The open discussion of one object: its messages, oldest first, and a box to add one. */
-export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onResolve, onReveal }: {
-  board: Board; objectId: string; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
+export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onResolve, onReveal, onRename }: {
+  onRename: () => void; board: Board; objectId: string; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
 }) {
   const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
@@ -66,7 +66,7 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
   }, [requestId]);
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header">
-      <h2>{title}{text && <span>{text}</span>}</h2>
+      <h2>{removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
@@ -143,7 +143,7 @@ export function DiscussionList({ board, name, onOpen, onClose }: { board: Board;
         const discussions = discussionsOf(board, objectId), { removal, title, text } = originOf(board, objectId, discussions, name);
         const count = messageCount(board, objectId);
         return <li key={objectId}><button onClick={() => onOpen(objectId)}>
-          <span className="discussion-origin"><strong>{title}</strong>{text && <span>{text}</span>}</span>
+          <span className="discussion-origin"><strong>{title}</strong></span>
           <span className="discussion-count">{removal ? 'Removed · ' : ''}{count}</span>
         </button></li>;
       })}

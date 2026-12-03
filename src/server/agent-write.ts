@@ -31,7 +31,7 @@ const style = object({
   textSize: integer(TEXT_SIZE_LIMITS.min, TEXT_SIZE_LIMITS.max), textOpacity: integer(0, 100), strokePattern: choice(STROKE_PATTERNS), strokeWidth: integer(1, 32), fillTransparency: integer(0, 100),
 });
 const types = ['note', 'text', 'shape', 'sticker', 'section', 'group'];
-const fields = { type: choice(types), text: string(200_000), shape: choice(SHAPE_KINDS), rotation: { ...number, minimum: 0, exclusiveMaximum: 360 }, style, ...placement };
+const fields = { name: string(120), type: choice(types), text: string(200_000), shape: choice(SHAPE_KINDS), rotation: { ...number, minimum: 0, exclusiveMaximum: 360 }, style, ...placement };
 const sides: Handle[] = ['top', 'right', 'bottom', 'left'];
 const edgeFields = { from: id, to: id, label: string(1000), arrow: choice(['none', 'end', 'both']), fromSide: choice(sides), toSide: choice(sides) };
 const edge = object(edgeFields, ['from', 'to']);
@@ -367,13 +367,13 @@ function updateObjects(board: Board, { basedOn, objects, connectors = [], remove
   const connectionById = new Map(board.connections.map(item => [item.id, item]));
   const updatedEnds = new Map<string, Connection['ends']>();
   const removedSinceRead = (id: string) => Object.hasOwn(board.tombstones, id) && board.tombstones[id] > basedOn;
-  for (const [index, { id, type, text, shape, style, parent, ...geometry }] of objects.entries()) {
+  for (const [index, { id, type, name, text, shape, style, parent, ...geometry }] of objects.entries()) {
     const item = objectById.get(id);
     if (removed.has(id)) invalid('arguments/objects/' + index + '/id', 'An object cannot be updated and removed in one call.');
     if (!item && !removedSinceRead(id)) missing(board, id);
     if (item && type !== undefined && type !== item.type) invalid('arguments/objects/' + index + '/type', 'An existing object keeps its type.');
     if (parent && !objectById.has(parent) && !removedSinceRead(parent)) missing(board, parent);
-    for (const [field, value] of Object.entries({ text, shape, style, parent, geometry: Object.keys(geometry).length ? geometry : undefined })) {
+    for (const [field, value] of Object.entries({ name, text, shape, style, parent, geometry: Object.keys(geometry).length ? geometry : undefined })) {
       if (value !== undefined) commands.push({ type: 'set', objectId: id, field: field as Field, value, expected: item ? versionOf(item, field as Field) : basedOn, incarnation: item?.incarnation ?? 0 });
     }
   }

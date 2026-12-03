@@ -5,7 +5,7 @@ import { OBJECT_DEFAULTS } from '../domain/object-defaults.ts';
 export const writeLimit = 500;
 
 export type Placement = Partial<Pick<Geometry, 'x' | 'y' | 'width' | 'height'>> & { parent?: string | null };
-export type ObjectInput = Placement & { ref?: string; type?: string; text?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
+export type ObjectInput = Placement & { ref?: string; name?: string; type?: string; text?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
 
 export type WritePlan = { commands: Command[]; result?: Record<string, unknown> };
 
@@ -39,7 +39,7 @@ export function newObject(type: string, input: ObjectInput): NewObject {
   const { x = 0, y = 0, parent = null, rotation = 0, shape = 'rectangle', style } = input;
   const defaults = OBJECT_DEFAULTS[type];
   return {
-    id: randomUUID(), type, parent,
+    id: randomUUID(), type, parent, ...(input.name !== undefined ? { name: input.name } : {}),
     content: { text: input.text ?? defaults.text, ...(type === 'shape' ? { shape } : {}) },
     geometry: { x, y, ...measure({ ...input, type }), rotation },
     style: { ...defaults.style, ...style },

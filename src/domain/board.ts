@@ -33,7 +33,7 @@ export function isTextOpacity(value: unknown): value is number {
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
-export const OBJECT_FIELDS = ['text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape'] as const;
+export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape'] as const;
 export type Field = (typeof OBJECT_FIELDS)[number];
 /** Fields stored in an object's content. */
 const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape'] as const;
@@ -58,12 +58,30 @@ export function shapeKind(object: { content: { [key: string]: unknown } }): Shap
 export type StrokePoint = [x: number, y: number];
 export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
-  id: string; type: string; content: { text: string; [key: string]: unknown };
+  id: string; type: string; name?: string; nameNumber?: number; content: { text: string; [key: string]: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
   versions: Record<'text' | 'geometry' | 'style', number> & Record<string, number>;
   provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; [key: string]: unknown };
   [key: string]: unknown;
 };
+/** Custom names may be cleared to restore the automatic name. */
+export const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
+const objectTypes: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
+function objectIds(board: Board): string[] {
+  return [...new Set([...board.history.flatMap(e => e.effects.filter(f => f.target === 'object' && f.after.exists).map(f => f.objectId!)), ...board.objects.map(o => o.id)])];
+}
+function nextObjectNumber(board: Board): number {
+  return Math.max(objectIds(board).length, ...board.objects.map(o => o.nameNumber ?? 0), ...board.history.flatMap(e => e.effects.map(f => (f.after.value as BoardObject | undefined)?.nameNumber ?? 0))) + 1;
+}
+/** The same readable reference for people and agents, including older saved objects. */
+export function objectName(board: Board, object: BoardObject): string {
+  if (object.name) return object.name;
+  const file = board.assets[String(object.content.assetId)];
+  const text = ((object.type === 'image' || object.type === 'document') && file ? file.name : object.content.text.split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
+  if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
+  const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypes[object.type] ?? 'Object';
+  return `${kind[0].toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
+}
 export type Handle = 'top' | 'right' | 'bottom' | 'left';
 export type Endpoint = { objectId: string; handle: Handle; [key: string]: unknown };
 export type ConnectionEnds = { source: Endpoint; target: Endpoint; [key: string]: unknown };
@@ -254,7 +272,7 @@ function strokePoints(v: unknown): v is StrokePoint[] {
 }
 /** Whether `v` is a valid object to create, as a `create` command carries it. */
 export function isNewObject(v: unknown): v is NewObject {
-  return record(v) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 &&
+  return record(v) && (v.name === undefined || validObjectName(v.name)) && (v.nameNumber === undefined || (revision(v.nameNumber) && v.nameNumber > 0)) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 &&
     record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH &&
     (v.type !== 'stroke' || strokePoints(v.content.points)) && geometry(v.geometry) && style(v.style) &&
     (v.parent === undefined || v.parent === null || id(v.parent));
@@ -323,7 +341,7 @@ function clocks(v: Record<string, any>, b: Board, fields: readonly string[]): bo
 function fullConnection(v: unknown, b: Board): v is Connection { return isNewConnection(v) && clocks(v, b, CONNECTION_FIELDS); }
 function optionalClock(v: BoardObject, field: string): boolean { return v.versions[field] === undefined || (revision(v.versions[field]) && v.versions[field] <= v.revision); }
 function fullObject(v: unknown, b: Board): v is BoardObject {
-  return isNewObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent');
+  return isNewObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent') && optionalClock(v as BoardObject, 'name');
 }
 export function parseBoard(source: string): Board {
   const b: unknown = JSON.parse(source);
@@ -413,6 +431,7 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
 export function valueAt(object: BoardObject, field: Field): unknown {
+  if (field === 'name') return object.name ?? '';
   if (field === 'shape') return object.content.shape ?? shapeKind(object);
   if (field === 'images') return object.content.images ?? {};
   if (inContent(field)) return object.content[field];
@@ -462,6 +481,7 @@ function checkResolution(board: Board, request: ChangeRequest, actorId: string) 
 }
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
   if (inContent(field)) return { ...object, content: { ...object.content, [field]: value } };
+  if (field === 'name') return { ...object, name: value as string };
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
@@ -601,6 +621,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) {
         throw new BoardError(command.field === 'assetId' ? `${DOCUMENT_CONFLICT} Copy your draft before reloading.` : 'This field has newer changes. Reload to keep them.', 409);
       }
+      if (command.field === 'name' && !validObjectName(command.value)) throw new BoardError('Names have up to 120 characters and no line breaks.');
       if (command.field === 'text') {
         if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
@@ -632,7 +653,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     current = command;
     if (command.type === 'create') {
       const fields = fieldsOf(command.object.type);
-      const object = { ...clone(command.object), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
+      const object = { ...clone(command.object), nameNumber: nextObjectNumber(next), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
       entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
       next.objects.push(object); order([...next.order, object.id]);
     } else if (command.type === 'asset') {

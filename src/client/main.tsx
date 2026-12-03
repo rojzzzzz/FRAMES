@@ -1,3 +1,4 @@
+import { objectName } from '../domain/board';
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
@@ -23,9 +24,6 @@ import './style.css';
 type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string; requestId: string } }, 'boardObject'>;
 const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string, requestId?: string) => void>(() => {});
 const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
-/** What people call an object: a shape goes by its kind. */
-const nameOf = (o: BoardObject) => o.type === 'shape' ? shapeName(shapeKind(o)) : names[o.type] ?? 'Object';
-const originName = (type: string, o?: BoardObject) => o ? nameOf(o) : names[type] ?? 'Object';
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
 const previews = new Map<string, string>();
@@ -265,7 +263,7 @@ function nodesFor(board: Board, selected: string[], editing: string | null, me: 
     done.add(id); if (o.parent) visit(o.parent);
     const messages = messageCount(board, o.id);
     nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
-      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: `${nameOf(o)} ${o.content.text.slice(0, 70)}` });
+      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
   };
   board.order.forEach(visit);
   return nodes;
@@ -302,6 +300,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const originName = (type: string, o?: BoardObject) => o ? objectName(board, o) : names[type] ?? 'Object';
   const [mode, setMode] = useState<BoardMode>('select');
   const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
   const [textStyle, setTextStyle] = useState(OBJECT_DEFAULTS.text.style);
@@ -568,7 +568,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       <MenuItem onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}>Copy</MenuItem>
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
-      {single && <><Separator/><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
+      {single && <><Separator/><MenuItem onSelect={run(() => setRenaming(single.id))}>Rename</MenuItem><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
         {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
           onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
@@ -691,10 +691,11 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         const files = [...e.target.files ?? []].filter(addable); e.target.value = '';
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
+      {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
       {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onOpen={objectId => {
         setDiscussionView({ objectId }); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {discussionView && discussionView !== 'list' && <DiscussionPanel key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
+      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
         requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onSend={text => editor.post(discussionView.objectId, text)}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
@@ -713,3 +714,11 @@ Promise.all([
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
 ]).then(([board, me]) => root.render(<App editor={new Editor(board)} me={me}/>))
   .catch(error => root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong></header><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main>));
+
+function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {
+ const [value, setValue] = useState(object.name ?? '');
+ return <div className="rename-overlay" onPointerDown={onClose}><form role="dialog" aria-label="Rename object" className="rename-object" onPointerDown={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); onSave(value.trim()); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+ <input autoFocus aria-label="Object name" maxLength={120} value={value} onChange={e => setValue(e.target.value)} onFocus={e => e.currentTarget.select()}/>
+ <button type="submit">Save</button><button type="button" onClick={onClose}>Cancel</button>
+ </form></div>;
+}

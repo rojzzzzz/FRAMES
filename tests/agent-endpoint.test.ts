@@ -591,3 +591,13 @@ it('reports an unknown tool even when its requestId was used before', async () =
   const unknown = await callTool(board, 'Planner', { requestId: 'used-once', tool: 'paint_board', arguments: {} });
   expect(unknown).toMatchObject({ status: 404, body: { error: { code: 'unknown_tool' } } });
 });
+it('lets agents rename objects and read their names in the outline', async () => {
+ const board = await openBoard();
+ await callTool(board, 'Planner', { requestId: 'create-named', tool: 'apply_changes', arguments: { basedOn: 0, commands: [{ type: 'create', object: object('named') }] } });
+ const renamed = await callTool(board, 'Planner', { requestId: 'rename-object', tool: 'update_objects', arguments: { basedOn: 1, objects: [{ id: 'named', name: 'Launch plan' }] } });
+ expect(renamed.status).toBe(200);
+ const saved = await (await fetch(board.url + 'api/board')).json();
+ expect(saved.objects[0].name).toBe('Launch plan');
+ const outline = await callTool(board, 'Planner', { requestId: 'named-outline', tool: 'board_outline', arguments: {} });
+ expect(JSON.stringify(outline.body)).toContain('Launch plan');
+});

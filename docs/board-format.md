@@ -34,6 +34,8 @@ Unfamiliar fields are retained at the root and inside objects, content, geometry
 
 ## Object
 
+Objects may carry `name` (a custom name, up to 120 characters; empty or absent restores the automatic name) and `nameNumber` (an authority-assigned positive number). `name` participates in field revisions, attribution, conflict resolution and undo. Numbers are retained in creation history and never reused after deletion. Older objects resolve their number from creation history. Automatic names use the file name for assets, the first line of text (up to 40 characters), or the type and number.
+
 ```json
 {
   "id": "object-example",
