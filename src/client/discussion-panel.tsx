@@ -11,6 +11,7 @@ const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="t
 const backIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
+const listIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>;
 const taskStatus: Record<AgentTaskStatus, string> = {
   queued: 'Queued', active: 'Active', completed: 'Completed', interrupted: 'Interrupted', failed: 'Failed',
 };
@@ -44,7 +45,7 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
   return { removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)) };
 }
 
-/** The open discussion of one object: its messages, oldest first, and a box to add one. */
+/** The open board or object discussion and its message composer. */
 export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
   onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
@@ -90,7 +91,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
     if (replyTarget) selectReply(); else onClose();
   }}>
     <header className="discussion-header with-back">
-      <button className="icon-button" aria-label="All discussions" onClick={onBack}>{backIcon}</button>
+      <button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{objectId === null ? listIcon : backIcon}</button>
       <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
@@ -118,7 +119,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
         </article></li>;
       })}
     </ol>
-    <Composer participants={board.participants} field={field} autoFocus={!messages.length}
+    <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}/>
   </aside>;
@@ -227,19 +228,22 @@ function Composer({ participants, onSend, autoFocus, field, reply }: {
 }
 
 /** Every discussion on the board, including those whose object was removed. */
-export function DiscussionList({ board, name, onOpen, onClose }: { board: Board; name: OriginName; onOpen: (objectId: string | null) => void; onClose: () => void }) {
-  const origins = [...new Set([null, ...board.discussions.map(d => d.origin.objectId)])];
+export function DiscussionList({ board, name, onOpen, onClose, onBack }: {
+  board: Board; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void; onBack: () => void;
+}) {
+  const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-    <header className="discussion-header">
-      <h2>Discussions</h2>
+    <header className="discussion-header with-back">
+      <button className="icon-button" aria-label="Board discussion" title="Board discussion" onClick={onBack} autoFocus>{backIcon}</button>
+      <h2>Object discussions</h2>
       <button className="icon-button" aria-label="Close discussions" onClick={onClose}>{closeIcon}</button>
     </header>
     <ul className="discussion-index">
       {origins.map(objectId => {
         const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
-        return <li key={objectId === null ? 'board' : 'object-' + objectId}><button onClick={() => onOpen(objectId)}>
+        return <li key={objectId}><button onClick={() => onOpen(objectId)}>
           <span className="discussion-origin"><strong>{title}</strong></span>
-          {objectId !== null && <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId)}</span>}
+          <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId)}</span>
         </button></li>;
       })}
     </ul>
