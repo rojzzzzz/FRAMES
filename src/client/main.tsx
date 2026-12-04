@@ -325,6 +325,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
   const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string; selection?: string[] } | 'list' | null>(null);
+  const boardDiscussionOpen = discussionView !== null && discussionView !== 'list' && discussionView.objectId === null;
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
@@ -626,8 +627,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
-      <button aria-pressed={discussionView !== null && discussionView !== 'list' && discussionView.objectId === null}
-        onClick={() => setDiscussionView(open => open && open !== 'list' && open.objectId === null ? null : { objectId: null })}><Icon name="discussion"/>Discussions</button>
+      <button aria-pressed={boardDiscussionOpen}
+        onClick={() => boardDiscussionOpen ? setDiscussionView(null) : openDiscussion(null)}><Icon name="discussion"/>Discussions</button>
       <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>

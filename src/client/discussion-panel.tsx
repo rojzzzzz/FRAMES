@@ -139,7 +139,7 @@ export function DiscussionList({ board, name, onOpen, onClose, onBack }: {
   const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header with-back">
-      <button className="icon-button" aria-label="Board discussion" title="Board discussion" onClick={onBack}>{backIcon}</button>
+      <button className="icon-button" aria-label="Board discussion" title="Board discussion" onClick={onBack} autoFocus>{backIcon}</button>
       <h2>Object discussions</h2>
       <button className="icon-button" aria-label="Close discussions" onClick={onClose}>{closeIcon}</button>
     </header>

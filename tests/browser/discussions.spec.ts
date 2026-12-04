@@ -89,6 +89,7 @@ test('a discussion leads back to the list of all discussions without closing', a
     await panel(page).getByRole('button', { name: 'Object discussions' }).click();
     const list = page.getByRole('complementary', { name: 'Discussions' });
     await expect(list).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Board discussion' })).toBeFocused();
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(list.getByRole('listitem').first()).toContainText('Note 1');
     await list.getByRole('button', { name: 'Board discussion' }).click();
