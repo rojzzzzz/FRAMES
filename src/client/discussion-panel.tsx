@@ -53,7 +53,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
 }) {
   const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
-  const selectedRequest = useRef<HTMLElement>(null), progress = useAgentProgress(board.id, objectId);
+  const progress = useAgentProgress(board.id, objectId);
   const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState<string>();
   const messagesById = new Map(messages.map(message => [message.id, message]));
   const results = new Map(board.history.flatMap(entry => {
@@ -67,8 +67,19 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
     setReplyId(id);
     field.current?.focus();
   }
+  const children = new Map<string, Message[]>();
+  for (const message of messages) {
+    if (!message.replyTo || !messagesById.has(message.replyTo) || resultIds.has(message.id)) continue;
+    const branch = children.get(message.replyTo) ?? [];
+    branch.push(message); children.set(message.replyTo, branch);
+  }
   function jumpTo(id: string) {
     const target = list.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+    let parent = target?.parentElement;
+    while (parent && parent !== list.current) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+      parent = parent.parentElement;
+    }
     target?.scrollIntoView({ block: 'nearest' });
     target?.focus({ preventScroll: true });
   }
@@ -82,9 +93,40 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
     revealSent.current = false;
   }, [messages.length, requestId]);
   useEffect(() => {
-    selectedRequest.current?.scrollIntoView({ block: 'nearest' });
-    selectedRequest.current?.focus({ preventScroll: true });
+    if (requestId) jumpTo(requestId);
   }, [requestId]);
+  function renderBranch(id: string): ReactNode {
+    const replies = children.get(id);
+    if (!replies?.length) return null;
+    const count = (parent: string): number => (children.get(parent) ?? []).reduce((total, reply) => total + 1 + count(reply.id), 0);
+    const total = count(id);
+    return <details className="discussion-branch" open>
+      <summary onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }}>{total} {total === 1 ? 'reply' : 'replies'}</summary>
+      <ol>{replies.map(renderMessage)}</ol>
+    </details>;
+  }
+  function renderMessage(message: Message): ReactNode {
+    const task = progress.get(message.id), result = results.get(message.id);
+    const proposer = board.history.find(entry => entry.taskId === message.id && entry.conflicts?.length)?.actorId;
+    const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
+    const answered = message.replyTo ? messagesById.get(message.replyTo) : undefined;
+    return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
+      tabIndex={-1}>
+      <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
+      {answered && quote(answered)}
+      <p>{messageParts(message, board).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
+      {reactions(message)}
+      {agent && <div className="discussion-task">
+        <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
+          <header><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
+          {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
+          {result && reactions(result)}
+        </section>
+        {result && renderBranch(result.id)}
+        <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
+      </div>}
+    </article>{renderBranch(message.id)}</li>;
+  }
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
@@ -97,27 +139,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
     </header>
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
-      {messages.filter(message => !resultIds.has(message.id)).map(message => {
-        const task = progress.get(message.id), result = results.get(message.id);
-        const proposer = board.history.find(entry => entry.taskId === message.id && entry.conflicts?.length)?.actorId;
-        const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
-        const answered = message.replyTo ? messagesById.get(message.replyTo) : undefined;
-        return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
-          ref={message.id === requestId ? selectedRequest : undefined} tabIndex={-1}>
-          <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
-          {answered && quote(answered)}
-          <p>{messageParts(message, board).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
-          {reactions(message)}
-          {agent && <div className="discussion-task">
-            <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
-              <header><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
-              {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
-              {result && reactions(result)}
-            </section>
-            <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
-          </div>}
-        </article></li>;
-      })}
+      {messages.filter(message => !resultIds.has(message.id) && (!message.replyTo || !messagesById.has(message.replyTo))).map(renderMessage)}
     </ol>
     <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
