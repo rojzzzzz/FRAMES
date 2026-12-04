@@ -34,11 +34,20 @@ test('live Codex summarizes the original card and opens review', async ({ page }
     const dot = node(page, 'plan').getByRole('button', { name: /agent changes to review/ });
     await expect(dot).toBeVisible();
     await dot.click();
-    const review = request.getByRole('region', { name: /, Text$/ });
+    const reviews = request.getByRole('region', { name: /, Text$/ });
+    await reviews.first().getByRole('button', { name: 'Before' }).click();
+    await expect(reviews.first().locator('.conflict-value')).toHaveText(original);
+    // A live agent may refine its rewrite in multiple writes. Only the latest revision can be restored.
+    const review = reviews.last();
     await review.getByRole('button', { name: 'Before' }).click();
-    await expect(review.locator('.conflict-value')).toHaveText(original);
+    const previousText = await review.locator('.conflict-value').textContent();
     await review.getByRole('button', { name: 'Restore' }).click();
-    await expect.poll(async () => (await board(page, host.url)).objects[0].content.text).toBe(original);
+    await expect.poll(async () => (await board(page, host.url)).objects[0].content.text).toBe(previousText);
+    const keep = reviews.getByRole('button', { name: 'Keep', exact: true });
+    for (let remaining = await keep.count(); remaining > 0; remaining--) {
+      await keep.first().click();
+      await expect(keep).toHaveCount(remaining - 1);
+    }
     await expect(dot).toHaveCount(0);
   } finally { await host.stop(); await cleanup(folder); }
 });
