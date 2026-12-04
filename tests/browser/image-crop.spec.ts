@@ -32,6 +32,8 @@ test('crop handles commit, cancel, undo and restore the original image across br
     const handle = page.getByRole('button', { name: 'Crop right', exact: true });
     await expect(handle).toBeVisible();
     const box = (await handle.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.width).toBeCloseTo(box.height, 0);
     await drag(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, { x: box.x - 80, y: box.y + box.height / 2 });
     await page.keyboard.press('Enter'); await saved(page);
     await expect.poll(async () => (await board(page, host.url)).objects[0].content.crop).toBeTruthy();
