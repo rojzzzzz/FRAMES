@@ -1,7 +1,6 @@
-import { objectName } from '../domain/board.ts';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { BoardError, CONTAINER_TYPES, HTML_TYPE, isDocumentType, nameProblem, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
+import { BoardError, CONTAINER_TYPES, HTML_TYPE, isDocumentType, nameProblem, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, record, writeAgentTool, writeTools } from './agent-write.ts';
@@ -112,13 +111,9 @@ type OutlineEntry =
   | { id: string; type: string; title: string; parent: string | null; shape?: string }
   | { id: string; type: 'connector'; title: string; from: string; to: string };
 
-function objectTitle(board: Board, item: BoardObject) {
-  return objectName(board, item);
-}
-
 export function objectEntry(board: Board, item: BoardObject): OutlineEntry {
   return {
-    id: item.id, type: item.type, title: objectTitle(board, item), parent: item.parent ?? null,
+    id: item.id, type: item.type, title: objectName(board, item), parent: item.parent ?? null,
     ...(item.type === 'shape' ? { shape: shapeKind(item) } : {}),
   };
 }

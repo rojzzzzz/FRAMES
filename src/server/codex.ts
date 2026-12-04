@@ -149,8 +149,8 @@ function runTurn(executable: string, prefix: string[], cwd: string, resumeId: st
         // An unattended board task has no operator to answer native requests.
         const approval = method.endsWith('/requestApproval') || method === 'applyPatchApproval' || method === 'execCommandApproval';
         stop(approval
-          ? failed('permission_required', 'Codex requested approval. The board task stopped.')
-          : failed('interaction_required', 'Codex requested client interaction. The board task stopped.'));
+          ? failed('permission_required', 'Codex requested approval. The agent task stopped.')
+          : failed('interaction_required', 'Codex requested client interaction. The agent task stopped.'));
         return;
       }
       if (id === rpc.initialize) {

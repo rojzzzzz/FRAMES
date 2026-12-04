@@ -343,8 +343,10 @@ of them. That object is the origin, and the others go with each message as its
 | Source per attachment or document origin | 20,000 characters, with `truncated: true` |
 | Board hint | 4 section names of up to 32 characters each, plus counts |
 
-Together these keep a payload under about 120,000 characters, and the hint
-under 240. Tests assert both bounds. On a 600-object board with 30 sections and a
+A whole payload stays under 120,000 characters as the prompt carries it, with
+every `<` escaped. When it would not, attachments move to `omitted` first, then
+selected bodies, and finally the origin's source is cut, each marked
+`truncated: true`. The hint stays under 240 characters. Tests assert both bounds. On a 600-object board with 30 sections and a
 100-object selection, each payload measured about 25,000 characters, and
 repeated mentions stayed the same size. The board tool page sizes above stay
 as they are: with them, a single outline or search page of that board
@@ -364,8 +366,9 @@ every board write, to place new objects to the right of an origin object or find
 a suitable spot for board-wide work, and to
 change project files only when the request asks. Objects written with that
 task ID show **Agent request**, which leads back to the request. A missing
-tool, a denied permission or a refused stale write ends the task with that
-failure shown under the request. FRAMES does not substitute a service of its own.
+tool or a denied permission ends the task with that failure shown under the
+request. A refused stale write returns `stale` to the agent, which can read
+again and retry or report it in its reply. FRAMES does not substitute a service of its own.
 A mention run may take up to ten minutes.
 
 The deterministic browser test is
@@ -424,6 +427,8 @@ The discussion shows task progress and the attributed reply or failure.
 FRAMES starts Claude Code with a new session ID, sends the fixed request on
 stdin, and accepts a result for that session. Later requests launch the CLI
 with `--resume`. A conversation ID by itself cannot deliver a request.
+If Claude Code cannot resume the session, that request fails with
+`session_unavailable` and the next one starts a new session, as with Codex.
 The binding exists for the life of the host. Start a new discussion test
 after restarting FRAMES. FRAMES accepts only the scenario field and uses
 fixed prompts without conversation text from the board.
