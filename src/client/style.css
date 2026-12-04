@@ -246,7 +246,7 @@ input.your-name { width: 180px; min-height: 38px; padding: 8px 12px; font-size: 
 .message-reaction button[aria-pressed="true"] { background: var(--active); }
 .message-reaction button + button { border-left: 1px solid var(--line); border-radius: 0 999px 999px 0; font-size: 12px; }
 .discussion-messages .message-reactors { flex-basis: 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.message-quote { display: block; width: 100%; min-width: 0; overflow: hidden; margin-top: 4px; padding: 4px 8px; border: 0; border-left: 2px solid var(--focus); border-radius: 0 5px 5px 0; background: var(--hover); text-align: left; font-size: 12px; }
+.message-quote { display: block; width: 100%; min-width: 0; overflow: hidden; margin-top: 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--hover); text-align: left; font-size: 12px; }
 .message-quote strong, .message-quote span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discussion-task { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line); }
 .mention { color: var(--accent); font-weight: 600; }
@@ -299,8 +299,8 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
 .conflict-toggle button:hover { background: none; }
 .conflict-toggle button[aria-pressed="true"] { color: var(--surface); }
 .conflict-toggle.agent button[aria-pressed="true"] { color: var(--brand-ink); }
-.discussion-messages .conflict-value { margin: 0; min-height: 38px; padding: 8px 10px; background: var(--surface); border-left: 3px solid var(--ink); border-radius: 4px; transition: border-color .16s; }
-.conflict.agent .conflict-value { border-left-color: var(--agent); }
+.discussion-messages .conflict-value { margin: 0; min-height: 38px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; transition: border-color .16s, background-color .16s; }
+.conflict.agent .conflict-value { border-color: var(--agent); background: color-mix(in srgb, var(--agent) 8%, var(--surface)); }
 .conflict-value.mono { font: 13px/18px Consolas, ui-monospace, monospace; }
 .conflict-value del, .conflict-value ins { border-radius: 3px; padding: 0 2px; }
 .conflict-value del { color: var(--old); background: var(--old-surface); text-decoration-thickness: 1px; }
