@@ -62,7 +62,8 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await first.keyboard.press('Delete');
     await saved(first);
     await expect(node(first, id)).toHaveCount(0);
-    await first.getByRole('button', { name: 'Discussions' }).click();
+    await first.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await panel(first).getByRole('button', { name: 'Object discussions' }).click();
     await first.getByRole('complementary', { name: 'Discussions' }).getByRole('button', { name: /Launch plan/ }).click();
     await expect(panel(first)).toContainText(`Removed by ${firstName}`);
     await expect(messages(first)).toHaveCount(3);
@@ -85,10 +86,15 @@ test('a discussion leads back to the list of all discussions without closing', a
     await page.keyboard.press('Escape');
     await menuItem(page, node(page, id), 'Discuss');
     await send(page, 'First thought');
-    await panel(page).getByRole('button', { name: 'All discussions' }).click();
+    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
     const list = page.getByRole('complementary', { name: 'Discussions' });
     await expect(list).toBeVisible();
-    await expect(list.getByRole('listitem').first()).toContainText('Board discussion');
+    await expect(list.getByRole('button', { name: 'Board discussion' })).toBeFocused();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(list.getByRole('listitem').first()).toContainText('Note 1');
+    await list.getByRole('button', { name: 'Board discussion' }).click();
+    await expect(panel(page).getByRole('combobox', { name: 'Message' })).toBeFocused();
+    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
     await expect(page.getByRole('complementary', { name: 'Discussion', exact: true })).toBeHidden();
     await list.getByRole('button', { name: /Note 1/ }).click();
     await expect(panel(page).getByRole('article')).toContainText('First thought');
@@ -101,9 +107,8 @@ test('collaborators open the board discussion on an empty board and keep it afte
   const second = await browser.newPage();
   const open = async (page: Page) => {
     await page.getByRole('button', { name: 'Discussions', exact: true }).click();
-    const list = page.getByRole('complementary', { name: 'Discussions' });
-    await expect(list.getByRole('listitem').first().getByRole('button')).toHaveAccessibleName(/Board discussion/);
-    await list.getByRole('button', { name: /Board discussion/ }).click();
+    await expect(panel(page).getByRole('heading', { name: 'Board discussion' })).toBeVisible();
+    await expect(panel(page).getByRole('combobox', { name: 'Message' })).toBeFocused();
   };
   try {
     await first.goto(host.url);

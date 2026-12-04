@@ -109,8 +109,8 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(request(guest, 'rename the plan')).toContainText('Failed');
     await expect(request(guest, 'rename the plan')).toContainText('The note changed while I worked.');
     expect(store.read().objects.find(item => item.id === 'plan')!.content.text).toBe('Launch plan v2');
-    await panel(guest).getByRole('button', { name: 'All discussions' }).click();
-    await guest.getByRole('complementary', { name: 'Discussions' }).getByRole('button', { name: /Board discussion/ }).click();
+    await guest.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await expect(panel(guest).getByRole('combobox', { name: 'Message' })).toBeFocused();
     await send(guest, ' review the board', 'Codex');
     const review = request(guest, 'review the board');
     await expect(review).toContainText('Active');
