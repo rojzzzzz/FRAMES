@@ -5,7 +5,7 @@ import { access, lstat, readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { record } from './agent-write.ts';
-import { boardToolsFor, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type BoardTools } from './mention-prompt.ts';
+import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type FramesMcpCommand } from './mention-prompt.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
 const fixtureContent = '# FRAMES Claude Code smoke';
@@ -19,9 +19,9 @@ const failure = (code: string, explanation: string): AgentOutcome => ({ status: 
 
 /**
  * Runs Claude Code headless in the project. `prefix` precedes the CLI arguments (for a script runtime),
- * and `boardTools` starts `frames mcp` for mention tasks.
+ * and `mcpCommand` starts `frames mcp` for mention tasks.
  */
-export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], boardTools?: BoardTools): AgentAdapter {
+export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand): AgentAdapter {
   return {
     async open({ name }) {
       let sessionId: string | undefined;
@@ -57,9 +57,9 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
       return {
         async run(payload) {
           if (isMentionPayload(payload)) {
-            if (!boardTools) return failure('capability_unavailable', 'FRAMES board tools are not configured for Claude Code.');
+            if (!mcpCommand) return failure('capability_unavailable', 'FRAMES board tools are not configured for Claude Code.');
             // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
-            const tools = ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardToolsFor(boardTools, name) } }), '--allowedTools', 'mcp__frames'];
+            const tools = ['--mcp-config', JSON.stringify({ mcpServers: { frames: framesMcpForAgent(mcpCommand, name) } }), '--allowedTools', 'mcp__frames'];
             const result = await turn(mentionPrompt(payload), tools, MENTION_TIMEOUT_MS);
             if ('status' in result) return result;
             // Keep what the agent said: it may have answered the rest of the request.

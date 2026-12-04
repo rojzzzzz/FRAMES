@@ -43,12 +43,14 @@ export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
 export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape', 'crop'] as const;
+/** Board objects that can hold a registered artifact. */
+export const isAssetObjectType = (type: string) => type === 'document' || type === 'image';
 export type Field = (typeof OBJECT_FIELDS)[number];
 /** Fields stored in an object's content. */
 const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape', 'crop'] as const;
 /** The fields an object of `type` has. */
 export const fieldsOf = (type: string): readonly Field[] => OBJECT_FIELDS.filter(field => {
-  if (field === 'assetId') return type === 'document' || type === 'image';
+  if (field === 'assetId') return isAssetObjectType(type);
   if (field === 'crop') return type === 'image';
   if (field === 'images') return type === 'document';
   if (field === 'shape') return type === 'shape';
@@ -95,7 +97,7 @@ export function referencedObject(board: Board, id: string): BoardObject | undefi
 export function objectName(board: Board, object: BoardObject): string {
   if (object.name) return object.name;
   const file = board.assets[String(object.content.assetId)];
-  const text = ((object.type === 'image' || object.type === 'document') && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
+  const text = (isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
   if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
   const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypes[object.type] ?? 'Object';
   return `${kind[0].toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;

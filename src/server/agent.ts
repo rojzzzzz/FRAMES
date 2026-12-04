@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { BoardError, CONTAINER_TYPES, HTML_TYPE, isDocumentType, nameProblem, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
+import { BoardError, CONTAINER_TYPES, HTML_TYPE, isAssetObjectType, isDocumentType, nameProblem, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, record, writeAgentTool, writeTools } from './agent-write.ts';
@@ -271,7 +271,7 @@ async function readObjects(store: ProjectStore, board: Board, input: unknown): P
 
 export async function readObject(store: ProjectStore, board: Board, item: BoardObject): Promise<{ item: BoardObject } | { error: AgentReply }> {
   item = { ...item, title: objectName(board, item) };
-  if (item.type !== 'image' && item.type !== 'document') return { item };
+  if (!isAssetObjectType(item.type)) return { item };
   const asset = objectAsset(board, item);
   if (!asset) return { item };
   if (!isDocumentType(asset.mediaType)) return { item: { ...item, asset } };

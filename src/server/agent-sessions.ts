@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson, nameProblem } from '../domain/board.ts';
 import { agentTaskCallPrefix, agentTaskResultPrefix, type AgentTaskProgress } from '../domain/agent-task.ts';
+import { savedAgentMentions } from '../domain/agent-mentions.ts';
 import { agentId, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
 import { idPattern, record } from './agent-write.ts';
 import { mentionPayload } from './mention-context.ts';
@@ -82,24 +83,14 @@ export class AgentSessions {
    */
   async dispatchMentions(request: unknown, authorId: string): Promise<void> {
     const names = this.adapter.agents ?? [];
-    if (!names.length || !record(request) || !Array.isArray(request.commands)) return;
+    if (!names.length) return;
     const board = this.store.read();
-    if (board.participants[authorId]?.kind !== 'human') return;
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
-    for (const command of request.commands) {
-      if (!record(command)) continue;
-      const started = command.type === 'discuss' && record(command.discussion) ? command.discussion : undefined;
-      const discussionId = started?.objectId === null ? board.discussions.find(d => d.origin.objectId === null)?.id
-        : started ? started.id : command.type === 'reply' ? command.discussionId : undefined;
-      const sent = started ? started.message : command.type === 'reply' ? command.message : undefined;
-      if (typeof discussionId !== 'string' || !record(sent)) continue;
-      const message = board.discussions.find(item => item.id === discussionId)?.messages.find(item => item.id === sent.id);
-      if (!message || message.authorId !== authorId || this.requests.has(message.id)) continue;
-      const addressed = message.mentions.find(id => agents.has(id));
-      if (!addressed) continue;
-      const payload = await mentionPayload(this.store, { discussionId, messageId: message.id, agentName: board.participants[addressed].name })
+    for (const { discussionId, messageId, agentId: addressed } of savedAgentMentions(board, request, authorId, new Set(agents.keys()))) {
+      if (this.requests.has(messageId)) continue;
+      const payload = await mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed].name })
         .catch(() => unreadableContext);
-      this.dispatch(agents.get(addressed)!, { discussionId, requestId: message.id, payload });
+      this.dispatch(agents.get(addressed)!, { discussionId, requestId: messageId, payload });
     }
   }
 
