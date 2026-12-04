@@ -1,3 +1,4 @@
+import { checkResolution, reviewForDecision, sameDecision, needsTextReview } from './agent-review.ts';
 import { isId as id, isRecord } from './validation.ts';
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
@@ -512,75 +513,9 @@ export function valueAt(object: BoardObject, field: Field): unknown {
   if (inContent(field)) return object.content[field];
   return field === 'parent' ? object.parent ?? null : object[field];
 }
-/** Where a conflicting field stands now: whether its target exists, the revision it last changed at, and its value. */
-export function conflictTarget(board: Board, conflict: Pick<AgentConflict, 'id' | 'field'>): {
-  exists: boolean; version: number; value: unknown; command?: 'set' | 'set-connection'; incarnation?: number;
-} {
-  if (conflict.id === board.id && conflict.field === 'order') return { exists: true, version: board.orderRevision, value: board.order };
-  const object = board.objects.find(o => o.id === conflict.id);
-  if (object && conflict.field === 'object') return { exists: true, version: object.revision, value: object };
-  if (object && (OBJECT_FIELDS as readonly string[]).includes(conflict.field)) {
-    const field = conflict.field as Field;
-    return { exists: true, version: versionOf(object, field), value: valueAt(object, field), command: 'set', incarnation: object.incarnation };
-  }
-  const connection = board.connections.find(c => c.id === conflict.id);
-  if (connection && conflict.field === 'connector') return { exists: true, version: connection.revision, value: connection };
-  if (connection && (CONNECTION_FIELDS as readonly string[]).includes(conflict.field)) {
-    const field = conflict.field as ConnectionField;
-    return { exists: true, version: connection.versions[field], value: connection[field], command: 'set-connection', incarnation: connection.incarnation };
-  }
-  return { exists: false, version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id] : 0, value: null };
-}
-const sameDecision = (a: Resolution, b: Pick<Resolution, 'revision' | 'id' | 'field'>) => a.revision === b.revision && a.id === b.id && a.field === b.field;
-/** Whether a held-back proposal can be applied by itself. Older attachment conflicts can refer to an unregistered file. */
-export function canApplyConflict(board: Board, conflict: AgentConflict, target = conflictTarget(board, conflict)): boolean {
-  return !!target.command && conflict.reason === 'changed' && !conflict.requiresBatch &&
-    (conflict.field !== 'assetId' || (typeof conflict.proposed === 'string' && Object.hasOwn(board.assets, conflict.proposed)));
-}
-export function canRestoreText(board: Board, entry: HistoryEntry, effect: Effect): boolean {
-  const target = conflictTarget(board, { id: effect.objectId!, field: 'text' });
-  return target.incarnation === effect.incarnation && target.version === entry.revision;
-}
-function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
-  if (entry.taskId === decision.taskId && decision.choice !== 'restore') {
-    const conflict = entry.conflicts?.find(c => c.id === decision.id && c.field === decision.field);
-    if (conflict) return { conflict };
-  }
-  if ((entry.taskId ?? entry.id) === decision.taskId && decision.field === 'text' && decision.choice !== 'apply') {
-    const effect = entry.effects.find(e => e.reviewText && e.objectId === decision.id);
-    if (effect) return { effect };
-  }
-}
-/** The saved decision on one conflict of the agent entry at `revision`, if a collaborator made one. */
-export const decisionOn = (board: Pick<Board, 'history'>, conflict: Pick<Resolution, 'revision' | 'id' | 'field'>) =>
-  board.history.find(entry => entry.resolution && sameDecision(entry.resolution, conflict));
 /** JSON with stable object key order for comparisons and request receipts. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_, v: unknown) => record(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
-}
-function checkResolution(board: Board, request: ChangeRequest, actorId: string) {
-  const decision = request.resolve;
-  if (!record(decision) || !id(decision.taskId) || !revision(decision.revision) || !id(decision.id) || typeof decision.field !== 'string' ||
-    !['keep', 'apply', 'restore'].includes(decision.choice) || !revision(decision.against) || board.participants[actorId].kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
-  const entry = board.history[decision.revision - 1];
-  const review = entry && reviewForDecision(entry, decision);
-  if (!review) throw new BoardError('This agent change is not waiting for a decision.', 409);
-  if (decisionOn(board, decision)) throw new BoardError('Someone already decided on this agent change.', 409);
-  const target = conflictTarget(board, decision);
-  if (target.version !== decision.against) throw new BoardError('This field changed again. Compare and choose again.', 409);
-  if (decision.choice === 'restore' && (!review.effect || !canRestoreText(board, entry, review.effect))) {
-    throw new BoardError('The text has newer changes and cannot be restored.', 409);
-  }
-  if (decision.choice === 'apply' && (!review.conflict || !canApplyConflict(board, review.conflict, target))) {
-    throw new BoardError('This proposal cannot be applied on its own. Related changes must be saved together.', 409);
-  }
-  const [command, ...rest] = request.commands;
-  if (decision.choice === 'keep' ? command !== undefined : rest.length || !target.command || command?.type !== target.command ||
-    (command.type === 'set' ? command.objectId : command.type === 'set-connection' ? command.connectionId : undefined) !== decision.id ||
-    (command.type === 'set' || command.type === 'set-connection' ? command.field : undefined) !== decision.field ||
-    canonicalJson((command as { value: unknown }).value) !== canonicalJson(review.effect ? review.effect.before.value : review.conflict?.proposed)) {
-    throw new BoardError(decision.choice === 'restore' ? 'A decision restores only the previous text.' : 'A decision applies only the agent’s proposed value.');
-  }
 }
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
   if (inContent(field)) return { ...object, content: { ...object.content, [field]: value } };
@@ -863,13 +798,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         next.objects.splice(index, 1); next.tombstones[object.id] = revision; order(next.order.filter(v => v !== object.id));
       } else {
         const updated = setLocal(object, command.field, command.value);
-        const reviewText = board.participants[actorId].kind === 'agent' && command.field === 'text' &&
-          object.content.text !== updated.content.text && (
-            board.participants[object.provenance.createdBy]?.kind === 'human' ||
-            board.participants[object.provenance.updatedBy]?.kind === 'human' ||
-            board.history.some(change => board.participants[change.actorId].kind === 'human' && change.effects.some(effect =>
-              effect.target === 'field' && effect.objectId === object.id && effect.incarnation === object.incarnation))
-          );
+        const reviewText = needsTextReview(board, actorId, object, updated, command.field);
         entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: versionOf(object, command.field), incarnation: object.incarnation, ...(reviewText ? { reviewText: true } : {}) });
         updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
         updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;

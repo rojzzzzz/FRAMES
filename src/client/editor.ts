@@ -1,7 +1,7 @@
-import { assetPath, conflictTarget, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
-import type { ConflictView } from './agent-conflicts';
+import { decide, type ReviewKey } from '../domain/agent-review';
 import { mentionsIn } from './discussion';
 
 import { OBJECT_DEFAULTS } from '../domain/object-defaults';
@@ -332,18 +332,13 @@ export class Editor {
     } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
   }
   /** Saves a decision on an agent change. Rejects with the host's reason, such as the field changing again. */
-  async resolve(taskId: string, conflict: ConflictView, choice: NonNullable<ChangeRequest['resolve']>['choice']): Promise<void> {
+  async resolve(key: ReviewKey, choice: NonNullable<ChangeRequest['resolve']>['choice']): Promise<void> {
     if (this.running) await this.running;
     if (this.deciding) throw new BoardError('Another decision is still saving.', 409);
-    const target = conflictTarget(this.base, conflict), { id, field, revision, against } = conflict;
-    const value = choice === 'restore' ? conflict.applied?.before : conflict.proposed;
-    if (choice !== 'keep' && !target.command) throw new BoardError('This change is no longer available.', 409);
-    const commands: Command[] = choice === 'keep' ? [] : target.command === 'set'
-      ? [{ type: 'set', objectId: id, field: field as Field, value, expected: against, incarnation: target.incarnation! }]
-      : [{ type: 'set-connection', connectionId: id, field: field as ConnectionField, value, expected: against, incarnation: target.incarnation! }];
+    const request = decide(this.base, key, choice, crypto.randomUUID());
     this.deciding = true;
     try {
-      const confirmed = await this.transport({ id: crypto.randomUUID(), commands, resolve: { taskId, revision, id, field, choice, against } });
+      const confirmed = await this.transport(request);
       const draft = diff(this.base, this.state.board);
       this.undoRevisions = []; this.redoRevisions = [];
       if (hasNewerChanges(draft, confirmed, this.base.revision)) {

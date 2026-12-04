@@ -1,78 +1,14 @@
 import { isRecord as record } from '../domain/validation';
-import { agentTasks } from '../domain/agent-task';
-import { canApplyConflict, canRestoreText, conflictTarget, decisionOn, type AgentConflict, type Board, type HistoryEntry, type Resolution } from '../domain/board';
+import type { Board } from '../domain/board';
+import { agentReviews } from '../domain/agent-review';
 
-/** A held-back proposal or a review of an applied text change. */
-export type ConflictView = {
-  revision: number; id: string; field: string; reason?: AgentConflict['reason'];
-  applied?: { before: unknown; after: unknown };
-  /** The board object to open from the task, while it is on the board. */
-  objectId?: string;
-  current: unknown; proposed: unknown;
-  /** The field's revision this comparison shows; a decision is made against it. */
-  against: number;
-  applicable: boolean;
-  decision?: { choice: Resolution['choice']; by: string; at: string };
-};
-
-/** The decisions an agent task left for collaborators, oldest first. */
-export function taskConflicts(board: Board, taskId: string): ConflictView[] {
-  return board.history.filter(entry => entry.taskId === taskId).flatMap(entry => [...(entry.conflicts ?? []).map(conflict => {
-    const target = conflictTarget(board, conflict), decided = decisionOn(board, { revision: entry.revision, id: conflict.id, field: conflict.field });
-    return {
-      revision: entry.revision, id: conflict.id, field: conflict.field, reason: conflict.reason,
-      objectId: board.objects.some(o => o.id === conflict.id) ? conflict.id : undefined,
-      current: target.exists ? target.value : null, proposed: conflict.proposed, against: target.version,
-      applicable: canApplyConflict(board, conflict, target),
-      ...(decided ? { decision: { choice: decided.resolution!.choice, by: decided.actorId, at: decided.timestamp } } : {}),
-    };
-  }), ...textReviews(board, entry)]);
-}
-
-function textReviews(board: Board, entry: HistoryEntry): ConflictView[] {
-  return entry.effects.filter(effect => effect.reviewText).map(effect => {
-    const key = { revision: entry.revision, id: effect.objectId!, field: 'text' };
-    const target = conflictTarget(board, key), decided = decisionOn(board, key);
-    return {
-      ...key, objectId: target.incarnation === effect.incarnation ? key.id : undefined,
-      current: target.value, proposed: effect.after.value, against: target.version,
-      applied: { before: effect.before.value, after: effect.after.value },
-      applicable: canRestoreText(board, entry, effect),
-      ...(decided ? { decision: { choice: decided.resolution!.choice, by: decided.actorId, at: decided.timestamp } } : {}),
-    };
-  });
-}
-
-/** Reviews of agent text changes made outside any request, shown on the object they changed. */
-export function standaloneTextReviews(board: Board, objectId: string): ConflictView[] {
-  const tasks = agentTasks(board);
-  return board.history.flatMap(entry => entry.effects.some(effect => effect.reviewText && effect.objectId === objectId) && !(entry.taskId && tasks.has(entry.taskId))
-    ? textReviews(board, entry).filter(review => review.objectId === objectId) : []);
-}
-
-/** Objects with an undecided agent change, each mapped to the discussion and request that hold the decision. */
+/** Canvas navigation for the oldest undecided review on each visible object. */
 export function pendingReviews(board: Board): Map<string, { objectId: string | null; requestId: string }> {
-  const reviews = new Map<string, { objectId: string | null; requestId: string }>(), tasks = agentTasks(board);
-  for (const entry of board.history) {
-    if (!entry.conflicts?.length && !entry.effects.some(effect => effect.reviewText)) continue;
-    const discussion = entry.taskId ? tasks.get(entry.taskId)?.discussion : undefined;
-    for (const conflict of discussion ? entry.conflicts ?? [] : []) {
-      if (reviews.has(conflict.id) || !board.objects.some(o => o.id === conflict.id) ||
-        decisionOn(board, { revision: entry.revision, id: conflict.id, field: conflict.field })) continue;
-      reviews.set(conflict.id, { objectId: discussion!.origin.objectId, requestId: entry.taskId! });
-    }
-    for (const effect of entry.effects) {
-      if (!effect.reviewText) continue;
-      const id = effect.objectId!;
-      if (reviews.has(id) || !board.objects.some(o => o.id === id && o.incarnation === effect.incarnation) ||
-        decisionOn(board, { revision: entry.revision, id, field: 'text' })) continue;
-      reviews.set(id, {
-        objectId: discussion ? discussion.origin.objectId : id,
-        requestId: discussion ? entry.taskId! : entry.id,
-      });
-    }
+  const links = new Map<string, { objectId: string | null; requestId: string }>();
+  for (const review of agentReviews(board)) {
+    if (!review.decision && review.objectId && review.link && !links.has(review.objectId)) links.set(review.objectId, review.link);
   }
-  return reviews;
+  return links;
 }
 
 export type Part = { text: string; changed?: true };
