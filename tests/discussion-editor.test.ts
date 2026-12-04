@@ -56,3 +56,39 @@ it('keeps a discussion whose object is removed before the discussion is saved', 
     expect(texts(authority)).toEqual(['Why remove this?']);
   } finally { editor.dispose(); }
 });
+
+it('archives, restores and deletes an object conversation through the normal save, and a new message restores it', async () => {
+  let authority = applyRequest(initial(), { id: 'start', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'm1', text: 'Start', mentions: [] } } }] }, host.id);
+  const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
+  try {
+    editor.archive('note', true);
+    expect(editor.getSnapshot().board.discussions[0].archived).toBeDefined();
+    await editor.save();
+    expect(authority.discussions[0].archived).toMatchObject({ by: 'guest' });
+    editor.post('note', 'Picking this up again');
+    await editor.save();
+    expect(authority.discussions[0].archived).toBeUndefined();
+    expect(texts(authority)).toEqual(['Start', 'Picking this up again']);
+    editor.deleteDiscussion('note');
+    expect(editor.getSnapshot().board.discussions).toEqual([]);
+    await editor.save();
+    expect(editor.getSnapshot().status).toBe('saved');
+    expect(authority.discussions).toEqual([]);
+  } finally { editor.dispose(); }
+});
+
+it('keeps its own archive when another participant replies meanwhile, and shows when someone deletes the conversation', async () => {
+  let authority = applyRequest(initial(), { id: 'start', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'm1', text: 'Start', mentions: [] } } }] }, host.id);
+  const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
+  try {
+    editor.archive('note', true);
+    authority = applyRequest(authority, { id: 'remote', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'm2', text: 'Remote reply', mentions: [] } }] }, host.id);
+    expect(editor.receive(clone(authority))).toBe(true);
+    await editor.save();
+    expect(authority.discussions[0]).toMatchObject({ archived: { by: 'guest' }, messages: [{ id: 'm1' }, { id: 'm2' }] });
+    authority = applyRequest(authority, { id: 'forget', commands: [{ type: 'delete-discussion', discussionId: 'thread' }] }, host.id);
+    expect(editor.receive(clone(authority))).toBe(true);
+    expect(editor.getSnapshot().board.discussions).toEqual([]);
+    expect(editor.getSnapshot().status).toBe('saved');
+  } finally { editor.dispose(); }
+});

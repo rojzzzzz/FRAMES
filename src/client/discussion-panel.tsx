@@ -11,6 +11,9 @@ const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="t
 const backIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
+const archiveIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg>;
+const restoreIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M12 17v-5M9.5 14.5 12 12l2.5 2.5"/></svg>;
+const deleteIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>;
 const listIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>;
 const taskStatus: Record<AgentTaskStatus, string> = {
   queued: 'Queued', active: 'Active', completed: 'Completed', interrupted: 'Interrupted', failed: 'Failed',
@@ -46,7 +49,8 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 }
 
 /** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
+export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack, onResolve, onReveal, onRename, onArchive, onDelete }: {
+  onArchive: (archived: boolean) => void; onDelete: () => void;
   onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string; revealKey?: string; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
@@ -60,7 +64,8 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   const messagesById = new Map(messages.map(message => [message.id, message]));
   // A new reply still quotes what it answers, even when that was cleared.
   const quotable = new Map(written.map(message => [message.id, message]));
-  const [clearing, setClearing] = useState<string[]>();
+  const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
+  const archived = discussions.find(d => d.archived)?.archived, running = messages.some(m => ['queued', 'active'].includes(progress.get(m.id)?.status ?? ''));
   const results = new Map(board.history.flatMap(entry => {
     const result = entry.id.startsWith(agentTaskResultPrefix) && messagesById.get(entry.id);
     return entry.taskId && messagesById.has(entry.taskId) && result ? [[entry.taskId, result] as const] : [];
@@ -141,8 +146,16 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     <header className="discussion-header with-back">
       <button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{objectId === null ? listIcon : backIcon}</button>
       <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
+      {objectId !== null && discussions.length > 0 && <>
+        {!removal && (archived
+          ? <button className="icon-button" aria-label="Restore discussion" title="Restore discussion" onClick={() => onArchive(false)}>{restoreIcon}</button>
+          : <button className="icon-button" aria-label="Archive discussion" title="Archive discussion" onClick={() => onArchive(true)}>{archiveIcon}</button>)}
+        {/* A running request answers into this discussion, so it stays until the request ends. */}
+        <button className="icon-button" aria-label="Delete discussion" title="Delete discussion" disabled={running} onClick={() => setDeleting(true)}>{deleteIcon}</button>
+      </>}
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
+    {!removal && archived && <p className="discussion-archived">Archived by {who(archived.by)} · <time dateTime={archived.at}>{when(archived.at)}</time></p>}
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
@@ -156,7 +169,8 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
         const ids = messages.filter(m => !['queued', 'active'].includes(progress.get(m.id)?.status ?? '')).map(m => m.id);
         if (ids.length) setClearing(ids);
       }}/>
-    {clearing && <ClearConfirm title={title} onConfirm={async () => { await onClear(clearing); setReplyId(undefined); }}
+    {deleting && <Confirm question={`Delete ${title} discussion for everyone?`} action="Delete" onConfirm={async () => onDelete()} onClose={() => setDeleting(false)}/>}
+    {clearing && <Confirm question={`Clear ${title} for you?`} action="Clear" onConfirm={async () => { await onClear(clearing); setReplyId(undefined); }}
       onClose={() => {
         setClearing(undefined);
         // Edge leaves the box the dialog hands focus back to deaf to typing until it is focused afresh.
@@ -165,19 +179,18 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   </aside>;
 }
 
-function ClearConfirm({ title, onConfirm, onClose }: { title: string; onConfirm: () => Promise<void>; onClose: () => void }) {
+function Confirm({ question, action, onConfirm, onClose }: { question: string; action: string; onConfirm: () => Promise<void>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), [state, setState] = useState<'saving' | 'failed'>();
   useEffect(() => { dialog.current?.showModal(); }, []);
   // Close the modal before it unmounts, so focus can return to the message box.
   const close = () => { dialog.current?.close(); onClose(); };
-  const question = `Clear ${title} for you?`;
   return <dialog ref={dialog} aria-label={question} onCancel={e => { e.preventDefault(); close(); }}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
     <div className="clear-discussion">
       <p>{question}</p>
-      {state === 'failed' && <p role="alert">Not cleared. Try again.</p>}
+      {state === 'failed' && <p role="alert">That did not work. Try again.</p>}
       <button type="button" autoFocus onClick={close}>Cancel</button>
-      <button type="button" className="primary" disabled={state === 'saving'} onClick={() => { setState('saving'); onConfirm().then(close, () => setState('failed')); }}>Clear</button>
+      <button type="button" className="primary" disabled={state === 'saving'} onClick={() => { setState('saving'); onConfirm().then(close, () => setState('failed')); }}>{action}</button>
     </div>
   </dialog>;
 }
@@ -291,20 +304,28 @@ export function DiscussionList({ board, cleared, name, onOpen, onClose, onBack }
 }) {
   const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
   const hidden = hiddenMessages(board, cleared);
+  // Conversations about removed objects and archived ones wait in one collapsed group.
+  const settled = (objectId: string) => !board.objects.some(o => o.id === objectId) || discussionsOf(board, objectId).every(d => d.archived);
+  const active = origins.filter(objectId => !settled(objectId)), archived = origins.filter(settled);
+  const row = (objectId: string) => {
+    const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
+    return <li key={objectId}><button onClick={() => onOpen(objectId)}>
+      <span className="discussion-origin"><strong>{title}</strong></span>
+      <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
+    </button></li>;
+  };
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header with-back">
       <button className="icon-button" aria-label="Board discussion" title="Board discussion" onClick={onBack} autoFocus>{backIcon}</button>
       <h2>Object discussions</h2>
       <button className="icon-button" aria-label="Close discussions" onClick={onClose}>{closeIcon}</button>
     </header>
-    <ul className="discussion-index">
-      {origins.map(objectId => {
-        const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
-        return <li key={objectId}><button onClick={() => onOpen(objectId)}>
-          <span className="discussion-origin"><strong>{title}</strong></span>
-          <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
-        </button></li>;
-      })}
-    </ul>
+    <div className="discussion-lists">
+      <ul className="discussion-index">{active.map(row)}</ul>
+      {archived.length > 0 && <details className="discussion-archive" aria-label="Archived">
+        <summary>Archived<span className="discussion-count">{archived.length}</span></summary>
+        <ul className="discussion-index">{archived.map(row)}</ul>
+      </details>}
+    </div>
   </aside>;
 }

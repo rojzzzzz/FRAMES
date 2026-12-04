@@ -55,6 +55,10 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
   const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string; revealKey?: string; selection?: string[] } | 'list' | null>(null);
+  // A conversation someone else deleted while it was open leads back to the list.
+  const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
+    !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
+  useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
   const boardDiscussionOpen = discussionView !== null && discussionView !== 'list' && discussionView.objectId === null;
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
@@ -128,7 +132,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     if (missing) setNotice(`${missing === 1 ? 'A picture' : `${missing} pictures`} from another board could not be pasted.`);
   }
   useEffect(() => {
-    // TypingContext fields keep the browser's own copy and paste.
+    // Editable fields keep the browser's own copy and paste.
     const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
     const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
     const copy = (e: ClipboardEvent) => {
@@ -434,9 +438,11 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       {discussionView === 'list' && <DiscussionList board={board} cleared={cleared} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
         openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
+      {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
         requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
+        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}
+        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
