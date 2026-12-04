@@ -78,7 +78,7 @@ export function ImageBody({ object, url, editor, active, close }: {
     {active && <div className="crop-original" style={{ left: insetX - saved.x * fullWidth, top: insetY - saved.y * fullHeight, width: fullWidth, height: fullHeight }}>
       <img src={url} alt="" draggable={false}/>
       <div className="crop-window" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.width * 100}%`, height: `${draft.height * 100}%`, backgroundImage: `url("${url}")`, backgroundSize: `${fullWidth}px ${fullHeight}px`, backgroundPosition: `${-draft.x * fullWidth}px ${-draft.y * fullHeight}px` }}>
-        {handles.map(([name, sx, sy]) => <button key={name} aria-label={`Crop ${name}`} className="crop-handle"
+        {handles.map(([name, sx, sy]) => <button key={name} aria-label={`Crop ${name}`} className="crop-handle" data-axis={sx === 0 ? 'horizontal' : sy === 0 ? 'vertical' : 'corner'}
           style={{ left: `${(sx + 1) * 50}%`, top: `${(sy + 1) * 50}%`, cursor: sx === 0 ? 'ns-resize' : sy === 0 ? 'ew-resize' : sx === sy ? 'nwse-resize' : 'nesw-resize' }}
           onPointerDown={e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); gesture.current = { x: e.clientX, y: e.clientY, crop: draft, sx, sy }; }}
           onPointerMove={move} onPointerUp={() => { gesture.current = null; }} onPointerCancel={() => { gesture.current = null; }}/>) }
