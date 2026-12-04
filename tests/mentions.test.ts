@@ -13,6 +13,18 @@ async function withBoard(run: (store: ProjectStore) => Promise<void>) {
 
 const note = (id: string, text: string, x = 100) => ({ ...object(id), content: { text }, geometry: { x, y: 100, width: 240, height: 180, rotation: 0 } });
 
+test('an object mention tells the agent to summarize in place and keep its reply about the board request', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [
+    { type: 'create', object: note('origin', 'Launch notes') },
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: '@Codex Resume esto', mentions: [] } } },
+  ] });
+  const prompt = mentionPrompt(await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' }));
+  expect(prompt).toMatch(/update_objects with origin\.id.*summarize the origin in place/);
+  expect(prompt).toContain('Only create a separate object when requested or when the requested output needs a distinct object');
+  expect(prompt).toContain('Use only the board tools when board content is enough to complete the request');
+  expect(prompt).toContain('Report a tool limitation only if it prevented part of the requested work');
+}));
+
 test('a mention on one note sends that note, the request and a one-line hint, and no other bodies', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [
     { type: 'create', object: note('origin', 'Ship the beta') },

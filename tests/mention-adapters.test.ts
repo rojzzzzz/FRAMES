@@ -66,7 +66,7 @@ test('a Claude Code permission denial during a mention is reported on the board'
   } finally { await cleanup(folder); }
 });
 
-test('Codex receives the mention as a turn on a thread configured with the board tools', async () => {
+test('Codex receives board tools and loads repository guidance on demand for mentions', async () => {
   const folder = await project('Codex mention ');
   try {
     const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-call.json');
@@ -93,7 +93,10 @@ test('Codex receives the mention as a turn on a thread configured with the board
     expect(reply.text).toBe('Add a rollback plan.');
     const seen = JSON.parse(await readFile(log, 'utf8'));
     // The FRAMES board tools run without a prompt; Codex keeps its own approvals for everything else.
-    expect(seen.thread.config).toEqual({ mcp_servers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Codex'], default_tools_approval_mode: 'approve' } } });
+    expect(seen.thread.config).toEqual({
+      project_doc_max_bytes: 0,
+      mcp_servers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Codex'], default_tools_approval_mode: 'approve' } },
+    });
     expect(seen.turn.input[0].text).toContain('@Codex what is missing?');
     expect(seen.turn.input[0].text).toContain('"taskId":"ask"');
   } finally { await cleanup(folder); }
