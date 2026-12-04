@@ -1,5 +1,6 @@
 import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
 import { agentTaskResultPrefix } from '../domain/agent-task';
+import { pendingReviews } from './agent-conflicts';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
 /** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
@@ -38,12 +39,25 @@ export function messageParts(message: Message, board: Pick<Board, 'participants'
 
 /** Discussions started from an object, oldest first. */
 export const discussionsOf = (board: Board, objectId: string | null): Discussion[] => board.discussions.filter(d => d.origin.objectId === objectId);
+const nothing: ReadonlySet<string> = new Set();
+/** The cleared messages to leave out of view: not a request whose agent change is undecided, nor the request someone opened and its answer. */
+export function hiddenMessages(board: Board, cleared: ReadonlySet<string>, requested?: string): ReadonlySet<string> {
+  if (!cleared.size) return nothing;
+  const hidden = new Set(cleared);
+  for (const { requestId } of pendingReviews(board).values()) hidden.delete(requestId);
+  if (requested) {
+    hidden.delete(requested);
+    for (const entry of board.history) if (entry.taskId === requested && entry.id.startsWith(agentTaskResultPrefix)) hidden.delete(entry.id);
+  }
+  return hidden;
+}
+
 /** Every message about an object in the order they were written; unsaved ones come last. */
 export const messagesOf = (board: Board, objectId: string | null): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
   .map((message, index) => ({ message, index }))
   .sort((a, b) => Number(a.message.authorId === PENDING_AUTHOR) - Number(b.message.authorId === PENDING_AUTHOR) || a.message.createdAt.localeCompare(b.message.createdAt) || a.index - b.index)
   .map(({ message }) => message);
-export const messageCount = (board: Board, objectId: string | null) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.length, 0);
+export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
 
 export function generatedObjectSources(board: Board) {
   const sources = new Map<string, { objectId: string | null; requestId: string }>();

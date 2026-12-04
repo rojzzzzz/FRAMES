@@ -16,7 +16,8 @@ import { TextBoxFormatting, TextFormatting, hasEditableText, textProperties } fr
 import { TextBoxDrawing } from './text-box-drawing';
 import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
-import { generatedObjectSources, messageCount } from './discussion';
+import { generatedObjectSources, hiddenMessages, messageCount } from './discussion';
+import { useCleared } from './cleared';
 import { pendingReviews } from './agent-conflicts';
 import { NameField } from './name-field';
 import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSource } from './document';
@@ -261,13 +262,13 @@ function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, on
   </div>;
 }
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-function nodesFor(board: Board, selected: string[], editing: string | null, me: string): ObjectNode[] {
+function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
-  const sources = generatedObjectSources(board), reviews = pendingReviews(board);
+  const sources = generatedObjectSources(board), reviews = pendingReviews(board), hidden = hiddenMessages(board, cleared);
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
-    const messages = messageCount(board, o.id);
+    const messages = messageCount(board, o.id, hidden);
     nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), review: reviews.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
   };
@@ -301,9 +302,10 @@ async function upload(file: File): Promise<NewAsset> {
   if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be uploaded. Try again.`);
   return body as NewAsset;
 }
-function App({ editor, me }: { editor: Editor; me: string }) {
+function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCleared: string[] }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
+  const [cleared, clearMessages] = useCleared(board.id, savedCleared);
   const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -420,7 +422,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
     };
     const removeSelection = (e: KeyboardEvent) => {
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented || e.isComposing || e.repeat ||
-        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || editableText(e.target) || boardPointers.current.size) return;
+        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog') || boardPointers.current.size) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);
@@ -647,7 +649,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
@@ -703,12 +705,13 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
-      {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
+      {discussionView === 'list' && <DiscussionList board={board} cleared={cleared} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
         openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
         requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
+        cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
@@ -724,7 +727,8 @@ const opening = 'Could not open the board. Check that the FRAMES host is running
 Promise.all([
   fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
-]).then(([board, me]) => root.render(<App editor={new Editor(board)} me={me}/>))
+  fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
+]).then(([board, me, cleared]) => root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared}/>))
   .catch(error => root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong></header><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {
