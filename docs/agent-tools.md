@@ -27,7 +27,7 @@ MCP tools have the names and input schemas below. A result is returned as `struc
 
 ### Over HTTP
 
-Any other client can call the host directly.
+Any other client can call the host directly, on its local address. The Share link refuses these endpoints.
 
 Open a scratch project's board with `frames`. From the FRAMES checkout, run the [standalone HTTP example](../scripts/agent-example.mjs) with Node.js 24 or later.
 
@@ -316,8 +316,10 @@ explicitly for a trusted project.
 Start FRAMES with `--claude-code`, `--codex`, or both. Each enabled agent
 joins the board as a participant, so anyone with the board link, local or
 through the public link, can type `@Claude Code` or `@Codex` in a discussion.
-There is no sign-in, approval or separate agent role. Saving a message that
-mentions an enabled agent starts its task, and the message ID is the task ID.
+There is no sign-in, approval or separate agent role
+([what a Share-link guest can and cannot start](adr/0004-agent-tool-contract.md#what-a-share-link-guest-can-start)).
+Saving a message that mentions an enabled agent starts its task, and the message
+ID is the task ID.
 A message goes to the first enabled agent it mentions. Each agent works through
 its requests one at a time, and different agents work in parallel. The discussion
 shows the request as queued, active, completed, interrupted or failed, followed by
