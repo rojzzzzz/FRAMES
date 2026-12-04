@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { agentSecret } from '../src/server/agent-secret';
 import { launch } from '../src/server/host';
 import { createBoardServer } from '../src/server/http';
-import { taskConflicts } from '../src/client/agent-conflicts';
+import { agentReviews } from '../src/domain/agent-review';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
@@ -620,7 +620,7 @@ it('holds a stale attachment replacement without offering to apply its source al
     ],
   } } } });
   const saved = await (await fetch(board.url + 'api/board')).json();
-  const conflict = taskConflicts(saved, 'task-attachment')[0];
+  const conflict = agentReviews(saved).filter(review => review.sourceTaskId === 'task-attachment')[0];
   expect(conflict.applicable).toBe(false);
   const decision = await fetch(board.url + 'api/commands', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -652,7 +652,7 @@ it('records separate decisions for rewires that propose the same removed endpoin
   });
   expect(result.status).toBe(409);
   const saved = await (await fetch(board.url + 'api/board')).json();
-  const conflicts = taskConflicts(saved, 'task-rewire');
+  const conflicts = agentReviews(saved).filter(review => review.sourceTaskId === 'task-rewire');
   expect(conflicts.map(conflict => [conflict.id, conflict.field])).toEqual([[left, 'ends'], [right, 'ends']]);
   const decision = await fetch(board.url + 'api/commands', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -661,6 +661,6 @@ it('records separate decisions for rewires that propose the same removed endpoin
     }),
   });
   expect(decision.status).toBe(200);
-  const resolved = taskConflicts(await decision.json(), 'task-rewire');
+  const resolved = agentReviews(await decision.json()).filter(review => review.sourceTaskId === 'task-rewire');
   expect(resolved.map(conflict => conflict.decision?.choice)).toEqual(['keep', undefined]);
 });

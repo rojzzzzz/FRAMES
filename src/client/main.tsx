@@ -444,7 +444,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
-        onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
+        onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell, menu.target.origin) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :

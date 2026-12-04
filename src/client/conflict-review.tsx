@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
 import { objectName, referencedObject, type Board, type Resolution } from '../domain/board';
-import { compare, standaloneTextReviews, taskConflicts, type ConflictView, type Part } from './agent-conflicts';
+import { compare, type Part } from './agent-conflicts';
+import { agentReviews, type AgentReview, type ReviewKey } from '../domain/agent-review';
 
-export type Resolve = (taskId: string, conflict: ConflictView, choice: Resolution['choice']) => Promise<void>;
+export type Resolve = (key: ReviewKey, choice: Resolution['choice']) => Promise<void>;
 const fieldNames: Record<string, string> = {
   name: 'Name', text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images', crop: 'Crop',
   label: 'Label', ends: 'Ends', object: 'Removal', connector: 'Removal', order: 'Layer order',
 };
-const keyOf = (c: ConflictView) => `${c.revision}:${c.id}:${c.field}`;
+const keyOf = (c: AgentReview) => `${c.revision}:${c.id}:${c.field}`;
 const check = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10"/></svg>;
 
 function Marked({ parts, mark }: { parts: Part[]; mark: 'del' | 'ins' }) {
@@ -19,7 +20,9 @@ function Marked({ parts, mark }: { parts: Part[]; mark: 'del' | 'ins' }) {
 export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
   board: Board; onResolve: Resolve; onReveal: (objectId: string) => void;
 } & ({ taskId: string; agentName: string } | { objectId: string })) {
-  const conflicts = 'taskId' in origin ? taskConflicts(board, origin.taskId) : standaloneTextReviews(board, origin.objectId);
+  const conflicts = agentReviews(board).filter(review => 'taskId' in origin
+    ? review.sourceTaskId === origin.taskId
+    : review.applied && !review.discussionId && review.objectId === origin.objectId);
   // The revision each comparison was first shown at; a newer one means the field changed again while it was open.
   const seen = useRef(new Map<string, number>());
   const [side, setSide] = useState<Record<string, 'current' | 'agent'>>({});
@@ -27,17 +30,16 @@ export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (!conflicts.length) return null;
   const who = (id: string) => board.participants[id]?.name ?? 'Someone';
-  const nameOf = (c: ConflictView) => {
+  const nameOf = (c: AgentReview) => {
     const object = referencedObject(board, c.id);
     const connector = board.connections.find(connection => connection.id === c.id);
     if (connector) return connector.label || 'Connector';
     return object ? objectName(board, object) : c.field === 'order' ? 'Board' : 'Removed object';
   };
-  async function decide(c: ConflictView, choice: Resolution['choice']) {
+  async function decide(c: AgentReview, choice: Resolution['choice']) {
     const key = keyOf(c);
     seen.current.set(key, c.against); setBusy(key); setErrors(({ [key]: _, ...rest }) => rest);
-    const entry = board.history[c.revision - 1];
-    try { await onResolve(entry.taskId ?? entry.id, c, choice); }
+    try { await onResolve(c, choice); }
     catch (cause) { setErrors(current => ({ ...current, [key]: cause instanceof Error ? cause.message : 'Could not save the decision.' })); }
     finally { setBusy(undefined); }
   }
@@ -49,11 +51,11 @@ export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
       const again = !c.applied && (seen.current.get(key) !== c.against || /changed again/i.test(errors[key] ?? ''));
       const shown = side[key] ?? 'agent';
       const { current, proposed } = c.applied ? compare(c.field, c.applied.before, c.applied.after) : compare(c.field, c.current, c.proposed);
-      const agentName = 'agentName' in origin ? origin.agentName : who(board.history[c.revision - 1].actorId);
+      const agentName = 'agentName' in origin ? origin.agentName : who(c.actorId);
       const awaitingComparison = again && shown !== 'current';
       const object = board.objects.find(o => o.id === c.id), fill = typeof object?.style.fill === 'string' ? object.style.fill : undefined;
       return <section key={key} className={`conflict ${shown}`} aria-label={`${name}, ${fieldNames[c.field] ?? c.field}`}
-        data-message-id={'objectId' in origin ? board.history[c.revision - 1].id : undefined}
+        data-message-id={'objectId' in origin ? c.entryId : undefined}
         tabIndex={'objectId' in origin ? -1 : undefined}>
         <header>
           {c.objectId ? <button type="button" className="conflict-object" onClick={() => onReveal(c.objectId!)}>
