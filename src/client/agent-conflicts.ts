@@ -1,3 +1,4 @@
+import { isRecord as record } from '../domain/validation';
 import { canApplyConflict, canRestoreText, conflictTarget, decisionOn, type AgentConflict, type Board, type HistoryEntry, type Resolution } from '../domain/board';
 
 /** A held-back proposal or a review of an applied text change. */
@@ -76,7 +77,6 @@ export function pendingReviews(board: Board): Map<string, { objectId: string | n
 
 export type Part = { text: string; changed?: true };
 const geometryKeys: [string, string][] = [['x', 'x'], ['y', 'y'], ['width', 'w'], ['height', 'h'], ['rotation', 'rotation']];
-const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** A value as people read it. A partial proposal shows only the parts it changes, so `keys` limits the current value to those. */
 function describe(field: string, value: unknown, keys?: string[]): string {

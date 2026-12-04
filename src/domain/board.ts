@@ -1,3 +1,5 @@
+import { isId as id, isRecord } from './validation.ts';
+
 export type ImageCrop = { x: number; y: number; width: number; height: number };
 export const FULL_IMAGE: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
 export function isImageCrop(value: unknown): value is ImageCrop | null {
@@ -79,6 +81,8 @@ export type BoardObject = {
 /** Custom names may be cleared to restore the automatic name. */
 export const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
 const objectTypes: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
+/** The singular label for a board object type, shared by references and the canvas. */
+export const objectTypeName = (type: string): string => objectTypes[type] ?? 'Object';
 function objectIds(board: Board): string[] {
   return [...new Set([...board.history.flatMap(e => e.effects.filter(f => f.target === 'object' && f.after.exists).map(f => f.objectId!)), ...board.objects.map(o => o.id)])];
 }
@@ -99,7 +103,7 @@ export function objectName(board: Board, object: BoardObject): string {
   const file = board.assets[String(object.content.assetId)];
   const text = (isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
   if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
-  const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypes[object.type] ?? 'Object';
+  const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypeName(object.type);
   return `${kind[0].toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
 }
 export type Handle = 'top' | 'right' | 'bottom' | 'left';
@@ -274,8 +278,7 @@ export function equal(a: unknown, b: unknown): boolean {
   const ak = Object.keys(a), bk = Object.keys(b);
   return ak.length === bk.length && ak.every(k => Object.hasOwn(b, k) && equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
-function record(v: unknown): v is Record<string, any> { return !!v && typeof v === 'object' && !Array.isArray(v); }
-function id(v: unknown): v is string { return typeof v === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(v); }
+function record(v: unknown): v is Record<string, any> { return isRecord(v); }
 function revision(v: unknown): v is number { return Number.isSafeInteger(v) && (v as number) >= 0; }
 function date(v: unknown): v is string { return typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v; }
 function geometry(v: unknown): v is Geometry {

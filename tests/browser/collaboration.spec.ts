@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Board, ChangeRequest } from '../../src/domain/board';
 import { cleanup, project, startHost } from '../helpers';
-import { moveTo, resizeTo } from './canvas';
+import { moveTo } from './canvas';
 
 const status = (page: Page) => page.getByRole('status');
 const note = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);

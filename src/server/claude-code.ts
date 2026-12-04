@@ -4,7 +4,7 @@ import { constants } from 'node:fs';
 import { access, lstat, readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
-import { record } from './agent-write.ts';
+import { isRecord as record } from '../domain/validation.ts';
 import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type FramesMcpCommand } from './mention-prompt.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
