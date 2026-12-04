@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { AgentSessions, type AgentAdapter, type AgentOutcome } from '../src/server/agent-sessions';
 import { deterministicAgent } from '../src/server/deterministic-agent';
+import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
@@ -110,4 +111,18 @@ test('opens the agent again for the next task after a failed open', async () => 
   } finally {
     await cleanup(folder);
   }
+});
+
+test('an agent may share a person’s name but not use a malformed one', async () => {
+  const folder = await project();
+  const store = await board(folder);
+  const adapter: AgentAdapter = { async open() { return { async run() { return { status: 'completed', explanation: 'Done.' }; } }; } };
+  const sessions = new AgentSessions(store, adapter);
+  try {
+    const host = store.read().participants[store.ownerId].name;
+    expect(sessions.dispatch('bad@name', request('one', null))).toMatchObject({ status: 400, body: { error: { code: 'invalid_arguments' } } });
+    expect(await callAgentTool(store, 'bad@name', { requestId: 'info', tool: 'board_info', arguments: {} })).toMatchObject({ status: 400 });
+    expect(sessions.dispatch(host, request('one', null))).toMatchObject({ status: 202, body: { agentName: `${host} (agent)` } });
+    await sessions.idle();
+  } finally { await store.idle(); await cleanup(folder); }
 });

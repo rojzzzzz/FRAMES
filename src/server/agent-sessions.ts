@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { MAX_MESSAGE_LENGTH, canonicalJson, nameProblem } from '../domain/board.ts';
+import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
-import { savedAgentMentions } from '../domain/agent-mentions.ts';
-import { agentId, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
+import { agentMentions } from '../domain/agent-mentions.ts';
+import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
@@ -41,6 +41,9 @@ export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdap
   };
 }
 
+/** A request to start an agent task for a saved message. */
+export type TaskRequest = { discussionId: string; requestId: string; payload: unknown };
+
 type Dispatch = {
   progress: AgentTaskProgress;
   discussionId: string;
@@ -78,19 +81,19 @@ export class AgentSessions {
   }
 
   /**
-   * Starts a task for each new message in a saved browser change that mentions a connected agent.
+   * Starts a task for each message a person saved with change `changeId` that mentions a connected agent.
    * A message goes to the first connected agent it mentions; saving it again starts nothing.
    */
-  async dispatchMentions(request: unknown, authorId: string): Promise<void> {
+  async dispatchMentions(changeId: string): Promise<void> {
     const names = this.adapter.agents ?? [];
     if (!names.length) return;
     const board = this.store.read();
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
-    for (const { discussionId, messageId, agentId: addressed } of savedAgentMentions(board, request, authorId, new Set(agents.keys()))) {
+    for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, changeId, new Set(agents.keys()))) {
       if (this.requests.has(messageId)) continue;
       const payload = await mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed].name })
         .catch(() => unreadableContext);
-      this.dispatch(agents.get(addressed)!, { discussionId, requestId: messageId, payload });
+      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload });
     }
   }
 
@@ -102,18 +105,22 @@ export class AgentSessions {
     return [...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress);
   }
 
+  /** Starts a task from a request sent over HTTP. */
   dispatch(name: string, input: unknown): AgentReply {
     if (!record(input) || typeof input.requestId !== 'string' || !idPattern.test(input.requestId)
       || typeof input.discussionId !== 'string' || !idPattern.test(input.discussionId) || !Object.hasOwn(input, 'payload')) {
       return fault(400, 'invalid_arguments', 'Send a discussionId, requestId and payload.');
     }
+    return this.start(name, { discussionId: input.discussionId, requestId: input.requestId, payload: input.payload });
+  }
+
+  /** Queues the agent named `name` to answer a saved message. Starting the same request again reports its progress. */
+  start(name: string, { discussionId, requestId, payload }: TaskRequest): AgentReply {
     const board = this.store.read(), { id: boardId } = board;
-    const { requestId, payload } = input, participantId = agentId(boardId, name);
-    const problem = nameProblem(board, participantId, name);
-    if (!board.participants[participantId] && problem && problem !== 'Someone on this board already has that name.') {
-      return fault(400, 'invalid_arguments', problem);
-    }
-    const discussion = board.discussions.find(item => item.id === input.discussionId);
+    const identity = agentIdentity(board, name);
+    if (identity.problem !== undefined) return fault(400, 'invalid_arguments', identity.problem);
+    const { participantId, profile } = identity;
+    const discussion = board.discussions.find(item => item.id === discussionId);
     const origin = discussion?.messages.find(message => message.id === requestId);
     if (!discussion || !origin || board.participants[origin.authorId]?.kind !== 'human') {
       return fault(404, 'request_missing', 'Use a saved request from this board’s discussion.');
@@ -130,7 +137,7 @@ export class AgentSessions {
     if (saved?.result) return fault(409, 'request_finished', 'This request already has a saved result.');
     if (saved) return fault(409, 'request_incomplete', 'This request already changed the board without saving a result.');
     const progress: AgentTaskProgress = {
-      requestId, taskId: requestId, agentId: participantId, agentName: agentProfile(board, participantId, name).name, status: 'queued',
+      requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
     const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature };
     this.requests.set(requestId, task);
