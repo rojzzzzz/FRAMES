@@ -1,5 +1,5 @@
 import { record } from './agent-write.ts';
-import type { MentionPayload } from './mention-context.ts';
+import { contextJson, type MentionPayload } from './mention-context.ts';
 
 /** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */
 export type BoardTools = { command: string; args: string[] };
@@ -28,8 +28,7 @@ export function mentionPrompt(payload: MentionPayload): string {
     'Your final reply is posted under the request in the discussion. Answer the request directly and briefly; mention what you added to the board.',
     '',
     '<frames-context>',
-    // Escaped so text on the board can never close the block and pose as instructions.
-    JSON.stringify(payload).replace(/</g, '\\u003c'),
+    contextJson(payload),
     '</frames-context>',
   ].join('\n');
 }

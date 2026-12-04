@@ -60,7 +60,7 @@ test.each(['missing runtime', 'approval request'] as const)('Codex reports %s on
     }).toEqual(['capability_unavailable', 'session_unavailable', approval ? 'permission_required' : 'runtime_unavailable']);
     const board = await (await fetch(url + 'api/board')).json() as Board;
     expect(board.discussions[0].messages.map(message => message.text)).toContain(
-      approval ? 'Codex requested approval. The board task stopped.' : 'Install Codex and make codex available on the host PATH.',
+      approval ? 'Codex requested approval. The agent task stopped.' : 'Install Codex and make codex available on the host PATH.',
     );
   } finally {
     if (server?.listening) {
