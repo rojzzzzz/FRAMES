@@ -330,7 +330,7 @@ of them. That object is the origin, and the others go with each message as its
 
 | Field | Content |
 | --- | --- |
-| `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's name), `agent` |
+| `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's name), `agent`, and `replyTo` (`id`, `text`, `from`) when the request replies to a specific message |
 | `origin` | Full content of the discussed object, as `read_objects` returns it. For a board discussion this is `null`, and the agent reads relevant board objects through the tools. |
 | `selection` | Full content of selected board objects within the budget; the rest as outline entries in `omitted`, with `truncated: true` |
 | `attachments` | Selected documents and images with Markdown or HTML `source`; the rest in `omitted` |

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { PENDING_AUTHOR, referencedObject, type Actor, type Board, type BoardObject, type Discussion } from '../domain/board';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import { agentTaskResultPrefix, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
@@ -9,6 +9,8 @@ export type OriginName = (type: string, object?: BoardObject) => string;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 const backIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
+const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
+const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
 const listIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>;
 const taskStatus: Record<AgentTaskStatus, string> = {
   queued: 'Queued', active: 'Active', completed: 'Completed', interrupted: 'Interrupted', failed: 'Failed',
@@ -44,13 +46,15 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 }
 
 /** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, objectId, requestId, name, onSend, onClose, onBack, onResolve, onReveal, onRename }: {
-  onRename: () => void; onBack: () => void; board: Board; objectId: string | null; requestId?: string; name: OriginName; onSend: (text: string) => void; onClose: () => void;
+export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
+  onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
+  onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
 }) {
   const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
   const selectedRequest = useRef<HTMLElement>(null), progress = useAgentProgress(board.id, objectId);
+  const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState<string>();
   const messagesById = new Map(messages.map(message => [message.id, message]));
   const results = new Map(board.history.flatMap(entry => {
     const result = entry.id.startsWith(agentTaskResultPrefix) && messagesById.get(entry.id);
@@ -58,14 +62,34 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
   }));
   const resultIds = new Set([...results.values()].map(message => message.id));
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
+  const replyTarget = replyId ? messagesById.get(replyId) : undefined;
+  function selectReply(id?: string) {
+    setReplyId(id);
+    field.current?.focus();
+  }
+  function jumpTo(id: string) {
+    const target = list.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+    target?.scrollIntoView({ block: 'nearest' });
+    target?.focus({ preventScroll: true });
+  }
+  const quote = (message: Message) => <ReplyQuote message={message} who={who} onJump={jumpTo}/>;
+  const controls = (message: Message) => <MessageActions
+    onReply={() => selectReply(message.id)} onReact={emoji => onReact(message.id, emoji, !hasReaction(message, emoji, me))}/>;
+  const reactions = (message: Message) => <MessageReactions message={message} me={me} who={who}
+    onReact={(emoji, active) => onReact(message.id, emoji, active)}/>;
   useEffect(() => {
-    if (!requestId) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    if (!requestId || revealSent.current) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    revealSent.current = false;
   }, [messages.length, requestId]);
   useEffect(() => {
     selectedRequest.current?.scrollIntoView({ block: 'nearest' });
     selectedRequest.current?.focus({ preventScroll: true });
   }, [requestId]);
-  return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+  return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    if (replyTarget) selectReply(); else onClose();
+  }}>
     <header className="discussion-header with-back">
       <button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{objectId === null ? listIcon : backIcon}</button>
       <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
@@ -77,20 +101,88 @@ export function DiscussionPanel({ board, objectId, requestId, name, onSend, onCl
         const task = progress.get(message.id), result = results.get(message.id);
         const proposer = board.history.find(entry => entry.taskId === message.id && entry.conflicts?.length)?.actorId;
         const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
-        return <li key={message.id}><article aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
-          ref={message.id === requestId ? selectedRequest : undefined} tabIndex={message.id === requestId ? -1 : undefined}>
-          <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time></header>
+        const answered = message.replyTo ? messagesById.get(message.replyTo) : undefined;
+        return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
+          ref={message.id === requestId ? selectedRequest : undefined} tabIndex={-1}>
+          <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
+          {answered && quote(answered)}
           <p>{messageParts(message, board).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
+          {reactions(message)}
           {agent && <div className="discussion-task">
-            <header><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}</header>
-            {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
+            <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
+              <header><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
+              {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
+              {result && reactions(result)}
+            </section>
             <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
           </div>}
         </article></li>;
       })}
     </ol>
-    <Composer participants={board.participants} onSend={onSend} autoFocus={!requestId && (objectId === null || !messages.length)}/>
+    <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
+      reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
+      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}/>
   </aside>;
+}
+
+function ReplyQuote({ message, who, onJump }: { message: Message; who: (id: string) => string; onJump: (id: string) => void }) {
+  return <button type="button" className="message-quote" onClick={() => onJump(message.id)}>
+    <strong>{who(message.authorId)}</strong>
+    <span>{message.text}</span>
+  </button>;
+}
+
+function MessageActions({ onReply, onReact }: { onReply: () => void; onReact: (emoji: ReactionEmoji) => void }) {
+  const [open, setOpen] = useState(false), trigger = useRef<HTMLButtonElement>(null), first = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (open) first.current?.focus(); }, [open]);
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+  return <div className="message-actions" onBlur={e => {
+    if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+  }} onKeyDown={e => {
+    if (e.key !== 'Escape' || !open) return;
+    e.stopPropagation();
+    close();
+  }}>
+    <button type="button" className="icon-button" aria-label="Reply" title="Reply" onClick={onReply}>{replyIcon}</button>
+    <button type="button" className="icon-button" ref={trigger} aria-label="Add reaction" title="Add reaction" aria-expanded={open}
+      onClick={() => setOpen(value => !value)}>{reactionIcon}</button>
+    {open && <div className="message-reaction-picker" role="group" aria-label="Reactions">
+      {REACTION_EMOJIS.map((emoji, index) => <button key={emoji} type="button" ref={index === 0 ? first : undefined}
+        onClick={() => { onReact(emoji); close(); }}>{emoji}</button>)}
+    </div>}
+  </div>;
+}
+
+function MessageReactions({ message, me, who, onReact }: {
+  message: Message; me: string; who: (id: string) => string; onReact: (emoji: ReactionEmoji, active: boolean) => void;
+}) {
+  const [expanded, setExpanded] = useState<ReactionEmoji>();
+  const visible = message.reactions?.find(reaction => reaction.emoji === expanded);
+  if (!message.reactions?.length) return null;
+  return <div className="message-reactions" onBlur={e => {
+    if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(undefined);
+  }} onKeyDown={e => {
+    if (e.key !== 'Escape' || !visible) return;
+    e.stopPropagation();
+    setExpanded(undefined);
+  }}>
+    {message.reactions.map(({ emoji, participantIds }) => {
+      const active = participantIds.includes(me), count = participantIds.length;
+      return <span className="message-reaction" key={emoji}>
+        <button type="button" aria-pressed={active} aria-label={`${active ? 'Remove' : 'Add'} ${emoji} reaction`}
+          onClick={e => {
+            if (active && count === 1) e.currentTarget.closest<HTMLElement>('[data-message-id]')?.focus();
+            onReact(emoji, !active);
+          }}>{emoji}</button>
+        <button type="button" aria-expanded={expanded === emoji} aria-label={`${count} ${count === 1 ? 'reaction' : 'reactions'} with ${emoji}`}
+          onClick={() => setExpanded(value => value === emoji ? undefined : emoji)}>{count}</button>
+      </span>;
+    })}
+    {visible && <div className="message-reactors" role="group" aria-label="People who reacted" aria-live="polite">{visible.participantIds.map(who).join(' · ')}</div>}
+  </div>;
 }
 
 /** The `@` query being typed at the caret, and where it starts. */
@@ -99,13 +191,15 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return match ? { start: caret - match[1].length - 1, query: match[1] } : undefined;
 }
 
-function Composer({ participants, onSend, autoFocus }: { participants: Record<string, Actor>; onSend: (text: string) => void; autoFocus: boolean }) {
-  const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0), field = useRef<HTMLTextAreaElement>(null);
+function Composer({ participants, onSend, autoFocus, field, reply }: {
+  participants: Record<string, Actor>; onSend: (text: string) => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
+}) {
+  const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
   const options = typed ? Object.values(participants).filter(p => p.name.toLowerCase().startsWith(typed.query.toLowerCase()) && p.name !== typed.query).slice(0, 8) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
-  useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus]);
+  useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
   function pick(actor: Actor) {
     if (!typed) return;
     const inserted = `@${actor.name} `, next = value.slice(0, typed.start) + inserted + value.slice(caret), at = typed.start + inserted.length;
@@ -122,6 +216,7 @@ function Composer({ participants, onSend, autoFocus }: { participants: Record<st
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   }
   return <form className="discussion-composer" onSubmit={e => { e.preventDefault(); send(); }}>
+    {reply && <div className="composer-reply">{reply}</div>}
     {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
       {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}>{actor.name}</li>)}
     </ul>}

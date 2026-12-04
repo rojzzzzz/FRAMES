@@ -32,11 +32,11 @@ async function setup(adapters: Record<string, AgentAdapter>) {
   const id = (name: string) => Object.values(store.read().participants).find(actor => actor.name === name)!.id;
   let count = 0;
   /** A guest saves a message the way the browser does, then the host sees the saved change. */
-  const say = async (text: string, mentions: string[], author = 'browser-guest', selection: string[] = []) => {
+  const say = async (text: string, mentions: string[], author = 'browser-guest', selection: string[] = [], replyTo?: string) => {
     const messageId = `message-${++count}`;
     const started = store.read().discussions.length > 0;
     const request = { id: `save-${count}`, commands: [started
-      ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions, selection } }
+      ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions, selection, replyTo } }
       : { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text, mentions, selection } } }] };
     await store.change(request, author);
     await sessions.dispatchMentions(request, author);
@@ -68,6 +68,22 @@ test('a guest mentioning a connected agent starts one task with the mention payl
     await say('@Host please check', [store.read().ownerId]);
     await sessions.idle();
     expect(runs).toHaveLength(1);
+  } finally { await store.idle(); await cleanup(folder); }
+});
+
+test('a mention in a reply gives the agent the exact message it answers', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id, say } = await setup({ Codex: fakeAgent('Codex', runs) });
+  try {
+    const source = await say('Use the launch checklist.', []);
+    await say('Separate point.', []);
+    await say('@Codex elaborate', [id('Codex')], 'browser-guest', [], source);
+    await sessions.idle();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].payload.request).toMatchObject({
+      text: '@Codex elaborate',
+      replyTo: { id: source, text: 'Use the launch checklist.', from: store.read().participants['browser-guest'].name },
+    });
   } finally { await store.idle(); await cleanup(folder); }
 });
 

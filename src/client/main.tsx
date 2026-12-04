@@ -703,8 +703,9 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
         openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
-        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={text => editor.post(discussionView.objectId, text, discussionView.selection ?? [])}
+      {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
+        requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
+        onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onResolve={(taskId, conflict, choice) => editor.resolve(taskId, conflict, choice)}
         onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>

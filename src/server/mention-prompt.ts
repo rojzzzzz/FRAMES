@@ -20,7 +20,7 @@ export function mentionPrompt(payload: MentionPayload): string {
     `${request.from} mentioned you as @${request.agent} in a discussion on the FRAMES board "${board.title}".`,
     origin === null ? 'This request comes from the board discussion. Use the whole board as context for it.'
       : 'The origin is the object the discussion started from.',
-    'Their request is in request.text in the context below. The context includes the origin when present, selected objects (selection), attached board files (attachments) and a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
+    'Their request is in request.text in the context below. If request.replyTo is present, it contains the specific earlier message they are answering. The context includes the origin when present, selected objects (selection), attached board files (attachments) and a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
     'Use the FRAMES board tools for anything else on the board: board_outline lists objects and sections, search_board finds text, read_objects returns full content by ID. Results are paged; follow `next` only as far as you need.',
     `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Use attach_asset for Markdown or HTML documents and images.`,
     origin === null ? 'Place new objects in a suitable spot using the board layout.' : 'Place new objects to the right of the origin, near the request.',

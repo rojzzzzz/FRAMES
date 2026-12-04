@@ -1,4 +1,4 @@
-import { assetPath, conflictTarget, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset } from '../domain/board';
+import { assetPath, conflictTarget, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import type { ConflictView } from './agent-conflicts';
@@ -40,8 +40,8 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
     (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
-  // Messages are only added, so other people's messages never conflict with a draft one; a name is only ever its owner's.
-  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'rename') return false;
+  // Posts append, while reactions and names change only the saving participant's state.
+  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'react' || command.type === 'rename') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
     if (!effect.target.startsWith('connection') || effect.connectionId !== id) return false;
@@ -244,14 +244,22 @@ export class Editor {
     return id;
   }
   /** Adds a message to a discussion. */
-  reply(discussionId: string, text: string, selection: string[] = []) {
-    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection });
+  reply(discussionId: string, text: string, selection: string[] = [], replyTo?: string) {
+    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection, replyTo });
     this.changed({ ...board, discussions: board.discussions.map(d => d.id === discussionId ? { ...d, messages: [...d.messages, message] } : d) });
   }
   /** Posts to the board discussion or the latest discussion of an object. */
-  post(objectId: string | null, text: string, selection: string[] = []) {
+  post(objectId: string | null, text: string, selection: string[] = [], replyTo?: string) {
+    if (replyTo !== undefined) {
+      const discussion = this.state.board.discussions.find(d => d.origin.objectId === objectId && d.messages.some(m => m.id === replyTo));
+      if (discussion) this.reply(discussion.id, text, selection, replyTo);
+      return;
+    }
     const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
     if (latest) this.reply(latest.id, text, selection); else this.discuss(objectId, text, selection);
+  }
+  react(messageId: string, emoji: ReactionEmoji, participantId: string, active: boolean) {
+    this.changed(overlay(this.state.board, [{ type: 'react', messageId, emoji, participantId, active }]));
   }
   /** Changes the name others see for `participantId`, who may not have saved anything yet. */
   rename(participantId: string, name: string) {

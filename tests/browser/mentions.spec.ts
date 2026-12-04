@@ -121,6 +121,21 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     const reviewNote = store.read().objects.find(item => item.content.text === 'Board review')!;
     await node(guest, reviewNote.id).getByRole('button', { name: 'Agent request' }).click();
     await expect(review).toBeFocused();
+
+    const result = review.getByRole('region', { name: 'Codex' });
+    await result.hover();
+    await result.getByRole('button', { name: 'Add reaction' }).click();
+    await result.getByRole('button', { name: '👍', exact: true }).click();
+    await expect(result.getByRole('button', { name: 'Remove 👍 reaction' })).toBeVisible();
+    await result.getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(guest, ' expand that answer', 'Codex');
+    const followup = request(guest, 'expand that answer');
+    await expect(followup.getByRole('button', { name: /Codex looked into: review the board/ })).toBeVisible();
+    await expect(followup).toContainText('Codex looked into: expand that answer');
+    await expect(followup).toBeInViewport();
+    const savedResult = store.read().discussions.flatMap(discussion => discussion.messages).find(message => message.text.includes('Codex looked into:  review the board'));
+    expect(savedResult).toBeDefined();
+    expect(payloads.at(-1)?.request.replyTo).toEqual({ id: savedResult!.id, from: 'Codex', text: savedResult!.text });
   } finally {
     research.open(); rename.open(); boardReview.open();
     const closed = server.listening ? once(server, 'close') : Promise.resolve();

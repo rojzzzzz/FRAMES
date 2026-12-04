@@ -49,7 +49,7 @@ All results are size-capped and paged. Reads include the revision so later edits
 ### Never sent by FRAMES
 
 - The whole board, a full outline, or a nearby or connected region, unless the agent asks for it.
-- Earlier conversation turns. The dedicated session already holds them.
+- Earlier conversation turns, except the single message explicitly selected when replying with a mention (WB-24). The dedicated session already holds them.
 - Project files or a summary of the project. The agent reads project files with its own tools and its existing permissions. Attachments are limited to board objects and board artifacts, so a remote collaborator cannot push host files into a request.
 
 ## Consequences

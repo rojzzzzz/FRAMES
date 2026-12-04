@@ -101,7 +101,7 @@ test('a discussion leads back to the list of all discussions without closing', a
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('collaborators open the board discussion on an empty board and keep it after restart', async ({ page: first, browser }) => {
+test('collaborators reply and react live in the board discussion and keep both after restart', async ({ page: first, browser }) => {
   const folder = await project('Board discussion ');
   let host = await startHost(folder);
   const second = await browser.newPage();
@@ -119,15 +119,45 @@ test('collaborators open the board discussion on an empty board and keep it afte
     await expect(messages(first)).toHaveCount(2);
     await expect(messages(second)).toHaveCount(2);
     await expect(messages(first).filter({ hasText: 'Checking now' })).toBeVisible();
-    const discussions = (await board(first, host.url)).discussions;
-    expect(discussions).toHaveLength(1);
-    expect(new Set(discussions[0].messages.map(message => message.authorId)).size).toBe(2);
+    const opening = messages(second).filter({ hasText: 'Ready to launch?' });
+    await opening.hover();
+    await opening.getByRole('button', { name: 'Reply', exact: true }).click();
+    await expect(panel(second).getByRole('combobox', { name: 'Message' })).toBeFocused();
+    await send(second, 'Yes, ship it');
+    const reply = messages(first).filter({ hasText: 'Yes, ship it' });
+    const quote = reply.getByRole('button', { name: /Ready to launch/ });
+    await expect(quote).toBeVisible();
+    await quote.click();
+    await expect(messages(first).filter({ hasText: 'Ready to launch?' }).first()).toBeFocused();
+
+    for (const page of [first, second]) {
+      const message = messages(page).filter({ hasText: 'Yes, ship it' });
+      await message.hover();
+      await message.getByRole('button', { name: 'Add reaction', exact: true }).click();
+      await message.getByRole('button', { name: '👍', exact: true }).click();
+      await saved(page);
+    }
+    const count = reply.getByRole('button', { name: '2 reactions with 👍' });
+    await count.click();
+    const current = await board(first, host.url);
+    expect(current.discussions).toHaveLength(1);
+    for (const name of ['Collaborator 1', 'Collaborator 2']) {
+      await expect(reply.getByRole('group', { name: 'People who reacted' })).toContainText(name);
+    }
+
+    await reply.getByRole('button', { name: 'Remove 👍 reaction' }).click();
+    await saved(first);
+    await expect(messages(second).filter({ hasText: 'Yes, ship it' }).getByRole('button', { name: '1 reaction with 👍' })).toBeVisible();
+    const beforeRestart = (await board(first, host.url)).discussions;
 
     await host.stop();
     host = await startHost(folder);
     await first.goto(host.url);
+    expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
     await open(first);
-    await expect(messages(first)).toHaveCount(2);
-    expect((await board(first, host.url)).discussions).toEqual(discussions);
+    await expect(messages(first)).toHaveCount(3);
+    const restored = messages(first).filter({ hasText: 'Yes, ship it' });
+    await expect(restored.getByRole('button', { name: /Ready to launch/ })).toBeVisible();
+    await expect(restored.getByRole('button', { name: '1 reaction with 👍' })).toBeVisible();
   } finally { await second.close(); await host.stop(); await cleanup(folder); }
 });
