@@ -40,8 +40,9 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
     (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
-  // Posts append, while reactions and names change only the saving participant's state.
-  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'react' || command.type === 'rename') return false;
+  // Posts append, reactions and names change only the saving participant's state, and the last archive or delete of a conversation wins.
+  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'react' || command.type === 'rename' ||
+    command.type === 'archive' || command.type === 'delete-discussion') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
     if (!effect.target.startsWith('connection') || effect.connectionId !== id) return false;
@@ -255,8 +256,25 @@ export class Editor {
       if (discussion) this.reply(discussion.id, text, selection, replyTo);
       return;
     }
+    // Writing in an archived conversation brings it back.
+    if (objectId !== null) this.archive(objectId, false);
     const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
     if (latest) this.reply(latest.id, text, selection); else this.discuss(objectId, text, selection);
+  }
+  /** Archives or restores every discussion started from `objectId`. */
+  archive(objectId: string, archived: boolean) {
+    const board = this.state.board, at = new Date().toISOString();
+    if (!board.discussions.some(d => d.origin.objectId === objectId && !d.archived === archived)) return;
+    this.changed({ ...board, discussions: board.discussions.map(d => {
+      if (d.origin.objectId !== objectId) return d;
+      const { archived: was, ...rest } = d;
+      return archived ? { ...rest, archived: was ?? { by: PENDING_AUTHOR, at } } : rest;
+    }) });
+  }
+  /** Deletes every discussion started from `objectId`, for everyone. */
+  deleteDiscussion(objectId: string) {
+    const board = this.state.board;
+    this.changed({ ...board, discussions: board.discussions.filter(d => d.origin.objectId !== objectId) });
   }
   react(messageId: string, emoji: ReactionEmoji, participantId: string, active: boolean) {
     this.changed(overlay(this.state.board, [{ type: 'react', messageId, emoji, participantId, active }]));
@@ -343,7 +361,9 @@ export class Editor {
     // Keep the editor mounted if a collaborator deletes its document while a draft is open.
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
-    const draft = diff(this.base, this.state.board).filter(c => c.type !== 'rename' || !nameProblem(board, c.participantId, c.name));
+    // Likewise, archiving or deleting a conversation someone else deleted first has nothing left to do.
+    const draft = diff(this.base, this.state.board).filter(c => c.type === 'rename' ? !nameProblem(board, c.participantId, c.name)
+      : c.type !== 'archive' && c.type !== 'delete-discussion' || board.discussions.some(d => d.id === c.discussionId));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
     this.undoRevisions = []; this.redoRevisions = [];
     this.base = board;

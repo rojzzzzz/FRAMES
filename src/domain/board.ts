@@ -144,7 +144,10 @@ export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnati
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
 export type Discussion = {
   id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown } | typeof BOARD_DISCUSSION_ORIGIN;
-  createdBy: string; createdAt: string; messages: Message[]; [key: string]: unknown;
+  createdBy: string; createdAt: string; messages: Message[];
+  /** Who archived an object discussion and when; absent while it is active. */
+  archived?: { by: string; at: string };
+  [key: string]: unknown;
 };
 export type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
@@ -189,6 +192,8 @@ export type Command =
   | { type: 'discuss'; discussion: NewDiscussion }
   | { type: 'reply'; discussionId: string; message: NewMessage }
   | { type: 'react'; messageId: string; emoji: ReactionEmoji; participantId: string; active: boolean }
+  | { type: 'archive'; discussionId: string; archived: boolean }
+  | { type: 'delete-discussion'; discussionId: string }
   | { type: 'rename'; participantId: string; name: string };
 export const MAX_NAME_LENGTH = 40;
 /** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
@@ -361,6 +366,7 @@ function fullDiscussion(v: unknown, b: Board): v is Discussion {
     (v.origin.objectId === null ? v.origin.incarnation === BOARD_DISCUSSION_ORIGIN.incarnation && v.origin.type === BOARD_DISCUSSION_ORIGIN.type
       : id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string') &&
     id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && date(v.createdAt) &&
+    (v.archived === undefined || (v.origin.objectId !== null && record(v.archived) && id(v.archived.by) && Object.hasOwn(b.participants, v.archived.by) && date(v.archived.at))) &&
     Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every(m => {
       if (!fullMessage(m, b) || (m.replyTo !== undefined && !earlier.has(m.replyTo))) return false;
       earlier.add(m.id);
@@ -664,7 +670,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   try {
   for (const command of request.commands) {
     current = command;
-    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'rename') {
       if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
       const problem = nameProblem(board, actorId, command.name);
@@ -714,6 +720,14 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       }
       const target = `${command.connectionId}:${command.type === 'set-connection' ? command.field : 'delete'}`;
       if (touched.has(target)) throw new BoardError('A change contains duplicate connector fields.'); touched.add(target);
+      continue;
+    }
+    if (command.type === 'archive' || command.type === 'delete-discussion') {
+      const discussion = board.discussions.find(d => d.id === command.discussionId);
+      if (!discussion) throw new BoardError('This discussion is not on this board.', 409);
+      if (discussion.origin.objectId === null) throw new BoardError('The board discussion stays open.');
+      if (command.type === 'archive' && typeof command.archived !== 'boolean') throw new BoardError('Invalid discussion archive.');
+      if (touched.has(discussion.id)) throw new BoardError('A change contains duplicate discussion operations.'); touched.add(discussion.id);
       continue;
     }
     if (command.type === 'react') {
@@ -808,6 +822,19 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       entry.effects.push({ target: 'reaction', discussionId: target.discussion.id, messageId: target.message.id,
         participantId: actorId, emoji: command.emoji, before: before ? { exists: true, value: true } : { exists: false },
         after: command.active ? { exists: true, value: true } : { exists: false }, beforeVersion: 0 });
+    } else if (command.type === 'archive') {
+      const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index];
+      if (!discussion.archived === !command.archived) continue;
+      const { archived: _, ...rest } = discussion;
+      const updated: Discussion = command.archived ? { ...rest, archived: { by: actorId, at: now } } : rest;
+      entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: summary(discussion) }, after: { exists: true, value: summary(updated) }, beforeVersion: 0 });
+      next.discussions[index] = updated;
+    } else if (command.type === 'delete-discussion') {
+      const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index];
+      entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: summary(discussion) }, after: { exists: false }, beforeVersion: 0 });
+      next.discussions.splice(index, 1);
+      // Its identities stay taken, as for removed objects.
+      for (const key of [discussion.id, ...discussion.messages.map(m => m.id)]) next.tombstones[key] = revision;
     } else if (command.type === 'rename') {
       const actor = next.participants[actorId];
       entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
@@ -942,14 +969,19 @@ export function diff(base: Board, local: Board): Command[] {
       for (const message of added) early.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(message) } });
       continue;
     }
+    if (previous && !previous.archived !== !discussion.archived) reactions.push({ type: 'archive', discussionId: discussion.id, archived: !!discussion.archived });
     const target = previous || saved.has(objectId) ? early : commands;
     if (!previous && added.length) target.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(added.shift()!) } });
     for (const message of added) target.push({ type: 'reply', discussionId: discussion.id, message: draft(message) });
   }
   const firstChange = commands.findIndex(c => c.type !== 'asset');
   commands.splice(firstChange < 0 ? commands.length : firstChange, 0, ...early);
-  return [...commands, ...reactions];
+  const kept = new Set(local.discussions.map(d => d.id));
+  const deleted: Command[] = base.discussions.filter(d => d.origin.objectId !== null && !kept.has(d.id)).map(d => ({ type: 'delete-discussion', discussionId: d.id }));
+  return [...commands, ...reactions, ...deleted];
 }
+/** A discussion without its messages, which history already holds one by one. */
+function summary({ messages, ...discussion }: Discussion) { return { ...clone(discussion), messages: messages.length }; }
 function messageTarget(board: Board, messageId: string) {
   for (const discussion of board.discussions) {
     const message = discussion.messages.find(m => m.id === messageId);
@@ -1006,6 +1038,12 @@ export function overlay(board: Board, commands: Command[]): Board {
       const target = messageTarget(local, c.messageId);
       if (target) setReaction(target.message, c);
     }
+    else if (c.type === 'archive') local.discussions = local.discussions.map(d => {
+      if (d.id !== c.discussionId) return d;
+      const { archived: _, ...rest } = d;
+      return c.archived ? { ...rest, archived: d.archived ?? { by: PENDING_AUTHOR, at: new Date().toISOString() } } : rest;
+    });
+    else if (c.type === 'delete-discussion') local.discussions = local.discussions.filter(d => d.id !== c.discussionId);
     else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
     else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
   }

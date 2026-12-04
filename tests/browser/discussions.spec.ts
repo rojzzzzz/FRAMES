@@ -64,7 +64,9 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await expect(node(first, id)).toHaveCount(0);
     await first.getByRole('button', { name: 'Discussions', exact: true }).click();
     await panel(first).getByRole('button', { name: 'Object discussions' }).click();
-    await first.getByRole('complementary', { name: 'Discussions' }).getByRole('button', { name: /Launch plan/ }).click();
+    const discussions = first.getByRole('complementary', { name: 'Discussions' });
+    await discussions.getByRole('group', { name: 'Archived' }).getByText('Archived').click();
+    await discussions.getByRole('button', { name: /Launch plan/ }).click();
     await expect(panel(first)).toContainText(`Removed by ${firstName}`);
     await expect(messages(first)).toHaveCount(3);
     await send(first, 'Keeping this for the record');
@@ -284,4 +286,88 @@ test('an object whose discussion someone cleared counts only the messages they s
     await expect(node(first, id).getByRole('button', { name: 'Discussion, 1 message' })).toBeVisible();
     await expect(node(second, id).getByRole('button', { name: 'Discussion, 2 messages' })).toBeVisible();
   } finally { await second.close(); await host.stop(); await cleanup(folder); }
+});
+
+test('collaborators archive, restore and delete object discussions live, and keep them after restart', async ({ page: first, browser }) => {
+  const folder = await project('Archive discussions ');
+  let host = await startHost(folder);
+  const second = await browser.newPage();
+  const list = (page: Page) => page.getByRole('complementary', { name: 'Discussions' });
+  const archived = (page: Page) => list(page).getByRole('group', { name: 'Archived' });
+  async function openList(page: Page) {
+    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
+    await expect(list(page)).toBeVisible();
+  }
+  async function addNote(text: string) {
+    await first.getByRole('button', { name: 'Note', exact: true }).click();
+    const id = (await first.locator('.react-flow__node.selected').getAttribute('data-id'))!;
+    await first.keyboard.press('Escape');
+    await moveTo(first, host.url, id, { x: text === 'Budget' ? 600 : 200 });
+    await menuItem(first, node(first, id), 'Discuss');
+    await send(first, text);
+    await panel(first).getByRole('button', { name: 'Close discussion' }).click();
+    return id;
+  }
+  try {
+    await first.goto(host.url);
+    const launch = await addNote('Launch plan'), budget = await addNote('Budget');
+    await second.goto(host.url);
+    await openList(second);
+    await expect(list(second).getByRole('button', { name: /Note/ })).toHaveCount(2);
+    await expect(archived(second)).toHaveCount(0);
+
+    await node(first, launch).getByRole('button', { name: 'Discussion, 1 message' }).click();
+    await panel(first).getByRole('button', { name: 'Archive discussion' }).click();
+    await saved(first);
+    await expect(list(first)).toBeVisible();
+    await expect(archived(first)).not.toHaveAttribute('open');
+    await expect(list(second).getByRole('button', { name: /Note 1/ })).toBeHidden();
+    await archived(second).getByText('Archived').click();
+    await list(second).getByRole('button', { name: /Note 1/ }).click();
+    await expect(messages(second)).toContainText('Launch plan');
+    await expect(panel(second)).toContainText('Archived by');
+
+    await host.stop();
+    host = await startHost(folder);
+    for (const page of [first, second]) await page.goto(host.url);
+    expect((await board(first, host.url)).discussions.find(d => d.origin.objectId === launch)?.archived).toBeDefined();
+    await openList(first);
+    await expect(list(first).getByRole('button', { name: /Note 1/ })).toBeHidden();
+
+    await openList(second);
+    await archived(second).getByText('Archived').click();
+    await list(second).getByRole('button', { name: /Note 1/ }).click();
+    await panel(second).getByRole('button', { name: 'Restore discussion' }).click();
+    await saved(second);
+    await expect(list(first).getByRole('button', { name: /Note 1/ })).toBeVisible();
+    await expect(archived(first)).toHaveCount(0);
+
+    await list(first).getByRole('button', { name: /Note 2/ }).click();
+    await panel(first).getByRole('button', { name: 'Delete discussion' }).click();
+    const confirm = first.getByRole('dialog', { name: 'Delete Note 2 discussion for everyone?' });
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(messages(first)).toContainText('Budget');
+    await panel(first).getByRole('button', { name: 'Delete discussion' }).click();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await saved(first);
+    await expect(list(first).getByRole('button', { name: /Note/ })).toHaveCount(1);
+    await expect(node(first, budget).getByRole('button', { name: /Discussion/ })).toHaveCount(0);
+    await second.goto(host.url);
+    await openList(second);
+    await expect(list(second).getByRole('button', { name: /Note/ })).toHaveCount(1);
+
+    await node(first, launch).click();
+    await first.keyboard.press('Delete');
+    await saved(first);
+    await expect(list(first).getByRole('button', { name: /Note 1/ })).toBeHidden();
+    await archived(first).getByText('Archived').click();
+    await list(first).getByRole('button', { name: /Note 1/ }).click();
+    await expect(panel(first).getByRole('button', { name: 'Restore discussion' })).toHaveCount(0);
+    await expect(panel(first).getByRole('button', { name: 'Delete discussion' })).toBeVisible();
+  } finally {
+    await second.close();
+    await host.stop();
+    await cleanup(folder);
+  }
 });
