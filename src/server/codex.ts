@@ -3,7 +3,7 @@ import { lstat, readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { record } from './agent-write.ts';
-import { boardToolsFor, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type BoardTools } from './mention-prompt.ts';
+import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type FramesMcpCommand } from './mention-prompt.ts';
 
 const fixtureName = 'frames-codex-smoke.md';
 const fixtureContent = '# FRAMES Codex smoke';
@@ -19,8 +19,8 @@ const unavailable = failed('runtime_unavailable', 'Install Codex and make codex 
 const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
 const rpc = { initialize: 1, thread: 2, turn: 3 };
 
-/** Runs Codex through its App Server in the project. `boardTools` starts `frames mcp` for mention tasks. */
-export function codexAgent(project: string, executable?: string, prefix: string[] = [], boardTools?: BoardTools): AgentAdapter {
+/** Runs Codex through its App Server in the project. `mcpCommand` starts `frames mcp` for mention tasks. */
+export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand): AgentAdapter {
   return {
     async open({ name }) {
       let threadId: string | undefined;
@@ -28,14 +28,14 @@ export function codexAgent(project: string, executable?: string, prefix: string[
       return {
         async run(payload) {
           if (isMentionPayload(payload)) {
-            if (!boardTools) return failed('capability_unavailable', 'FRAMES board tools are not configured for Codex.');
+            if (!mcpCommand) return failed('capability_unavailable', 'FRAMES board tools are not configured for Codex.');
             const command = executable ?? await findCodex();
             if (!command) return unavailable;
             // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
             // Load project guidance on demand so board requests do not inherit repository workflows.
             const config = {
               project_doc_max_bytes: 0,
-              mcp_servers: { frames: { ...boardToolsFor(boardTools, name), default_tools_approval_mode: 'approve' } },
+              mcp_servers: { frames: { ...framesMcpForAgent(mcpCommand, name), default_tools_approval_mode: 'approve' } },
             };
             const result = await runTurn(command, prefix, project, threadId, mentionPrompt(payload), config, MENTION_TIMEOUT_MS);
             if ('status' in result) {
@@ -118,7 +118,7 @@ async function findCodex() {
   }
 }
 
-function runTurn(executable: string, prefix: string[], cwd: string, resumeId: string | undefined, prompt: string, config?: object, limit = 120_000): Promise<RunResult> {
+function runTurn(executable: string, prefix: string[], cwd: string, resumeId: string | undefined, prompt: string, config?: object, timeoutMs = 120_000): Promise<RunResult> {
   return new Promise(resolve => {
     const child = spawn(executable, [...prefix, 'app-server', '--listen', 'stdio://'], {
       cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
@@ -136,7 +136,7 @@ function runTurn(executable: string, prefix: string[], cwd: string, resumeId: st
     const timeout = setTimeout(() => {
       if (result) child.kill();
       else stop(failed('runtime_timeout', 'Codex did not finish in time.'));
-    }, limit);
+    }, timeoutMs);
     child.once('error', (error: NodeJS.ErrnoException) => stop(error.code === 'ENOENT' ? unavailable : runtimeError));
     child.stdin.on('error', () => stop(runtimeError));
     child.once('close', () => {

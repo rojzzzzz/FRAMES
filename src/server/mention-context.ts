@@ -1,4 +1,4 @@
-import type { Board, BoardObject } from '../domain/board.ts';
+import { isAssetObjectType, type Board, type BoardObject } from '../domain/board.ts';
 import { boardHint, capText, objectEntry, readObject } from './agent.ts';
 import type { ProjectStore } from './store.ts';
 
@@ -13,8 +13,6 @@ export const MENTION_LIMITS = {
   attachments: 4,
   /** Source characters per attached document. */
   attachmentChars: 20_000,
-  /** The one-line board hint: four section names of up to 32 characters plus counts. */
-  hintChars: 240,
   /** A whole payload as the prompt carries it (`contextJson`): request, origin, selection, attachments and hint. */
   payloadChars: 120_000,
 };
@@ -39,7 +37,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const origin = originId === null ? undefined : objects.get(originId);
   const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => objects.get(id) ?? []);
   // Selected artifacts are the explicit attachments: board files only, never a host path.
-  const artifacts = selected.filter(item => item.type === 'document' || item.type === 'image');
+  const artifacts = selected.filter(item => isAssetObjectType(item.type));
   return fitPayload(board, {
     request: {
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
@@ -84,7 +82,7 @@ async function fitBudget(store: ProjectStore, board: Board, objects: BoardObject
   let used = 2;
   for (const object of objects) {
     if (!part.truncated) {
-      const item = await readBody(store, board, object);
+      const item = await readContextObject(store, board, object);
       const size = JSON.stringify(item).length + (part.items.length ? 1 : 0);
       if (used + size <= budget) { part.items.push(item); used += size; continue; }
       part.truncated = true;
@@ -102,12 +100,12 @@ async function attachmentsOf(store: ProjectStore, board: Board, objects: BoardOb
 
 /** An object's body with any document source capped at the attachment limit. */
 async function withCappedSource(store: ProjectStore, board: Board, object: BoardObject) {
-  const item = await readBody(store, board, object) as Record<string, unknown>;
+  const item = await readContextObject(store, board, object) as Record<string, unknown>;
   if (typeof item.source !== 'string' || item.source.length <= MENTION_LIMITS.attachmentChars) return item;
   return { ...item, source: capText(item.source, MENTION_LIMITS.attachmentChars), truncated: true };
 }
 
-async function readBody(store: ProjectStore, board: Board, object: BoardObject) {
+async function readContextObject(store: ProjectStore, board: Board, object: BoardObject) {
   const result = await readObject(store, board, object);
   return 'item' in result ? result.item : { ...object, missingSource: true };
 }

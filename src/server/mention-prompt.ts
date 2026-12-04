@@ -2,12 +2,12 @@ import { record } from './agent-write.ts';
 import { contextJson, type MentionPayload } from './mention-context.ts';
 
 /** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */
-export type BoardTools = { command: string; args: string[] };
+export type FramesMcpCommand = { command: string; args: string[] };
 
 /** A mention task can run for a while: research, diagrams and documents take several tool calls. */
 export const MENTION_TIMEOUT_MS = 10 * 60_000;
 
-export const boardToolsFor = (tools: BoardTools, name: string): BoardTools => ({ command: tools.command, args: [...tools.args, '--name', name] });
+export const framesMcpForAgent = (tools: FramesMcpCommand, name: string): FramesMcpCommand => ({ command: tools.command, args: [...tools.args, '--name', name] });
 
 export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload.request) && typeof payload.request.taskId === 'string' && typeof payload.request.text === 'string';

@@ -13,7 +13,7 @@ import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
-async function readBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
+async function readRequestBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
   const body: Buffer[] = [];
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
@@ -68,7 +68,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if ((url.pathname === '/api/agent/call' || dispatch) && request.method === 'POST') {
           let name = '';
           try { name = decodeURIComponent(String(request.headers['x-frames-agent'] ?? '')); } catch { /* Reported as a missing name. */ }
-          const body = await readBody(request, 2_000_000);
+          const body = await readRequestBody(request, 2_000_000);
           if (!body) return reply(413, { error: { code: 'too_large', message: 'Calls can be up to 2 MB.', details: { limit: 2_000_000 } } });
           let call: unknown;
           try { call = JSON.parse(body.toString('utf8')); }
@@ -98,7 +98,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       }
       if (url.pathname === '/api/cleared' && request.method === 'POST') {
         if (!participantId || request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
-        const body = await readBody(request, 4_000_000);
+        const body = await readRequestBody(request, 4_000_000);
         if (!body) return reply(413, { error: 'Too many messages to clear at once.' });
         const ids: unknown = JSON.parse(body.toString('utf8'));
         if (!Array.isArray(ids)) return reply(400, { error: 'List the messages to clear.' });
@@ -118,7 +118,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         const boardId = request.headers['x-frames-board'];
         if (boardId !== undefined && boardId !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });
         if (!request.headers['content-type']?.startsWith('application/json')) return reply(415, { error: 'Board changes must use JSON.' });
-        const body = await readBody(request, 4_000_000);
+        const body = await readRequestBody(request, 4_000_000);
         if (!body) return reply(413, { error: 'This change is too large. Save smaller changes.' });
         const change = JSON.parse(body.toString('utf8'));
         const saved = await store.change(change, participantId);
@@ -128,7 +128,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       }
       if (url.pathname === '/api/assets' && request.method === 'POST') {
         if (request.headers.origin && request.headers.origin !== origin) return reply(403, { error: 'Files must come from this board.' });
-        const bytes = await readBody(request, MAX_ASSET_BYTES);
+        const bytes = await readRequestBody(request, MAX_ASSET_BYTES);
         if (!bytes) return reply(413, { error: 'Files can be up to 25 MB.' });
         let name = 'file';
         try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'file')); } catch { /* Keep the default name. */ }
@@ -148,7 +148,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         }
         if (request.method === 'PUT') {
           if (request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
-          const body = await readBody(request, maxAppStorageBytes);
+          const body = await readRequestBody(request, maxAppStorageBytes);
           if (!body) return reply(413, { error: 'This card reached its storage limit.' });
           await writeAppStorage(scope, Number(request.headers['x-frames-app-revision']), body);
           response.writeHead(204, { 'Cache-Control': 'no-store' });

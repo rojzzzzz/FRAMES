@@ -1,5 +1,5 @@
 import { ImageBody } from './image-crop';
-import { objectName, versionOf } from '../domain/board';
+import { isAssetObjectType, objectName, versionOf } from '../domain/board';
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
@@ -581,7 +581,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
       {single && <><Separator/><MenuItem onSelect={run(() => setRenaming(single.id))}>Rename</MenuItem><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
-        {(single.type === 'document' || single.type === 'image') && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
+        {isAssetObjectType(single.type) && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
           onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
         {ids.length > 1 && <MenuItem onSelect={run(() => { setMenu(null); setDiscussionView({ objectId: origin, selection: ids.filter(id => id !== origin) }); })}>Discuss</MenuItem>}

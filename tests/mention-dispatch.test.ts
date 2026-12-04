@@ -71,6 +71,28 @@ test('a guest mentioning a connected agent starts one task with the mention payl
   } finally { await store.idle(); await cleanup(folder); }
 });
 
+test('dispatch uses the saved message and its first connected agent, regardless of submitted mention fields', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id } = await setup({ 'Claude Code': fakeAgent('Claude Code', runs), Codex: fakeAgent('Codex', runs) });
+  try {
+    await store.change({ id: 'save', commands: [{ type: 'discuss', discussion: {
+      id: 'thread', objectId: 'origin', message: {
+        id: 'ask', text: '@Host @Codex @Claude Code check this', mentions: [store.read().ownerId, id('Codex'), id('Claude Code')],
+      },
+    } }] }, 'browser-guest');
+    const submitted = { commands: [null, { type: 'reply', discussionId: 'thread', message: { id: 'ask', mentions: [id('Claude Code')] } }] };
+    await sessions.dispatchMentions(submitted, store.read().ownerId);
+    await sessions.idle();
+    expect(runs).toEqual([]);
+    await sessions.dispatchMentions(submitted, 'browser-guest');
+    await sessions.idle();
+    expect(runs).toMatchObject([{ agent: 'Codex', payload: { request: { id: 'ask', text: '@Host @Codex @Claude Code check this', agent: 'Codex' } } }]);
+    await sessions.dispatchMentions(submitted, 'browser-guest');
+    await sessions.idle();
+    expect(runs).toHaveLength(1);
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
 test('a mention in a reply gives the agent the exact message it answers', async () => {
   const runs: Run[] = [];
   const { folder, store, sessions, id, say } = await setup({ Codex: fakeAgent('Codex', runs) });

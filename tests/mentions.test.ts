@@ -102,7 +102,7 @@ test('on a large board the hint stays capped and every mention payload stays wit
       : { type: 'reply', discussionId: 'thread', message: { id: `ask-${i}`, text: 'And these', mentions: [], selection } }] });
     const payload = await mentionPayload(store, { discussionId: 'thread', messageId: `ask-${i}`, agentName: 'Codex' });
     expect(payload.board.hint).toBe(`rev ${3 + i} · 600 objects · 30 sections: Section 0 with a deliberately lo, Section 1 with a deliberately lo, Section 2 with a deliberately lo, Section 3 with a deliberately lo, … +26 more`);
-    expect(payload.board.hint.length).toBeLessThanOrEqual(MENTION_LIMITS.hintChars);
+    expect(payload.board.hint.length).toBeLessThanOrEqual(240);
     expect(payload.selection.truncated).toBe(true);
     sizes.push(JSON.stringify(payload).length);
   }
