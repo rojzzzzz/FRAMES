@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { AgentSessions, connectAgents, type AgentAdapter, type AgentOutcome } from '../src/server/agent-sessions';
 import type { MentionPayload } from '../src/server/mention-context';
 import { callAgentTool } from '../src/server/agent';
@@ -23,10 +23,10 @@ function fakeAgent(name: string, runs: Run[], gates: Map<string, Promise<AgentOu
   };
 }
 
-async function setup(adapters: Record<string, AgentAdapter>) {
+async function setup(adapters: Record<string, AgentAdapter>, origin = object('origin')) {
   const folder = await project('Mention dispatch ');
   const store = await ProjectStore.open(folder);
-  await store.change({ id: 'seed', commands: [{ type: 'create', object: object('origin') }] });
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: origin }] });
   const sessions = new AgentSessions(store, connectAgents(adapters));
   await sessions.connect();
   const id = (name: string) => Object.values(store.read().participants).find(actor => actor.name === name)!.id;
@@ -168,5 +168,87 @@ test('a board discussion mention can read the whole board and posts its result i
     expect(runs).toHaveLength(1);
     expect(runs[0].payload).toMatchObject({ request: { discussionId: 'board-thread' }, origin: null, selection: { items: [] } });
     expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Reviewed both notes.', authorId: id('Codex') });
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
+test('a mention finds a connected note and follows bounded outline, search and read results', async () => {
+  const detail = 'The launch window opens at 09:30 UTC.';
+  const noteIds = Array.from({ length: 199 }, (_, index) => 'note-' + index);
+  const run = vi.fn<Awaited<ReturnType<AgentAdapter['open']>>['run']>(async (raw, { call }) => {
+    const payload = raw as MentionPayload;
+    const origin = payload.origin as { id: string };
+    expect(payload).toMatchObject({ origin: { id: 'origin', type: 'shape' }, selection: { items: [] } });
+    expect(JSON.stringify(payload)).not.toContain(detail);
+    expect(JSON.stringify(payload)).not.toContain('rollout-window');
+
+    const first = await call('board_outline', {});
+    expect(first.status).toBe(200);
+    const { entries, revision, next } = first.body as { entries: { id: string }[]; revision: number; next: string };
+    expect(entries.map(entry => entry.id)).toEqual(['origin', ...Array.from({ length: 199 }, (_, index) => `note-${index}`)]);
+    expect(next).toEqual(expect.any(String));
+
+    const second = await call('board_outline', { cursor: next });
+    expect(second.status).toBe(200);
+    const continued = second.body as { entries: { id: string; type: string; from?: string; to?: string }[]; next?: string };
+    expect(continued).toMatchObject({ revision, entries: [
+      { id: 'rollout-window', type: 'note' },
+      { id: 'rollout-link', type: 'connector', from: 'origin', to: 'rollout-window' },
+    ] });
+    expect(continued.next).toBeUndefined();
+    expect(JSON.stringify(second.body)).not.toContain(detail);
+
+    const connector = continued.entries.find(entry => entry.type === 'connector' && entry.from === origin.id);
+    expect(connector?.to).toBe('rollout-window');
+
+    const query = 'Schedule reference';
+    const search = await call('search_board', { query });
+    expect(search.status).toBe(200);
+    const found = search.body as { entries: { id: string }[]; next: string };
+    expect(found.entries.map(entry => entry.id)).toEqual(noteIds.slice(0, 50));
+    expect(found.next).toEqual(expect.any(String));
+    const remaining = await call('search_board', { query, cursor: found.next });
+    expect(remaining.status).toBe(200);
+    expect(remaining.body).toMatchObject({ revision, entries: [{ id: noteIds[50] }] });
+    expect(remaining.body).not.toHaveProperty('next');
+
+    const ids = [...noteIds.slice(0, 4), connector!.to];
+    const read = await call('read_objects', { ids });
+    expect(read.status).toBe(200);
+    const page = read.body as { items: { id: string }[]; next: string };
+    expect(page.items.map(item => item.id)).toEqual(ids.slice(0, 3));
+    expect(Buffer.byteLength(JSON.stringify(read.body))).toBeLessThanOrEqual(2_000_000);
+    expect(page.next).toEqual(expect.any(String));
+    const rest = await call('read_objects', { ids, cursor: page.next });
+    expect(rest.status).toBe(200);
+    const { items } = rest.body as { items: { id: string; content: { text: string } }[] };
+    expect(rest.body).toMatchObject({ revision });
+    expect(rest.body).not.toHaveProperty('next');
+    expect(items).toMatchObject([{ id: ids[3] }, { id: 'rollout-window', content: { text: `Rollout window\n${detail}` } }]);
+    return { status: 'completed', explanation: items[1].content.text };
+  });
+  const reader: AgentAdapter = { async open() { return { run }; } };
+  const { folder, store, sessions, id, say } = await setup({ Codex: reader }, object('origin', 'shape'));
+  try {
+    await store.change({ id: 'related-work', commands: [
+      ...noteIds.map((noteId, index) => ({
+        type: 'create' as const,
+        object: { ...object(noteId), content: {
+          text: index < 51 ? `Schedule reference ${index}\n${index < 4 ? '\u754c'.repeat(180_000) : ''}` : 'Other note',
+        } },
+      })),
+      { type: 'create', object: { ...object('rollout-window'), content: { text: `Rollout window\n${detail}` } } },
+      { type: 'connect', connection: {
+        id: 'rollout-link', ends: { source: { objectId: 'origin', handle: 'right' }, target: { objectId: 'rollout-window', handle: 'left' } },
+        label: 'schedule', style: { stroke: '#26382f', arrow: 'end' },
+      } },
+    ] });
+    await say('@Codex find the rollout window', [id('Codex')]);
+    await sessions.idle();
+    expect(run).toHaveBeenCalledTimes(1);
+    await run.mock.results[0].value;
+    expect(sessions.progress('origin').map(task => task.status)).toEqual(['completed']);
+    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({
+      authorId: id('Codex'), text: `Rollout window\n${detail}`,
+    });
   } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
 });

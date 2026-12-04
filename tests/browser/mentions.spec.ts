@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
@@ -153,6 +154,58 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     expect(payloads.at(-1)?.request.replyTo).toEqual({ id: savedResult!.id, from: 'Codex', text: savedResult!.text });
   } finally {
     research.open(); rename.open(); boardReview.open();
+    const closed = server.listening ? once(server, 'close') : Promise.resolve();
+    server.close();
+    server.closeAllConnections();
+    await closed;
+    await server.idleAgentTasks();
+    await store.idle();
+    await cleanup(folder);
+  }
+});
+
+test('a Share-link guest downloads the Markdown document made for their mention', async ({ page }) => {
+  const folder = await project('Mention document ');
+  const store = await ProjectStore.open(folder);
+  const markdown = '# Launch checklist\r\n\r\n- Confirm the rollout window.\r\n';
+  const codex: AgentAdapter = { async open() { return { async run(raw, { call }) {
+    const { board } = raw as MentionPayload;
+    const result = await call('attach_asset', {
+      basedOn: board.revision, name: 'launch-checklist.md', text: markdown, x: 420, y: 100,
+    });
+    expect(result.status, JSON.stringify(result.body)).toBeLessThan(300);
+    return { status: 'completed', explanation: 'Added the launch checklist.' };
+  } }; } };
+  const sharing: { publicOrigin?: string } = {};
+  const server = createBoardServer(store, 'mention-document', undefined, 'fixture-secret', connectAgents({ Codex: codex }), sharing);
+
+  try {
+    await store.change({ id: 'seed', commands: [{ type: 'create', object: object('plan') }] });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    await server.agentsConnected();
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No fixture host address');
+    // A separate hostname exercises the host's public Share-link routing locally.
+    sharing.publicOrigin = `http://localhost:${address.port}`;
+    await page.goto(sharing.publicOrigin);
+    await menuItem(page, node(page, 'plan'), 'Discuss');
+    await send(page, ' write the launch checklist', 'Codex');
+    const mention = request(page, 'write the launch checklist');
+    await expect(mention).toContainText('Completed');
+    await expect(mention).toContainText('Added the launch checklist.');
+    await panel(page).getByRole('button', { name: 'Close discussion' }).click();
+
+    const heading = page.getByRole('heading', { name: 'Launch checklist', exact: true });
+    const document = page.locator('.react-flow__node').filter({ has: heading });
+    await expect(heading).toBeVisible();
+    await expect(document.getByRole('listitem')).toHaveText('Confirm the rollout window.');
+    const downloading = page.waitForEvent('download');
+    await menuItem(page, document, 'Download');
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('launch-checklist.md');
+    expect(await readFile(await download.path())).toEqual(Buffer.from(markdown));
+  } finally {
     const closed = server.listening ? once(server, 'close') : Promise.resolve();
     server.close();
     server.closeAllConnections();
