@@ -82,6 +82,25 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
     for (const page of [first, second]) for (const id of [plan, timeline]) await expect(review(page, id)).toHaveCount(0);
     const decisions = (await board(first, host.url)).history.filter(entry => entry.resolution).map(entry => entry.resolution);
     expect(decisions).toMatchObject([{ taskId, id: plan, choice: 'apply' }, { taskId, id: timeline, choice: 'keep' }]);
+
+    const current = await board(first, host.url);
+    const rewrite = await call('rewrite', 'update_objects', { basedOn: current.revision, taskId, objects: [
+      { id: timeline, text: 'Launch timeline', x: 460 },
+    ] });
+    expect(rewrite.status).toBe(200);
+    await expect(review(second, timeline)).toBeVisible();
+    await review(second, timeline).click();
+    const applied = panel(second).getByRole('region', { name: 'Launch timeline, Text' });
+    await expect(applied.locator('.conflict-value')).toHaveText('Launch timeline');
+    await applied.getByRole('button', { name: 'Before' }).click();
+    await expect(applied.locator('.conflict-value')).toHaveText('Timeline v3');
+    await applied.getByRole('button', { name: 'Restore' }).click();
+    await expect(panel(second).getByText(/restored by/)).toBeVisible();
+    for (const page of [first, second]) {
+      await expect(text(page, timeline)).toHaveValue('Timeline v3');
+      await expect(node(page, timeline)).toHaveCSS('transform', /, 460, /);
+      await expect(review(page, timeline)).toHaveCount(0);
+    }
   } finally {
     await second.close();
     await host.stop();

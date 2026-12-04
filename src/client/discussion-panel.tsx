@@ -112,7 +112,8 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   }
   function renderMessage(message: Message): ReactNode {
     const task = progress.get(message.id), result = results.get(message.id);
-    const proposer = board.history.find(entry => entry.taskId === message.id && entry.conflicts?.length)?.actorId;
+    const proposer = board.history.find(entry => entry.taskId === message.id &&
+      (entry.conflicts?.length || entry.effects.some(effect => effect.reviewText)))?.actorId;
     const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
     const answered = message.replyTo ? quotable.get(message.replyTo) : undefined;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
@@ -144,6 +145,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     </header>
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
+      {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
       {messages.filter(message => !resultIds.has(message.id) && (!message.replyTo || !messagesById.has(message.replyTo))).map(renderMessage)}
     </ol>
     <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}

@@ -150,7 +150,7 @@ export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
   target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'reaction' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
   discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField;
-  before: Cell; after: Cell; beforeVersion: number; incarnation?: number;
+  before: Cell; after: Cell; beforeVersion: number; incarnation?: number; reviewText?: true;
   [key: string]: unknown;
 };
 export type AgentConflict = {
@@ -161,8 +161,8 @@ export type AgentChange = {
   basedOn: number; conflicts?: AgentConflict[];
   agentReceipt: { fingerprint: string; result: Record<string, unknown> };
 };
-/** A collaborator's decision on one conflicting field of an agent task, made against the field's revision `against`. */
-export type Resolution = { taskId: string; revision: number; id: string; field: string; choice: 'keep' | 'apply'; against: number };
+/** A collaborator's decision on an agent change, made against the field's revision `against`. */
+export type Resolution = { taskId: string; revision: number; id: string; field: string; choice: 'keep' | 'apply' | 'restore'; against: number };
 export type HistoryEntry = Partial<AgentChange> & {
   id: string; revision: number; actorId: string; timestamp: string; kind: 'change';
   effects: Effect[]; taskId?: string; resolution?: Resolution; [key: string]: unknown;
@@ -454,13 +454,17 @@ export function parseBoard(source: string): Board {
           (conflict.requiresBatch === undefined || conflict.requiresBatch === true)))) throw new BoardError('Invalid agent history conflict.');
     if (entry.resolution !== undefined) {
       const decision = entry.resolution, origin = record(decision) && revision(decision.revision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
-      if (!origin || board.participants[entry.actorId].kind !== 'human' || !id(decision.taskId) || origin.taskId !== decision.taskId || !['keep', 'apply'].includes(decision.choice) ||
-        !revision(decision.against) || !origin.conflicts?.some(c => c.id === decision.id && c.field === decision.field) ||
+      if (!origin || board.participants[entry.actorId].kind !== 'human' || !id(decision.taskId) ||
+        !revision(decision.against) || !['keep', 'apply', 'restore'].includes(decision.choice) || !reviewForDecision(origin, decision) ||
         board.history.slice(0, index).some(e => e.resolution && sameDecision(e.resolution, decision))) throw new BoardError('Invalid decision on an agent change.');
     }
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
       if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'].includes(effect.target) || (['participant', 'reaction'].includes(effect.target) && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message', 'reaction'].includes(effect.target) && !id(effect.discussionId)) || (['message', 'reaction'].includes(effect.target) && !id(effect.messageId)) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+      if (effect.reviewText !== undefined && (effect.reviewText !== true || board.participants[entry.actorId].kind !== 'agent' ||
+        effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
+        typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' ||
+        effect.before.value === effect.after.value)) throw new BoardError('Invalid agent text review.');
     }
   }
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
@@ -522,6 +526,20 @@ export function canApplyConflict(board: Board, conflict: AgentConflict, target =
   return !!target.command && conflict.reason === 'changed' && !conflict.requiresBatch &&
     (conflict.field !== 'assetId' || (typeof conflict.proposed === 'string' && Object.hasOwn(board.assets, conflict.proposed)));
 }
+export function canRestoreText(board: Board, entry: HistoryEntry, effect: Effect): boolean {
+  const target = conflictTarget(board, { id: effect.objectId!, field: 'text' });
+  return target.incarnation === effect.incarnation && target.version === entry.revision;
+}
+function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
+  if (entry.taskId === decision.taskId && decision.choice !== 'restore') {
+    const conflict = entry.conflicts?.find(c => c.id === decision.id && c.field === decision.field);
+    if (conflict) return { conflict };
+  }
+  if ((entry.taskId ?? entry.id) === decision.taskId && decision.field === 'text' && decision.choice !== 'apply') {
+    const effect = entry.effects.find(e => e.reviewText && e.objectId === decision.id);
+    if (effect) return { effect };
+  }
+}
 /** The saved decision on one conflict of the agent entry at `revision`, if a collaborator made one. */
 export const decisionOn = (board: Pick<Board, 'history'>, conflict: Pick<Resolution, 'revision' | 'id' | 'field'>) =>
   board.history.find(entry => entry.resolution && sameDecision(entry.resolution, conflict));
@@ -532,21 +550,26 @@ export function canonicalJson(value: unknown): string {
 function checkResolution(board: Board, request: ChangeRequest, actorId: string) {
   const decision = request.resolve;
   if (!record(decision) || !id(decision.taskId) || !revision(decision.revision) || !id(decision.id) || typeof decision.field !== 'string' ||
-    !['keep', 'apply'].includes(decision.choice) || !revision(decision.against) || board.participants[actorId].kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
+    !['keep', 'apply', 'restore'].includes(decision.choice) || !revision(decision.against) || board.participants[actorId].kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
   const entry = board.history[decision.revision - 1];
-  const conflict = entry?.taskId === decision.taskId ? entry.conflicts?.find(c => c.id === decision.id && c.field === decision.field) : undefined;
-  if (!conflict) throw new BoardError('This agent change is not waiting for a decision.', 409);
+  const review = entry && reviewForDecision(entry, decision);
+  if (!review) throw new BoardError('This agent change is not waiting for a decision.', 409);
   if (decisionOn(board, decision)) throw new BoardError('Someone already decided on this agent change.', 409);
-  const target = conflictTarget(board, conflict);
+  const target = conflictTarget(board, decision);
   if (target.version !== decision.against) throw new BoardError('This field changed again. Compare and choose again.', 409);
-  if (decision.choice === 'apply' && !canApplyConflict(board, conflict, target)) {
+  if (decision.choice === 'restore' && (!review.effect || !canRestoreText(board, entry, review.effect))) {
+    throw new BoardError('The text has newer changes and cannot be restored.', 409);
+  }
+  if (decision.choice === 'apply' && (!review.conflict || !canApplyConflict(board, review.conflict, target))) {
     throw new BoardError('This proposal cannot be applied on its own. Related changes must be saved together.', 409);
   }
   const [command, ...rest] = request.commands;
   if (decision.choice === 'keep' ? command !== undefined : rest.length || !target.command || command?.type !== target.command ||
-    (command.type === 'set' ? command.objectId : command.type === 'set-connection' ? command.connectionId : undefined) !== conflict.id ||
-    (command.type === 'set' || command.type === 'set-connection' ? command.field : undefined) !== conflict.field ||
-    canonicalJson((command as { value: unknown }).value) !== canonicalJson(conflict.proposed)) throw new BoardError('A decision applies only the agent’s proposed value.');
+    (command.type === 'set' ? command.objectId : command.type === 'set-connection' ? command.connectionId : undefined) !== decision.id ||
+    (command.type === 'set' || command.type === 'set-connection' ? command.field : undefined) !== decision.field ||
+    canonicalJson((command as { value: unknown }).value) !== canonicalJson(review.effect ? review.effect.before.value : review.conflict?.proposed)) {
+    throw new BoardError(decision.choice === 'restore' ? 'A decision restores only the previous text.' : 'A decision applies only the agent’s proposed value.');
+  }
 }
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
   if (inContent(field)) return { ...object, content: { ...object.content, [field]: value } };
@@ -577,6 +600,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     for (const effect of [...original.effects].reverse()) {
       if (effect.target === 'asset') continue; // Assets may be shared and remain registered.
       const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
+      delete reversed.reviewText;
       if (effect.target === 'order') {
         reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
         next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
@@ -807,7 +831,14 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         next.objects.splice(index, 1); next.tombstones[object.id] = revision; order(next.order.filter(v => v !== object.id));
       } else {
         const updated = setLocal(object, command.field, command.value);
-        entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: versionOf(object, command.field), incarnation: object.incarnation });
+        const reviewText = board.participants[actorId].kind === 'agent' && command.field === 'text' &&
+          object.content.text !== updated.content.text && (
+            board.participants[object.provenance.createdBy]?.kind === 'human' ||
+            board.participants[object.provenance.updatedBy]?.kind === 'human' ||
+            board.history.some(change => board.participants[change.actorId].kind === 'human' && change.effects.some(effect =>
+              effect.target === 'field' && effect.objectId === object.id && effect.incarnation === object.incarnation))
+          );
+        entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: versionOf(object, command.field), incarnation: object.incarnation, ...(reviewText ? { reviewText: true } : {}) });
         updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
         updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;
       }

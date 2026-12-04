@@ -313,15 +313,16 @@ export class Editor {
       this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage, conflict: false });
     } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
   }
-  /** Saves a decision on an agent proposal held back by newer work. Rejects with the host's reason, such as the field changing again. */
-  async resolve(taskId: string, conflict: ConflictView, choice: 'keep' | 'apply'): Promise<void> {
+  /** Saves a decision on an agent change. Rejects with the host's reason, such as the field changing again. */
+  async resolve(taskId: string, conflict: ConflictView, choice: NonNullable<ChangeRequest['resolve']>['choice']): Promise<void> {
     if (this.running) await this.running;
     if (this.deciding) throw new BoardError('Another decision is still saving.', 409);
-    const target = conflictTarget(this.base, conflict), { id, field, revision, against, proposed } = conflict;
-    if (choice === 'apply' && !target.command) throw new BoardError('This change can no longer be applied.', 409);
+    const target = conflictTarget(this.base, conflict), { id, field, revision, against } = conflict;
+    const value = choice === 'restore' ? conflict.applied?.before : conflict.proposed;
+    if (choice !== 'keep' && !target.command) throw new BoardError('This change is no longer available.', 409);
     const commands: Command[] = choice === 'keep' ? [] : target.command === 'set'
-      ? [{ type: 'set', objectId: id, field: field as Field, value: proposed, expected: against, incarnation: target.incarnation! }]
-      : [{ type: 'set-connection', connectionId: id, field: field as ConnectionField, value: proposed, expected: against, incarnation: target.incarnation! }];
+      ? [{ type: 'set', objectId: id, field: field as Field, value, expected: against, incarnation: target.incarnation! }]
+      : [{ type: 'set-connection', connectionId: id, field: field as ConnectionField, value, expected: against, incarnation: target.incarnation! }];
     this.deciding = true;
     try {
       const confirmed = await this.transport({ id: crypto.randomUUID(), commands, resolve: { taskId, revision, id, field, choice, against } });
