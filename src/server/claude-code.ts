@@ -26,34 +26,45 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
     async open({ name }) {
       let sessionId: string | undefined;
       let discussionToken: string | undefined;
+
+      /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
+      async function turn(prompt: string, extra?: string[], timeout?: number): Promise<AgentOutcome | { reply: string; denied: boolean }> {
+        const command = executable ?? await findClaude();
+        const resuming = sessionId !== undefined;
+        const id = sessionId ?? randomUUID();
+        const run = command && await runClaude(command, prefix, project, resuming ? '--resume' : '--session-id', id, prompt, extra, timeout);
+        if (!run || run.error?.code === 'ENOENT') {
+          return failure('runtime_unavailable', 'Install Claude Code and make claude available on the host PATH.');
+        }
+        if (run.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
+        let result: unknown;
+        try { result = JSON.parse(run.output); } catch { /* Startup errors may have no JSON result. */ }
+        if (!record(result) || result.type !== 'result' || result.session_id !== id) {
+          if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
+          sessionId = undefined;
+          discussionToken = undefined;
+          return failure('session_unavailable', 'Claude Code could not resume the board session. The next request starts a new one.');
+        }
+        sessionId = id;
+        const reply = typeof result.result === 'string' ? result.result.trim() : '';
+        const denied = Array.isArray(result.permission_denials) && result.permission_denials.length > 0;
+        if (!denied && (run.error || result.is_error !== false || !reply)) {
+          return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
+        }
+        return { reply, denied };
+      }
+
       return {
         async run(payload) {
           if (isMentionPayload(payload)) {
             if (!boardTools) return failure('capability_unavailable', 'FRAMES board tools are not configured for Claude Code.');
-            const command = executable ?? await findClaude();
-            const id = sessionId ?? randomUUID();
             // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
             const tools = ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardToolsFor(boardTools, name) } }), '--allowedTools', 'mcp__frames'];
-            const run = command && await runClaude(command, prefix, project, sessionId ? '--resume' : '--session-id', id, mentionPrompt(payload), tools, MENTION_TIMEOUT_MS);
-            if (!run || run.error?.code === 'ENOENT') {
-              return failure('runtime_unavailable', 'Install Claude Code and make claude available on the host PATH.');
-            }
-            if (run.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
-            let result: unknown;
-            try { result = JSON.parse(run.output); } catch { /* Startup errors may have no JSON result. */ }
-            if (!record(result) || result.type !== 'result' || result.session_id !== id) {
-              return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
-            }
-            sessionId = id;
-            if (Array.isArray(result.permission_denials) && result.permission_denials.length > 0) {
-              // Keep what the agent said: it may have answered the rest of the request.
-              const answer = typeof result.result === 'string' ? result.result.trim() : '';
-              return failure('permission_denied', `${answer ? answer + '\n\n' : ''}Claude Code denied a tool request.`);
-            }
-            if (run.error || result.is_error !== false || typeof result.result !== 'string' || !result.result.trim()) {
-              return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
-            }
-            return { status: 'completed', explanation: result.result.trim() };
+            const result = await turn(mentionPrompt(payload), tools, MENTION_TIMEOUT_MS);
+            if ('status' in result) return result;
+            // Keep what the agent said: it may have answered the rest of the request.
+            if (result.denied) return failure('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}Claude Code denied a tool request.`);
+            return { status: 'completed', explanation: result.reply };
           }
           if (!record(payload) || Object.keys(payload).length !== 1
             || typeof payload.scenario !== 'string' || !Object.hasOwn(prompts, payload.scenario)) {
@@ -67,29 +78,10 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
           if (scenario === 'write' && await fixtureExists(fixture)) {
             return failure('fixture_exists', 'The smoke test file already exists.');
           }
-          const command = executable ?? await findClaude();
-          const id = sessionId ?? randomUUID();
-          const run = command && await runClaude(command, prefix, project, sessionId ? '--resume' : '--session-id', id, prompts[scenario]);
-          if (!run || run.error?.code === 'ENOENT') {
-            return failure('runtime_unavailable', 'Install Claude Code and make claude available on the host PATH.');
-          }
-          const { error, output } = run;
-          if (error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
-
-          let result: unknown;
-          try { result = JSON.parse(output); } catch { /* Startup errors may have no JSON result. */ }
-          if (!record(result) || result.type !== 'result' || result.session_id !== id) {
-            return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
-          }
-          if (Array.isArray(result.permission_denials) && result.permission_denials.length > 0) {
-            sessionId = id;
-            return failure('permission_denied', 'Claude Code denied a tool request.');
-          }
-          if (error || result.is_error !== false || typeof result.result !== 'string' || !result.result.trim()) {
-            return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
-          }
-          sessionId = id;
-          const reply = result.result.trim();
+          const result = await turn(prompts[scenario]);
+          if ('status' in result) return result;
+          if (result.denied) return failure('permission_denied', 'Claude Code denied a tool request.');
+          const { reply } = result;
           if (scenario === 'discussion') {
             if (!/^FRAME-[A-Za-z0-9]{8}$/.test(reply)) {
               return failure('unexpected_reply', 'Claude Code did not reply with a discussion token.');

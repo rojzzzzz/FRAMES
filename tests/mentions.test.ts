@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { callAgentTool } from '../src/server/agent';
+import { mentionPrompt } from '../src/server/mention-prompt';
 import { cleanup, object, project } from './helpers';
 
 async function withBoard(run: (store: ProjectStore) => Promise<void>) {
@@ -105,4 +106,21 @@ test('a document origin is capped like an attachment', async () => withBoard(asy
   ] });
   const { origin } = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
   expect(origin).toMatchObject({ id: doc, truncated: true, source: 'w'.repeat(MENTION_LIMITS.attachmentChars) });
+}));
+
+test('a mention whose sources escape to more than the payload limit sheds attachments and caps the origin to fit', async () => withBoard(async store => {
+  // Every "<" is sent as <, so markup-heavy sources grow sixfold in the prompt.
+  const markup = '<'.repeat(MENTION_LIMITS.attachmentChars);
+  const origin = await attachMarkdown(store, 'origin.md', markup);
+  const docs: string[] = [];
+  for (let i = 0; i < MENTION_LIMITS.attachments; i++) docs.push(await attachMarkdown(store, `markup-${i}.md`, markup));
+  await store.change({ id: 'ask', commands: [
+    { type: 'discuss', discussion: { id: 'thread', objectId: origin, message: { id: 'ask', text: 'Compare these', mentions: [], selection: docs } } },
+  ] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  const context = mentionPrompt(payload).split('<frames-context>\n')[1].split('\n</frames-context>')[0];
+  expect(context.length).toBeLessThanOrEqual(MENTION_LIMITS.payloadChars);
+  expect(payload.attachments).toMatchObject({ items: [], truncated: true });
+  expect(payload.attachments.omitted.map(entry => entry.id)).toEqual(docs);
+  expect(payload.origin).toMatchObject({ id: origin, truncated: true });
 }));

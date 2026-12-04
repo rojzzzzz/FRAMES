@@ -62,7 +62,7 @@ test('Codex delivers fixed requests to the board with native permissions', async
     const write = await dispatch(2);
     await expect(write).toContainText(/Completed|Failed/, { timeout: 125_000 });
     if (mode === 'approval') {
-      await expect(write).toContainText('Codex requested approval. The board task stopped.');
+      await expect(write).toContainText('Codex requested approval. The agent task stopped.');
       await expect(readFile(fixture)).rejects.toMatchObject({ code: 'ENOENT' });
     } else {
       await expect(write).toContainText('Completed');

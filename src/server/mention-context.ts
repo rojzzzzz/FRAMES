@@ -15,7 +15,7 @@ export const MENTION_LIMITS = {
   attachmentChars: 20_000,
   /** The one-line board hint: four section names of up to 32 characters plus counts. */
   hintChars: 240,
-  /** A whole payload: request, origin, selection, attachments and hint, before the agent asks for more. */
+  /** A whole payload as the prompt carries it (`contextJson`): request, origin, selection, attachments and hint. */
   payloadChars: 120_000,
 };
 
@@ -40,7 +40,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => objects.get(id) ?? []);
   // Selected artifacts are the explicit attachments: board files only, never a host path.
   const artifacts = selected.filter(item => item.type === 'document' || item.type === 'image');
-  return {
+  return fitPayload(board, {
     request: {
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
       from: board.participants[message.authorId]?.name ?? 'Someone', agent: input.agentName,
@@ -51,7 +51,31 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
     selection: await fitBudget(store, board, selected.filter(item => !artifacts.includes(item)), MENTION_LIMITS.selectionChars),
     attachments: await attachmentsOf(store, board, artifacts),
     board: { title: board.title, revision: board.revision, hint: boardHint(board) },
+  });
+}
+
+/** The payload as the prompt carries it. Escaped so text on the board can never close the context block and pose as instructions. */
+export const contextJson = (payload: MentionPayload) => JSON.stringify(payload).replace(/</g, '\\u003c');
+
+/** Keeps the payload within `payloadChars`: attachments go first, then selected bodies, then the origin's source is cut. */
+function fitPayload(board: Board, payload: MentionPayload): MentionPayload {
+  const objects = new Map(board.objects.map(item => [item.id, item]));
+  const shed = (part: ContextPart) => {
+    const { id } = part.items.pop() as { id: string };
+    const object = objects.get(id);
+    if (object) part.omitted.unshift(objectEntry(board, object));
+    part.truncated = true;
   };
+  for (let over = contextJson(payload).length - MENTION_LIMITS.payloadChars; over > 0; over = contextJson(payload).length - MENTION_LIMITS.payloadChars) {
+    const origin = payload.origin as Record<string, unknown> | null;
+    if (payload.attachments.items.length) shed(payload.attachments);
+    else if (payload.selection.items.length) shed(payload.selection);
+    else if (typeof origin?.source === 'string' && origin.source) {
+      // Each source character is at least one character of JSON, so this always makes progress.
+      payload.origin = { ...origin, source: capText(origin.source, Math.max(0, origin.source.length - over)), truncated: true };
+    } else break;
+  }
+  return payload;
 }
 
 /** Bodies in order while their JSON fits `budget`; everything after the first that does not fit becomes an outline entry. */

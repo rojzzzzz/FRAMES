@@ -141,3 +141,36 @@ test('a Codex mention that ends without a reply fails instead of completing', as
     expect(reply.text).toBe('Codex finished without a reply.');
   } finally { await cleanup(folder); }
 });
+
+test('Claude Code reports a session it cannot resume and starts a new one on the next mention', async () => {
+  const folder = await project('Claude resume ');
+  try {
+    const mock = join(folder, 'claude.mjs');
+    await writeFile(mock, `
+      for await (const chunk of process.stdin) void chunk;
+      const args = process.argv.slice(2);
+      if (args.includes('--resume')) {
+        console.error('No conversation found with session ID: ' + args[args.indexOf('--resume') + 1]);
+        process.exit(1);
+      }
+      const session = args[args.indexOf('--session-id') + 1];
+      console.log(JSON.stringify({ type: 'result', session_id: session, is_error: false, result: 'Answered.', permission_denials: [] }));
+    `);
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'seed', commands: [{ type: 'create', object: object('origin') }] });
+    const sessions = new AgentSessions(store, connectAgents({ 'Claude Code': claudeCodeAgent(folder, process.execPath, [mock], boardTools) }));
+    await sessions.connect();
+    const agent = Object.values(store.read().participants).find(actor => actor.kind === 'agent')!;
+    for (const [i, id] of ['first', 'second', 'third'].entries()) {
+      const message = { id, text: '@Claude Code go on', mentions: [agent.id] };
+      const request = { id: `save-${id}`, commands: [i === 0
+        ? { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message } }
+        : { type: 'reply' as const, discussionId: 'thread', message }] };
+      await store.change(request, 'browser-guest');
+      await sessions.dispatchMentions(request, 'browser-guest');
+      await sessions.idle();
+    }
+    await store.idle();
+    expect(sessions.progress('origin').map(task => task.error?.code ?? task.status)).toEqual(['completed', 'session_unavailable', 'completed']);
+  } finally { await cleanup(folder); }
+});
