@@ -4,7 +4,7 @@ import { compare, taskConflicts, type ConflictView, type Part } from './agent-co
 
 export type Resolve = (taskId: string, conflict: ConflictView, choice: 'keep' | 'apply') => Promise<void>;
 const fieldNames: Record<string, string> = {
-  name: 'Name', text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images',
+  name: 'Name', text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images', crop: 'Crop',
   label: 'Label', ends: 'Ends', object: 'Removal', connector: 'Removal', order: 'Layer order',
 };
 const keyOf = (c: ConflictView) => `${c.revision}:${c.id}:${c.field}`;

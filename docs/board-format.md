@@ -170,7 +170,7 @@ The app's `localStorage` is replaced by card storage: one key-value store per co
 | Command | Payload |
 | --- | --- |
 | `create` | New semantic `object` |
-| `set` | `objectId`, `field` (`text`, `geometry`, `style`, `parent`, plus `shape` for shapes, `assetId` for images and documents, and `images` for documents), `value`, `expected` field revision, `incarnation` |
+| `set` | `objectId`, `field` (`text`, `geometry`, `style`, `parent`, plus `shape` for shapes, `assetId` for images and documents, and `images` for documents, plus `crop` for images), `value`, `expected` field revision, `incarnation` |
 | `delete` | `objectId`, `expected` object revision, `incarnation` |
 | `order` | Complete back-to-front `order`, `expected` order revision |
 | `asset` | Uploaded `asset` (`id`, `mediaType`, `size`, `name`); a no-op when already registered |
@@ -209,3 +209,5 @@ The service serializes saves, writes the complete candidate to a unique temporar
 `GET /api/board` reads the committed document. `GET /api/host` identifies the local host for repeated startup. Static serving is limited to the built client; the project folder is not a general file server.
 
 Unknown format versions and malformed documents stop startup. The parser validates object geometry, identities, actor references, ordering, container nesting, connector bindings, asset references, tombstones and structured history shape. It does not authenticate edited files or claim that history is a signed audit log. JSON extension values use JavaScript's JSON number/value model. `.frames/agent-secret` holds the secret agent calls must carry. The host creates it once, readable only by the PC's user, and keeps it across restarts. The host also adds the secret and its lock files to `.frames/.gitignore`. Runtime/session connections are not introduced yet.
+
+Image crops use optional `content.crop`: `{ x, y, width, height }` as fractions of the original asset. Coordinates are nonnegative, sizes positive, and the rectangle stays inside `[0, 1]`. Missing or null means the full image. The `crop` field has its own revision; geometry and crop are saved atomically as one undoable edit. Cropping never changes the asset bytes or asset ID.
