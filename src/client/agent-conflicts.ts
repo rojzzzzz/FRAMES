@@ -1,4 +1,5 @@
 import { isRecord as record } from '../domain/validation';
+import { agentTasks } from '../domain/agent-task';
 import { canApplyConflict, canRestoreText, conflictTarget, decisionOn, type AgentConflict, type Board, type HistoryEntry, type Resolution } from '../domain/board';
 
 /** A held-back proposal or a review of an applied text change. */
@@ -42,20 +43,19 @@ function textReviews(board: Board, entry: HistoryEntry): ConflictView[] {
   });
 }
 
-const taskDiscussion = (board: Board, entry: HistoryEntry) =>
-  entry.taskId ? board.discussions.find(d => d.messages.some(m => m.id === entry.taskId)) : undefined;
-
+/** Reviews of agent text changes made outside any request, shown on the object they changed. */
 export function standaloneTextReviews(board: Board, objectId: string): ConflictView[] {
-  return board.history.flatMap(entry => entry.effects.some(effect => effect.reviewText && effect.objectId === objectId) && !taskDiscussion(board, entry)
+  const tasks = agentTasks(board);
+  return board.history.flatMap(entry => entry.effects.some(effect => effect.reviewText && effect.objectId === objectId) && !(entry.taskId && tasks.has(entry.taskId))
     ? textReviews(board, entry).filter(review => review.objectId === objectId) : []);
 }
 
 /** Objects with an undecided agent change, each mapped to the discussion and request that hold the decision. */
 export function pendingReviews(board: Board): Map<string, { objectId: string | null; requestId: string }> {
-  const reviews = new Map<string, { objectId: string | null; requestId: string }>();
+  const reviews = new Map<string, { objectId: string | null; requestId: string }>(), tasks = agentTasks(board);
   for (const entry of board.history) {
     if (!entry.conflicts?.length && !entry.effects.some(effect => effect.reviewText)) continue;
-    const discussion = taskDiscussion(board, entry);
+    const discussion = entry.taskId ? tasks.get(entry.taskId)?.discussion : undefined;
     for (const conflict of discussion ? entry.conflicts ?? [] : []) {
       if (reviews.has(conflict.id) || !board.objects.some(o => o.id === conflict.id) ||
         decisionOn(board, { revision: entry.revision, id: conflict.id, field: conflict.field })) continue;

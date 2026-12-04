@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson, nameProblem } from '../domain/board.ts';
-import { agentTaskCallPrefix, agentTaskResultPrefix, type AgentTaskProgress } from '../domain/agent-task.ts';
+import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
 import { savedAgentMentions } from '../domain/agent-mentions.ts';
 import { agentId, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
@@ -125,13 +125,10 @@ export class AgentSessions {
       return { status: 200, body: previous.progress };
     }
     // A saved result is also a receipt. A restarted host must never rerun that request.
-    if (board.history.some(entry => entry.taskId === requestId && entry.id === this.resultId(requestId))) {
-      return fault(409, 'request_finished', 'This request already has a saved result.');
-    }
     // Agents may also write through their own board tools (`frames mcp`) with the request's task ID.
-    if (board.history.some(entry => entry.taskId === requestId)) {
-      return fault(409, 'request_incomplete', 'This request already changed the board without saving a result.');
-    }
+    const saved = agentTasks(board).get(requestId);
+    if (saved?.result) return fault(409, 'request_finished', 'This request already has a saved result.');
+    if (saved) return fault(409, 'request_incomplete', 'This request already changed the board without saving a result.');
     const progress: AgentTaskProgress = {
       requestId, taskId: requestId, agentId: participantId, agentName: agentProfile(board, participantId, name).name, status: 'queued',
     };
@@ -148,7 +145,7 @@ export class AgentSessions {
     return { status: 202, body: progress };
   }
 
-  private resultId(requestId: string) { return `${agentTaskResultPrefix}${hash(requestId)}`; }
+  private resultId(requestId: string) { return `agent-result-${hash(requestId)}`; }
 
   private async run(task: Dispatch, name: string, payload: unknown, session: Promise<AgentSession>) {
     const { progress, discussionId } = task;
@@ -162,7 +159,7 @@ export class AgentSessions {
         call: (tool, args) => {
           if (!running) return Promise.resolve(fault(409, 'task_finished', 'This agent task has ended.'));
           return callAgentTool(this.store, name, {
-            requestId: `${agentTaskCallPrefix}${hash(`${progress.taskId}:${++step}`)}`, taskId: progress.taskId, tool, arguments: args,
+            requestId: `agent-call-${hash(`${progress.taskId}:${++step}`)}`, taskId: progress.taskId, tool, arguments: args,
           });
         },
       });

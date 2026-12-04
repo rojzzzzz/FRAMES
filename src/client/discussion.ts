@@ -1,5 +1,5 @@
 import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
-import { agentTaskResultPrefix } from '../domain/agent-task';
+import { agentTasks } from '../domain/agent-task';
 import { pendingReviews } from './agent-conflicts';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
@@ -47,7 +47,8 @@ export function hiddenMessages(board: Board, cleared: ReadonlySet<string>, reque
   for (const { requestId } of pendingReviews(board).values()) hidden.delete(requestId);
   if (requested) {
     hidden.delete(requested);
-    for (const entry of board.history) if (entry.taskId === requested && entry.id.startsWith(agentTaskResultPrefix)) hidden.delete(entry.id);
+    const answer = agentTasks(board).get(requested)?.result;
+    if (answer) hidden.delete(answer.id);
   }
   return hidden;
 }
@@ -59,20 +60,11 @@ export const messagesOf = (board: Board, objectId: string | null): Message[] => 
   .map(({ message }) => message);
 export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
 
+/** The request that added each object an agent task created, and where it was asked. */
 export function generatedObjectSources(board: Board) {
   const sources = new Map<string, { objectId: string | null; requestId: string }>();
-  if (!board.discussions.length) return sources;
-  const origins = new Map(board.discussions.flatMap(d => d.messages.map(m => [m.id, d.origin.objectId] as const)));
-  for (const entry of board.history) {
-    // Writes for a request carry its task ID, whether FRAMES relayed them or the agent used its own board tools.
-    if (!entry.taskId || entry.id.startsWith(agentTaskResultPrefix)) continue;
-    const objectId = origins.get(entry.taskId);
-    if (objectId === undefined) continue;
-    for (const effect of entry.effects) {
-      if (effect.target === 'object' && effect.objectId && !effect.before.exists && effect.after.exists) {
-        sources.set(effect.objectId, { objectId, requestId: entry.taskId });
-      }
-    }
+  for (const [requestId, task] of agentTasks(board)) {
+    for (const id of task.created) sources.set(id, { objectId: task.discussion.origin.objectId, requestId });
   }
   return sources;
 }

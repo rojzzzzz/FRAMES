@@ -4,7 +4,7 @@ import type { MentionPayload } from '../src/server/mention-context';
 import { callAgentTool } from '../src/server/agent';
 import { mkdir, rm } from 'node:fs/promises';
 import { ProjectStore } from '../src/server/store';
-import { generatedObjectSources } from '../src/client/discussion';
+import { agentTasks } from '../src/domain/agent-task';
 import { cleanup, object, project } from './helpers';
 
 type Run = { agent: string; payload: MentionPayload };
@@ -146,7 +146,9 @@ test('objects an agent writes for a mention through its own board tools link bac
     const ask = await say('@Codex research this', [id('Codex')]);
     await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['completed']);
     const board = store.read(), findings = board.objects.find(item => item.content.text === 'Findings')!;
-    expect(generatedObjectSources(board).get(findings.id)).toEqual({ objectId: 'origin', requestId: ask });
+    const task = agentTasks(board).get(ask)!;
+    expect(task.created).toEqual([findings.id]);
+    expect(task.discussion.origin.objectId).toBe('origin');
   } finally { await store.idle(); await cleanup(folder); }
 });
 
