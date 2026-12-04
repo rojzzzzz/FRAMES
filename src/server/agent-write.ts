@@ -1,12 +1,10 @@
+import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canonicalJson, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
 import { invalid, measure, missing, newObject, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
 import { attachAsset } from './agent-asset.ts';
 import type { ProjectStore } from './store.ts';
 
-export const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-
-export const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
 type Schema = {

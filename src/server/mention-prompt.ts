@@ -1,4 +1,4 @@
-import { record } from './agent-write.ts';
+import { isRecord as record } from '../domain/validation.ts';
 import { contextJson, type MentionPayload } from './mention-context.ts';
 
 /** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */

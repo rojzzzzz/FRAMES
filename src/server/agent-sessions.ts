@@ -3,7 +3,7 @@ import { MAX_MESSAGE_LENGTH, canonicalJson, nameProblem } from '../domain/board.
 import { agentTaskCallPrefix, agentTaskResultPrefix, type AgentTaskProgress } from '../domain/agent-task.ts';
 import { savedAgentMentions } from '../domain/agent-mentions.ts';
 import { agentId, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
-import { idPattern, record } from './agent-write.ts';
+import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
 

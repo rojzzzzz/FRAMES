@@ -1,4 +1,4 @@
-import { record } from './agent-write.ts';
+import { isRecord as record } from '../domain/validation.ts';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 
 const unavailable: AgentOutcome = {

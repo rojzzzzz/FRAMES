@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { BoardError, CONTAINER_TYPES, HTML_TYPE, isAssetObjectType, isDocumentType, nameProblem, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
-import { idPattern as requestId, record, writeAgentTool, writeTools } from './agent-write.ts';
+import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
+import { writeAgentTool, writeTools } from './agent-write.ts';
 import { WriteError, writeLimit } from './agent-write-common.ts';
 
 /** A tool result or an error, as the agent endpoint sends it. See docs/agent-tools.md. */

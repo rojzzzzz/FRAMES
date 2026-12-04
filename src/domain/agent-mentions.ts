@@ -1,6 +1,6 @@
+import { isRecord as record } from './validation.ts';
 import type { Board } from './board.ts';
 
-const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** Saved human messages addressed to the first connected agent they mention, in command order. */
 export function* savedAgentMentions(board: Board, request: unknown, authorId: string, agentIds: ReadonlySet<string>) {

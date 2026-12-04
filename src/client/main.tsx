@@ -1,307 +1,32 @@
-import { ImageBody } from './image-crop';
-import { isAssetObjectType, objectName, versionOf } from '../domain/board';
-import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
+import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
+import { nodesFor, edgesFor } from './canvas-adapter';
+import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
+import { useEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, Handle as FlowHandle, MarkerType, Position, useReactFlow, useViewport, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, clone, CONTAINER_TYPES, HTML_TYPE, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type Board, type BoardObject, type Geometry, type Handle, type NewAsset, type ShapeKind, type StrokePoint } from '../domain/board';
+import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
+import { ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { OBJECT_DEFAULTS } from '../domain/object-defaults';
-import { bounds, normalizeRotation, resizeGeometry } from './geometry';
+import { bounds } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
-import { SHAPE_PICKER, shapeOutline, shapeSize } from './shapes';
-import { DEFAULT_STROKE, PenDrawing, PenFormatting, StrokeBody, strokeAppearance, type StrokeAppearance } from './pen';
-import { TextBoxFormatting, TextFormatting, hasEditableText, textProperties } from './text-formatting';
+import { shapeSize } from './shapes';
+import { Icon } from './icon';
+import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
+import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
+import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
-import { boardPaint } from './theme';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
-import { generatedObjectSources, hiddenMessages, messageCount } from './discussion';
 import { useCleared } from './cleared';
-import { pendingReviews } from './agent-conflicts';
 import { NameField } from './name-field';
-import { DocumentBody, HtmlDocumentBody, markdownSource, matchImages, rememberSource } from './document';
+import { markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
-type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string | null; requestId: string }; review?: { objectId: string | null; requestId: string } }, 'boardObject'>;
-const Editing = createContext<Editor>(null!), Typing = createContext<Dispatch<SetStateAction<string | null>>>(() => {}), Discussing = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
-const names: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
-const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
-// Pictures chosen in this browser show at once; other viewers load the saved file from the host.
-const previews = new Map<string, string>();
-/** Where this browser reads an asset: its local copy while the host may not hold it yet, else the board's address. */
-const assetUrl = (assetId: string) => previews.get(assetId) ?? `/api/assets/${assetId}`;
-type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo';
-function Icon({ name }: { name: IconName }) {
-  const paths = {
-    discussion: <path d="M4 5h16v11H9l-5 4z"/>,
-    select: <path d="m5 3 14 10-7 1-3 7z"/>,
-    hand: <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.6l-3.6-5a1.6 1.6 0 0 1 2.5-2z"/>,
-    pen: <path d="m4 20 1-5L16 4a2.8 2.8 0 0 1 4 4L9 19zM14 6l4 4M5 15l4 4"/>,
-    stickers: <><path d="M13 21H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v5z"/><path d="M13 21v-5a3 3 0 0 1 3-3h5M8 8h.01M16 8h.01M8 13c1 1.3 2.5 1.6 4 .8"/></>,
-    note: <><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h4M8 12h8M8 16h5"/></>,
-    text: <><path d="M4 4h16M12 4v16M8 20h8M4 4v4M20 4v4"/></>,
-    shape: <rect x="4" y="4" width="16" height="16" rx="3"/>,
-    image: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M15.5 8.5h.01"/></>,
-    file: <><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></>,
-    section: <path d="M9 3 7 21M17 3l-2 18M4 9h16M3 15h16"/>,
-    group: <><rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 3"/><rect x="7" y="7" width="5" height="5"/><rect x="12" y="12" width="5" height="5"/></>,
-    ungroup: <><rect x="3" y="3" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></>,
-    fit: <><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></>,
-    close: <path d="m6 6 12 12M18 6 6 18"/>,
-    delete: <><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></>,
-    forward: <><path d="m12 3 6 4-6 4-6-4zM4 12l8 5 8-5M4 17l8 5 8-5"/></>,
-    backward: <><path d="m12 13 6 4-6 4-6-4zM4 7l8 5 8-5M4 2l8 5 8-5"/></>,
-    undo: <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>,
-    redo: <path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/>,
-    rotate: <><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></>
-  };
-  return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
-}
-function Resize({ object, sx, sy }: { object: BoardObject; sx: -1 | 1; sy: -1 | 1 }) {
-  const editor = useContext(Editing), { zoom } = useViewport();
-  const gesture = useRef<{ x: number; y: number; start: Geometry; zoom: number } | null>(null);
-  function down(e: ReactPointerEvent<HTMLButtonElement>) {
-    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
-    gesture.current = { x: e.clientX, y: e.clientY, start: clone(object.geometry), zoom }; editor.beginGesture();
-  }
-  function end(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (!gesture.current) return;
-    gesture.current = null; editor.endGesture();
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-  }
-  return <button className={`resize nodrag nopan ${sx > 0 ? 'east' : 'west'} ${sy > 0 ? 'south' : 'north'}`} aria-label={`Resize ${sx > 0 ? 'right' : 'left'} ${sy > 0 ? 'bottom' : 'top'}`}
-    onPointerDown={down} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
-    onPointerMove={e => { const g = gesture.current; if (g) editor.update(object.id, 'geometry', resizeGeometry(g.start, (e.clientX - g.x) / g.zoom, (e.clientY - g.y) / g.zoom, sx, sy)); }}/>;
-}
-function Rotate({ object }: { object: BoardObject }) {
-  const editor = useContext(Editing), flow = useReactFlow();
-  const gesture = useRef<{ geometry: Geometry; center: { x: number; y: number }; angle: number } | null>(null);
-  const angle = (x: number, y: number, c: { x: number; y: number }) => Math.atan2(y - c.y, x - c.x) * 180 / Math.PI;
-  function end(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (!gesture.current) return;
-    gesture.current = null; editor.endGesture(); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-  }
-  return <button className="rotate nodrag nopan" aria-label="Rotate object" onPointerDown={e => {
-    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
-    const g = editor.absolute(object.id), center = flow.flowToScreenPosition({ x: g.x + g.width / 2, y: g.y + g.height / 2 });
-    gesture.current = { geometry: clone(object.geometry), center, angle: angle(e.clientX, e.clientY, center) }; editor.beginGesture();
-  }} onPointerMove={e => {
-    const g = gesture.current; if (!g) return;
-    let degrees = normalizeRotation(g.geometry.rotation + angle(e.clientX, e.clientY, g.center) - g.angle);
-    if (e.shiftKey) degrees = normalizeRotation(Math.round(degrees / 15) * 15);
-    editor.update(object.id, 'geometry', { rotation: degrees });
-  }} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}><Icon name="rotate"/></button>;
-}
-const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
-/** Notes, shapes and text type anywhere on their body; a section types only in its title. */
-const objectMediaType = (board: Board, object: BoardObject) => board.assets[String(object.content.assetId)]?.mediaType;
-const typeable = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
-  : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
-function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
-  const [cropping, setCropping] = useState(false);
-  const closeCrop = useCallback(() => setCropping(false), []);
-  const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages, source, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
-  useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
-  const name = names[object.type] ?? 'Object', kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
-  // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
-  const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: () => startTyping(id => id === object.id ? null : id),
-    onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); field.current?.blur(); } },
-    onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
-  const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
-  let body;
-  if (object.type === 'image') body = <ImageBody object={object} url={assetUrl(assetId)} editor={editor} active={cropping} close={closeCrop}/>;
-  else if (object.type === 'document') body = data.mediaType === HTML_TYPE
-    ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
-        boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
-    : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={upload} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
-  else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
-  else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
-  else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
-  else if (kind === 'table') body = <TableBody object={object} editing={editing}/>;
-  else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
-  const outlined = kind && kind !== 'table';
-  const hasBackground = !outlined && object.type !== 'stroke';
-  return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
-      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
-      {body}
-      {(messages > 0 || review) && <button className="discussion-badge nodrag nopan"
-        aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
-        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
-        <Icon name="discussion"/>{messages > 0 && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
-      {source && <button className="discussion-badge agent-request nodrag nopan" aria-label="Agent request"
-        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(source.objectId, source.requestId); }}><Icon name="discussion"/>Agent request</button>}
-      {selected && !cropping && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
-    </div>
-    {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
-  </>;
-}
-const nodeTypes = { boardObject: CanvasObject };
-/** An object's fill on the canvas, faded by its saved transparency. */
-function fillPaint(style: BoardObject['style']) {
-  const paint = boardPaint(style.fill, 'fill'), transparency = isFillTransparency(style.fillTransparency) ? style.fillTransparency : 0;
-  return transparency && paint !== 'transparent' ? `color-mix(in srgb, ${paint} ${100 - transparency}%, transparent)` : paint;
-}
-/** A table's cells: each takes text after a double-click on it, and Tab moves between them while typing. */
-function TableBody({ object, editing }: { object: BoardObject; editing: boolean }) {
-  const editor = useContext(Editing), startTyping = useContext(Typing), grid = useRef<HTMLDivElement>(null), [active, setActive] = useState<[number, number]>([0, 0]);
-  const cells = readTable(object.content.text), editable = editing ? 'is-editing nodrag nopan nowheel' : '';
-  useEffect(() => {
-    const field = grid.current?.querySelector<HTMLTextAreaElement>(`[data-row="${active[0]}"][data-column="${active[1]}"] textarea`);
-    if (editing && field && document.activeElement !== field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
-  }, [editing, active]);
-  return <div ref={grid} className="table-grid" style={{ gridTemplateColumns: `repeat(${cells[0].length}, minmax(0, 1fr))` }}
-    onDoubleClick={e => { const cell = cellAt(e.target); if (cell) setActive(cell); }}
-    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) startTyping(id => id === object.id ? null : id); }}>
-    {cells.map((row, r) => row.map((value, c) => <div key={`${r}:${c}`} className={`table-cell ${r === 0 ? 'is-header' : ''} ${r === cells.length - 1 ? 'is-last-row' : ''} ${c === row.length - 1 ? 'is-last-column' : ''}`} data-row={r} data-column={c}>
-      <textarea value={value} readOnly={!editing} tabIndex={editing ? 0 : -1} className={`object-text ${editable}`} aria-label={`Row ${r + 1}, column ${c + 1}`} onFocus={() => setActive([r, c])}
-        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }}
-        onChange={e => editor.update(object.id, 'text', writeTable(editTable(cells, { type: 'set', row: r, column: c, text: e.target.value })))}/>
-    </div>))}
-  </div>;
-}
-/** The table cell an event happened in, as [row, column]. */
-function cellAt(target: EventTarget | null): [number, number] | undefined {
-  const cell = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-row]');
-  return cell ? [Number(cell.dataset.row), Number(cell.dataset.column)] : undefined;
-}
 const FILLS: [string, string][] = [['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], ['#ffffff', 'White'], ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist']];
 const STROKES: [string, string][] = [['#4f6357', 'Moss'], ['#26382f', 'Ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue']];
 type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number]; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
-function ShapeSvg({ kind, width, height, className, fill, stroke, strokeWidth }: { kind: ShapeKind; width: number; height: number; className?: string; fill: string; stroke: string; strokeWidth: number }) {
-  const outline = shapeOutline(kind, width, height);
-  return <svg className={className} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
-    <path d={outline.body}/>{outline.details && <path d={outline.details} fill="none"/>}
-  </svg>;
-}
-const BOARD_TOOLS = [
-  { id: 'select', label: 'Select', key: 'V' },
-  { id: 'hand', label: 'Hand', key: 'H' },
-  { id: 'text', label: 'Text', key: 'T' },
-  { id: 'section', label: 'Section', key: 'S' },
-  { id: 'note', label: 'Note', key: 'N' },
-  { id: 'pen', label: 'Pen', key: 'P' },
-  { id: 'shape', label: 'Shape', key: 'R' },
-  { id: 'stickers', label: 'Stickers', key: 'E' },
-  { id: 'file', label: 'File', key: 'F' },
-  { id: 'discussion', label: 'Discussion', key: 'D' },
-] as const;
-type BoardTool = typeof BOARD_TOOLS[number]['id'];
-type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
-type BoardPicker = Extract<BoardTool, 'shape' | 'stickers'>;
-const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
-const MENU_COLUMNS = 5;
-const SHAPE_OPTIONS = SHAPE_PICKER.map(kind => ({
-  value: kind.id, name: kind.name, icon: <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>,
-}));
-const STICKER_PICKER = [
-  ['😀', 'Grinning face'], ['😂', 'Tears of joy'], ['😍', 'Heart eyes'], ['🤔', 'Thinking face'], ['😎', 'Sunglasses'],
-  ['👍', 'Thumbs up'], ['👏', 'Clapping hands'], ['🙌', 'Raised hands'], ['🎉', 'Party popper'], ['❤️', 'Red heart'],
-  ['⭐', 'Star'], ['🔥', 'Fire'], ['💡', 'Light bulb'], ['🚀', 'Rocket'], ['✅', 'Check mark'],
-].map(([emoji, name]) => ({ value: emoji, name, icon: <span className="picker-emoji">{emoji}</span> }));
-/** A toolbar picker grid, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
-function ToolPicker<T extends string>({ label, open, onClose, onPick, trigger, items }: {
-  label: string; open: boolean; onClose: () => void; onPick: (value: T) => void; trigger: ReactNode;
-  items: readonly { value: T; name: string; icon: ReactNode }[];
-}) {
-  const tool = useRef<HTMLDivElement>(null);
-  const restoreFocus = () => tool.current?.querySelector('button')?.focus();
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => { if (!tool.current?.contains(e.target as Element)) onClose(); };
-    document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
-  }, [open, onClose]);
-  function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
-    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: MENU_COLUMNS, ArrowUp: -MENU_COLUMNS } as Record<string, number>)[e.key];
-    if (e.key === 'Escape') { e.stopPropagation(); onClose(); restoreFocus(); }
-    else if (e.key === 'Tab') { restoreFocus(); onClose(); }
-    else if (step) { e.preventDefault(); items[Math.min(items.length - 1, Math.max(0, at + step))]?.focus(); }
-  }
-  return <div ref={tool}>
-    {trigger}
-    {open && <div className="tool-picker" role="menu" aria-label={label} {...{ focusgroup: 'none' }} onKeyDown={keys}>
-      {items.map(({ value, name, icon }, i) => <button key={value} type="button" role="menuitem" aria-label={name} tabIndex={-1} autoFocus={i === 0} onClick={() => { restoreFocus(); onPick(value); }}>
-        {icon}
-      </button>)}
-    </div>}
-  </div>;
-}
-function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, onPickSticker }: {
-  mode: BoardMode; openPicker: BoardPicker | null; onTool: (tool: BoardTool) => void; onClosePicker: () => void;
-  onPickShape: (kind: ShapeKind) => void; onPickSticker: (emoji: string) => void;
-}) {
-  const [tabTool, setTabTool] = useState<BoardTool>('select');
-  function moveToolbarFocus(e: ReactKeyboardEvent<HTMLDivElement>) {
-    const target = e.target as HTMLElement;
-    if (nativeToolbarFocus || !target.matches('[data-board-tool]')) return;
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-board-tool]'));
-    const index = buttons.findIndex(button => button === target);
-    const direction = getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1;
-    const next = {
-      ArrowLeft: (index + buttons.length - direction) % buttons.length,
-      ArrowRight: (index + buttons.length + direction) % buttons.length,
-      Home: 0, End: buttons.length - 1,
-    }[e.key];
-    if (next === undefined) return;
-    e.preventDefault(); buttons[next]?.focus();
-  }
-  return <div className="board-tools" role="toolbar" aria-label="Board tools" {...{ focusgroup: 'toolbar wrap' }} onKeyDown={moveToolbarFocus}>
-    {BOARD_TOOLS.map(({ id, label, key }) => {
-      const isMode = id === 'select' || id === 'hand' || id === 'pen' || id === 'text';
-      const hasPicker = id === 'shape' || id === 'stickers';
-      const trigger = <button key={id} type="button" data-board-tool={id} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={key}
-        aria-pressed={isMode ? mode === id : undefined} aria-haspopup={hasPicker ? 'menu' : undefined} aria-expanded={hasPicker ? openPicker === id : undefined}
-        tabIndex={nativeToolbarFocus || tabTool === id ? 0 : -1} onFocus={() => setTabTool(id)} onClick={() => onTool(id)}><Icon name={id}/></button>;
-      if (id === 'shape') return <ToolPicker key={id} label="Shapes" trigger={trigger} open={openPicker === id} onClose={onClosePicker} onPick={onPickShape} items={SHAPE_OPTIONS}/>;
-      if (id === 'stickers') return <ToolPicker key={id} label={label} trigger={trigger} open={openPicker === id} onClose={onClosePicker} onPick={onPickSticker} items={STICKER_PICKER}/>;
-      return trigger;
-    })}
-  </div>;
-}
-/** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>): ObjectNode[] {
-  const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
-  const sources = generatedObjectSources(board), reviews = pendingReviews(board), hidden = hiddenMessages(board, cleared);
-  const visit = (id: string) => {
-    const o = byId.get(id); if (!o || done.has(id)) return;
-    done.add(id); if (o.parent) visit(o.parent);
-    const messages = messageCount(board, o.id, hidden);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), review: reviews.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
-      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
-  };
-  board.order.forEach(visit);
-  return nodes;
-}
-function edgesFor(board: Board, selected: string | null): Edge[] {
-  return board.connections.map(c => {
-    const stroke = boardPaint(c.style.stroke, 'outline');
-    const marker = { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 };
-    return { id: c.id, source: c.ends.source.objectId, sourceHandle: c.ends.source.handle, target: c.ends.target.objectId, targetHandle: c.ends.target.handle, label: c.label || undefined,
-      style: { stroke, strokeWidth: 2 }, markerEnd: c.style.arrow !== 'none' ? marker : undefined, markerStart: c.style.arrow === 'both' ? marker : undefined,
-      selected: c.id === selected, // A connector shares the layer of its topmost end: above that end's containers, under objects stacked in front of it.
-      zIndex: Math.max(board.order.indexOf(c.ends.source.objectId), board.order.indexOf(c.ends.target.objectId)) };
-  });
-}
-async function imageSize(url: string) {
-  const image = new Image(); image.src = url;
-  try { await image.decode(); } catch { /* Unknown size: use the default box. */ }
-  const width = image.naturalWidth || 480, height = image.naturalHeight || 360, { width: w, height: h } = OBJECT_SIZE_LIMITS;
-  const scale = Math.min(1, 480 / width, 360 / height), grow = Math.max(1, w.min / (width * scale), h.min / (height * scale));
-  return { width: Math.min(w.max, width * scale * grow), height: Math.min(h.max, height * scale * grow) };
-}
-const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries(ASSET_TYPES).map(([type, ext]) => [ext, type]).concat([['jpeg', 'image/jpeg'], ['markdown', MARKDOWN_TYPE], ['htm', HTML_TYPE]]));
-/** The board file type of `file`, from its name when the browser does not know it (as for Markdown). */
-const fileType = (file: File) => Object.hasOwn(ASSET_TYPES, file.type) ? file.type : extensionTypes[file.name.split('.').pop()?.toLowerCase() ?? ''] ?? file.type;
-const addable = (file: File) => Object.hasOwn(ASSET_TYPES, fileType(file));
-async function upload(file: File): Promise<NewAsset> {
-  const response = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file, signal: AbortSignal.timeout(30000) });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be uploaded. Try again.`);
-  return body as NewAsset;
-}
 function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCleared: string[] }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
@@ -309,7 +34,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
-  const originName = (type: string, o?: BoardObject) => o ? objectName(board, o) : names[type] ?? 'Object';
+  const originName = (type: string, o?: BoardObject) => o ? objectName(board, o) : objectTypeName(type);
   const [mode, setMode] = useState<BoardMode>('select');
   const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
   const [textStyle, setTextStyle] = useState(OBJECT_DEFAULTS.text.style);
@@ -403,7 +128,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     if (missing) setNotice(`${missing === 1 ? 'A picture' : `${missing} pictures`} from another board could not be pasted.`);
   }
   useEffect(() => {
-    // Typing fields keep the browser's own copy and paste.
+    // TypingContext fields keep the browser's own copy and paste.
     const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
     const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
     const copy = (e: ClipboardEvent) => {
@@ -417,7 +142,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       if (typing(e.target)) return;
       const clip = readClip(e.clipboardData?.getData(CLIP_TYPE) ?? '');
       if (clip) { e.preventDefault(); place(clip, ++pastes.current); return; }
-      const files = [...e.clipboardData?.files ?? []].filter(addable);
+      const files = [...e.clipboardData?.files ?? []].filter(isBoardFile);
       if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
     };
     const removeSelection = (e: KeyboardEvent) => {
@@ -490,8 +215,8 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     try {
       const documents = files.filter(f => isDocumentType(fileType(f))), pictures = files.filter(f => isImageType(fileType(f)));
       const uploaded = await Promise.all(pictures.map(async file => {
-        const asset = await upload(file);
-        if (!previews.has(asset.id)) previews.set(asset.id, URL.createObjectURL(file));
+        const asset = await uploadAsset(file);
+        rememberPreview(asset.id, file);
         return asset;
       }));
       const shown = new Set<string>(), added: string[] = [];
@@ -507,7 +232,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       }
       const point = at ?? viewCenter(), step = (i: number) => ({ x: point.x + i * 32, y: point.y + i * 32 });
       for (const file of documents) {
-        const [asset, source] = await Promise.all([upload(file), fileType(file) === MARKDOWN_TYPE ? file.text() : undefined]);
+        const [asset, source] = await Promise.all([uploadAsset(file), fileType(file) === MARKDOWN_TYPE ? file.text() : undefined]);
         if (source !== undefined) rememberSource(asset.id, source);
         const images = source === undefined ? {} : matchImages(source, uploaded);
         for (const image of Object.values(images)) shown.add(image.id);
@@ -515,14 +240,14 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         added.push(editor.addDocument(asset, images, { x: p.x - width / 2, y: p.y - height / 2, width, height }));
       }
       for (const asset of uploaded.filter(a => !shown.has(a.id))) {
-        const size = await imageSize(previews.get(asset.id)!), p = step(added.length);
+        const size = await imageSize(assetUrl(asset.id)), p = step(added.length);
         added.push(editor.addImage(asset, { x: p.x - size.width / 2, y: p.y - size.height / 2, ...size }));
       }
       choose(added); setNotice('');
     } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
   }
   function drop(e: DragEvent) {
-    const files = [...e.dataTransfer.files].filter(addable);
+    const files = [...e.dataTransfer.files].filter(isBoardFile);
     if (!files.length) return;
     const onto = (e.target as Element | null)?.closest?.('.react-flow__node')?.getAttribute('data-id') ?? undefined;
     e.preventDefault(); void addFiles(files, flow.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY }), onto);
@@ -630,7 +355,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     });
     void flow.current?.fitBounds(bounds(objects), { padding: '14%', duration: 180 });
   }
-  return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
+  return <EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
       <button aria-pressed={boardDiscussionOpen}
@@ -644,7 +369,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       if (e.target instanceof Element && drawingSurface.current?.contains(e.target)) boardPointers.current.add(e.pointerId);
     }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
-      if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || typeable(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
+      if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || canEditObjectTextAt(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
       if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
         const box = (e.target as HTMLElement).getBoundingClientRect();
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
@@ -660,7 +385,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && typeable(o, e.target, n.data.mediaType)) startTyping(o.id); }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
@@ -702,7 +427,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
         onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>
       <input ref={picker} type="file" hidden multiple accept={[...Object.keys(ASSET_TYPES), '.md', '.markdown', '.html', '.htm'].join(',')} onChange={e => {
-        const files = [...e.target.files ?? []].filter(addable); e.target.value = '';
+        const files = [...e.target.files ?? []].filter(isBoardFile); e.target.value = '';
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
@@ -720,7 +445,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main></Discussing.Provider></Typing.Provider></Editing.Provider>;
+  </main></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
 root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong><span role="status">Opening…</span></header></main>);
