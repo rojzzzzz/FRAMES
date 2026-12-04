@@ -8,7 +8,7 @@ import { cleanup, object, project } from '../helpers';
 import { menuItem, node } from './canvas';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
-const request = (page: Page, text: string) => panel(page).getByRole('article').filter({ hasText: text });
+const request = (page: Page, text: string) => panel(page).getByRole('article').filter({ has: page.locator(':scope > p').filter({ hasText: text }) });
 async function send(page: Page, text: string, agent?: string) {
   const field = panel(page).getByRole('combobox', { name: 'Message' });
   if (agent) {
@@ -17,7 +17,7 @@ async function send(page: Page, text: string, agent?: string) {
   }
   await field.pressSequentially(text); await field.press('Enter');
   // Task badges are statuses too, so wait for the saved message rather than the save status.
-  await expect(panel(page).getByRole('article').filter({ hasText: text.trim() })).toBeVisible();
+  await expect(request(page, text.trim())).toBeVisible();
 }
 
 /** Opens a gate a fake agent waits on, so the test can see queued and active work. */
@@ -133,6 +133,21 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(followup.getByRole('button', { name: /Codex looked into: review the board/ })).toBeVisible();
     await expect(followup).toContainText('Codex looked into: expand that answer');
     await expect(followup).toBeInViewport();
+    await expect(review.locator('details > summary')).toHaveText('1 reply');
+    const followupResult = followup.getByRole('region', { name: 'Codex' });
+    await followupResult.hover();
+    await followupResult.getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(guest, 'Thanks for the detail');
+    await expect(review.locator('details > summary').first()).toHaveText('2 replies');
+    const generated = store.read().objects.filter(item => item.content.text === 'Board review').at(-1)!;
+    const link = node(guest, generated.id).getByRole('button', { name: 'Agent request' });
+    await link.click();
+    await expect(followup).toBeFocused();
+    await review.locator('details > summary').first().click();
+    await expect(followup).toBeHidden();
+    await link.click();
+    await expect(followup).toBeFocused();
+
     const savedResult = store.read().discussions.flatMap(discussion => discussion.messages).find(message => message.text.includes('Codex looked into:  review the board'));
     expect(savedResult).toBeDefined();
     expect(payloads.at(-1)?.request.replyTo).toEqual({ id: savedResult!.id, from: 'Codex', text: savedResult!.text });

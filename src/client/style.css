@@ -311,3 +311,13 @@ dialog:has(.rename-object) { padding: 0; border: 0; border-radius: 12px; max-wid
 dialog:has(.rename-object)::backdrop { background: #0003; }
 .rename-object { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 40px #0003; }
 .rename-object input { min-width: 0; width: 240px; max-width: 100%; padding: 8px; }
+
+.discussion-branch { margin: 0 16px 8px 21px; }
+.discussion-branch > summary { min-height: 44px; align-content: center; cursor: pointer; color: var(--ink); font-size: 13px; font-weight: 600; }
+.discussion-branch > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.discussion-branch > ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+.discussion-branch > ol > li > article { padding: 10px 0 10px 14px; }
+.discussion-branch .discussion-branch { margin-right: 0; margin-left: 19px; }
+.discussion-branch .discussion-branch .discussion-branch { margin-left: 5px; }
+.discussion-branch .discussion-branch .discussion-branch .discussion-branch { margin-left: 0; }
+.discussion-branch .discussion-branch .discussion-branch > ol > li > article { padding-left: 8px; }

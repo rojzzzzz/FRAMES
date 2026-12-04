@@ -161,3 +161,46 @@ test('collaborators reply and react live in the board discussion and keep both a
     await expect(restored.getByRole('button', { name: '1 reaction with 👍' })).toBeVisible();
   } finally { await second.close(); await host.stop(); await cleanup(folder); }
 });
+
+test('reply branches collapse by keyboard and receive nested replies live', async ({ page: first, browser }) => {
+  const folder = await project('Thread branches '), host = await startHost(folder);
+  const second = await browser.newPage();
+  try {
+    await first.goto(host.url);
+    await first.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await send(first, 'Opening message');
+    await messages(first).filter({ hasText: 'Opening message' }).hover();
+    await messages(first).filter({ hasText: 'Opening message' }).getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(first, 'First reply');
+    const rootBranch = panel(first).locator('details').filter({ has: first.getByText('First reply', { exact: true }) }).first();
+    await expect(rootBranch.locator(':scope > summary')).toHaveText('1 reply');
+    await messages(first).filter({ hasText: 'First reply' }).hover();
+    await messages(first).filter({ hasText: 'First reply' }).getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(first, 'Nested reply');
+    await expect(rootBranch.locator(':scope > summary')).toHaveText('2 replies');
+    await rootBranch.locator(':scope > summary').focus();
+    await first.keyboard.press('Enter');
+    await expect(first.locator('p').filter({ hasText: /^First reply$/ })).toBeHidden();
+    await expect(first.locator('p').filter({ hasText: /^Opening message$/ })).toBeVisible();
+    await second.goto(host.url);
+    await second.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await messages(second).filter({ has: second.locator('p').filter({ hasText: /^First reply$/ }) }).hover();
+    await messages(second).filter({ has: second.locator('p').filter({ hasText: /^First reply$/ }) }).getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(second, 'Live nested reply');
+    await expect(rootBranch.locator(':scope > summary')).toHaveText('3 replies');
+    await expect(first.getByText('Live nested reply', { exact: true })).toBeHidden();
+    await rootBranch.locator(':scope > summary').press('Space');
+    await expect(first.getByText('Live nested reply', { exact: true })).toBeVisible();
+    await expect(rootBranch.locator('details > summary')).toHaveText('2 replies');
+    const nested = messages(first).filter({ has: first.locator('p').filter({ hasText: /^Nested reply$/ }) });
+    await nested.hover();
+    await nested.getByRole('button', { name: 'Reply', exact: true }).click();
+    await rootBranch.locator('details > summary').click();
+    await rootBranch.locator(':scope > summary').click();
+    await expect(nested).toBeHidden();
+    await panel(first).locator('.composer-reply').getByRole('button', { name: /Nested reply/ }).click();
+    await expect(nested).toBeFocused();
+    await expect(rootBranch.locator('details')).toHaveAttribute('open', '');
+
+  } finally { await second.close(); await host.stop(); await cleanup(folder); }
+});
