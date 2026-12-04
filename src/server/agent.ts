@@ -57,10 +57,11 @@ export function agentProfile(board: Board, participantId: string, name: string) 
  * Who the agent named `name` is on this board. An agent whose name a person already uses joins under a marked one;
  * a name no one may have is a problem unless the agent already joined with it.
  */
-export function agentIdentity(board: Board, name: string): { participantId: string; problem?: undefined } | { problem: string } {
+export function agentIdentity(board: Board, name: string):
+  { participantId: string; profile: ReturnType<typeof agentProfile>; problem?: undefined } | { problem: string } {
   const participantId = agentId(board.id, name);
   const problem = board.participants[participantId] ? undefined : nameFormatProblem(name);
-  return problem ? { problem } : { participantId };
+  return problem ? { problem } : { participantId, profile: agentProfile(board, participantId, name) };
 }
 
 /** Runs one tool call from the agent named `name`. */
@@ -68,8 +69,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   const board = store.read();
   const identity = agentIdentity(board, name);
   if (identity.problem !== undefined) return failure(400, 'invalid_arguments', `X-Frames-Agent: ${identity.problem}`, { path: 'X-Frames-Agent' });
-  const { participantId } = identity;
-  const profile = agentProfile(board, participantId, name);
+  const { participantId, profile } = identity;
 
   if (!record(call) || typeof call.requestId !== 'string' || !requestId.test(call.requestId)) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
   if (call.tool === 'board_info') {

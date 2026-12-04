@@ -64,7 +64,9 @@ test('a guest mentioning a connected agent starts one task with the mention payl
     expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Claude Code answered.', authorId: id('Claude Code') });
 
     // Saving the same request again, a person-only mention, and the agent's own reply start nothing.
-    await sessions.dispatchMentions('save-1');
+    const resaved = { id: 'save-1', commands: [{ type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: ask, text: '@Claude Code explain this', mentions: [id('Claude Code')], selection: [] } } }] };
+    await store.change(resaved, 'browser-guest');
+    await sessions.dispatchMentions(resaved.id);
     await say('@Host please check', [store.read().ownerId]);
     await sessions.idle();
     expect(runs).toHaveLength(1);
