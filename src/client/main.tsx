@@ -322,7 +322,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   const selectedStroke = selectedObject?.type === 'stroke' ? selectedObject : undefined;
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
-  /** The object whose discussion is open, or the list of every discussion. */
+  /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
   const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string; selection?: string[] } | 'list' | null>(null);
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId }); }, []);
@@ -345,7 +345,7 @@ function App({ editor, me }: { editor: Editor; me: string }) {
       case 'note': setBoardMode('select'); add(id); break;
       case 'section': setBoardMode('select'); section(); break;
       case 'file': picker.current?.click(); break;
-      case 'discussion': setDiscussionView('list'); break;
+      case 'discussion': openDiscussion(null); break;
     }
   }
   useEffect(() => {
@@ -626,7 +626,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
   return <Editing.Provider value={editor}><Typing.Provider value={startTyping}><Discussing.Provider value={openDiscussion}><main>
     <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
-      <button aria-pressed={discussionView === 'list'} onClick={() => setDiscussionView(open => open === 'list' ? null : 'list')}><Icon name="discussion"/>Discussions</button>
+      <button aria-pressed={discussionView !== null && discussionView !== 'list' && discussionView.objectId === null}
+        onClick={() => setDiscussionView(open => open && open !== 'list' && open.objectId === null ? null : { objectId: null })}><Icon name="discussion"/>Discussions</button>
       <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
@@ -698,8 +699,8 @@ function App({ editor, me }: { editor: Editor; me: string }) {
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
-      {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onOpen={objectId => {
-        setDiscussionView({ objectId }); if (objectId !== null && board.objects.some(o => o.id === objectId)) choose([objectId]);
+      {discussionView === 'list' && <DiscussionList board={board} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
+        openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} objectId={discussionView.objectId} name={originName}
         requestId={discussionView.requestId} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={text => editor.post(discussionView.objectId, text, discussionView.selection ?? [])}
