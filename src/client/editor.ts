@@ -326,7 +326,12 @@ export class Editor {
     try {
       const confirmed = await this.transport({ id: crypto.randomUUID(), commands, resolve: { taskId, revision, id, field, choice, against } });
       const draft = diff(this.base, this.state.board);
-      this.base = clone(confirmed); this.undoRevisions = []; this.redoRevisions = [];
+      this.undoRevisions = []; this.redoRevisions = [];
+      if (hasNewerChanges(draft, confirmed, this.base.revision)) {
+        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
+        return;
+      }
+      this.base = clone(confirmed);
       this.publish({ ...this.state, board: overlay(confirmed, draft) });
     } finally { this.deciding = false; this.schedule(); }
   }

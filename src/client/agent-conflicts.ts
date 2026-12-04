@@ -1,4 +1,4 @@
-import { conflictTarget, decisionOn, type AgentConflict, type Board, type Resolution } from '../domain/board';
+import { canApplyConflict, conflictTarget, decisionOn, type AgentConflict, type Board, type Resolution } from '../domain/board';
 
 /** One agent proposal held back by newer work, compared with what the board holds now. */
 export type ConflictView = {
@@ -20,7 +20,7 @@ export function taskConflicts(board: Board, taskId: string): ConflictView[] {
       revision: entry.revision, id: conflict.id, field: conflict.field, reason: conflict.reason,
       objectId: board.objects.some(o => o.id === conflict.id) ? conflict.id : undefined,
       current: target.exists ? target.value : null, proposed: conflict.proposed, against: target.version,
-      applicable: target.exists && !!target.command && conflict.reason === 'changed',
+      applicable: canApplyConflict(board, conflict, target),
       ...(decided ? { decision: { choice: decided.resolution!.choice, by: decided.actorId, at: decided.timestamp } } : {}),
     };
   }));
@@ -51,7 +51,7 @@ function describe(field: string, value: unknown, keys?: string[]): string {
   if (value === null || value === undefined) return field === 'parent' ? 'None' : 'Removed';
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   if (field === 'geometry' && record(value)) return geometryKeys.filter(([key]) => (keys ?? Object.keys(value)).includes(key) && value[key] !== undefined)
-    .map(([key, label]) => `${label} ${Math.round(Number(value[key]))}${key === 'rotation' ? '°' : ''}`).join('  ');
+    .map(([key, label]) => `${label} ${value[key]}${key === 'rotation' ? '°' : ''}`).join('  ');
   if (record(value)) return Object.keys(value).filter(key => !keys || keys.includes(key)).map(key => `${key} ${typeof value[key] === 'object' ? JSON.stringify(value[key]) : value[key]}`).join('  ');
   return JSON.stringify(value);
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { MAX_MESSAGE_LENGTH, nameProblem } from '../domain/board.ts';
+import { MAX_MESSAGE_LENGTH, canonicalJson, nameProblem } from '../domain/board.ts';
 import { agentTaskCallPrefix, agentTaskResultPrefix, type AgentTaskProgress } from '../domain/agent-task.ts';
 import { agentId, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
 import { idPattern, record } from './agent-write.ts';
@@ -49,8 +49,7 @@ type Dispatch = {
 
 const fault = (status: number, code: string, message: string): AgentReply => ({ status, body: { error: { code, message } } });
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const fingerprint = (payload: unknown) => hash(JSON.stringify(payload, (_, value: unknown) =>
-  record(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value));
+const fingerprint = (payload: unknown) => hash(canonicalJson(payload));
 const runtimeFailure: AgentOutcome = { status: 'failed', code: 'runtime_error', explanation: 'The agent runtime failed.' };
 /** Stands in for a mention payload FRAMES could not build, so the task fails in the discussion instead of vanishing. */
 const unreadableContext = Symbol('unreadable mention context');
