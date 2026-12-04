@@ -363,11 +363,15 @@ run only: Claude Code receives `--mcp-config` and permission to use the
 (`default_tools_approval_mode: "approve"`). Neither agent's configuration
 files, project tools or other permission rules change. Approval is not
 pre-granted for anything else, so a request that would need it fails with
-`permission_denied`, `permission_required` or `interaction_required`. The prompt asks the agent to pass the task ID on
-every board write, to place new objects to the right of an origin object or find
-a suitable spot for board-wide work, and to
-change project files only when the request asks. Objects written with that
-task ID show **Agent request**, which leads back to the request. A missing
+`permission_denied`, `permission_required` or `interaction_required`. Codex
+skips automatic loading of repository guidance for mentions. The prompt asks
+the agent to consult applicable guidance when the request requires project files.
+
+The prompt asks the agent to pass the task ID on every board write and to use
+`update_objects` on the original object for rewrites, corrections and summaries
+of its text. Changes to human-authored text open the review in the discussion.
+New objects carry an **Agent request** link back to the request. Board-only
+requests use the board tools. A missing
 tool or a denied permission ends the task with that failure shown under the
 request. A refused stale write returns `stale` to the agent, which can read
 again and retry or report it in its reply. FRAMES does not substitute a service of its own.

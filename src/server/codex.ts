@@ -32,8 +32,11 @@ export function codexAgent(project: string, executable?: string, prefix: string[
             const command = executable ?? await findCodex();
             if (!command) return unavailable;
             // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
-            // Codex keeps its own configuration, approvals and sandbox for everything else.
-            const config = { mcp_servers: { frames: { ...boardToolsFor(boardTools, name), default_tools_approval_mode: 'approve' } } };
+            // Load project guidance on demand so board requests do not inherit repository workflows.
+            const config = {
+              project_doc_max_bytes: 0,
+              mcp_servers: { frames: { ...boardToolsFor(boardTools, name), default_tools_approval_mode: 'approve' } },
+            };
             const result = await runTurn(command, prefix, project, threadId, mentionPrompt(payload), config, MENTION_TIMEOUT_MS);
             if ('status' in result) {
               if (result.status === 'failed' && result.code === 'session_unavailable') threadId = undefined;
