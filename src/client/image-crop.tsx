@@ -10,12 +10,17 @@ const handles = [
 export function ImageBody({ object, url, editor, active, close }: {
   object: BoardObject; url: string; editor: Editor; active: boolean; close: () => void;
 }) {
+  const [natural, setNatural] = useState({ width: 0, height: 0 });
   const saved = (object.content.crop ?? FULL_IMAGE) as ImageCrop;
   const [draft, setDraft] = useState(saved), root = useRef<HTMLDivElement>(null);
   const baseline = useRef(object);
   const gesture = useRef<{ x: number; y: number; crop: ImageCrop; sx: number; sy: number } | null>(null);
   const { width, height, rotation } = object.geometry;
-  const fullWidth = width / saved.width, fullHeight = height / saved.height;
+  const scale = natural.width && natural.height ? Math.min(width / (natural.width * saved.width), height / (natural.height * saved.height)) : 1;
+  const shownWidth = natural.width ? natural.width * saved.width * scale : width;
+  const shownHeight = natural.height ? natural.height * saved.height * scale : height;
+  const fullWidth = shownWidth / saved.width, fullHeight = shownHeight / saved.height;
+  const insetX = (width - shownWidth) / 2, insetY = (height - shownHeight) / 2;
   const angle = rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
   useEffect(() => { if (active) { baseline.current = object; setDraft(saved); } }, [active]);
   useEffect(() => {
@@ -28,7 +33,9 @@ export function ImageBody({ object, url, editor, active, close }: {
       const current = editor.getSnapshot().board.objects.find(o => o.id === object.id);
       if (current && current.incarnation === baseline.current.incarnation && current.versions.geometry === baseline.current.versions.geometry &&
           current.versions.crop === baseline.current.versions.crop && JSON.stringify(draft) !== JSON.stringify(saved)) {
-        const w = fullWidth * draft.width, h = fullHeight * draft.height;
+        const cropWidth = fullWidth * draft.width, cropHeight = fullHeight * draft.height;
+        const fit = Math.min(1, OBJECT_SIZE_LIMITS.width.max / cropWidth, OBJECT_SIZE_LIMITS.height.max / cropHeight);
+        const w = Math.max(OBJECT_SIZE_LIMITS.width.min, cropWidth * fit), h = Math.max(OBJECT_SIZE_LIMITS.height.min, cropHeight * fit);
         const dx = fullWidth * (draft.x + draft.width / 2 - saved.x - saved.width / 2);
         const dy = fullHeight * (draft.y + draft.height / 2 - saved.y - saved.height / 2);
         editor.beginGesture();
@@ -47,7 +54,7 @@ export function ImageBody({ object, url, editor, active, close }: {
     };
     window.addEventListener('pointerdown', outside, true); window.addEventListener('keydown', keys, true);
     return () => { window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', keys, true); };
-  }, [active, draft, object, editor, close]);
+  }, [active, draft, object, editor, close, fullWidth, fullHeight]);
   function move(event: ReactPointerEvent) {
     const g = gesture.current; if (!g) return;
     const zoom = root.current!.getBoundingClientRect().width / (Math.abs(c) * width + Math.abs(s) * height);
@@ -55,18 +62,20 @@ export function ImageBody({ object, url, editor, active, close }: {
     const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
     let { x, y, width: w, height: h } = g.crop;
     const minW = Math.min(OBJECT_SIZE_LIMITS.width.min / fullWidth, w), minH = Math.min(OBJECT_SIZE_LIMITS.height.min / fullHeight, h);
-    if (g.sx < 0) { x = clamp(x + (c * dx + s * dy) / fullWidth, Math.max(0, x + w - OBJECT_SIZE_LIMITS.width.max / fullWidth), x + w - minW); w += g.crop.x - x; }
-    if (g.sx > 0) w = clamp(w + (c * dx + s * dy) / fullWidth, minW, Math.min(1 - x, OBJECT_SIZE_LIMITS.width.max / fullWidth));
-    if (g.sy < 0) { y = clamp(y + (-s * dx + c * dy) / fullHeight, Math.max(0, y + h - OBJECT_SIZE_LIMITS.height.max / fullHeight), y + h - minH); h += g.crop.y - y; }
-    if (g.sy > 0) h = clamp(h + (-s * dx + c * dy) / fullHeight, minH, Math.min(1 - y, OBJECT_SIZE_LIMITS.height.max / fullHeight));
+    if (g.sx < 0) { x = clamp(x + (c * dx + s * dy) / fullWidth, 0, x + w - minW); w += g.crop.x - x; }
+    if (g.sx > 0) w = clamp(w + (c * dx + s * dy) / fullWidth, minW, 1 - x);
+    if (g.sy < 0) { y = clamp(y + (-s * dx + c * dy) / fullHeight, 0, y + h - minH); h += g.crop.y - y; }
+    if (g.sy > 0) h = clamp(h + (-s * dx + c * dy) / fullHeight, minH, 1 - y);
     setDraft({ x, y, width: w, height: h });
   }
   return <div ref={root} className={`image-body ${active ? 'nodrag nopan nowheel' : ''}`}>
-    <svg className="cropped-image" role="img" aria-label={object.content.text} width="100%" height="100%"
-      viewBox={`${saved.x} ${saved.y} ${saved.width} ${saved.height}`} preserveAspectRatio="none">
-      <image href={url} width="1" height="1" preserveAspectRatio="none"/>
-    </svg>
-    {active && <div className="crop-original" style={{ left: -saved.x * fullWidth, top: -saved.y * fullHeight, width: fullWidth, height: fullHeight }}>
+    <div className="cropped-image" data-crop={`${saved.x} ${saved.y} ${saved.width} ${saved.height}`}
+      style={{ position: 'absolute', left: insetX, top: insetY, width: shownWidth, height: shownHeight }}>
+      <img src={url} alt={object.content.text} draggable={false}
+        onLoad={e => setNatural({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
+        style={{ position: 'absolute', width: fullWidth, height: fullHeight, left: -saved.x * fullWidth, top: -saved.y * fullHeight }}/>
+    </div>
+    {active && <div className="crop-original" style={{ left: insetX - saved.x * fullWidth, top: insetY - saved.y * fullHeight, width: fullWidth, height: fullHeight }}>
       <img src={url} alt="" draggable={false}/>
       <div className="crop-window" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.width * 100}%`, height: `${draft.height * 100}%`, backgroundImage: `url("${url}")`, backgroundSize: `${fullWidth}px ${fullHeight}px`, backgroundPosition: `${-draft.x * fullWidth}px ${-draft.y * fullHeight}px` }}>
         {handles.map(([name, sx, sy]) => <button key={name} aria-label={`Crop ${name}`} className="crop-handle"
