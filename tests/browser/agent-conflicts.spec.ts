@@ -70,6 +70,8 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
     await edit(second, timeline, 'Timeline v3');
     const refreshed = panel(first).getByRole('region', { name: /Timeline v3, Text/ });
     await expect(refreshed.getByText('Changed again')).toBeVisible();
+    await expect(refreshed.getByRole('button', { name: 'Keep current' })).toBeDisabled();
+    await expect(refreshed.getByRole('button', { name: 'Apply change' })).toBeDisabled();
     await refreshed.getByRole('button', { name: 'Current', exact: true }).click();
     await expect(refreshed.locator('.conflict-value')).toHaveText('Timeline v3');
     await refreshed.getByRole('button', { name: 'Keep current' }).click();

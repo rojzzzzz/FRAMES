@@ -92,3 +92,10 @@ it('points each object with an undecided change to the agent task that holds it'
   const kept = applyRequest(board, { id: 'keep', commands: [], resolve: decide('keep') }, human.id);
   expect(pendingReviews(kept).size).toBe(0);
 });
+
+it('shows fractional geometry changes in the conflict comparison', () => {
+  expect(compare('geometry', { x: 320.1 }, { x: 320.4 })).toEqual({
+    current: [{ text: 'x ' }, { text: '320.1', changed: true }],
+    proposed: [{ text: 'x ' }, { text: '320.4', changed: true }],
+  });
+});

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
+import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canonicalJson, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
 import { invalid, measure, missing, newObject, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
 import { attachAsset } from './agent-asset.ts';
 import type { ProjectStore } from './store.ts';
@@ -90,14 +90,11 @@ function validate(schema: Schema, value: unknown, path: string) {
   }
 }
 
-const stableJson = (value: unknown) => JSON.stringify(value, (_, item: unknown) =>
-  record(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
-
 export async function writeAgentTool(store: ProjectStore, participantId: string, profileFor: (board: Board) => Pick<Actor, 'name' | 'kind'>,
   requestId: string, toolName: unknown, input: unknown, task: unknown) {
   const taskId = task ?? (record(input) ? input.taskId : undefined);
   const argumentsForReceipt = record(input) ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'taskId')) : input;
-  const fingerprint = createHash('sha256').update(stableJson([toolName, taskId, argumentsForReceipt])).digest('hex');
+  const fingerprint = createHash('sha256').update(canonicalJson([toolName, taskId, argumentsForReceipt])).digest('hex');
 
   return store.changeAgent(participantId, async board => {
     if (typeof toolName !== 'string' || !Object.hasOwn(writeTools, toolName)) {
@@ -168,6 +165,11 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
     if (command.type === 'set-connection' && !removed.has(command.connectionId) && command.field !== 'ends') return JSON.stringify([command.connectionId, command.field]);
     return 'structure';
   }
+  const byGroup = new Map<string, number>();
+  for (const command of commands) {
+    const key = group(command);
+    byGroup.set(key, (byGroup.get(key) ?? 0) + 1);
+  }
   function add(id: string, field: string, changedAt: number, current: unknown, proposed: unknown,
     reason: AgentConflict['reason'], expected?: number) {
     conflicts.push({ id, field, basedOn, changedAt, current: current ?? null, proposed, reason,
@@ -190,23 +192,31 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
       add(id, field, changedAt, current, proposed, 'changed', command.expected);
     }
   }
-  function checkReference(id: unknown, field: string, proposed: unknown) {
-    if (typeof id !== 'string' || created.has(id)) return;
-    const target = objects.get(id);
-    const removedAt = Object.hasOwn(board.tombstones, id) ? board.tombstones[id] : 0;
-    if (target && target.incarnation > basedOn) add(id, field, target.incarnation, target, proposed, 'incarnation');
-    else if (!target && removedAt > basedOn) add(id, field, removedAt, null, proposed, 'removed');
+  function checkReferences(references: unknown[], id: string, field: string, current: unknown, proposed: unknown) {
+    for (const reference of references) {
+      if (typeof reference !== 'string' || created.has(reference)) continue;
+      const target = objects.get(reference);
+      const removedAt = Object.hasOwn(board.tombstones, reference) ? board.tombstones[reference] : 0;
+      const changedAt = target ? target.incarnation : removedAt;
+      if (changedAt <= basedOn) continue;
+      if (typeof id !== 'string' || !idPattern.test(id)) invalid(at, 'Send a valid target ID.');
+      add(id, field, changedAt, current, proposed, target ? 'incarnation' : 'removed');
+      return;
+    }
   }
   let at = 'arguments/commands';
   for (const [index, command] of commands.entries()) {
     at = 'arguments/commands/' + index;
     const previous = conflicts.length;
+    const key = group(command);
     switch (command.type) {
       case 'set':
         if (!OBJECT_FIELDS.includes(command.field) || command.value === undefined) invalid(at, 'Send a supported object field and value.');
         checkTarget(objects.get(command.objectId), command.objectId, command.field, command, command.value,
           item => [versionOf(item, command.field), valueAt(item, command.field)]);
-        if (command.field === 'parent' && conflicts.length === previous) checkReference(command.value, 'parent', command.value);
+        if (command.field === 'parent' && conflicts.length === previous) {
+          checkReferences([command.value], command.objectId, 'parent', objects.get(command.objectId)?.parent, command.value);
+        }
         break;
       case 'delete':
         checkTarget(objects.get(command.objectId), command.objectId, 'object', command, null, item => [item.revision, item]);
@@ -217,8 +227,8 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
           item => [item.versions[command.field], item[command.field]]);
         if (command.field === 'ends' && conflicts.length === previous) {
           const ends = command.value as Partial<Connection['ends']> | null;
-          checkReference(ends?.source?.objectId, 'ends', command.value);
-          checkReference(ends?.target?.objectId, 'ends', command.value);
+          checkReferences([ends?.source?.objectId, ends?.target?.objectId], command.connectionId, 'ends',
+            connectors.get(command.connectionId)?.ends, command.value);
         }
         break;
       }
@@ -232,14 +242,21 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
         }
         break;
       case 'create':
-        checkReference(command.object?.parent, 'parent', command.object);
+        if (command.object) checkReferences([command.object.parent], command.object.id, 'object', null, command.object);
         break;
       case 'connect':
-        checkReference(command.connection?.ends?.source?.objectId, 'ends', command.connection);
-        checkReference(command.connection?.ends?.target?.objectId, 'ends', command.connection);
+        if (command.connection) {
+          checkReferences([command.connection.ends?.source?.objectId, command.connection.ends?.target?.objectId],
+            command.connection.id, 'connector', null, command.connection);
+        }
         break;
     }
-    if (conflicts.length > previous) blocked.add(group(command));
+    if (conflicts.length > previous) {
+      blocked.add(key);
+      if (byGroup.get(key)! > 1) {
+        for (const conflict of conflicts.slice(previous)) conflict.requiresBatch = true;
+      }
+    }
   }
   return { commands: commands.filter(command => !blocked.has(group(command))), conflicts };
 }

@@ -59,7 +59,7 @@ Each call commits its result atomically. A write carries the board revision the 
 ## Consequences
 
 - Any client that can send HTTP with the secret can use the board; MCP clients need only `frames mcp`. A third adapter needs no schema change.
-- Agent edits appear in the browser, attributed and undoable through the same history as human edits.
+- Agent edits appear in the browser and are attributed in the same history as human edits.
 - Agents attach their own HTML and Markdown files without uploading bytes, and cannot read host files outside the project folder, or FRAMES's own state inside `.frames`, through the board.
 - The secret protects against other users and remote access, not against software already running as the PC's user. That software can already edit the board file directly.
 - The MCP SDK becomes a pinned runtime dependency of the `frames` command, listed in the third-party notices.
