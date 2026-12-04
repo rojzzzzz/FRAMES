@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import { agentTaskResultPrefix, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
-import { discussionsOf, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
+import { discussionsOf, hiddenMessages, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
@@ -46,19 +46,24 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 }
 
 /** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, objectId, requestId, revealKey, name, onSend, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
+export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
   onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string; revealKey?: string; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
+  cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
 }) {
-  const discussions = discussionsOf(board, objectId), messages = messagesOf(board, objectId);
+  const hidden = hiddenMessages(board, cleared, requestId);
+  const discussions = discussionsOf(board, objectId), written = messagesOf(board, objectId), messages = written.filter(message => !hidden.has(message.id));
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
   const progress = useAgentProgress(board.id, objectId);
   const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState<string>();
   const messagesById = new Map(messages.map(message => [message.id, message]));
+  // A new reply still quotes what it answers, even when that was cleared.
+  const quotable = new Map(written.map(message => [message.id, message]));
+  const [clearing, setClearing] = useState<string[]>();
   const results = new Map(board.history.flatMap(entry => {
     const result = entry.id.startsWith(agentTaskResultPrefix) && messagesById.get(entry.id);
-    return entry.taskId && result ? [[entry.taskId, result] as const] : [];
+    return entry.taskId && messagesById.has(entry.taskId) && result ? [[entry.taskId, result] as const] : [];
   }));
   const resultIds = new Set([...results.values()].map(message => message.id));
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
@@ -109,7 +114,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, nam
     const task = progress.get(message.id), result = results.get(message.id);
     const proposer = board.history.find(entry => entry.taskId === message.id && entry.conflicts?.length)?.actorId;
     const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
-    const answered = message.replyTo ? messagesById.get(message.replyTo) : undefined;
+    const answered = message.replyTo ? quotable.get(message.replyTo) : undefined;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
       tabIndex={-1}>
       <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
@@ -143,8 +148,36 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, nam
     </ol>
     <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
-      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}/>
+      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}
+      onClear={() => {
+        // A running request stays, so its outcome is not lost.
+        const ids = messages.filter(m => !['queued', 'active'].includes(progress.get(m.id)?.status ?? '')).map(m => m.id);
+        if (ids.length) setClearing(ids);
+      }}/>
+    {clearing && <ClearConfirm title={title} onConfirm={async () => { await onClear(clearing); setReplyId(undefined); }}
+      onClose={() => {
+        setClearing(undefined);
+        // Edge leaves the box the dialog hands focus back to deaf to typing until it is focused afresh.
+        field.current?.blur(); field.current?.focus();
+      }}/>}
   </aside>;
+}
+
+function ClearConfirm({ title, onConfirm, onClose }: { title: string; onConfirm: () => Promise<void>; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null), [state, setState] = useState<'saving' | 'failed'>();
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  // Close the modal before it unmounts, so focus can return to the message box.
+  const close = () => { dialog.current?.close(); onClose(); };
+  const question = `Clear ${title} for you?`;
+  return <dialog ref={dialog} aria-label={question} onCancel={e => { e.preventDefault(); close(); }}
+    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
+    <div className="clear-discussion">
+      <p>{question}</p>
+      {state === 'failed' && <p role="alert">Not cleared. Try again.</p>}
+      <button type="button" autoFocus onClick={close}>Cancel</button>
+      <button type="button" className="primary" disabled={state === 'saving'} onClick={() => { setState('saving'); onConfirm().then(close, () => setState('failed')); }}>Clear</button>
+    </div>
+  </dialog>;
 }
 
 function ReplyQuote({ message, who, onJump }: { message: Message; who: (id: string) => string; onJump: (id: string) => void }) {
@@ -213,8 +246,8 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return match ? { start: caret - match[1].length - 1, query: match[1] } : undefined;
 }
 
-function Composer({ participants, onSend, autoFocus, field, reply }: {
-  participants: Record<string, Actor>; onSend: (text: string) => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
+function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
+  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
 }) {
   const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
@@ -230,7 +263,8 @@ function Composer({ participants, onSend, autoFocus, field, reply }: {
   }
   function send() {
     if (!value.trim()) return;
-    onSend(value); setValue(''); setCaret(0);
+    if (value.trim().toLowerCase() === '/clear') onClear(); else onSend(value);
+    setValue(''); setCaret(0);
   }
   function keys(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); return; }
@@ -250,10 +284,11 @@ function Composer({ participants, onSend, autoFocus, field, reply }: {
 }
 
 /** Every discussion on the board, including those whose object was removed. */
-export function DiscussionList({ board, name, onOpen, onClose, onBack }: {
-  board: Board; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void; onBack: () => void;
+export function DiscussionList({ board, cleared, name, onOpen, onClose, onBack }: {
+  board: Board; cleared: ReadonlySet<string>; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void; onBack: () => void;
 }) {
   const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
+  const hidden = hiddenMessages(board, cleared);
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <header className="discussion-header with-back">
       <button className="icon-button" aria-label="Board discussion" title="Board discussion" onClick={onBack} autoFocus>{backIcon}</button>
@@ -265,7 +300,7 @@ export function DiscussionList({ board, name, onOpen, onClose, onBack }: {
         const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
         return <li key={objectId}><button onClick={() => onOpen(objectId)}>
           <span className="discussion-origin"><strong>{title}</strong></span>
-          <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId)}</span>
+          <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
         </button></li>;
       })}
     </ul>

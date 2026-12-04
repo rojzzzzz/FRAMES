@@ -204,3 +204,84 @@ test('reply branches collapse by keyboard and receive nested replies live', asyn
 
   } finally { await second.close(); await host.stop(); await cleanup(folder); }
 });
+
+test('/clear empties a discussion for the person who confirms it and nobody else, live in their tabs and after restart', async ({ page: first, browser }) => {
+  const folder = await project('Clear discussion ');
+  let host = await startHost(folder);
+  const second = await browser.newPage();
+  const open = (page: Page) => page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  const confirm = (page: Page) => page.getByRole('dialog', { name: 'Clear Board discussion for you?' });
+  async function clear(page: Page) {
+    const field = panel(page).getByRole('combobox', { name: 'Message' });
+    await field.pressSequentially('/clear'); await field.press('Enter');
+  }
+  try {
+    await first.goto(host.url);
+    await second.goto(host.url);
+    const tab = await first.context().newPage();
+    await tab.goto(host.url);
+    for (const page of [first, second, tab]) await open(page);
+    await send(first, 'Ready to launch?');
+    await send(second, 'Checking now');
+    for (const page of [first, second, tab]) await expect(messages(page)).toHaveCount(2);
+
+    await clear(first);
+    await confirm(first).getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm(first)).toHaveCount(0);
+    await expect(messages(first)).toHaveCount(2);
+
+    await clear(first);
+    await confirm(first).getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(confirm(first)).toHaveCount(0);
+    await expect(messages(first)).toHaveCount(0);
+    await expect(messages(tab)).toHaveCount(0);
+    await expect(panel(first).getByRole('combobox', { name: 'Message' })).toBeFocused();
+    await expect(messages(second)).toHaveCount(2);
+    expect((await board(first, host.url)).discussions[0].messages.map(m => m.text)).toEqual(['Ready to launch?', 'Checking now']);
+
+    // A later answer to a cleared message is new, and still quotes what it answers.
+    const opening = messages(second).filter({ hasText: 'Ready to launch?' });
+    await opening.hover();
+    await opening.getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(second, 'Yes, ship it');
+    await expect(messages(first)).toHaveCount(1);
+    await expect(messages(first).getByRole('button', { name: /Ready to launch/ })).toBeVisible();
+
+    await host.stop();
+    host = await startHost(folder);
+    await first.goto(host.url);
+    await open(first);
+    await expect(messages(first)).toHaveCount(1);
+    await expect(messages(first)).toContainText('Yes, ship it');
+  } finally { await second.close(); await host.stop(); await cleanup(folder); }
+});
+
+test('an object whose discussion someone cleared counts only the messages they still see', async ({ page: first, browser }) => {
+  const folder = await project('Clear object '), host = await startHost(folder);
+  const second = await browser.newPage();
+  try {
+    await first.goto(host.url);
+    await first.getByRole('button', { name: 'Note', exact: true }).click();
+    const selected = first.locator('.react-flow__node.selected');
+    await selected.getByRole('textbox', { name: 'Note text' }).fill('Launch plan');
+    const id = (await selected.getAttribute('data-id'))!;
+    await moveTo(first, host.url, id, { x: 200 });
+    await menuItem(first, node(first, id), 'Discuss');
+    await send(first, 'Who owns this?');
+    await second.goto(host.url);
+    await expect(node(second, id).getByRole('button', { name: 'Discussion, 1 message' })).toBeVisible();
+
+    const field = panel(first).getByRole('combobox', { name: 'Message' });
+    await field.pressSequentially('/clear'); await field.press('Enter');
+    const confirm = first.getByRole('dialog', { name: /^Clear .*Launch plan.* for you\?$/ });
+    await confirm.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(messages(first)).toHaveCount(0);
+    await expect(node(first, id).getByRole('button', { name: /^Discussion,/ })).toHaveCount(0);
+    await expect(node(second, id).getByRole('button', { name: 'Discussion, 1 message' })).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await send(first, 'Starting over');
+    await expect(node(first, id).getByRole('button', { name: 'Discussion, 1 message' })).toBeVisible();
+    await expect(node(second, id).getByRole('button', { name: 'Discussion, 2 messages' })).toBeVisible();
+  } finally { await second.close(); await host.stop(); await cleanup(folder); }
+});

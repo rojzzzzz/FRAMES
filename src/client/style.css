@@ -307,9 +307,12 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
 @media (max-width: 480px) { .discussion-panel { top: auto; left: 12px; right: 12px; bottom: 64px; width: auto; max-width: none; height: min(70%, 480px); } }
 
 .object-name { font: inherit; color: inherit; border: 0; padding: 0; background: transparent; cursor: text; text-align: left; }
-dialog:has(.rename-object) { padding: 0; border: 0; border-radius: 12px; max-width: calc(100vw - 32px); background: var(--surface); color: var(--ink); }
-dialog:has(.rename-object)::backdrop { background: #0003; }
+dialog:has(.rename-object, .clear-discussion) { padding: 0; border: 0; border-radius: 12px; max-width: calc(100vw - 32px); background: var(--surface); color: var(--ink); }
+dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0003; }
 .rename-object { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 40px #0003; }
+.clear-discussion { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 360px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 40px #0003; }
+.clear-discussion p { flex-basis: 100%; margin: 0 0 4px; overflow-wrap: anywhere; }
+.clear-discussion [role=alert] { color: var(--danger); font-size: 12px; }
 .rename-object input { min-width: 0; width: 240px; max-width: 100%; padding: 8px; }
 
 .discussion-branch { margin: 0 16px 8px 21px; }

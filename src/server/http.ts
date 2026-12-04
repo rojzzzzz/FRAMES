@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { BoardError, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain/board.ts';
 import { maxAppStorageBytes } from '../domain/html-app.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
+import { addCleared, readCleared } from './cleared-messages.ts';
 import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
@@ -92,6 +93,19 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
       if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId });
+      if (url.pathname === '/api/cleared' && request.method === 'GET') {
+        return reply(200, participantId ? await readCleared({ project: store.project, boardId: store.boardId, participantId }) : []);
+      }
+      if (url.pathname === '/api/cleared' && request.method === 'POST') {
+        if (!participantId || request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
+        const body = await readBody(request, 4_000_000);
+        if (!body) return reply(413, { error: 'Too many messages to clear at once.' });
+        const ids: unknown = JSON.parse(body.toString('utf8'));
+        if (!Array.isArray(ids)) return reply(400, { error: 'List the messages to clear.' });
+        // Only messages on the board are kept, so the file never grows past the discussions.
+        const messages = new Set(store.read().discussions.flatMap(d => d.messages.map(m => m.id)));
+        return reply(200, await addCleared({ project: store.project, boardId: store.boardId, participantId }, ids.filter(id => messages.has(id))));
+      }
       if (url.pathname === '/api/board' && request.method === 'GET') {
         if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {
           response.writeHead(204, { 'Cache-Control': 'no-store' });
