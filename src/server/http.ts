@@ -123,7 +123,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         const change = JSON.parse(body.toString('utf8'));
         const saved = await store.change(change, participantId);
         // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
-        await tasks?.dispatchMentions(change, participantId ?? store.ownerId).catch(() => {});
+        await tasks?.dispatchMentions(change.id).catch(() => {});
         return reply(200, saved);
       }
       if (url.pathname === '/api/assets' && request.method === 'POST') {

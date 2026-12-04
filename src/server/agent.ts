@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { BoardError, CONTAINER_TYPES, HTML_TYPE, isAssetObjectType, isDocumentType, nameProblem, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
+import { BoardError, CONTAINER_TYPES, HTML_TYPE, isAssetObjectType, isDocumentType, nameFormatProblem, nameProblem, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
@@ -53,14 +53,22 @@ export function agentProfile(board: Board, participantId: string, name: string) 
   return { name: known?.name ?? (collision ? name.slice(0, 32) + ' (agent)' : name), kind: 'agent' as const };
 }
 
+/**
+ * Who the agent named `name` is on this board. An agent whose name a person already uses joins under a marked one;
+ * a name no one may have is a problem unless the agent already joined with it.
+ */
+export function agentIdentity(board: Board, name: string): { participantId: string; problem?: undefined } | { problem: string } {
+  const participantId = agentId(board.id, name);
+  const problem = board.participants[participantId] ? undefined : nameFormatProblem(name);
+  return problem ? { problem } : { participantId };
+}
+
 /** Runs one tool call from the agent named `name`. */
 export async function callAgentTool(store: ProjectStore, name: string, call: unknown): Promise<AgentReply> {
   const board = store.read();
-  const participantId = agentId(board.id, name);
-  const known = board.participants[participantId];
-  const problem = known ? undefined : nameProblem(board, participantId, name);
-  if (problem && problem !== 'Someone on this board already has that name.') return failure(400, 'invalid_arguments', `X-Frames-Agent: ${problem}`, { path: 'X-Frames-Agent' });
-  // A person already uses this name, so the agent joins under a marked one.
+  const identity = agentIdentity(board, name);
+  if (identity.problem !== undefined) return failure(400, 'invalid_arguments', `X-Frames-Agent: ${identity.problem}`, { path: 'X-Frames-Agent' });
+  const { participantId } = identity;
   const profile = agentProfile(board, participantId, name);
 
   if (!record(call) || typeof call.requestId !== 'string' || !requestId.test(call.requestId)) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });

@@ -39,7 +39,7 @@ async function setup(adapters: Record<string, AgentAdapter>, origin = object('or
       ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions, selection, replyTo } }
       : { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text, mentions, selection } } }] };
     await store.change(request, author);
-    await sessions.dispatchMentions(request, author);
+    await sessions.dispatchMentions(request.id);
     return messageId;
   };
   return { folder, store, sessions, id, say };
@@ -64,33 +64,11 @@ test('a guest mentioning a connected agent starts one task with the mention payl
     expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Claude Code answered.', authorId: id('Claude Code') });
 
     // Saving the same request again, a person-only mention, and the agent's own reply start nothing.
-    await sessions.dispatchMentions({ id: 'save-1', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: ask, text: 'x', mentions: [] } } }] }, 'browser-guest');
+    await sessions.dispatchMentions('save-1');
     await say('@Host please check', [store.read().ownerId]);
     await sessions.idle();
     expect(runs).toHaveLength(1);
   } finally { await store.idle(); await cleanup(folder); }
-});
-
-test('dispatch uses the saved message and its first connected agent, regardless of submitted mention fields', async () => {
-  const runs: Run[] = [];
-  const { folder, store, sessions, id } = await setup({ 'Claude Code': fakeAgent('Claude Code', runs), Codex: fakeAgent('Codex', runs) });
-  try {
-    await store.change({ id: 'save', commands: [{ type: 'discuss', discussion: {
-      id: 'thread', objectId: 'origin', message: {
-        id: 'ask', text: '@Host @Codex @Claude Code check this', mentions: [store.read().ownerId, id('Codex'), id('Claude Code')],
-      },
-    } }] }, 'browser-guest');
-    const submitted = { commands: [null, { type: 'reply', discussionId: 'thread', message: { id: 'ask', mentions: [id('Claude Code')] } }] };
-    await sessions.dispatchMentions(submitted, store.read().ownerId);
-    await sessions.idle();
-    expect(runs).toEqual([]);
-    await sessions.dispatchMentions(submitted, 'browser-guest');
-    await sessions.idle();
-    expect(runs).toMatchObject([{ agent: 'Codex', payload: { request: { id: 'ask', text: '@Host @Codex @Claude Code check this', agent: 'Codex' } } }]);
-    await sessions.dispatchMentions(submitted, 'browser-guest');
-    await sessions.idle();
-    expect(runs).toHaveLength(1);
-  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
 });
 
 test('a mention in a reply gives the agent the exact message it answers', async () => {
@@ -187,7 +165,7 @@ test('a board discussion mention can read the whole board and posts its result i
       id: 'stale-thread', objectId: null, message: { id: 'ask', text: '@Codex review both notes', mentions: [id('Codex')] },
     } }] };
     await store.change(request, 'browser-guest');
-    await sessions.dispatchMentions(request, 'browser-guest');
+    await sessions.dispatchMentions(request.id);
     await expect.poll(() => sessions.progress(null).map(task => task.status)).toEqual(['completed']);
     expect(runs).toHaveLength(1);
     expect(runs[0].payload).toMatchObject({ request: { discussionId: 'board-thread' }, origin: null, selection: { items: [] } });
