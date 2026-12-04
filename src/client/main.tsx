@@ -1,3 +1,4 @@
+import { ImageBody } from './image-crop';
 import { objectName, versionOf } from '../domain/board';
 import { createContext, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -98,6 +99,8 @@ const objectMediaType = (board: Board, object: BoardObject) => board.assets[Stri
 const typeable = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
   : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
+  const [cropping, setCropping] = useState(false);
+  const closeCrop = useCallback(() => setCropping(false), []);
   const editor = useContext(Editing), startTyping = useContext(Typing), openDiscussion = useContext(Discussing), { object, editing, messages, source, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = names[object.type] ?? 'Object', kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
@@ -107,7 +110,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
-  if (object.type === 'image') body = <img src={assetUrl(assetId)} alt={object.content.text} draggable={false}/>;
+  if (object.type === 'image') body = <ImageBody object={object} url={assetUrl(assetId)} editor={editor} active={cropping} close={closeCrop}/>;
   else if (object.type === 'document') body = data.mediaType === HTML_TYPE
     ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
         boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
@@ -120,7 +123,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
       {(messages > 0 || review) && <button className="discussion-badge nodrag nopan"
@@ -129,9 +132,9 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
         <Icon name="discussion"/>{messages > 0 && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
       {source && <button className="discussion-badge agent-request nodrag nopan" aria-label="Agent request"
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(source.objectId, source.requestId); }}><Icon name="discussion"/>Agent request</button>}
-      {selected && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
+      {selected && !cropping && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
-    {handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
+    {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
   </>;
 }
 const nodeTypes = { boardObject: CanvasObject };

@@ -1,3 +1,12 @@
+export type ImageCrop = { x: number; y: number; width: number; height: number };
+export const FULL_IMAGE: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
+export function isImageCrop(value: unknown): value is ImageCrop | null {
+  if (value === null) return true;
+  if (!record(value)) return false;
+  const { x, y, width, height } = value;
+  return [x, y, width, height].every(n => typeof n === 'number' && Number.isFinite(n)) &&
+    x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000000001 && y + height <= 1.000000001;
+}
 export type Actor = { id: string; name: string; kind: 'human' | 'agent'; [key: string]: unknown };
 export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
 export const MAX_COORDINATE = 1e7;
@@ -33,13 +42,14 @@ export function isTextOpacity(value: unknown): value is number {
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
-export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape'] as const;
+export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape', 'crop'] as const;
 export type Field = (typeof OBJECT_FIELDS)[number];
 /** Fields stored in an object's content. */
-const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape'] as const;
+const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape', 'crop'] as const;
 /** The fields an object of `type` has. */
 export const fieldsOf = (type: string): readonly Field[] => OBJECT_FIELDS.filter(field => {
   if (field === 'assetId') return type === 'document' || type === 'image';
+  if (field === 'crop') return type === 'image';
   if (field === 'images') return type === 'document';
   if (field === 'shape') return type === 'shape';
   return true;
@@ -289,7 +299,7 @@ function strokePoints(v: unknown): v is StrokePoint[] {
 export function isNewObject(v: unknown): v is NewObject {
   return record(v) && (v.name === undefined || validObjectName(v.name)) && (v.nameNumber === undefined || (revision(v.nameNumber) && v.nameNumber > 0)) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 &&
     record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH &&
-    (v.type !== 'stroke' || strokePoints(v.content.points)) && geometry(v.geometry) && style(v.style) &&
+    (v.content.crop === undefined || (v.type === 'image' && isImageCrop(v.content.crop))) && (v.type !== 'stroke' || strokePoints(v.content.points)) && geometry(v.geometry) && style(v.style) &&
     (v.parent === undefined || v.parent === null || id(v.parent));
 }
 const handles = ['top', 'right', 'bottom', 'left'];
@@ -482,6 +492,7 @@ export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
 export function valueAt(object: BoardObject, field: Field): unknown {
   if (field === 'name') return object.name ?? '';
   if (field === 'shape') return object.content.shape ?? shapeKind(object);
+  if (field === 'crop') return object.content.crop ?? null;
   if (field === 'images') return object.content.images ?? {};
   if (inContent(field)) return object.content[field];
   return field === 'parent' ? object.parent ?? null : object[field];
@@ -699,6 +710,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
       if (command.field === 'assetId' && (!fieldsOf(object.type).includes('assetId') || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
+      if (command.field === 'crop' && (object.type !== 'image' || !isImageCrop(command.value))) throw new BoardError('Invalid image crop.');
       if (command.field === 'shape' && (object.type !== 'shape' || !(SHAPE_KINDS as readonly unknown[]).includes(command.value))) throw new BoardError('Invalid shape outline.');
       if (command.field === 'images' && (object.type !== 'document' || !record(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
