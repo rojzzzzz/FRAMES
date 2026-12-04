@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
-import { agentTaskResultPrefix, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
+import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, hiddenMessages, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 
@@ -66,10 +66,9 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   const quotable = new Map(written.map(message => [message.id, message]));
   const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
   const archived = discussions.find(d => d.archived)?.archived, running = messages.some(m => ['queued', 'active'].includes(progress.get(m.id)?.status ?? ''));
-  const results = new Map(board.history.flatMap(entry => {
-    const result = entry.id.startsWith(agentTaskResultPrefix) && messagesById.get(entry.id);
-    return entry.taskId && messagesById.has(entry.taskId) && result ? [[entry.taskId, result] as const] : [];
-  }));
+  const tasks = agentTasks(board);
+  const results = new Map([...tasks].flatMap(([requestId, task]) =>
+    task.result && messagesById.has(requestId) && messagesById.has(task.result.id) ? [[requestId, task.result] as const] : []));
   const resultIds = new Set([...results.values()].map(message => message.id));
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   const replyTarget = replyId ? messagesById.get(replyId) : undefined;
@@ -117,8 +116,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   }
   function renderMessage(message: Message): ReactNode {
     const task = progress.get(message.id), result = results.get(message.id);
-    const proposer = board.history.find(entry => entry.taskId === message.id &&
-      (entry.conflicts?.length || entry.effects.some(effect => effect.reviewText)))?.actorId;
+    const proposer = tasks.get(message.id)?.proposer;
     const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
     const answered = message.replyTo ? quotable.get(message.replyTo) : undefined;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}

@@ -1,11 +1,10 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board } from '../src/domain/board';
-import { agentTaskResultPrefix } from '../src/domain/agent-task';
 import { hiddenMessages } from '../src/client/discussion';
 import { object } from './helpers';
 
 const human = { id: 'host', name: 'Host', kind: 'human' as const }, agent = { id: 'agent', name: 'Claude', kind: 'agent' as const };
-const result = agentTaskResultPrefix + 'one';
+const result = 'answer';
 
 /** A request an agent answered, leaving a change someone still has to decide. */
 function answered(): Board {
