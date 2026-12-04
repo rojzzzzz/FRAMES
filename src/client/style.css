@@ -262,6 +262,18 @@ input.your-name { width: 180px; min-height: 38px; padding: 8px 12px; font-size: 
 .discussion-index button { width: 100%; justify-content: space-between; border-color: transparent; text-align: left; padding: 8px 10px; }
 .discussion-origin { display: grid; gap: 2px; min-width: 0; }
 .discussion-count { flex-shrink: 0; color: var(--muted); font-size: 12px; }
+.discussion-lists { flex: 1; min-height: 0; overflow: auto; }
+.discussion-lists .discussion-index { overflow: visible; }
+.discussion-archive { border-top: 1px solid var(--line); }
+.discussion-archive > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.discussion-archive > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.discussion-archive > summary .discussion-count { margin-left: auto; }
+.discussion-archive > summary::marker { content: ''; }
+.discussion-archive > summary::before { content: ''; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid currentColor; border-width: 0 1.7px 1.7px 0; transform: rotate(-45deg); transition: transform .15s; }
+.discussion-archive[open] > summary::before { transform: rotate(45deg); }
+.discussion-archive strong { font-weight: 600; color: var(--muted); }
+.discussion-archived { margin: 0; padding: 8px 16px; font-size: 12px; color: var(--muted); background: var(--canvas); border-bottom: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { .discussion-archive > summary::before { transition: none; } }
 /* Agent proposals held back by newer work: flip between the current value and the agent's, then decide. */
 .conflicts {
   --agent: #A491F7; --brand-ink: #0A0A0A; --mint: #88F4B3; --mint-hover: light-dark(#72E8A1, #A4F8C5); --mint-press: light-dark(#5EDB8F, #72E8A1);

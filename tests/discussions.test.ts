@@ -8,6 +8,7 @@ function boardWithNote(): Board {
   board.participants.guest = clone(guest);
   return applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, host.id, '2026-11-28T10:01:00.000Z');
 }
+const boardWithNote2 = (board: Board) => applyRequest(board, { id: 'create2', commands: [{ type: 'create', object: { ...object('note'), id: 'note2' } }] }, host.id);
 const start = (board: Board, text = 'What does this mean?', mentions: string[] = []) =>
   applyRequest(board, { id: 'discuss', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'm1', text, mentions } } }] }, host.id, '2026-11-28T10:02:00.000Z');
 
@@ -89,4 +90,34 @@ it('keeps independent reactions from stale collaborators and removes only the ac
   expect(parseBoard(serializeBoard(removed)).discussions[0].messages[0].reactions)
     .toEqual([{ emoji: '👍', participantIds: ['guest'] }]);
   expect(() => react(removed, guest.id, false, 'spoof', host.id)).toThrow();
+});
+
+describe('archiving and deleting object discussions', () => {
+  it('archives an object discussion and restores it, recording who did it and keeping its messages', () => {
+    let board = start(boardWithNote());
+    board = applyRequest(board, { id: 'archive', commands: [{ type: 'archive', discussionId: 'thread', archived: true }] }, guest.id, '2026-11-28T10:05:00.000Z');
+    expect(board.discussions[0]).toMatchObject({ archived: { by: 'guest', at: '2026-11-28T10:05:00.000Z' }, messages: [{ id: 'm1' }] });
+    expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'discussion', discussionId: 'thread', before: { exists: true }, after: { exists: true } }] });
+    expect(parseBoard(serializeBoard(board))).toEqual(board);
+    board = applyRequest(board, { id: 'restore', commands: [{ type: 'archive', discussionId: 'thread', archived: false }] }, host.id);
+    expect(board.discussions[0].archived).toBeUndefined();
+    expect(parseBoard(serializeBoard(board))).toEqual(board);
+  });
+  it('deletes an object discussion for everyone, also after its object was removed, and never reuses its identities', () => {
+    let board = start(boardWithNote()), note = board.objects[0];
+    board = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, host.id);
+    board = applyRequest(board, { id: 'forget', commands: [{ type: 'delete-discussion', discussionId: 'thread' }] }, guest.id);
+    expect(board.discussions).toEqual([]);
+    expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'discussion', discussionId: 'thread', before: { exists: true }, after: { exists: false } }] });
+    expect(parseBoard(serializeBoard(board))).toEqual(board);
+    const again = (discussionId: string, messageId: string) => () => applyRequest(boardWithNote2(board), { id: 'again', commands: [{ type: 'discuss', discussion: { id: discussionId, objectId: 'note2', message: { id: messageId, text: 'Hi', mentions: [] } } }] }, host.id);
+    expect(again('thread', 'fresh')).toThrow('identity');
+    expect(again('fresh', 'm1')).toThrow('identity');
+  });
+  it('keeps the board discussion: it cannot be archived or deleted', () => {
+    const board = applyRequest(boardWithNote(), { id: 'chat', commands: [{ type: 'discuss', discussion: { id: 'chat', objectId: null, message: { id: 'c1', text: 'Hello', mentions: [] } } }] }, host.id);
+    expect(() => applyRequest(board, { id: 'a', commands: [{ type: 'archive', discussionId: 'chat', archived: true }] }, host.id)).toThrow('board discussion');
+    expect(() => applyRequest(board, { id: 'd', commands: [{ type: 'delete-discussion', discussionId: 'chat' }] }, host.id)).toThrow('board discussion');
+    expect(() => applyRequest(board, { id: 'm', commands: [{ type: 'delete-discussion', discussionId: 'missing' }] }, host.id)).toThrow('discussion');
+  });
 });
