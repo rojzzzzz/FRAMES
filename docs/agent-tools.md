@@ -48,7 +48,7 @@ Each run adds a Delivery diagram and a Markdown card to that board. The client u
 
 `requestId` is required and unique per change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. `taskId` uses the same characters. Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries, both when a reply from the running board is lost and when a restarted host serves the same board.
 
-`taskId` is optional. It groups the changes made for one piece of work, so they can be shown and undone together (F15). MCP callers pass it as a `taskId` argument on any write tool.
+`taskId` is optional. It attributes changes and held-back proposals to the originating task. MCP callers pass it as a `taskId` argument on any write tool.
 
 Request bodies are limited to 2 MB.
 

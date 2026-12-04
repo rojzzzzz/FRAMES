@@ -42,3 +42,20 @@ it('refuses a decision made against an outdated value and leaves the board edita
     expect(authority.objects[1].content.text).toBe('Still editable');
   } finally { editor.dispose(); }
 });
+
+it('preserves a draft without autosaving it over the agent proposal it just applied', async () => {
+  let authority = conflicted();
+  const editor = new Editor(authority, async request => {
+    authority = applyRequest(authority, request, human.id);
+    return clone(authority);
+  });
+  try {
+    const seen = taskConflicts(authority, 'task-1')[0];
+    editor.update('note', 'text', 'My new draft');
+    await editor.resolve('task-1', seen, 'apply');
+    await editor.save();
+    expect(authority.objects[0].content.text).toBe('Agent title');
+    expect(editor.getSnapshot()).toMatchObject({ conflict: true, status: 'error' });
+    expect(editor.getSnapshot().board.objects[0].content.text).toBe('My new draft');
+  } finally { editor.dispose(); }
+});

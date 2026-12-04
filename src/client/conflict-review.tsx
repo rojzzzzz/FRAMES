@@ -29,6 +29,8 @@ export function ConflictReview({ board, taskId, agentName, onResolve, onReveal }
   const who = (id: string) => board.participants[id]?.name ?? 'Someone';
   const nameOf = (c: ConflictView) => {
     const object = referencedObject(board, c.id);
+    const connector = board.connections.find(connection => connection.id === c.id);
+    if (connector) return connector.label || 'Connector';
     return object ? objectName(board, object) : c.field === 'order' ? 'Board' : 'Removed object';
   };
   async function decide(c: ConflictView, choice: 'keep' | 'apply') {
@@ -45,6 +47,7 @@ export function ConflictReview({ board, taskId, agentName, onResolve, onReveal }
       if (!seen.current.has(key)) seen.current.set(key, c.against);
       const again = seen.current.get(key) !== c.against || /changed again/i.test(errors[key] ?? '');
       const shown = side[key] ?? 'agent', { current, proposed } = compare(c.field, c.current, c.proposed);
+      const awaitingComparison = again && shown !== 'current';
       const object = board.objects.find(o => o.id === c.id), fill = typeof object?.style.fill === 'string' ? object.style.fill : undefined;
       return <section key={key} className={`conflict ${shown}`} aria-label={`${name}, ${fieldNames[c.field] ?? c.field}`}>
         <header>
@@ -62,8 +65,8 @@ export function ConflictReview({ board, taskId, agentName, onResolve, onReveal }
         </p>
         {errors[key] && !again && <p className="conflict-error" role="alert">{errors[key]}</p>}
         <footer>
-          <button type="button" disabled={!!busy} onClick={() => void decide(c, 'keep')}>Keep current</button>
-          {c.applicable && <button type="button" className="conflict-apply" disabled={!!busy} onClick={() => void decide(c, 'apply')}>Apply change</button>}
+          <button type="button" disabled={!!busy || awaitingComparison} onClick={() => void decide(c, 'keep')}>Keep current</button>
+          {c.applicable && <button type="button" className="conflict-apply" disabled={!!busy || awaitingComparison} onClick={() => void decide(c, 'apply')}>Apply change</button>}
         </footer>
       </section>;
     })}

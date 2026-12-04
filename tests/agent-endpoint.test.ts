@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { agentSecret } from '../src/server/agent-secret';
 import { launch } from '../src/server/host';
 import { createBoardServer } from '../src/server/http';
+import { taskConflicts } from '../src/client/agent-conflicts';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
@@ -600,4 +601,66 @@ it('lets agents rename objects and read their names in the outline', async () =>
  expect(saved.objects[0].name).toBe('Launch plan');
  const outline = await callTool(board, 'Planner', { requestId: 'named-outline', tool: 'board_outline', arguments: {} });
  expect(JSON.stringify(outline.body)).toContain('Launch plan');
+});
+
+it('holds a stale attachment replacement without offering to apply its source alone', async () => {
+  const board = await openBoard();
+  const original = await writeTool(board, 'attach_asset', { basedOn: 0, name: 'original.md', text: 'Original' });
+  const { objectId } = original.body;
+  const newer = await writeTool(board, 'attach_asset', { basedOn: 1, objectId, name: 'newer.md', text: 'Newer' });
+  expect(newer.status).toBe(200);
+  const late = await callTool(board, 'Planner', {
+    requestId: 'late-attachment', taskId: 'task-attachment', tool: 'attach_asset',
+    arguments: { basedOn: 1, objectId, name: 'late.md', text: 'Late' },
+  });
+  expect(late).toMatchObject({ status: 409, body: { error: { details: {
+    outcome: 'conflicted', conflicts: [
+      { id: objectId, field: 'assetId', reason: 'changed', requiresBatch: true },
+      { id: objectId, field: 'images', reason: 'changed', requiresBatch: true },
+    ],
+  } } } });
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  const conflict = taskConflicts(saved, 'task-attachment')[0];
+  expect(conflict.applicable).toBe(false);
+  const decision = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'apply-source-alone',
+      resolve: { taskId: 'task-attachment', revision: conflict.revision, id: objectId, field: 'assetId', choice: 'apply', against: conflict.against },
+      commands: [{ type: 'set', objectId, field: 'assetId', value: conflict.proposed, expected: conflict.against, incarnation: 1 }],
+    }),
+  });
+  expect(decision.status).toBe(409);
+  expect((await decision.json()).error).toMatch(/together/);
+});
+
+it('records separate decisions for rewires that propose the same removed endpoint', async () => {
+  const board = await openBoard();
+  const added = await writeTool(board, 'add_objects', {
+    basedOn: 0, objects: ['left', 'right', 'shared', 'removed'].map((ref, i) => ({ ref, type: 'note', x: i * 300, y: 0 })),
+    connectors: [{ from: 'left', to: 'shared' }, { from: 'right', to: 'shared' }],
+  });
+  const { removed } = added.body.created;
+  const [left, right] = added.body.connectors;
+  const deleted = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'remove-endpoint', commands: [{ type: 'delete', objectId: removed, expected: 1, incarnation: 1 }] }),
+  });
+  expect(deleted.status).toBe(200);
+  const result = await callTool(board, 'Planner', {
+    requestId: 'rewire', taskId: 'task-rewire', tool: 'update_objects',
+    arguments: { basedOn: 1, objects: [], connectors: [{ id: left, to: removed }, { id: right, to: removed }] },
+  });
+  expect(result.status).toBe(409);
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  const conflicts = taskConflicts(saved, 'task-rewire');
+  expect(conflicts.map(conflict => [conflict.id, conflict.field])).toEqual([[left, 'ends'], [right, 'ends']]);
+  const decision = await fetch(board.url + 'api/commands', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'keep-left', commands: [],
+      resolve: { taskId: 'task-rewire', revision: conflicts[0].revision, id: left, field: 'ends', choice: 'keep', against: conflicts[0].against },
+    }),
+  });
+  expect(decision.status).toBe(200);
+  const resolved = taskConflicts(await decision.json(), 'task-rewire');
+  expect(resolved.map(conflict => conflict.decision?.choice)).toEqual(['keep', undefined]);
 });

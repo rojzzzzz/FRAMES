@@ -145,7 +145,7 @@ export type Effect = {
 };
 export type AgentConflict = {
   id: string; field: string; basedOn: number; changedAt: number; current: unknown; proposed: unknown;
-  reason: 'changed' | 'removed' | 'incarnation'; expected?: number;
+  reason: 'changed' | 'removed' | 'incarnation'; expected?: number; requiresBatch?: true;
 };
 export type AgentChange = {
   basedOn: number; conflicts?: AgentConflict[];
@@ -440,7 +440,8 @@ export function parseBoard(source: string): Board {
           revision(conflict.changedAt) && conflict.changedAt < entry.revision &&
           ['changed', 'removed', 'incarnation'].includes(conflict.reason) &&
           Object.hasOwn(conflict, 'current') && Object.hasOwn(conflict, 'proposed') &&
-          (conflict.expected === undefined || revision(conflict.expected))))) throw new BoardError('Invalid agent history conflict.');
+          (conflict.expected === undefined || revision(conflict.expected)) &&
+          (conflict.requiresBatch === undefined || conflict.requiresBatch === true)))) throw new BoardError('Invalid agent history conflict.');
     if (entry.resolution !== undefined) {
       const decision = entry.resolution, origin = record(decision) && revision(decision.revision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
       if (!origin || board.participants[entry.actorId].kind !== 'human' || !id(decision.taskId) || origin.taskId !== decision.taskId || !['keep', 'apply'].includes(decision.choice) ||
@@ -505,10 +506,16 @@ export function conflictTarget(board: Board, conflict: Pick<AgentConflict, 'id' 
   return { exists: false, version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id] : 0, value: null };
 }
 const sameDecision = (a: Resolution, b: Pick<Resolution, 'revision' | 'id' | 'field'>) => a.revision === b.revision && a.id === b.id && a.field === b.field;
+/** Whether a held-back proposal can be applied by itself. Older attachment conflicts can refer to an unregistered file. */
+export function canApplyConflict(board: Board, conflict: AgentConflict, target = conflictTarget(board, conflict)): boolean {
+  return !!target.command && conflict.reason === 'changed' && !conflict.requiresBatch &&
+    (conflict.field !== 'assetId' || (typeof conflict.proposed === 'string' && Object.hasOwn(board.assets, conflict.proposed)));
+}
 /** The saved decision on one conflict of the agent entry at `revision`, if a collaborator made one. */
 export const decisionOn = (board: Pick<Board, 'history'>, conflict: Pick<Resolution, 'revision' | 'id' | 'field'>) =>
   board.history.find(entry => entry.resolution && sameDecision(entry.resolution, conflict));
-function canonical(value: unknown): string {
+/** JSON with stable object key order for comparisons and request receipts. */
+export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_, v: unknown) => record(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
 }
 function checkResolution(board: Board, request: ChangeRequest, actorId: string) {
@@ -521,11 +528,14 @@ function checkResolution(board: Board, request: ChangeRequest, actorId: string) 
   if (decisionOn(board, decision)) throw new BoardError('Someone already decided on this agent change.', 409);
   const target = conflictTarget(board, conflict);
   if (target.version !== decision.against) throw new BoardError('This field changed again. Compare and choose again.', 409);
+  if (decision.choice === 'apply' && !canApplyConflict(board, conflict, target)) {
+    throw new BoardError('This proposal cannot be applied on its own. Related changes must be saved together.', 409);
+  }
   const [command, ...rest] = request.commands;
-  if (decision.choice === 'keep' ? command !== undefined : rest.length || !target.command || conflict.reason !== 'changed' || command?.type !== target.command ||
+  if (decision.choice === 'keep' ? command !== undefined : rest.length || !target.command || command?.type !== target.command ||
     (command.type === 'set' ? command.objectId : command.type === 'set-connection' ? command.connectionId : undefined) !== conflict.id ||
     (command.type === 'set' || command.type === 'set-connection' ? command.field : undefined) !== conflict.field ||
-    canonical((command as { value: unknown }).value) !== canonical(conflict.proposed)) throw new BoardError('A decision applies only the agent’s proposed value.');
+    canonicalJson((command as { value: unknown }).value) !== canonicalJson(conflict.proposed)) throw new BoardError('A decision applies only the agent’s proposed value.');
 }
 export function setLocal(object: BoardObject, field: Field, value: unknown): BoardObject {
   if (inContent(field)) return { ...object, content: { ...object.content, [field]: value } };
