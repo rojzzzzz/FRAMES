@@ -134,6 +134,20 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(followup).toContainText('Codex looked into: expand that answer');
     await expect(followup).toBeInViewport();
     await expect(review.locator('details > summary')).toHaveText('1 reply');
+    const followupResult = followup.getByRole('region', { name: 'Codex' });
+    await followupResult.hover();
+    await followupResult.getByRole('button', { name: 'Reply', exact: true }).click();
+    await send(guest, 'Thanks for the detail');
+    await expect(review.locator('details > summary').first()).toHaveText('2 replies');
+    const generated = store.read().objects.filter(item => item.content.text === 'Board review').at(-1)!;
+    const link = node(guest, generated.id).getByRole('button', { name: 'Agent request' });
+    await link.click();
+    await expect(followup).toBeFocused();
+    await review.locator('details > summary').first().click();
+    await expect(followup).toBeHidden();
+    await link.click();
+    await expect(followup).toBeFocused();
+
     const savedResult = store.read().discussions.flatMap(discussion => discussion.messages).find(message => message.text.includes('Codex looked into:  review the board'));
     expect(savedResult).toBeDefined();
     expect(payloads.at(-1)?.request.replyTo).toEqual({ id: savedResult!.id, from: 'Codex', text: savedResult!.text });

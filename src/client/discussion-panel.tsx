@@ -46,8 +46,8 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 }
 
 /** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
-  onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
+export function DiscussionPanel({ board, me, objectId, requestId, revealKey, name, onSend, onReact, onClose, onBack, onResolve, onReveal, onRename }: {
+  onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string; revealKey?: string; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
 }) {
@@ -94,11 +94,11 @@ export function DiscussionPanel({ board, me, objectId, requestId, name, onSend, 
   }, [messages.length, requestId]);
   useEffect(() => {
     if (requestId) jumpTo(requestId);
-  }, [requestId]);
+  }, [requestId, revealKey]);
   function renderBranch(id: string): ReactNode {
     const replies = children.get(id);
     if (!replies?.length) return null;
-    const count = (parent: string): number => (children.get(parent) ?? []).reduce((total, reply) => total + 1 + count(reply.id), 0);
+    const count = (parent: string): number => (children.get(parent) ?? []).reduce((total, reply) => total + 1 + count(reply.id) + (results.has(reply.id) ? count(results.get(reply.id)!.id) : 0), 0);
     const total = count(id);
     return <details className="discussion-branch" open>
       <summary onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }}>{total} {total === 1 ? 'reply' : 'replies'}</summary>
