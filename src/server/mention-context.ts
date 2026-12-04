@@ -21,7 +21,7 @@ export const MENTION_LIMITS = {
 
 /** What FRAMES sends an agent with a mention (ADR 0003): the request, its origin, the selection, attachments and a one-line hint. */
 export type MentionPayload = {
-  request: { id: string; taskId: string; discussionId: string; text: string; from: string; agent: string };
+  request: { id: string; taskId: string; discussionId: string; text: string; from: string; agent: string; replyTo?: { id: string; text: string; from: string } };
   origin: unknown;
   selection: ContextPart;
   attachments: ContextPart;
@@ -33,6 +33,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const discussion = board.discussions.find(item => item.id === input.discussionId);
   const message = discussion?.messages.find(item => item.id === input.messageId);
   if (!discussion || !message) throw new Error('The request is not on this board.');
+  const repliedTo = discussion.messages.find(item => item.id === message.replyTo);
   const objects = new Map(board.objects.map(item => [item.id, item]));
   const originId = discussion.origin.objectId;
   const origin = originId === null ? undefined : objects.get(originId);
@@ -43,6 +44,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
     request: {
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
       from: board.participants[message.authorId]?.name ?? 'Someone', agent: input.agentName,
+      ...(repliedTo && { replyTo: { id: repliedTo.id, text: repliedTo.text, from: board.participants[repliedTo.authorId]?.name ?? 'Someone' } }),
     },
     origin: origin ? await withCappedSource(store, board, origin) : originId === null ? null
       : { id: originId, type: discussion.origin.type, removed: true },

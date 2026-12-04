@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+﻿import { describe, it, expect } from 'vitest';
 import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
 import { object } from './helpers';
 
@@ -65,4 +65,28 @@ it('merges two first posts from stale clients into the same board discussion', (
     id: 'thread-m1', origin: { objectId: null },
     messages: [{ id: 'm1', authorId: host.id }, { id: 'm2', authorId: guest.id }],
   }]);
+});
+
+it('saves the specific message a reply answers and rejects an unknown target', () => {
+  const board = start(boardWithNote());
+  const reply = (replyTo: string) => applyRequest(board, { id: 'answer', commands: [{
+    type: 'reply', discussionId: 'thread', message: { id: 'm2', text: 'Here is why', mentions: [], replyTo },
+  }] }, guest.id);
+  expect(parseBoard(serializeBoard(reply('m1'))).discussions[0].messages[1]).toMatchObject({ replyTo: 'm1', authorId: guest.id });
+  expect(() => reply('missing')).toThrow('message');
+});
+
+it('keeps independent reactions from stale collaborators and removes only the actor’s reaction', () => {
+  const board = start(boardWithNote());
+  const react = (current: Board, participantId: string, active: boolean, requestId: string, actor = participantId) =>
+    applyRequest(current, { id: requestId, commands: [
+      { type: 'react', messageId: 'm1', emoji: '👍', participantId, active },
+    ] }, actor);
+  const first = react(board, host.id, true, 'first');
+  const both = react(first, guest.id, true, 'second');
+  expect(both.discussions[0].messages[0].reactions).toEqual([{ emoji: '👍', participantIds: ['host', 'guest'] }]);
+  const removed = react(both, host.id, false, 'remove');
+  expect(parseBoard(serializeBoard(removed)).discussions[0].messages[0].reactions)
+    .toEqual([{ emoji: '👍', participantIds: ['guest'] }]);
+  expect(() => react(removed, guest.id, false, 'spoof', host.id)).toThrow();
 });

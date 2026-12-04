@@ -120,9 +120,13 @@ export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, co
   if (existing && existing.mediaType !== asset.mediaType) throw new BoardError('These bytes are already on the board as a different file type.', conflictStatus);
   return existing;
 }
+export const REACTION_EMOJIS = ['👍', '❤️', '🙌', '😂', '👀'] as const;
+export type ReactionEmoji = typeof REACTION_EMOJIS[number];
+type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
+
 /** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
-export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; authorId: string; createdAt: string; [key: string]: unknown };
-export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection'> & Record<string, unknown>;
+export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string; reactions?: Reaction[]; authorId: string; createdAt: string; [key: string]: unknown };
+export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo'> & Record<string, unknown>;
 export const MAX_MESSAGE_SELECTION = 100;
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
@@ -134,8 +138,8 @@ export type NewDiscussion = { id: string; objectId: string | null; message: NewM
 export const MAX_MESSAGE_LENGTH = 10_000;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
-  target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
-  discussionId?: string; messageId?: string; participantId?: string; field?: Field | ConnectionField;
+  target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'reaction' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
+  discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField;
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number;
   [key: string]: unknown;
 };
@@ -172,6 +176,7 @@ export type Command =
   | { type: 'disconnect'; connectionId: string; expected: number; incarnation: number }
   | { type: 'discuss'; discussion: NewDiscussion }
   | { type: 'reply'; discussionId: string; message: NewMessage }
+  | { type: 'react'; messageId: string; emoji: ReactionEmoji; participantId: string; active: boolean }
   | { type: 'rename'; participantId: string; name: string };
 export const MAX_NAME_LENGTH = 40;
 /** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
@@ -316,17 +321,39 @@ function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
   if (!record(v) || !id(v.id)) throw new BoardError(discussionIdentity);
   if (!messageText(v.text)) throw new BoardError(messageLengthMessage);
   if (!mentions(v.mentions, b)) throw new BoardError('Mentions must name a participant on this board.');
+  if (v.replyTo !== undefined && !id(v.replyTo)) throw new BoardError('Invalid reply message ID.');
   if (!selection(v.selection)) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
 }
+function reactionEmoji(value: unknown): value is ReactionEmoji {
+  return REACTION_EMOJIS.some(emoji => emoji === value);
+}
+function validReactions(value: unknown, board: Board): boolean {
+  if (value === undefined) return true;
+  if (!Array.isArray(value) || value.length > REACTION_EMOJIS.length) return false;
+  const seen = new Set<ReactionEmoji>();
+  for (const reaction of value) {
+    if (!record(reaction) || !reactionEmoji(reaction.emoji) || seen.has(reaction.emoji) ||
+        !Array.isArray(reaction.participantIds) || !reaction.participantIds.length ||
+        new Set(reaction.participantIds).size !== reaction.participantIds.length ||
+        !reaction.participantIds.every(actor => id(actor) && Object.hasOwn(board.participants, actor))) return false;
+    seen.add(reaction.emoji);
+  }
+  return true;
+}
 function fullMessage(v: unknown, b: Board): v is Message {
-  return record(v) && id(v.id) && messageText(v.text) && mentions(v.mentions, b) && selection(v.selection) && id(v.authorId) && Object.hasOwn(b.participants, v.authorId) && date(v.createdAt);
+  return record(v) && id(v.id) && messageText(v.text) && mentions(v.mentions, b) && selection(v.selection) && validReactions(v.reactions, b) && id(v.authorId) && Object.hasOwn(b.participants, v.authorId) && date(v.createdAt);
 }
 function fullDiscussion(v: unknown, b: Board): v is Discussion {
+  const earlier = new Set<string>();
   return record(v) && id(v.id) && record(v.origin) &&
     (v.origin.objectId === null ? v.origin.incarnation === BOARD_DISCUSSION_ORIGIN.incarnation && v.origin.type === BOARD_DISCUSSION_ORIGIN.type
       : id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string') &&
     id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && date(v.createdAt) &&
-    Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every(m => fullMessage(m, b));
+    Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every(m => {
+      if (!fullMessage(m, b) || (m.replyTo !== undefined && !earlier.has(m.replyTo))) return false;
+      earlier.add(m.id);
+      return true;
+    });
 }
 /** A file name without any host folder, e.g. `C:\Users\me\a.png` becomes `a.png`. */
 export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
@@ -422,7 +449,7 @@ export function parseBoard(source: string): Board {
     }
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
-      if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'participant'].includes(effect.target) || (effect.target === 'participant' && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message'].includes(effect.target) && !id(effect.discussionId)) || (effect.target === 'message' && !id(effect.messageId)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+      if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'].includes(effect.target) || (['participant', 'reaction'].includes(effect.target) && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message', 'reaction'].includes(effect.target) && !id(effect.discussionId)) || (['message', 'reaction'].includes(effect.target) && !id(effect.messageId)) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
     }
   }
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
@@ -590,7 +617,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   try {
   for (const command of request.commands) {
     current = command;
-    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'rename') {
       if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
       const problem = nameProblem(board, actorId, command.name);
@@ -642,6 +669,12 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       if (touched.has(target)) throw new BoardError('A change contains duplicate connector fields.'); touched.add(target);
       continue;
     }
+    if (command.type === 'react') {
+      if (!id(command.messageId) || command.participantId !== actorId || !reactionEmoji(command.emoji) || typeof command.active !== 'boolean') {
+        throw new BoardError('Invalid message reaction.');
+      }
+      continue;
+    }
     const object = board.objects.find(o => o.id === command.objectId);
     if (!object || command.incarnation !== object.incarnation) throw new BoardError('This object changed or was removed. Reload to get the current board.', 409);
     if (command.type === 'delete') {
@@ -676,7 +709,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     versions: { ...(record(v.versions) ? clone(v.versions) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
     provenance: { ...(record(v.provenance) ? clone(v.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
   });
-  const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], ...withSelection(message), authorId: actorId, createdAt: now });
+  const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message), authorId: actorId, createdAt: now });
   try {
   for (const command of request.commands) {
     current = command;
@@ -700,6 +733,9 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         ? d.id === command.discussionId
         : command.discussion.objectId === null && d.origin.objectId === null);
       const message = stamp(command.type === 'reply' ? command.message : command.discussion.message);
+      if (message.replyTo !== undefined && !discussion?.messages.some(m => m.id === message.replyTo)) {
+        throw new BoardError('A reply must reference an earlier message in this discussion.');
+      }
       if (!discussion) {
         if (command.type === 'reply') throw new BoardError('This discussion is not on this board.');
         const objectId = command.discussion.objectId;
@@ -715,6 +751,15 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       }
       entry.effects.push({ target: 'message', discussionId: discussion.id, messageId: message.id, before: { exists: false }, after: { exists: true, value: clone(message) }, beforeVersion: 0 });
       discussion.messages.push(message);
+    } else if (command.type === 'react') {
+      const target = messageTarget(next, command.messageId);
+      if (!target) throw new BoardError('This message is not on this board.');
+      const before = hasReaction(target.message, command.emoji, actorId);
+      if (before === command.active) continue;
+      setReaction(target.message, command);
+      entry.effects.push({ target: 'reaction', discussionId: target.discussion.id, messageId: target.message.id,
+        participantId: actorId, emoji: command.emoji, before: before ? { exists: true, value: true } : { exists: false },
+        after: command.active ? { exists: true, value: true } : { exists: false }, beforeVersion: 0 });
     } else if (command.type === 'rename') {
       const actor = next.participants[actorId];
       entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
@@ -815,36 +860,69 @@ export function diff(base: Board, local: Board): Command[] {
   }
   const natural = base.order.filter(v => ids.has(v)).concat(local.objects.filter(o => !base.objects.some(p => p.id === o.id)).map(o => o.id));
   if (!equal(natural, local.order)) commands.push({ type: 'order', order: clone(local.order), expected: base.orderRevision });
-  // Messages are only ever added, so new ones are all a draft holds. A discussion starts while its object is
-  // still on the board: before the object's removal in the same draft, or after the object's creation.
-  const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions), ...withSelection(m) });
-  const early: Command[] = [], saved = new Set(base.objects.map(o => o.id));
+  // Start discussions while their objects still exist, before removal or after creation in the same draft.
+  const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions), ...messageContext(m) });
+  const early: Command[] = [], reactions: Command[] = [], saved = new Set(base.objects.map(o => o.id));
   for (const discussion of local.discussions) {
     const objectId = discussion.origin.objectId;
     const previous = base.discussions.find(d => objectId === null ? d.origin.objectId === null : d.id === discussion.id);
-    const known = new Set(previous?.messages.map(m => m.id));
+    if (objectId !== null && !previous && !saved.has(objectId) && !ids.has(objectId)) continue;
+    const known = new Map(previous?.messages.map(m => [m.id, m]));
     const added = discussion.messages.filter(m => !known.has(m.id));
+    for (const message of discussion.messages) {
+      const old = known.get(message.id);
+      if (equal(old?.reactions, message.reactions)) continue;
+      for (const emoji of REACTION_EMOJIS) {
+        const before = new Set(old?.reactions?.find(reaction => reaction.emoji === emoji)?.participantIds);
+        const after = new Set(message.reactions?.find(reaction => reaction.emoji === emoji)?.participantIds);
+        for (const participantId of before) {
+          if (!after.has(participantId)) reactions.push({ type: 'react', messageId: message.id, emoji, participantId, active: false });
+        }
+        for (const participantId of after) {
+          if (!before.has(participantId)) reactions.push({ type: 'react', messageId: message.id, emoji, participantId, active: true });
+        }
+      }
+    }
     if (objectId === null) {
       for (const message of added) early.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(message) } });
       continue;
     }
-    // An object made and removed within one draft never reaches the board, so neither can its discussion.
-    if (!previous && !saved.has(objectId) && !ids.has(objectId)) continue;
     const target = previous || saved.has(objectId) ? early : commands;
     if (!previous && added.length) target.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(added.shift()!) } });
     for (const message of added) target.push({ type: 'reply', discussionId: discussion.id, message: draft(message) });
   }
   const firstChange = commands.findIndex(c => c.type !== 'asset');
   commands.splice(firstChange < 0 ? commands.length : firstChange, 0, ...early);
-  return commands;
+  return [...commands, ...reactions];
+}
+function messageTarget(board: Board, messageId: string) {
+  for (const discussion of board.discussions) {
+    const message = discussion.messages.find(m => m.id === messageId);
+    if (message) return { discussion, message };
+  }
+}
+export function hasReaction(message: Message, emoji: ReactionEmoji, participantId: string): boolean {
+  return message.reactions?.some(reaction => reaction.emoji === emoji && reaction.participantIds.includes(participantId)) ?? false;
+}
+function setReaction(message: Message, { emoji, participantId, active }: Extract<Command, { type: 'react' }>) {
+  const reactions = message.reactions ?? [];
+  const existing = reactions.find(reaction => reaction.emoji === emoji);
+  const participants = new Set(existing?.participantIds);
+  if (active) participants.add(participantId); else participants.delete(participantId);
+  if (existing && participants.size) existing.participantIds = [...participants];
+  else if (existing) reactions.splice(reactions.indexOf(existing), 1);
+  else if (active) reactions.push({ emoji, participantIds: [participantId] });
+  if (reactions.length) message.reactions = reactions; else delete message.reactions;
 }
 /** The author of a message this browser has not saved yet: the host stamps the real one on save. */
 export const PENDING_AUTHOR = '';
 export const pendingMessage = (message: NewMessage, now = new Date().toISOString()): Message =>
-  ({ id: message.id, text: message.text, mentions: clone(message.mentions), ...withSelection(message), authorId: PENDING_AUTHOR, createdAt: now });
-/** A message's selection, kept only when it lists something. */
-function withSelection(message: Pick<Message, 'selection'>): Pick<Message, 'selection'> {
-  return message.selection?.length ? { selection: [...message.selection] } : {};
+  ({ id: message.id, text: message.text, mentions: clone(message.mentions), ...messageContext(message), authorId: PENDING_AUTHOR, createdAt: now });
+function messageContext(message: Pick<Message, 'selection' | 'replyTo'>): Pick<Message, 'selection' | 'replyTo'> {
+  return {
+    ...(message.selection?.length ? { selection: [...message.selection] } : {}),
+    ...(message.replyTo !== undefined ? { replyTo: message.replyTo } : {}),
+  };
 }
 export function overlay(board: Board, commands: Command[]): Board {
   const local = clone(board);
@@ -869,6 +947,10 @@ export function overlay(board: Board, commands: Command[]): Board {
         local.discussions.push({ id, origin, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] });
       }
     } else if (c.type === 'rename') local.participants = withName(local.participants, c.participantId, c.name);
+    else if (c.type === 'react') {
+      const target = messageTarget(local, c.messageId);
+      if (target) setReaction(target.message, c);
+    }
     else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
     else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
   }

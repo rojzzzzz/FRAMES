@@ -223,10 +223,37 @@ input.your-name { width: 180px; min-height: 38px; padding: 8px 12px; font-size: 
 .discussion-messages article header { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .discussion-messages time { color: var(--muted); font-size: 11px; }
 .discussion-messages p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.discussion-messages .discussion-message > header { align-items: center; min-height: 34px; }
+.discussion-message > header > strong { min-width: 0; overflow-wrap: anywhere; }
+.discussion-message > header > time { flex: 1; }
+.discussion-message:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+.message-actions { position: relative; display: flex; flex: none; gap: 2px; margin-left: auto; }
+.message-actions .icon-button { min-height: 34px; width: 34px; padding: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .message-actions { opacity: 0; pointer-events: none; }
+  .discussion-message:hover:not(:has(.discussion-message:hover)) > header > .message-actions,
+  .discussion-message:focus-within:not(:has(.discussion-message:focus-within)) > header > .message-actions { opacity: 1; pointer-events: auto; }
+}
+@media (any-pointer: coarse) {
+  .message-actions { opacity: 1; pointer-events: auto; }
+}
+.message-reaction-picker { position: absolute; z-index: 2; top: 100%; right: 0; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 12px #0002; }
+.message-reaction-picker button { min-height: 34px; width: 34px; padding: 0; border-color: transparent; }
+.message-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.message-reaction { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; }
+.message-reaction:has([aria-pressed="true"]) { border-color: var(--focus); }
+.message-reaction button { min-width: 30px; min-height: 30px; padding: 2px 6px; border: 0; border-radius: 999px 0 0 999px; }
+.message-reaction button[aria-pressed="true"] { background: var(--active); }
+.message-reaction button + button { border-left: 1px solid var(--line); border-radius: 0 999px 999px 0; font-size: 12px; }
+.discussion-messages .message-reactors { flex-basis: 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.message-quote { display: block; width: 100%; min-width: 0; overflow: hidden; margin-top: 4px; padding: 4px 8px; border: 0; border-left: 2px solid var(--focus); border-radius: 0 5px 5px 0; background: var(--hover); text-align: left; font-size: 12px; }
+.message-quote strong, .message-quote span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discussion-task { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line); }
 .mention { color: var(--accent); font-weight: 600; }
-.discussion-composer { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
-.discussion-composer textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; min-height: 38px; max-height: 160px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 14px; line-height: 1.4; }
+.discussion-composer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.composer-reply { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; }
+.composer-reply .message-quote { margin: 0; }
+.discussion-composer textarea { min-width: 0; resize: none; field-sizing: content; min-height: 38px; max-height: 160px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 14px; line-height: 1.4; }
 .discussion-composer .primary { padding-inline: 14px; }
 .mention-options { position: absolute; left: 12px; right: 12px; bottom: calc(100% - 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #26382f24; }
 .mention-options li { padding: 7px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
