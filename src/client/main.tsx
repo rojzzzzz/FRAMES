@@ -542,8 +542,9 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   /** Saves a board file with its original name and bytes, as the host serves it to every browser. */
   function download(object: BoardObject) {
     const link = document.createElement('a');
-    link.href = `/api/assets/${String(object.content.assetId)}${object.type === 'document' ? '' : '?download'}`;
-    link.download = object.type === 'document' ? object.content.text : '';
+    const name = object.type === 'document' ? object.content.text : '';
+    link.href = `/api/assets/${String(object.content.assetId)}${name ? '' : '?download'}`;
+    link.download = name;
     document.body.append(link); link.click(); link.remove();
   }
   function remove(ids: string[]) { for (const id of ids) editor.remove(id); choose([]); }
