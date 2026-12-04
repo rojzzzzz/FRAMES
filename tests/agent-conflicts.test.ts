@@ -99,3 +99,62 @@ it('shows fractional geometry changes in the conflict comparison', () => {
     proposed: [{ text: 'x ' }, { text: '320.4', changed: true }],
   });
 });
+
+function rewritten() {
+  let board = createBoard('Reviews', human);
+  board.participants[agent.id] = agent;
+  board = applyRequest(board, { id: 'create', commands: [
+    { type: 'create', object: object('note') },
+    { type: 'discuss', discussion: { id: 'talk', objectId: 'note', message: { id: 'task-1', text: 'Rewrite this', mentions: [] } } },
+  ] }, human.id);
+  return applyRequest(board, { id: 'rewrite', taskId: 'task-1', commands: [applyText('Agent title', 1)] }, agent.id);
+}
+
+it('offers a persisted before and after review of a successful agent rewrite', () => {
+  const board = parseBoard(serializeBoard(rewritten()));
+  expect(board.objects[0].content.text).toBe('Agent title');
+  expect(taskConflicts(board, 'task-1')).toMatchObject([
+    { id: 'note', field: 'text', applied: { before: object('note').content.text, after: 'Agent title' }, applicable: true },
+  ]);
+  expect(pendingReviews(board).get('note')).toEqual({ objectId: 'note', requestId: 'task-1' });
+
+  const kept = applyRequest(board, { id: 'keep', commands: [], resolve: { ...decide('keep', 2), revision: 2 } }, human.id);
+  expect(kept.objects[0].content.text).toBe('Agent title');
+  expect(pendingReviews(kept).size).toBe(0);
+});
+
+it('restores previous text while preserving later geometry, and rejects restoration over later text', () => {
+  const board = rewritten();
+  const resolution = { id: 'restore', commands: [applyText(object('note').content.text as string)],
+    resolve: { ...decide('keep', 2), choice: 'restore' as const, revision: 2 } };
+  const moved = applyRequest(board, { id: 'move', commands: [{ type: 'set', objectId: 'note', field: 'geometry', value: { x: 300 }, expected: 1, incarnation: 1 }] }, human.id);
+  const restored = parseBoard(serializeBoard(applyRequest(moved, resolution, human.id)));
+  expect(restored.objects[0].content.text).toBe(object('note').content.text);
+  expect(restored.objects[0].geometry.x).toBe(300);
+  expect(pendingReviews(restored).size).toBe(0);
+
+  const edited = applyRequest(board, { id: 'edit', commands: [applyText('Later text')] }, human.id);
+  expect(taskConflicts(edited, 'task-1')[0]).toMatchObject({ applicable: false });
+  expect(() => applyRequest(edited, { ...resolution, resolve: { ...resolution.resolve, against: 3 }, commands: [applyText(object('note').content.text as string, 3)] }, human.id)).toThrow();
+  expect(edited.objects[0].content.text).toBe('Later text');
+});
+
+it('reviews agent-created notes only after a human edits them, and skips unchanged text and geometry', () => {
+  let board = createBoard('Reviews', human);
+  board.participants[agent.id] = agent;
+  board = applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, agent.id);
+  board = applyRequest(board, { id: 'rewrite', commands: [applyText('Agent title', 1)] }, agent.id);
+  expect(pendingReviews(board).size).toBe(0);
+  board = applyRequest(board, { id: 'human-edit', commands: [applyText('Human title')] }, human.id);
+  board = applyRequest(board, { id: 'move', commands: [
+    { type: 'set', objectId: 'note', field: 'geometry', value: { x: 300, width: 400 }, expected: 1, incarnation: 1 },
+    applyText('Human title', 3),
+  ] }, agent.id);
+  expect(pendingReviews(board).size).toBe(0);
+  board = applyRequest(board, { id: 'rewrite-again', commands: [applyText('Rewritten title', 4)] }, agent.id);
+  expect(pendingReviews(board).get('note')).toEqual({ objectId: 'note', requestId: 'rewrite-again' });
+  const restored = applyRequest(board, { id: 'restore', commands: [applyText('Human title', 5)],
+    resolve: { taskId: 'rewrite-again', revision: 5, id: 'note', field: 'text', choice: 'restore', against: 5 } }, human.id);
+  expect(restored.objects[0].content.text).toBe('Human title');
+  expect(pendingReviews(restored).size).toBe(0);
+});
