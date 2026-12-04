@@ -82,8 +82,6 @@ it('offers only keeping the current board when the proposal cannot be applied', 
   expect(decide(removed, review, 'keep', 'keep').commands).toEqual([]);
 });
 
-
-
 it('points each object with an undecided change to the agent task that holds it', () => {
   let board = conflicted();
   expect(agentReviews(board).filter(review => !review.decision && review.link)).toHaveLength(0); // The task is not in a discussion, so nobody can open it.
@@ -92,8 +90,6 @@ it('points each object with an undecided change to the agent task that holds it'
   const kept = applyRequest(board, { id: 'keep', commands: [], resolve: conflictResolution('keep') }, human.id);
   expect(agentReviews(kept).filter(review => !review.decision && review.link)).toHaveLength(0);
 });
-
-
 
 function rewritten() {
   let board = createBoard('Reviews', human);

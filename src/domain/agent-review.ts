@@ -101,6 +101,15 @@ export function checkResolution(board: Board, request: ChangeRequest, actorId: s
   }
 }
 
+/** Validate a persisted decision's origin and uniqueness without rechecking later field changes. */
+export function checkSavedResolution(board: Board, entry: HistoryEntry): void {
+  if (entry.resolution === undefined) return;
+  const decision = entry.resolution, origin = record(decision) && revision(decision.revision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
+  if (!origin || board.participants[entry.actorId].kind !== 'human' || !id(decision.taskId) ||
+    !revision(decision.against) || !['keep', 'apply', 'restore'].includes(decision.choice) || !reviewForDecision(origin, decision) ||
+    board.history.slice(0, entry.revision - 1).some(e => e.resolution && sameDecision(e.resolution, decision))) throw new BoardError('Invalid decision on an agent change.');
+}
+
 /** Applied agent text changes involving human work need a persisted before/after review. */
 export function needsTextReview(board: Board, actorId: string, object: BoardObject, updated: BoardObject, field: Field): boolean {
   return board.participants[actorId].kind === 'agent' && field === 'text' && object.content.text !== updated.content.text && (
@@ -130,7 +139,7 @@ function conflictTarget(board: Board, conflict: Pick<AgentConflict, 'id' | 'fiel
   }
   return { exists: false, version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id] : 0, value: null };
 }
-export const sameDecision = (a: Resolution, b: Pick<Resolution, 'revision' | 'id' | 'field'>) => a.revision === b.revision && a.id === b.id && a.field === b.field;
+const sameDecision = (a: Resolution, b: Pick<Resolution, 'revision' | 'id' | 'field'>) => a.revision === b.revision && a.id === b.id && a.field === b.field;
 /** Whether a held-back proposal can be applied by itself. Older attachment conflicts can refer to an unregistered file. */
 function canApplyConflict(board: Board, conflict: AgentConflict, target = conflictTarget(board, conflict)): boolean {
   return !!target.command && conflict.reason === 'changed' && !conflict.requiresBatch &&
@@ -140,7 +149,7 @@ function canRestoreText(board: Board, entry: HistoryEntry, effect: Effect): bool
   const target = conflictTarget(board, { id: effect.objectId!, field: 'text' });
   return target.incarnation === effect.incarnation && target.version === entry.revision;
 }
-export function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
+function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
   if (entry.taskId === decision.taskId && decision.choice !== 'restore') {
     const conflict = entry.conflicts?.find(c => c.id === decision.id && c.field === decision.field);
     if (conflict) return { conflict };

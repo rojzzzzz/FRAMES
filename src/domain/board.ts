@@ -1,4 +1,4 @@
-import { checkResolution, reviewForDecision, sameDecision, needsTextReview } from './agent-review.ts';
+import { checkResolution, checkSavedResolution, needsTextReview } from './agent-review.ts';
 import { isId as id, isRecord } from './validation.ts';
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
@@ -464,12 +464,7 @@ export function parseBoard(source: string): Board {
           Object.hasOwn(conflict, 'current') && Object.hasOwn(conflict, 'proposed') &&
           (conflict.expected === undefined || revision(conflict.expected)) &&
           (conflict.requiresBatch === undefined || conflict.requiresBatch === true)))) throw new BoardError('Invalid agent history conflict.');
-    if (entry.resolution !== undefined) {
-      const decision = entry.resolution, origin = record(decision) && revision(decision.revision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
-      if (!origin || board.participants[entry.actorId].kind !== 'human' || !id(decision.taskId) ||
-        !revision(decision.against) || !['keep', 'apply', 'restore'].includes(decision.choice) || !reviewForDecision(origin, decision) ||
-        board.history.slice(0, index).some(e => e.resolution && sameDecision(e.resolution, decision))) throw new BoardError('Invalid decision on an agent change.');
-    }
+    checkSavedResolution(board, entry);
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
       if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'].includes(effect.target) || (['participant', 'reaction'].includes(effect.target) && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message', 'reaction'].includes(effect.target) && !id(effect.discussionId)) || (['message', 'reaction'].includes(effect.target) && !id(effect.messageId)) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
