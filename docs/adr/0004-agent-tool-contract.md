@@ -38,11 +38,29 @@ Accepted by the user on 2026-12-03 as the only way an unattended mention can use
 
 When a collaborator mentions an enabled agent, the adapter adds `frames mcp` for that run only and approves its tools: Claude Code receives `--allowedTools mcp__frames`, and Codex receives `default_tools_approval_mode: "approve"` on the `frames` server in the thread config. A mention runs unattended, so without this the agent stops at its first board read with nobody to answer the prompt (verified live with Codex 0.172). These are FRAMES's own tools, which the agent did not have before, and they reach only the current board through the same checks as any agent client. This is not one of the agent's previously restricted operations (PRD: FRAMES "must not … auto-approve previously restricted operations"). Nothing else is approved: project file edits, shell commands and other tools keep the agent's own rules, and a request that needs their approval fails visibly.
 
+### What a Share-link guest can start
+
+The agent tools are local, but agent runs are not. The public address refuses every `/api/agent/` request with `403`, even one carrying the secret. Anyone with the Share link can still save a discussion message that mentions an enabled agent, and saving it starts a run on the host PC, with no approval step (PRD: possession of a board link permits immediate editing and agent invocation).
+
+A guest can:
+
+- Start a run of any agent the host enabled with `--claude-code` or `--codex`. Runs queue per agent and use the host's login and usage.
+- Write the request the agent receives. The agent runs as the host user, in the project folder, with the board tools approved and its own rules for everything else. A guest's request can therefore cause whatever those rules allow without asking: typically reading project files and, where the host's settings allow it, editing them or running commands.
+- Read the result, including any project content the agent quotes in its reply or puts on the board.
+- Continue the agent's session. Each agent keeps one session per board while the host runs, so a guest's request can draw on earlier requests, the host's included.
+
+A guest cannot:
+
+- List or run the agent tools, dispatch a task through `/api/agent/tasks`, or connect `frames mcp` through the link.
+- Start an agent the host did not enable. A plain `frames` launch enables none.
+- Choose the agent's launch options or project folder.
+- Approve a permission request. A step that needs approval fails the run.
+
 ### Local secret and agent identity
 
 On first start the host writes `.frames/agent-secret`, a random 256-bit value, readable only by the PC's user (an owner-only ACL on Windows, mode 0600 elsewhere). It also writes `.frames/.gitignore` so the secret and the host lock are never committed with the board's assets. The secret is never sent to browsers and is not part of the board or a portable archive.
 
-Every `/api/agent/` request must carry the secret. Requests without it, or with a wrong one, are refused before any board work. Anyone who can read the project folder as the PC's user can act as an agent; the secret keeps out browsers, other users and remote collaborators.
+Every `/api/agent/` request must carry the secret. Requests without it, or with a wrong one, are refused before any board work. Anyone who can read the project folder as the PC's user can act as an agent; the secret keeps browsers, other users and remote collaborators from calling these endpoints. It does not stop them from [starting a run by mentioning an agent](#what-a-share-link-guest-can-start).
 
 Each agent appears on the board as its own participant of kind `agent`, named by the client (`frames mcp` uses the MCP client's name unless `--name` is given). A name always maps to the same participant. Every change it makes records its request ID, and its task ID when given, in history.
 
@@ -61,7 +79,8 @@ Each call commits its result atomically. A write carries the board revision the 
 - Any client that can send HTTP with the secret can use the board; MCP clients need only `frames mcp`. A third adapter needs no schema change.
 - Agent edits appear in the browser and are attributed in the same history as human edits.
 - Agents attach their own HTML and Markdown files without uploading bytes, and cannot read host files outside the project folder, or FRAMES's own state inside `.frames`, through the board.
-- The secret protects against other users and remote access, not against software already running as the PC's user. That software can already edit the board file directly.
+- The secret protects the agent endpoints against other users and remote callers, not against software already running as the PC's user. That software can already edit the board file directly.
+- Enabling an agent on a shared board lets everyone with the link run it on the host PC.
 - The MCP SDK becomes a pinned runtime dependency of the `frames` command, listed in the third-party notices.
 
 ## Not covered
