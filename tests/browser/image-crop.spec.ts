@@ -48,12 +48,14 @@ test('crop handles commit, cancel, undo and restore the original image across br
     await page.getByRole('button', { name: 'Undo', exact: true }).click(); await saved(page);
     expect((await board(page, host.url)).objects[0].content.crop ?? null).toBeNull();
     await page.getByRole('button', { name: 'Redo', exact: true }).click(); await saved(page);
+    await resizeTo(page, host.url, id, 8192, 8192);
     await page.reload(); await saved(page); await image.dblclick();
     const edge = (await handle.boundingBox())!;
     await drag(page, { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 }, { x: edge.x + 400, y: edge.y });
     await page.mouse.click(20, 200); await saved(page);
     expect((await board(page, host.url)).objects[0].content.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 });
     expect((await board(page, host.url)).assets).toEqual(initial.assets);
+    await other.reload(); await saved(other);
     await node(other, id).dblclick();
     const guestHandle = other.getByRole('button', { name: 'Crop bottom', exact: true });
     const guestEdge = (await guestHandle.boundingBox())!;
@@ -63,5 +65,3 @@ test('crop handles commit, cancel, undo and restore the original image across br
     await expect(image.locator('.cropped-image')).toHaveAttribute('data-crop', await node(other, id).locator('.cropped-image').getAttribute('data-crop') ?? '');
   } finally { await other.close(); await host.stop(); await cleanup(folder); }
 });
-
-
