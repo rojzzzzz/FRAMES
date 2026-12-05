@@ -4,7 +4,7 @@ import { board, saved } from './canvas';
 
 for (const theme of [
   { scheme: 'light', surface: 'rgb(255, 255, 255)', toolbar: 'rgb(22, 23, 26)' },
-  { scheme: 'dark', surface: 'rgb(34, 36, 43)', toolbar: 'rgb(38, 40, 48)' },
+  { scheme: 'dark', surface: 'rgb(34, 36, 43)', toolbar: 'rgb(32, 34, 41)' },
 ] as const) {
   test(`the board applies the FRAMES identity in ${theme.scheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme.scheme, reducedMotion: 'reduce' });
@@ -34,15 +34,34 @@ for (const theme of [
       await expect(toolbar).toHaveCSS('background-color', theme.toolbar);
       const select = toolbar.getByRole('button', { name: 'Select', exact: true });
       const hand = toolbar.getByRole('button', { name: 'Hand', exact: true });
-      await expect(select).toHaveCSS('background-color', 'rgb(136, 244, 179)');
+      await expect(toolbar).toHaveCSS('height', '42px');
+      await expect(toolbar).toHaveCSS('border-radius', '16px');
+      await expect(select).toHaveCSS('background-color', 'rgb(41, 58, 51)');
+      await expect(select).toHaveCSS('color', 'rgb(136, 244, 179)');
+      const text = toolbar.getByRole('button', { name: 'Text', exact: true });
+      const file = toolbar.getByRole('button', { name: 'File', exact: true });
+      const discussion = toolbar.getByRole('button', { name: 'Discussion', exact: true });
+      const gapBefore = async (previous: typeof file, next: typeof file) => {
+        const left = (await previous.boundingBox())!;
+        return (await next.boundingBox())!.x - left.x - left.width;
+      };
+      expect(await gapBefore(file, discussion)).toBeGreaterThan(await gapBefore(hand, text));
+      const divider = await discussion.evaluate(button => {
+        const rule = getComputedStyle(button, '::before');
+        return { content: rule.content, width: rule.width, color: rule.backgroundColor };
+      });
+      expect(divider).toEqual({
+        content: '""', width: '1px',
+        color: theme.scheme === 'light' ? 'color(srgb 1 1 1 / 0.16)' : 'color(srgb 0.956863 0.952941 0.968627 / 0.16)',
+      });
       await select.focus();
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowLeft');
       await expect(select).toBeFocused();
-      await expect(select).toHaveCSS('outline-color', 'rgb(10, 10, 10)');
+      await expect(select).toHaveCSS('outline-color', 'rgb(196, 181, 255)');
       await hand.click();
       await expect(hand).toHaveAttribute('aria-pressed', 'true');
-      await expect(hand).toHaveCSS('color', 'rgb(10, 10, 10)');
+      await expect(hand).toHaveCSS('color', 'rgb(136, 244, 179)');
       await expect(select).toHaveAttribute('aria-pressed', 'false');
     } finally { await host.stop(); await cleanup(folder); }
   });
