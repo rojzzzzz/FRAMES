@@ -115,6 +115,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         return reply(200, store.read());
       }
       if (url.pathname === '/api/commands' && request.method === 'POST') {
+        if (remote && !participantId) return reply(403, { error: 'Open the board link in your browser before saving changes.' });
         if (request.headers.origin && request.headers.origin !== origin) return reply(403, { error: 'Changes must come from this board.' });
         const boardId = request.headers['x-frames-board'];
         if (boardId !== undefined && boardId !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });
