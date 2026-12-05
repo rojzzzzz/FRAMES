@@ -92,9 +92,8 @@ export class AgentSessions {
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
     for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages, new Set(agents.keys()))) {
       if (this.requests.has(messageId)) continue;
-      const payload = await mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed].name })
-        .catch(() => unreadableContext);
-      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload });
+      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
+        () => mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed].name }));
     }
   }
 
@@ -116,7 +115,7 @@ export class AgentSessions {
   }
 
   /** Queues the agent named `name` to answer a saved message. Starting the same request again reports its progress. */
-  start(name: string, { discussionId, requestId, payload }: TaskRequest): AgentReply {
+  start(name: string, { discussionId, requestId, payload }: TaskRequest, loadPayload?: () => Promise<unknown>): AgentReply {
     const board = this.store.read(), { id: boardId } = board;
     const identity = agentIdentity(board, name);
     if (identity.problem !== undefined) return fault(400, 'invalid_arguments', identity.problem);
@@ -142,26 +141,29 @@ export class AgentSessions {
     };
     const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature };
     this.requests.set(requestId, task);
+    // Capture the saved board now, without waiting for its document reads.
+    const context = loadPayload ? loadPayload().catch(() => unreadableContext) : Promise.resolve(payload);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     queue.tail = queue.tail.then(() => {
       const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId, name }));
       // Forget a failed open so the next task tries again.
       session.catch(() => { if (queue.session === session) queue.session = undefined; });
-      return this.run(task, name, payload, session);
+      return this.run(task, name, context, session);
     });
     return { status: 202, body: progress };
   }
 
   private resultId(requestId: string) { return `agent-result-${hash(requestId)}`; }
 
-  private async run(task: Dispatch, name: string, payload: unknown, session: Promise<AgentSession>) {
+  private async run(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>) {
     const { progress, discussionId } = task;
     progress.status = 'active';
     let outcome: AgentOutcome;
     let step = 0;
     let running = true;
     try {
+      const payload = await context;
       outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
         call: (tool, args) => {
