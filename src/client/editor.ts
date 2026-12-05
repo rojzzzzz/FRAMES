@@ -38,6 +38,7 @@ function references(command: Command): unknown[] {
   return [];
 }
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
+  if (command.type === 'set-title') return effect.target === 'title';
   if (command.type === 'order') return effect.target === 'order';
   // The host deduplicates identical bytes when both registrations use the same media type.
   if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
@@ -303,6 +304,8 @@ export class Editor {
   react(messageId: string, emoji: ReactionEmoji, participantId: string, active: boolean) {
     this.changed(overlay(this.state.board, [{ type: 'react', messageId, emoji, participantId, active }]));
   }
+  /** Changes the shared board name through the normal save queue. */
+  setTitle(title: string) { this.changed({ ...this.state.board, title }); }
   /** Changes the name others see for `participantId`, who may not have saved anything yet. */
   rename(participantId: string, name: string) {
     this.changed({ ...this.state.board, participants: withName(this.state.board.participants, participantId, name) });
@@ -434,7 +437,7 @@ export class Editor {
             return;
           }
           const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
-          if (receipt && receipt.revision === confirmed.revision && receipt.effects.every(effect => ['object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
+          if (receipt && receipt.revision === confirmed.revision && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
           else this.undoRevisions = [];
           this.redoRevisions = [];
           this.base = clone(confirmed);

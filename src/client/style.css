@@ -104,6 +104,12 @@ input, textarea { caret-color: currentColor; }
   font-weight: 650;
   line-height: 34px;
 }
+.board-title > button, .board-title > input {
+  display: block; width: 100%; min-width: 0; height: 100%; min-height: 0;
+  padding: 0; border: 0; background: transparent; font: inherit;
+  text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.board-title:has(input) { border-color: var(--focus); }
 .island-divider { flex: none; width: 1px; height: 24px; margin-inline: 4px 2px; background: var(--line); }
 .presence:empty { display: none; }
 .top-bar .island > button { flex: none; min-height: 40px; height: 40px; }

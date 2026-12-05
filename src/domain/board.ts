@@ -160,7 +160,7 @@ export type NewDiscussion = { id: string; objectId: string | null; message: NewM
 export const MAX_MESSAGE_LENGTH = 10_000;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
-  target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'reaction' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
+  target: 'title' | 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'reaction' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
   discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField | 'icon';
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number; reviewText?: true;
   [key: string]: unknown;
@@ -188,6 +188,7 @@ export type Board = {
 };
 export type NewObject = Pick<BoardObject, 'id' | 'type' | 'content' | 'geometry' | 'style'> & Record<string, unknown>;
 export type Command =
+  | { type: 'set-title'; title: string; expected: number }
   | { type: 'create'; object: NewObject }
   | { type: 'set'; objectId: string; field: Field; value: unknown; expected: number; incarnation: number }
   | { type: 'delete'; objectId: string; expected: number; incarnation: number }
@@ -203,6 +204,11 @@ export type Command =
   | { type: 'delete-discussion'; discussionId: string }
   | { type: 'rename'; participantId: string; name: string }
   | { type: 'icon'; participantId: string; icon: string };
+export const MAX_BOARD_TITLE_LENGTH = 120;
+/** The last committed title write; older boards start at zero. */
+export function titleVersion(board: Board): number {
+  return board.history.findLast(entry => entry.effects.some(effect => effect.target === 'title'))?.revision ?? 0;
+}
 export const MAX_NAME_LENGTH = 40;
 /** Why `name` cannot be anyone's name, or undefined when it can. */
 export function nameFormatProblem(name: unknown): string | undefined {
@@ -478,7 +484,7 @@ export function parseBoard(source: string): Board {
     checkSavedResolution(board, entry);
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
-      if (!record(effect) || !['object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'].includes(effect.target) || (['participant', 'reaction'].includes(effect.target) && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message', 'reaction'].includes(effect.target) && !id(effect.discussionId)) || (['message', 'reaction'].includes(effect.target) && !id(effect.messageId)) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+      if (!record(effect) || !['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'].includes(effect.target) || (['participant', 'reaction'].includes(effect.target) && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message', 'reaction'].includes(effect.target) && !id(effect.discussionId)) || (['message', 'reaction'].includes(effect.target) && !id(effect.messageId)) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
       if (effect.reviewText !== undefined && (effect.reviewText !== true || board.participants[entry.actorId].kind !== 'agent' ||
         effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
         typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' ||
@@ -563,7 +569,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       if (pending.length && entry.reverts === pending.at(-1)!.revision) pending.pop(); else pending.push(entry);
     }
     if (pending.length) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
-    if (!original || original.actorId !== actorId || original.effects.some(e => !['object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(e.target)))
+    if (!original || original.actorId !== actorId || original.effects.some(e => !['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(e.target)))
       throw new BoardError('This action cannot be undone.', 409);
     const next = clone(board), revision = board.revision + 1;
     const effects: Effect[] = [];
@@ -571,7 +577,10 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       if (effect.target === 'asset') continue; // Assets may be shared and remain registered.
       const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
       delete reversed.reviewText;
-      if (effect.target === 'order') {
+      if (effect.target === 'title') {
+        reversed.before = { exists: true, value: next.title }; reversed.beforeVersion = titleVersion(next);
+        next.title = effect.before.value as string;
+      } else if (effect.target === 'order') {
         reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
         next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
       } else if (effect.target === 'object') {
@@ -632,7 +641,13 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   try {
   for (const command of request.commands) {
     current = command;
-    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename', 'icon'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename', 'icon', 'set-title'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (command.type === 'set-title') {
+      if (typeof command.title !== 'string' || !command.title.trim() || command.title !== command.title.trim() || command.title.length > MAX_BOARD_TITLE_LENGTH || /[\p{Cc}]/u.test(command.title)) throw new BoardError('Enter a board name of up to 120 characters without line breaks.');
+      if (command.expected !== titleVersion(board)) throw new BoardError('The board name changed. Reload before renaming it.', 409);
+      if (touched.has('title')) throw new BoardError('A change names the board more than once.');
+      touched.add('title'); continue;
+    }
     if (command.type === 'rename') {
       if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
       const problem = nameProblem(board, actorId, command.name);
@@ -803,6 +818,9 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       next.discussions.splice(index, 1);
       // Its identities stay taken, as for removed objects.
       for (const key of [discussion.id, ...discussion.messages.map(m => m.id)]) next.tombstones[key] = revision;
+    } else if (command.type === 'set-title') {
+      entry.effects.push({ target: 'title', before: { exists: true, value: next.title }, after: { exists: true, value: command.title }, beforeVersion: titleVersion(board) });
+      next.title = command.title;
     } else if (command.type === 'rename') {
       const actor = next.participants[actorId];
       entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
@@ -865,6 +883,7 @@ export function setConnectionLocal(connection: Connection, field: ConnectionFiel
 // internals cannot become persistent document state.
 export function diff(base: Board, local: Board): Command[] {
   const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
+  if (base.title !== local.title) commands.push({ type: 'set-title', title: local.title, expected: titleVersion(base) });
   for (const actor of Object.values(local.participants)) {
     if (actor.name && base.participants[actor.id]?.name !== actor.name) commands.push({ type: 'rename', participantId: actor.id, name: actor.name });
     if (actor.icon !== undefined && base.participants[actor.id]?.icon !== actor.icon) commands.push({ type: 'icon', participantId: actor.id, icon: actor.icon });
@@ -983,6 +1002,7 @@ export function overlay(board: Board, commands: Command[]): Board {
   for (const c of commands) {
     if (c.type === 'create') { local.objects.push(clone(c.object) as BoardObject); local.order.push(c.object.id); }
     else if (c.type === 'delete') { local.objects = local.objects.filter(o => o.id !== c.objectId); local.order = local.order.filter(id => id !== c.objectId); }
+    else if (c.type === 'set-title') local.title = c.title;
     else if (c.type === 'order') local.order = clone(c.order);
     else if (c.type === 'asset') local.assets[c.asset.id] ??= { ...clone(c.asset), path: assetPath(c.asset), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } } as Asset;
     else if (c.type === 'connect') local.connections.push(clone(c.connection) as Connection);

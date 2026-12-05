@@ -1,10 +1,11 @@
+import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
 import { useEffect, useLayoutEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
+import { titleVersion, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { bounds } from './geometry';
@@ -366,7 +367,10 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   }
   return <EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className="app-shell">
     <header className="top-bar">
-      <div className="island"><Brand/><span className="island-divider"/><h1 className="board-title" title={board.title}>{board.title}</h1></div>
+      <div className="island"><Brand/><span className="island-divider"/><BoardTitle title={board.title} version={titleVersion(board)} onSave={(title, version) => {
+        if (version !== titleVersion(editor.getSnapshot().board)) { setNotice('The board name changed. Try again.'); return; }
+        editor.setTitle(title); void editor.save();
+      }}/></div>
       <div className="island">
         <div className="presence"/>
         <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{!connected ? 'Disconnected' : saveStatus === 'error' ? 'Not saved' : ''}</span>
