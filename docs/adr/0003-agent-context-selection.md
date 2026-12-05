@@ -71,7 +71,7 @@ All results are size-capped and paged. Reads include the revision so later edits
 
 1. **Self-contained request:** Mention an agent on one sticky note. The payload contains that note, the request and the board hint, and no other object bodies.
 2. **Following related work:** Mention an agent on a shape that has a connector to a note outside the selection. The agent finds the note through the outline or search tools and reads it. The payload itself did not contain the note.
-3. **Selection as attachment:** Select a Markdown document on the board and send a mention. Its source is in `attachments`; unselected documents are absent. A selected document that is also the discussion origin appears only in `origin`.
+3. **Selection as attachment:** Select a Markdown document and another object on the board, choose **Discuss** on the other object, and send a mention. The document's source is in `attachments`; unselected documents are absent. A selected document that is also the discussion origin appears only in `origin`.
 4. **Repeated mentions:** Send several mentions to the same agent session. No payload contains a full outline or a whole board. Each payload is the origin, the selection, the attachments and the hint.
 5. **Oversized selection:** Select more than the budget allows. Bodies fit within the budget, the rest are listed as outline entries, and the truncation is flagged. The agent can read the rest by ID.
 6. **Hint cap:** On a board with many sections, the hint stays within its cap and reports how many sections were left out.
