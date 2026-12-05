@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react';
 import { objectName, referencedObject, type Board, type Resolution } from '../domain/board';
 import { compare, type Part } from './agent-conflicts';
-import { agentReviews, type AgentReview, type ReviewKey } from '../domain/agent-review';
+import { agentReviews, objectReviews, reviewKey, type AgentReview, type ReviewKey } from '../domain/agent-review';
 
 export type Resolve = (key: ReviewKey, choice: Resolution['choice']) => Promise<void>;
 const fieldNames: Record<string, string> = {
   name: 'Name', text: 'Text', geometry: 'Size and position', style: 'Style', shape: 'Shape', parent: 'Section', assetId: 'File', images: 'Images', crop: 'Crop',
   label: 'Label', ends: 'Ends', object: 'Removal', connector: 'Removal', order: 'Layer order',
 };
-const keyOf = (c: AgentReview) => `${c.revision}:${c.id}:${c.field}`;
 const check = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10"/></svg>;
 
 function Marked({ parts, mark }: { parts: Part[]; mark: 'del' | 'ins' }) {
@@ -20,9 +19,9 @@ function Marked({ parts, mark }: { parts: Part[]; mark: 'del' | 'ins' }) {
 export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
   board: Board; onResolve: Resolve; onReveal: (objectId: string) => void;
 } & ({ taskId: string; agentName: string } | { objectId: string })) {
-  const conflicts = agentReviews(board).filter(review => 'taskId' in origin
-    ? review.sourceTaskId === origin.taskId
-    : review.applied && !review.discussionId && review.objectId === origin.objectId);
+  const conflicts = 'taskId' in origin
+    ? agentReviews(board).filter(review => review.sourceTaskId === origin.taskId)
+    : objectReviews(board, origin.objectId);
   // The revision each comparison was first shown at; a newer one means the field changed again while it was open.
   const seen = useRef(new Map<string, number>());
   const [side, setSide] = useState<Record<string, 'current' | 'agent'>>({});
@@ -37,7 +36,7 @@ export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
     return object ? objectName(board, object) : c.field === 'order' ? 'Board' : 'Removed object';
   };
   async function decide(c: AgentReview, choice: Resolution['choice']) {
-    const key = keyOf(c);
+    const key = reviewKey(c);
     seen.current.set(key, c.against); setBusy(key); setErrors(({ [key]: _, ...rest }) => rest);
     try { await onResolve(c, choice); }
     catch (cause) { setErrors(current => ({ ...current, [key]: cause instanceof Error ? cause.message : 'Could not save the decision.' })); }
@@ -45,7 +44,7 @@ export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
   }
   const cards = <div className="conflicts">
     {conflicts.map(c => {
-      const key = keyOf(c), name = nameOf(c);
+      const key = reviewKey(c), name = nameOf(c);
       if (c.decision) return <p key={key} className="conflict-decided">{check}<span><strong>{name}</strong> {c.decision.choice === 'keep' ? c.applied ? 'kept' : 'kept current' : c.decision.choice === 'restore' ? 'restored' : 'applied'} by {who(c.decision.by)}</span></p>;
       if (!seen.current.has(key)) seen.current.set(key, c.against);
       const again = !c.applied && (seen.current.get(key) !== c.against || /changed again/i.test(errors[key] ?? ''));

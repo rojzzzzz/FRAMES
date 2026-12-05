@@ -23,6 +23,10 @@ export type AgentReview = ReviewKey & {
   link?: { objectId: string | null; requestId: string };
 };
 
+/** Stable identity of the originating change, independent of later field revisions. */
+export const reviewKey = (review: Pick<ReviewKey, 'revision' | 'id' | 'field'>): string =>
+  `${review.revision}:${review.id}:${review.field}`;
+
 const revision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const keyFor = (entry: HistoryEntry, id: string, field: string, against: number): ReviewKey =>
   ({ taskId: entry.taskId ?? entry.id, revision: entry.revision, id, field, against });
@@ -61,6 +65,11 @@ export function agentReviews(board: Board): AgentReview[] {
       }),
     ];
   });
+}
+
+/** Applied changes reviewed on the object itself, including saved decisions, oldest first. */
+export function objectReviews(board: Board, objectId: string): AgentReview[] {
+  return agentReviews(board).filter(review => review.applied && !review.discussionId && review.objectId === objectId);
 }
 
 /** Build exactly one decision against the compared field revision. Does not mutate the board or generate IDs. */
