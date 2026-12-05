@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
-import { agentReviews, decide } from '../src/domain/agent-review';
+import { agentReviews, decide, reviewKey, objectReviews } from '../src/domain/agent-review';
 import { object } from './helpers';
 
 const human = { id: 'host-1', name: 'Host', kind: 'human' as const };
@@ -202,4 +202,31 @@ it('keeps separate review keys for successive changes to the same task and field
   board = applyRequest(board, decide(board, first, 'keep', 'keep-first'), human.id);
   expect(agentReviews(board).map(review => review.decision?.choice)).toEqual(['keep', undefined]);
   expect(agentReviews(board)[1].link).toEqual({ objectId: 'note', requestId: 'task-1' });
+});
+
+it('keeps review identity stable across later comparisons and distinguishes originating changes', () => {
+  const [review] = agentReviews(conflicted());
+  expect(reviewKey(review)).toBe('3:note:text');
+  const comparedAgain = { ...review, against: 99 };
+  expect(reviewKey(comparedAgain)).toBe('3:note:text');
+  expect(reviewKey({ ...review, revision: 4 })).toBe('4:note:text');
+  expect(reviewKey({ ...review, id: 'other' })).toBe('3:other:text');
+  expect(reviewKey({ ...review, field: 'geometry' })).toBe('3:note:geometry');
+});
+
+it('lists only standalone applied reviews for the object, oldest first including saved decisions', () => {
+  let board = conflicted();
+  board = applyRequest(board, { id: 'standalone', commands: [applyText('Standalone', 2)] }, agent.id);
+  board = applyRequest(board, { id: 'other-object', commands: [{ type: 'create', object: object('other') }] }, human.id);
+  board = applyRequest(board, { id: 'other-rewrite', commands: [{ type: 'set', objectId: 'other', field: 'text', value: 'Other rewrite', expected: 5, incarnation: 5 }] }, agent.id);
+  board = applyRequest(board, { id: 'discussion', commands: [{ type: 'discuss', discussion: { id: 'talk', objectId: 'note', message: { id: 'request', text: 'Rewrite', mentions: [] } } }] }, human.id);
+  board = applyRequest(board, { id: 'discussed-rewrite', taskId: 'request', commands: [applyText('Discussed', 4)] }, agent.id);
+  board = applyRequest(board, { id: 'standalone-again', commands: [applyText('Standalone again', 8)] }, agent.id);
+  const [first] = objectReviews(board, 'note');
+  board = applyRequest(board, decide(board, first, 'keep', 'keep-standalone'), human.id);
+  expect(objectReviews(board, 'note').map(review => ({ key: reviewKey(review), choice: review.decision?.choice }))).toEqual([
+    { key: '4:note:text', choice: 'keep' }, { key: '9:note:text', choice: undefined },
+  ]);
+  expect(objectReviews(board, 'other').map(reviewKey)).toEqual(['6:other:text']);
+  expect(objectReviews(board, 'missing')).toEqual([]);
 });
