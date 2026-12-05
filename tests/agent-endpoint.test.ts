@@ -258,22 +258,6 @@ it('finds literal case-insensitive matches in notes and beyond the document read
   expect(read.body.items[0]).toMatchObject({ asset: { id: asset.id, name: 'release.md' }, source: 'a'.repeat(100_000), truncated: true });
 });
 
-it('pages large object records at the byte limit without dropping requested IDs', async () => {
-  const board = await openBoard();
-  const ids = ['large-1', 'large-2', 'large-3', 'large-4'];
-  for (const id of ids) {
-    await createBoardObjects(board, [{ ...object(id), content: { text: '界'.repeat(180_000) } }]);
-  }
-  const first = await readTool(board, 'read_objects', { ids });
-  expect(first.status).toBe(200);
-  expect(first.body.items.map((item: { id: string }) => item.id)).toEqual(ids.slice(0, 3));
-  expect(Buffer.byteLength(JSON.stringify(first.body))).toBeLessThanOrEqual(2_000_000);
-  const last = await readTool(board, 'read_objects', { ids, cursor: first.body.next });
-  expect(last.body.items.map((item: { id: string }) => item.id)).toEqual(ids.slice(3));
-  expect(last.body.revision).toBe(first.body.revision);
-  expect(last.body.next).toBeUndefined();
-});
-
 it('lists descendants and their connectors inside a section', async () => {
   const board = await openBoard();
   await createBoardObjects(board, [

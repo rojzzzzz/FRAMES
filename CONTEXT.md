@@ -12,6 +12,8 @@ The client entry point composes [object rendering](src/client/canvas-object.tsx)
 
 [Discussions](src/client/discussion.ts) computes what a collaborator sees of a discussion with `discussionThread`: cleared messages left out, replies nested and counted, each request's agent answer and progress, and which messages `/clear` may clear. The discussion panel only draws it.
 
+[The agent board view](src/server/agent-board-view.ts) is everything an agent reads of the board: the one-line hint, outline entries, object bodies with capped document sources, paged reads and search. The agent tool router and the mention context both read through it, and a missing document source is marked `missingSource` on the body.
+
 [Agent mentions](src/domain/agent-mentions.ts) reads the mentions a saved change created from its history entry. [Agent sessions](src/server/agent-sessions.ts) start each one through the typed `start`; the HTTP `dispatch` only validates its input and calls it.
 
 The code under [proofs/canvas](proofs/canvas/README.md) remains a disposable feasibility proof. Accepted FN-01 demonstrated rendering/fidelity, and accepted FN-02 demonstrated convergence, field-revision conflicts and selective compensating task undo. [The production decision](docs/adr/0002-production-board-and-startup.md) carries those findings into F04 / FN-03. Subsequent features extend the same semantic board and authority rather than persisting canvas-library state.
