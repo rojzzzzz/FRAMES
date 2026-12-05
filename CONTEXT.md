@@ -10,7 +10,7 @@ The client entry point composes [object rendering](src/client/canvas-object.tsx)
 
 [Agent reviews](src/domain/agent-review.ts) owns review keys, comparison views, navigation destinations and keep/apply/restore requests. The editor sends its requests and the board authority validates through the same module. The agent task module supplies saved request/discussion associations; agent changes with arbitrary task IDs still have reviews.
 
-[Discussions](src/client/discussion.ts) computes what a collaborator sees of a discussion with `discussionThread`: cleared messages left out, replies nested and counted, each request's agent answer and progress, and which messages `/clear` may clear. The discussion panel only draws it.
+[Discussions](src/client/discussion.ts) computes what a collaborator sees of a discussion with `discussionThread`: cleared messages left out, replies nested and counted, each request's agent answer and progress, and which messages `/clear` may clear. The discussion panel only draws it. `mentionList` is what the [notification bell](src/client/notifications.tsx) lists and counts; which mentions were read, like which messages were cleared, is [host state per participant](src/server/message-marks.ts), never part of the board.
 
 [The agent board view](src/server/agent-board-view.ts) is everything an agent reads of the board: the one-line hint, outline entries, object bodies with capped document sources, paged reads and search. Read-tool argument and continuation checks live in [agent read arguments](src/server/agent-read-arguments.ts). The agent tool router and the mention context both read through the view, and a missing document source is marked `missingSource` on the body.
 

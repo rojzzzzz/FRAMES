@@ -118,6 +118,17 @@ export function discussionThread(board: Board, objectId: string | null, { cleare
     running: messages.some(message => runs(progress.get(message.id))),
   };
 }
+/** A message someone else wrote that mentions the collaborator, where it was written and whether they have yet to open it. */
+export type Mention = { message: Message; objectId: string | null; unread: boolean };
+/** The collaborator's mentions from every discussion, newest first. */
+export function mentionList(board: Board, me: string, { cleared, read }: { cleared: ReadonlySet<string>; read: ReadonlySet<string> }): Mention[] {
+  const hidden = hiddenMessages(board, cleared);
+  return board.discussions.flatMap(d => d.messages
+    .filter(m => m.authorId !== me && m.authorId !== PENDING_AUTHOR && m.mentions.includes(me) && !hidden.has(m.id))
+    .map(message => ({ message, objectId: d.origin.objectId, unread: !read.has(message.id) })))
+    .sort((a, b) => b.message.createdAt.localeCompare(a.message.createdAt));
+}
+
 export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
 
 /** The request that added each object an agent task created, and where it was asked. */

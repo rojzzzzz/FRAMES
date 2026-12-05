@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { BoardError, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain/board.ts';
 import { maxAppStorageBytes } from '../domain/html-app.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
-import { addCleared, readCleared } from './cleared-messages.ts';
+import { addMarks, readMarks } from './message-marks.ts';
 import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
@@ -32,6 +32,11 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const attachment = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 const BROWSER_COOKIE = 'frames_browser';
 const MAX_HEADER_BYTES = 256 * 1024;
+/** The messages each browser marks for itself: those it cleared from view and the mentions it read. */
+const MESSAGE_MARKS = {
+  '/api/cleared': { mark: 'cleared-messages', tooMany: 'Too many messages to clear at once.', unreadable: 'List the messages to clear.' },
+  '/api/read-mentions': { mark: 'read-mentions', tooMany: 'Too many mentions to mark as read at once.', unreadable: 'List the mentions you read.' },
+} as const;
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Whether an `Authorization` header carries the agent secret. Without a secret, no agent call is accepted. */
 function authorizedAgent(header: string | undefined, secret: string | undefined) {
@@ -112,19 +117,20 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
       if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId, host });
-      if (url.pathname === '/api/cleared' && request.method === 'GET') {
-        return reply(200, participantId ? await readCleared({ project: store.project, boardId: store.boardId, participantId }) : []);
+      const marks = Object.hasOwn(MESSAGE_MARKS, url.pathname) ? MESSAGE_MARKS[url.pathname as keyof typeof MESSAGE_MARKS] : undefined;
+      if (marks && request.method === 'GET') {
+        return reply(200, participantId ? await readMarks({ project: store.project, boardId: store.boardId, participantId, mark: marks.mark }) : []);
       }
-      if (url.pathname === '/api/cleared' && request.method === 'POST') {
+      if (marks && request.method === 'POST') {
         if (!participantId || request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
         const body = await readRequestBody(request, 4_000_000);
-        if (!body) return reply(413, { error: 'Too many messages to clear at once.' });
+        if (!body) return reply(413, { error: marks.tooMany });
         let ids: unknown;
         try { ids = JSON.parse(body.toString('utf8')); } catch { ids = undefined; }
-        if (!Array.isArray(ids)) return reply(400, { error: 'List the messages to clear.' });
+        if (!Array.isArray(ids)) return reply(400, { error: marks.unreadable });
         // Only messages on the board are kept, so the file never grows past the discussions.
         const messages = new Set(store.read().discussions.flatMap(d => d.messages.map(m => m.id)));
-        return reply(200, await addCleared({ project: store.project, boardId: store.boardId, participantId }, ids.filter(id => messages.has(id))));
+        return reply(200, await addMarks({ project: store.project, boardId: store.boardId, participantId, mark: marks.mark }, ids.filter(id => messages.has(id))));
       }
       if (url.pathname === '/api/board' && request.method === 'GET') {
         if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {

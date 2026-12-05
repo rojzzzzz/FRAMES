@@ -1,0 +1,31 @@
+import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { createBoardServer } from '../src/server/http';
+import { ProjectStore } from '../src/server/store';
+
+/** A board host in this process, with browsers that can join it. */
+export async function host(folder: string) {
+  const client = join(folder, 'client');
+  await mkdir(client, { recursive: true });
+  await writeFile(join(client, 'index.html'), '<!doctype html><title>FRAMES</title>');
+  const store = await ProjectStore.open(folder);
+  const server = createBoardServer(store, 'test-host', client);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const stop = async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; };
+  /** A browser that has opened the board, keeping its cookie across restarts. */
+  const join_ = async (cookie?: string) => {
+    cookie ??= (await fetch(origin + '/')).headers.get('set-cookie')!.split(';')[0];
+    const headers = { Cookie: cookie, Origin: origin, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
+    return {
+      cookie,
+      get: async (path: string) => (await fetch(origin + path, { headers })).json(),
+      post: (path: string, body: unknown, extra: Record<string, string> = {}) => fetch(origin + path, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) }),
+      postText: (path: string, text: string) => fetch(origin + path, { method: 'POST', headers, body: text }),
+    };
+  };
+  return { join: join_, stop };
+}

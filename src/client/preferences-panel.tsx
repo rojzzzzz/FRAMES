@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Icon } from './icon';
+import { usePopover } from './popover';
 import { setPreference, usePreferences } from './preferences';
 import { keyCap, openShortcuts, SHORTCUTS } from './shortcuts';
 
@@ -16,31 +17,13 @@ function Segmented<T extends string>({ label, options, value, disabled, onChange
 
 /** The Preferences button for the top bar and the panel it opens below the bar. */
 export function usePreferencesMenu() {
-  const [open, setOpen] = useState(false), id = useId();
-  const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  const menu = usePopover();
   const prefs = usePreferences();
-  useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
-    const outside = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault(); e.stopPropagation();
-      setOpen(false); button.current?.focus();
-    };
-    document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('keydown', escape, true);
-    return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', escape, true); };
-  }, [open]);
-  const trigger = <button ref={button} type="button" className="bar-button bar-menu" aria-label="Preferences" aria-expanded={open} aria-controls={id}
-    onClick={() => setOpen(value => !value)}><Icon name="sliders"/><Icon name="chevron"/></button>;
+  const trigger = <button {...menu.trigger} className="bar-button bar-menu" aria-label="Preferences"><Icon name="sliders"/><Icon name="chevron"/></button>;
   const listKey = SHORTCUTS.shortcuts.keys[0];
   // Focus goes back to Preferences first, so closing the list returns there rather than to a hidden row.
-  const showShortcuts = () => { setOpen(false); button.current?.focus(); openShortcuts(); };
-  const popover = <div ref={panel} id={id} className="preferences" role="dialog" aria-label="Preferences" hidden={!open}>
+  const showShortcuts = () => { menu.close(); menu.button.current?.focus(); openShortcuts(); };
+  const popover = <div {...menu.panel} className="bar-popover preferences" aria-label="Preferences">
     <Row label="Theme"><Segmented label="Theme" value={prefs.theme} onChange={value => setPreference('theme', value)} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
     <Row label="Mouse wheel"><Segmented label="Mouse wheel" value={prefs.wheel} options={[['zoom', 'Zoom'], ['pan', 'Pan']]} onChange={value => setPreference('wheel', value)}/></Row>
