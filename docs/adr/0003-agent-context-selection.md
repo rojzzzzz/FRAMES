@@ -33,10 +33,18 @@ FRAMES sends the minimum with a mention. The agent fetches everything else when 
 | Request | Stable request ID, request text, requesting participant, addressed agent |
 | Origin | Full content of the object the mention is attached to |
 | Selection | Full content of the selected objects, within the selection budget |
-| Attachments | Full content of board objects or board artifacts a collaborator explicitly attached, including Markdown source |
+| Attachments | Selected board documents and images, including Markdown or HTML source, within the attachment limits |
 | Board hint | One line: board revision, object count and section names, capped (for example `rev 418 · 112 objects · 6 sections: Roadmap, Risks, … +2 more`) |
 
 If the selection is over the budget, the remaining selected objects are sent as outline entries (ID, type, title). The payload says the selection was truncated. The budget is a documented constant, set and measured in F16.
+
+### Attaching files to a mention (AG-17, 2026-12-04)
+
+Selection is the attach action. Select board documents or images, choose **Discuss** on one of the selected objects, then send a message mentioning an agent. Discuss captures the chosen objects: the object under the pointer is the origin and the others accompany each message sent from that view. Changing the canvas selection does not change that captured set or a saved request. Opening a discussion another way sends no selection. There is no separate attach button or attachment list to manage in the composer.
+
+Selected documents and images enter `attachments`; other selected objects enter `selection`. The discussion's origin enters `origin` and is not duplicated in either list. Unselected files are not attached. Existing attachment count, source and total payload limits still apply; omitted entries remain discoverable by ID.
+
+This keeps one way to choose board context for a mention. A separate attach action would create two sets of chosen objects and require people, adapters and agents to distinguish them without adding a capability needed here. Files must already be board documents or images; this decision does not add a host-file picker or change the agent's native file permissions.
 
 ### Available on request through the board tool contract (F10)
 
@@ -63,7 +71,7 @@ All results are size-capped and paged. Reads include the revision so later edits
 
 1. **Self-contained request:** Mention an agent on one sticky note. The payload contains that note, the request and the board hint, and no other object bodies.
 2. **Following related work:** Mention an agent on a shape that has a connector to a note outside the selection. The agent finds the note through the outline or search tools and reads it. The payload itself did not contain the note.
-3. **Explicit attachment:** Attach a Markdown artifact to a mention. Its source is in the payload.
+3. **Selection as attachment:** Select a Markdown document on the board and send a mention. Its source is in `attachments`; unselected documents are absent. A selected document that is also the discussion origin appears only in `origin`.
 4. **Repeated mentions:** Send several mentions to the same agent session. No payload contains a full outline or a whole board. Each payload is the origin, the selection, the attachments and the hint.
 5. **Oversized selection:** Select more than the budget allows. Bodies fit within the budget, the rest are listed as outline entries, and the truncation is flagged. The agent can read the rest by ID.
 6. **Hint cap:** On a board with many sections, the hint stays within its cap and reports how many sections were left out.
