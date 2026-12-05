@@ -1,14 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
-import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type ThreadMessage } from './discussion';
+import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
 export type OriginName = (type: string, object?: BoardObject) => string;
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+/** Message text with each mention highlighted. */
+export function MessageText({ parts }: { parts: MessagePart[] }) {
+  return parts.map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text);
+}
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
@@ -106,7 +110,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
       tabIndex={-1}>
       <header><ParticipantIcon actor={board.participants[message.authorId === PENDING_AUTHOR ? me : message.authorId]}/><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
       {answered && quote(answered)}
-      <p>{messageParts(message, board).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
+      <p><MessageText parts={messageParts(message, board)}/></p>
       {reactions(message)}
       {agent && <div className="discussion-task">
         <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>

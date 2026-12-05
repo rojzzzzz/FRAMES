@@ -15,10 +15,9 @@ test('the board reaches the top edge under the islands, which show a save only w
     await expect(bar.getByRole('heading', { level: 1 })).toHaveText((await board(page, host.url)).title);
     for (const name of ['Save', 'Discussions']) await expect(bar.getByRole('button', { name, exact: true })).toHaveCount(0);
     await expect(bar.getByRole('status')).toHaveText('');
-    for (const name of ['Share', 'Notifications']) {
-      await expect(bar.getByRole('button', { name, exact: true })).toBeDisabled();
-      await expect(bar.getByRole('button', { name, exact: true })).toHaveAttribute('aria-disabled', 'true');
-    }
+    await expect(bar.getByRole('button', { name: 'Share', exact: true })).toBeDisabled();
+    await expect(bar.getByRole('button', { name: 'Share', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(bar.getByRole('button', { name: 'Notifications', exact: true })).toBeEnabled();
 
     let fail = true;
     await page.route('**/api/commands', async route => { if (fail) { fail = false; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Disk unavailable.' }) }); } else await route.continue(); });

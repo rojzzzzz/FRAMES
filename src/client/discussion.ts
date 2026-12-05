@@ -118,6 +118,30 @@ export function discussionThread(board: Board, objectId: string | null, { cleare
     running: messages.some(message => runs(progress.get(message.id))),
   };
 }
+/** Whether someone else wrote this saved message and mentions the collaborator in it. */
+export const mentionsMe = (message: Message, me: string) => message.authorId !== me && message.authorId !== PENDING_AUTHOR && message.mentions.includes(me);
+/** A message that mentions the collaborator, where it was written and whether they have yet to open it. */
+export type MentionedMessage = { message: Message; objectId: string | null; unread: boolean };
+/** The messages that mention the collaborator in every discussion, newest first. */
+export function mentionList(board: Board, me: string, { cleared, read }: { cleared: ReadonlySet<string>; read: ReadonlySet<string> }): MentionedMessage[] {
+  const hidden = hiddenMessages(board, cleared);
+  return board.discussions.flatMap(d => d.messages
+    .filter(m => mentionsMe(m, me) && !hidden.has(m.id))
+    .map(message => ({ message, objectId: d.origin.objectId, unread: !read.has(message.id) })))
+    .sort((a, b) => b.message.createdAt.localeCompare(a.message.createdAt));
+}
+
+/** An excerpt starts at the beginning unless more than this comes before the mention; then it keeps only the lead. */
+const EXCERPT_REACH = 60, EXCERPT_LEAD = 40;
+/** A mentioning message from just before the collaborator's mention, so a short excerpt always shows it. */
+export function mentionExcerpt(message: Message, me: string, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {
+  const parts = messageParts(message, board), at = parts.findIndex(part => part.mention === me);
+  const before = parts.slice(0, Math.max(at, 0)).map(part => part.text).join('');
+  if (before.length <= EXCERPT_REACH) return parts;
+  const lead = before.slice(-EXCERPT_LEAD);
+  return [{ text: '…' + lead.slice(lead.indexOf(' ')) }, ...parts.slice(at)];
+}
+
 export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
 
 /** The request that added each object an agent task created, and where it was asked. */

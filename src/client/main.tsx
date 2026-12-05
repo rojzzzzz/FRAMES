@@ -2,7 +2,7 @@ import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
-import { useEffect, useLayoutEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
 import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
@@ -22,7 +22,9 @@ import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type Strok
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
-import { useCleared } from './cleared';
+import { mentionList, type MentionedMessage } from './discussion';
+import { useMessageMarks } from './message-marks';
+import { useNotificationsMenu } from './notifications';
 import { JoinMenu } from './join-menu';
 import { ParticipantIcon } from './participant-icon';
 import { usePreferencesMenu } from './preferences-panel';
@@ -53,10 +55,12 @@ function Brand() {
 }
 
 type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number]; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
-function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCleared: string[] }) {
+function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: string; savedCleared: string[]; savedRead: string[] }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
-  const [cleared, clearMessages] = useCleared(board.id, savedCleared);
+  const [cleared, clearMessages] = useMessageMarks('/api/cleared', board.id, savedCleared);
+  const [read, markRead] = useMessageMarks('/api/read-mentions', board.id, savedRead);
+  const mentions = useMemo(() => mentionList(board, me, { cleared, read }), [board, me, cleared, read]);
   const { wheel } = usePreferences(), preferencesMenu = usePreferencesMenu();
   // The board as it loaded and as it last changed, so only mentions that arrive afterwards chime.
   const heard = useRef<Board | null>(null);
@@ -94,6 +98,14 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
+  /** Brings an object into view and selects it. */
+  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
+  const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });
+  function openMention({ message, objectId }: MentionedMessage) {
+    openDiscussion(objectId, message.id);
+    if (objectId !== null && board.objects.some(o => o.id === objectId)) { setBoardMode('select'); reveal(objectId); }
+    markRead([message.id]).catch(() => setNotice('That mention could not be marked as read.'));
+  }
   function setBoardMode(next: BoardMode) {
     setMode(next);
     if (next !== 'select') {
@@ -183,7 +195,8 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
     };
     const removeSelection = (e: KeyboardEvent) => {
-      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog') || boardPointers.current.size) return;
+      // A key pressed while in a dialog or reading a discussion is not about the board's selection.
+      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog, .discussion-panel') || boardPointers.current.size) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);
@@ -388,10 +401,11 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{!connected ? 'Disconnected' : saveStatus === 'error' ? 'Not saved' : ''}</span>
         {connected && saveStatus === 'error' && !state.conflict && <button className="bar-retry" onClick={() => void editor.save()}>Retry</button>}
         <ShareButton onError={setNotice}/>
-        <button className="bar-button" aria-label="Notifications" disabled aria-disabled="true"><Icon name="bell"/></button>
+        {notifications.trigger}
         {preferencesMenu.trigger}
         {myself && <button className="bar-me" aria-label={`${myself.name}: edit name and icon`} title={myself.name} onClick={() => setEditingMe(true)}><ParticipantIcon actor={myself}/></button>}
       </div>
+      {notifications.list}
       {preferencesMenu.popover}
     </header>
     <main className="board-stage">
@@ -473,7 +487,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
-        onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); }}/>}
+        onReveal={reveal}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell, menu.target.origin) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
@@ -493,7 +507,8 @@ Promise.all([
   fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
-]).then(([board, me, cleared]) => root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared}/>))
+  fetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
+]).then(([board, me, cleared, read]) => root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared} savedRead={read}/>))
   .catch(error => root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {
