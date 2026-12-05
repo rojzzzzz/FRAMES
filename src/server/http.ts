@@ -53,6 +53,9 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       const remote = Boolean(sharing.publicOrigin && request.headers.host === new URL(sharing.publicOrigin).host);
       const origin = remote ? sharing.publicOrigin! : localOrigin;
       if (!remote && `http://${request.headers.host}` !== localOrigin) return reply(403, { error: 'Use the FRAMES address shown in your terminal.' });
+      // The host opens the local address. Share-link guests arrive through the Funnel proxy, which always adds forwarding headers,
+      // so a guest who rewrites Host to the local address is still a guest.
+      const host = !remote && request.headers['x-forwarded-for'] === undefined && request.headers.forwarded === undefined;
       const url = URL.parse(request.url ?? '/', origin);
       if (!url) return reply(404, { error: 'Not found.' });
       const token = request.headers.cookie?.split(';').map(cookie => cookie.trim())
@@ -90,9 +93,14 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         }
         return reply(200, tasks.progress(url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? ''));
       }
+      if (url.pathname === '/api/agent-settings') {
+        if (!host) return reply(403, { error: 'Only the host can manage agents.' });
+        if (request.method !== 'GET') return reply(405, { error: 'Agent settings cannot be changed yet.' });
+        return reply(200, { agents: (adapter?.agents ?? []).map(name => ({ name })) });
+      }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
-      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId });
+      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId, host });
       if (url.pathname === '/api/cleared' && request.method === 'GET') {
         return reply(200, participantId ? await readCleared({ project: store.project, boardId: store.boardId, participantId }) : []);
       }
