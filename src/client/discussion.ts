@@ -1,5 +1,5 @@
 import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
-import { agentTasks } from '../domain/agent-task';
+import { agentTasks, type AgentTaskProgress } from '../domain/agent-task';
 import { pendingReviews } from './agent-conflicts';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
@@ -58,6 +58,66 @@ export const messagesOf = (board: Board, objectId: string | null): Message[] => 
   .map((message, index) => ({ message, index }))
   .sort((a, b) => Number(a.message.authorId === PENDING_AUTHOR) - Number(b.message.authorId === PENDING_AUTHOR) || a.message.createdAt.localeCompare(b.message.createdAt) || a.index - b.index)
   .map(({ message }) => message);
+
+/** A message in view, the replies nested under it and, for a request, the agent working on it. */
+export type ThreadMessage = {
+  message: Message;
+  /** The message it replies to, even when that was cleared. */
+  quotes?: Message;
+  /** Replies to it, oldest first. An agent's answer is not among them: it sits under `agent`. */
+  replies: ThreadMessage[];
+  /** Every reply in its branch, including replies to the answers given there. */
+  count: number;
+  /** The agent that answered, is answering, or proposed a change for this request. */
+  agent?: { name: string; answer?: ThreadMessage; progress?: AgentTaskProgress; proposer?: string };
+};
+export type DiscussionThread = {
+  roots: ThreadMessage[];
+  /** The messages in view, in the order they were written. */
+  messages: Message[];
+  /** The messages in view that `/clear` may clear: all but running requests, so their outcome is not lost. */
+  clearable: string[];
+  /** Whether a request in view is queued or running, which keeps its discussion from being deleted. */
+  running: boolean;
+};
+const runs = (progress?: AgentTaskProgress) => progress?.status === 'queued' || progress?.status === 'active';
+
+/**
+ * An object's or the board's discussion as one collaborator sees it: their cleared messages left out
+ * (see `hiddenMessages`), replies nested and counted, and each request with its agent's answer and progress.
+ */
+export function discussionThread(board: Board, objectId: string | null, { cleared, progress, requestId }: {
+  cleared: ReadonlySet<string>; progress: ReadonlyMap<string, AgentTaskProgress>; requestId?: string;
+}): DiscussionThread {
+  const hidden = hiddenMessages(board, cleared, requestId), written = messagesOf(board, objectId);
+  const messages = written.filter(message => !hidden.has(message.id)), inView = new Set(messages.map(message => message.id));
+  const byId = new Map(written.map(message => [message.id, message])), tasks = agentTasks(board);
+  const answers = new Map<string, Message>();
+  for (const [request, task] of tasks) if (task.result && inView.has(request) && inView.has(task.result.id)) answers.set(request, task.result);
+  const answerIds = new Set([...answers.values()].map(message => message.id));
+  const children = new Map<string, Message[]>();
+  for (const message of messages) {
+    if (!message.replyTo || !inView.has(message.replyTo) || answerIds.has(message.id)) continue;
+    children.set(message.replyTo, [...children.get(message.replyTo) ?? [], message]);
+  }
+  const name = (id: string) => board.participants[id]?.name ?? 'Someone';
+  function node(message: Message): ThreadMessage {
+    const replies = (children.get(message.id) ?? []).map(node);
+    const count = replies.reduce((total, reply) => total + 1 + reply.count + (reply.agent?.answer?.count ?? 0), 0);
+    const thread: ThreadMessage = { message, quotes: message.replyTo ? byId.get(message.replyTo) : undefined, replies, count };
+    if (answerIds.has(message.id)) return thread;
+    const answer = answers.get(message.id), running = progress.get(message.id), proposer = tasks.get(message.id)?.proposer;
+    const agent = answer ? name(answer.authorId) : running?.agentName ?? (proposer && name(proposer));
+    if (agent) thread.agent = { name: agent, ...answer && { answer: node(answer) }, ...running && { progress: running }, ...proposer && { proposer } };
+    return thread;
+  }
+  return {
+    roots: messages.filter(message => !answerIds.has(message.id) && (!message.replyTo || !inView.has(message.replyTo))).map(node),
+    messages,
+    clearable: messages.filter(message => !runs(progress.get(message.id))).map(message => message.id),
+    running: messages.some(message => runs(progress.get(message.id))),
+  };
+}
 export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
 
 /** The request that added each object an agent task created, and where it was asked. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
-import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task';
-import { discussionsOf, hiddenMessages, messageCount, messageParts, messagesOf, originRemoval } from './discussion';
+import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
+import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type ThreadMessage } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
@@ -56,31 +56,18 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
 }) {
-  const hidden = hiddenMessages(board, cleared, requestId);
-  const discussions = discussionsOf(board, objectId), written = messagesOf(board, objectId), messages = written.filter(message => !hidden.has(message.id));
-  const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
   const progress = useAgentProgress(board.id, objectId);
+  const { roots, messages, clearable, running } = discussionThread(board, objectId, { cleared, progress, requestId });
+  const discussions = discussionsOf(board, objectId);
+  const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState<string>();
-  const messagesById = new Map(messages.map(message => [message.id, message]));
-  // A new reply still quotes what it answers, even when that was cleared.
-  const quotable = new Map(written.map(message => [message.id, message]));
   const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
-  const archived = discussions.find(d => d.archived)?.archived, running = messages.some(m => ['queued', 'active'].includes(progress.get(m.id)?.status ?? ''));
-  const tasks = agentTasks(board);
-  const results = new Map([...tasks].flatMap(([requestId, task]) =>
-    task.result && messagesById.has(requestId) && messagesById.has(task.result.id) ? [[requestId, task.result] as const] : []));
-  const resultIds = new Set([...results.values()].map(message => message.id));
+  const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
-  const replyTarget = replyId ? messagesById.get(replyId) : undefined;
+  const replyTarget = replyId ? messages.find(message => message.id === replyId) : undefined;
   function selectReply(id?: string) {
     setReplyId(id);
     field.current?.focus();
-  }
-  const children = new Map<string, Message[]>();
-  for (const message of messages) {
-    if (!message.replyTo || !messagesById.has(message.replyTo) || resultIds.has(message.id)) continue;
-    const branch = children.get(message.replyTo) ?? [];
-    branch.push(message); children.set(message.replyTo, branch);
   }
   function jumpTo(id: string) {
     const target = list.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
@@ -104,21 +91,15 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   useEffect(() => {
     if (requestId) jumpTo(requestId);
   }, [requestId, revealKey]);
-  function renderBranch(id: string): ReactNode {
-    const replies = children.get(id);
-    if (!replies?.length) return null;
-    const count = (parent: string): number => (children.get(parent) ?? []).reduce((total, reply) => total + 1 + count(reply.id) + (results.has(reply.id) ? count(results.get(reply.id)!.id) : 0), 0);
-    const total = count(id);
+  function renderBranch({ replies, count }: ThreadMessage): ReactNode {
+    if (!replies.length) return null;
     return <details className="discussion-branch" open>
-      <summary onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }}>{total} {total === 1 ? 'reply' : 'replies'}</summary>
+      <summary onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }}>{count} {count === 1 ? 'reply' : 'replies'}</summary>
       <ol>{replies.map(renderMessage)}</ol>
     </details>;
   }
-  function renderMessage(message: Message): ReactNode {
-    const task = progress.get(message.id), result = results.get(message.id);
-    const proposer = tasks.get(message.id)?.proposer;
-    const agent = result ? who(result.authorId) : task?.agentName ?? (proposer && who(proposer));
-    const answered = message.replyTo ? quotable.get(message.replyTo) : undefined;
+  function renderMessage(thread: ThreadMessage): ReactNode {
+    const { message, quotes: answered } = thread, task = thread.agent?.progress, result = thread.agent?.answer?.message, agent = thread.agent?.name;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
       tabIndex={-1}>
       <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
@@ -131,10 +112,10 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
           {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
           {result && reactions(result)}
         </section>
-        {result && renderBranch(result.id)}
+        {thread.agent?.answer && renderBranch(thread.agent.answer)}
         <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
       </div>}
-    </article>{renderBranch(message.id)}</li>;
+    </article>{renderBranch(thread)}</li>;
   }
   return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => {
     if (e.key !== 'Escape') return;
@@ -157,16 +138,12 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
-      {messages.filter(message => !resultIds.has(message.id) && (!message.replyTo || !messagesById.has(message.replyTo))).map(renderMessage)}
+      {roots.map(renderMessage)}
     </ol>
     <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}
-      onClear={() => {
-        // A running request stays, so its outcome is not lost.
-        const ids = messages.filter(m => !['queued', 'active'].includes(progress.get(m.id)?.status ?? '')).map(m => m.id);
-        if (ids.length) setClearing(ids);
-      }}/>
+      onClear={() => { if (clearable.length) setClearing(clearable); }}/>
     {deleting && <Confirm question={`Delete ${title} discussion for everyone?`} action="Delete" onConfirm={async () => onDelete()} onClose={() => setDeleting(false)}/>}
     {clearing && <Confirm question={`Clear ${title} for you?`} action="Clear" onConfirm={async () => { await onClear(clearing); setReplyId(undefined); }}
       onClose={() => {

@@ -10,6 +10,8 @@ The client entry point composes [object rendering](src/client/canvas-object.tsx)
 
 [Agent reviews](src/domain/agent-review.ts) owns review keys, comparison views, navigation destinations and keep/apply/restore requests. The editor sends its requests and the board authority validates through the same module. The agent task module supplies saved request/discussion associations; agent changes with arbitrary task IDs still have reviews.
 
+[Discussions](src/client/discussion.ts) computes what a collaborator sees of a discussion with `discussionThread`: cleared messages left out, replies nested and counted, each request's agent answer and progress, and which messages `/clear` may clear. The discussion panel only draws it.
+
 [Agent mentions](src/domain/agent-mentions.ts) reads the mentions a saved change created from its history entry. [Agent sessions](src/server/agent-sessions.ts) start each one through the typed `start`; the HTTP `dispatch` only validates its input and calls it.
 
 The code under [proofs/canvas](proofs/canvas/README.md) remains a disposable feasibility proof. Accepted FN-01 demonstrated rendering/fidelity, and accepted FN-02 demonstrated convergence, field-revision conflicts and selective compensating task undo. [The production decision](docs/adr/0002-production-board-and-startup.md) carries those findings into F04 / FN-03. Subsequent features extend the same semantic board and authority rather than persisting canvas-library state.

@@ -25,6 +25,7 @@ async function host(folder: string) {
       cookie,
       get: async (path: string) => (await fetch(origin + path, { headers })).json(),
       post: (path: string, body: unknown, extra: Record<string, string> = {}) => fetch(origin + path, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) }),
+      postText: (path: string, text: string) => fetch(origin + path, { method: 'POST', headers, body: text }),
     };
   };
   return { join: join_, stop };
@@ -66,6 +67,9 @@ it('refuses a clear that does not come from this board in a browser that has ope
     expect((await me.post('/api/cleared', ['m1'], { 'X-Frames-Board': 'another' })).status).toBe(403);
     expect((await me.post('/api/cleared', ['m1'], { Cookie: '' })).status).toBe(403);
     expect((await me.post('/api/cleared', { ids: 'm1' })).status).toBe(400);
+    const unreadable = await me.postText('/api/cleared', '["m1"');
+    expect(unreadable.status).toBe(400);
+    expect(await unreadable.json()).toEqual({ error: 'List the messages to clear.' });
     expect(await me.get('/api/cleared')).toEqual([]);
   } finally {
     await running.stop();
