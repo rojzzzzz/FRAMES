@@ -328,7 +328,7 @@ input, textarea { caret-color: currentColor; }
   .save-error { flex-wrap: wrap; inset-inline: 10px; }
 }
 @media (max-width: 720px) {
-  .board-title, .island-divider, .wordmark span { display: none; }
+  .board-title, .island-divider, .wordmark span, .bar-share span:not(.share-copied) { display: none; }
   .island:first-child { padding-inline-start: 8px; }
   .island { gap: 4px; padding-inline: 6px; }
   .bar-share { min-width: 40px; padding: 0 10px; }
