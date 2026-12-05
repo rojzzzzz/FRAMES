@@ -100,7 +100,8 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (!participantId || request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId) return reply(403, { error: 'Changes must come from this board.' });
         const body = await readRequestBody(request, 4_000_000);
         if (!body) return reply(413, { error: 'Too many messages to clear at once.' });
-        const ids: unknown = JSON.parse(body.toString('utf8'));
+        let ids: unknown;
+        try { ids = JSON.parse(body.toString('utf8')); } catch { ids = undefined; }
         if (!Array.isArray(ids)) return reply(400, { error: 'List the messages to clear.' });
         // Only messages on the board are kept, so the file never grows past the discussions.
         const messages = new Set(store.read().discussions.flatMap(d => d.messages.map(m => m.id)));

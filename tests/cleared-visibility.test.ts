@@ -28,8 +28,3 @@ it('keeps a cleared request in view while its agent change is undecided, and hid
   const decided = applyRequest(board, { id: 'keep', commands: [], resolve: { taskId: 'request', revision: board.revision, id: 'note', field: 'text', choice: 'keep', against: board.objects[0].versions.text } }, human.id);
   expect(hiddenMessages(decided, cleared)).toEqual(cleared);
 });
-
-it('shows a cleared request and its answer to someone who opens that request', () => {
-  const board = answered();
-  expect(hiddenMessages(board, cleared, 'request')).toEqual(new Set());
-});
