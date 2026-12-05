@@ -79,6 +79,8 @@ rounded:
   section: "4px"
   control: "6px"
   toolbar: "12px"
+  board-rail: "16px"
+  board-rail-control: "9px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -105,7 +107,7 @@ Read this guide when designing FRAMES UI or branded assets. For UI work, Use [th
 ## Colors
 
 - Use `canvas`, `surface`, `ink`, and `muted` from the active theme. Use `divider` for quiet separators, `boundary` for meaningful outlines and connectors, and `grid` for the board grid.
-- Use brand mint with brand ink for the primary action and the active toolbar tool. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
+- Use brand mint with brand ink for the primary action. Use a mint icon on a muted green fill for the active board tool. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
 - Use themed `focus` for keyboard focus and board selection. Use `focus-dark` for focus on the toolbar in either theme.
 - Use the themed note fills with the theme's `ink`. Use `success`, `warning`, and `danger` as status text and icon colors over their paired status surfaces. Keep the text label visible, such as **Saved**, **Unsaved**, or **Disconnected**.
 
@@ -130,7 +132,7 @@ For brand graphics, use the [horizontal logo](docs/brand/frames-logo.png) on whi
 ## Components
 
 - **Board.** Use the themed canvas, a subtle grid, labeled sections, and flat note fills. Keep connectors legible where they cross section and canvas surfaces.
-- **Toolbar.** Use the themed toolbar fill with `on-toolbar` icons. Keep icon strokes consistent and retain the icon in the mint active state.
+- **Toolbar.** Use a low-profile rail with rounded edges and consistent icon strokes. Separate Discussion with a single subtle vertical rule. Use the active tool treatment for open tool pickers.
 - **Controls.** Keep default, hover, pressed, and keyboard-focus states visible. Use 120–160 ms transitions for feedback and honor `prefers-reduced-motion`.
 
 ## Do's and Don'ts

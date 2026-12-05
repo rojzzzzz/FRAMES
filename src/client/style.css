@@ -41,11 +41,13 @@ input, textarea { caret-color: currentColor; }
   --shell-inset: 20px;
   --dock-offset: 18px;
   --tool-height: 44px;
+  --board-tool-height: 40px;
+  --board-dock-row: calc(var(--board-tool-height) + 2px + var(--dock-gap));
   --dock-padding: 4px;
   --dock-height: calc(var(--tool-height) + 2 * var(--dock-padding) + 2px);
   --dock-gap: 8px;
   --dock-row: calc(var(--dock-height) + var(--dock-gap));
-  --above-tool-dock: calc(var(--dock-offset) + var(--dock-row));
+  --above-tool-dock: calc(var(--dock-offset) + var(--board-dock-row));
   --above-docks: var(--above-tool-dock);
   --tool-size: clamp(24px, calc((100vw - 44px) / 10), 44px);
   display: flex;
@@ -119,34 +121,46 @@ input, textarea { caret-color: currentColor; }
   box-shadow: var(--shadow-dock);
 }
 .edit-actions { inset-inline-start: var(--shell-inset); }
-.board-tools { left: 50%; transform: translateX(-50%); }
+.board-tools {
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 7px;
+  border-color: #3b3e48;
+  border-radius: 16px;
+  background: light-dark(#16171a, #202229);
+  box-shadow: none;
+}
 .board-tools [data-board-tool], .edit-actions button {
   background: transparent;
   border-color: transparent;
   padding: 0;
   border-radius: var(--radius-control);
 }
-.board-tools [data-board-tool] { width: var(--tool-size); height: var(--tool-height); }
+.board-tools [data-board-tool] {
+  width: var(--tool-size);
+  height: var(--board-tool-height);
+  border-radius: 9px;
+}
 .edit-actions button { width: 36px; height: var(--tool-height); }
 .board-tools [data-board-tool]:hover, .edit-actions button:hover:where(:not(:disabled)) { background: var(--toolbar-hover); }
 .board-tools [data-board-tool]:focus-visible, .edit-actions button:focus-visible { outline-color: var(--focus-on-toolbar); outline-offset: -2px; }
 .board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]) {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: #293a33;
+  color: var(--accent);
 }
-.board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]):focus-visible { outline-color: var(--on-accent); }
-.board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]):hover { background: var(--accent-hover); }
-.board-tools [data-board-tool="hand"], .board-tools [data-board-tool="file"] {
+.board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]):hover { background: #34483e; }
+.board-tools [data-board-tool]:active { filter: brightness(1.18); }
+.board-tools [data-board-tool="discussion"] {
   position: relative;
-  margin-inline-end: 5px;
+  margin-inline-start: 5px;
 }
-.board-tools :is([data-board-tool="hand"], [data-board-tool="file"])::after {
+.board-tools [data-board-tool="discussion"]::before {
   content: "";
   position: absolute;
-  inset-block: 10px;
-  inset-inline-end: -5px;
+  inset-block: 11px;
+  inset-inline-start: -6px;
   width: 1px;
-  background: var(--toolbar-line);
+  background: color-mix(in srgb, var(--on-toolbar) 16%, transparent);
   pointer-events: none;
 }
 .board-tools .tool-picker { color: var(--ink); }
@@ -273,7 +287,7 @@ input, textarea { caret-color: currentColor; }
 }
 .react-flow__attribution a { color: inherit; }
 @media (max-width: 800px) {
-  .react-flow__controls.bottom { bottom: var(--dock-row); }
+  .react-flow__controls.bottom { bottom: var(--board-dock-row); }
 }
 .react-flow__node:focus-visible { outline: 2px solid var(--focus); }
 @media (max-width: 800px) {
