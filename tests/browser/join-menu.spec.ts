@@ -1,5 +1,6 @@
 // These tests open boards without the shared pre-join fixture, so each new browser meets the join menu.
 import { expect, test, type Page } from '@playwright/test';
+import { launch } from '../../src/server/host';
 import { cleanup, project, startHost } from '../helpers';
 import { node, saved } from './canvas';
 
@@ -7,7 +8,11 @@ const menu = (page: Page) => page.getByRole('dialog', { name: 'Join board' });
 
 test('a new guest joins through the menu with a free name and a chosen icon, and comes back straight in', async ({ browser }) => {
   const folder = await project('Join menu ');
-  const host = await startHost(folder);
+  // The board is shared, with `localhost` standing in for its public Share link.
+  const host = await launch(folder, { noOpen: true, share: true, funnel: async (local, sharing) => {
+    sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
+    return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
+  } });
   // A Share-link guest reaches the host through the Funnel proxy, which adds forwarding headers.
   const first = await browser.newContext(), guest = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
   try {
@@ -20,8 +25,9 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
     const anaIcon = await ana.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; return (await (await fetch('/api/board')).json()).participants[me].icon as string; });
 
     const page = await guest.newPage();
-    await page.goto(host.url);
+    await page.goto(host.publicUrl!);
     await expect(menu(page)).toBeVisible();
+    expect(await page.evaluate(async () => (await (await fetch('/api/me')).json()).host)).toBe(false);
     const join = menu(page).getByRole('button', { name: 'Join board' });
     await expect(join).toBeDisabled();
     const name = menu(page).getByRole('textbox', { name: 'Your name' });
