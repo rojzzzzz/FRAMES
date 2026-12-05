@@ -62,3 +62,34 @@ it('keeps agent settings from a Share-link guest, even one who forges the local 
   }
   expect((await send(url + '/api/agent-settings', { headers: local })).body).toEqual({ agents: [{ name: 'Codex' }] });
 });
+
+it('refuses a save from a Share-link guest who forges the local address, so it is never credited to the host', async () => {
+  const { url, local } = await host();
+  const forged = { ...guest, Host: local.Host, Origin: url, 'Content-Type': 'application/json' };
+  const before = (await send(url + '/api/board', { headers: local })).body;
+
+  const response = await send(url + '/api/commands', { method: 'POST', headers: forged, body: JSON.stringify({ id: 'script', commands: [{ type: 'rename', participantId: before.ownerId, name: 'Impostor' }] }) });
+
+  expect(response.status).toBe(403);
+  expect((await send(url + '/api/board', { headers: local })).body).toEqual(before);
+});
+
+it('keeps agent tools from a Share-link guest who forges the local address, even with the agent secret', async () => {
+  const { url, local } = await host();
+
+  const response = await send(url + '/api/agent/tools', { headers: { ...guest, Host: local.Host, Authorization: 'Bearer secret' } });
+
+  expect(response.status).toBe(403);
+  expect((await send(url + '/api/agent/tools', { headers: { ...local, Authorization: 'Bearer secret' } })).status).toBe(200);
+});
+
+it('refuses forwarded requests when the board is not shared', async () => {
+  const folder = await project();
+  const server = createBoardServer(await ProjectStore.open(folder), 'unshared-test', folder);
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  stop = async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); };
+
+  expect((await send(url + '/api/board', { headers: { Host: new URL(url).host, 'X-Forwarded-For': '203.0.113.7' } })).status).toBe(403);
+  expect((await send(url + '/api/board', { headers: { Host: new URL(url).host } })).status).toBe(200);
+});
