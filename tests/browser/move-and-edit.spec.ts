@@ -7,7 +7,7 @@ import { applyRequest, createBoard, serializeBoard, type Board } from '../../src
 import { cleanup, object, project, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 /** Opening a board fits it to the window; wait until that view stops moving. */
 async function settled(page: Page) {
   const view = () => page.locator('.react-flow__viewport').getAttribute('style');

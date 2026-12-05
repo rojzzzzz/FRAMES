@@ -19,7 +19,6 @@ import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-forma
 import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { useCleared } from './cleared';
-import { NameField } from './name-field';
 import { JoinMenu } from './join-menu';
 import { ParticipantIcon } from './participant-icon';
 import { markdownSource, matchImages, rememberSource } from './document';
@@ -53,7 +52,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   const [cleared, clearMessages] = useCleared(board.id, savedCleared);
   const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null), [editingMe, setEditingMe] = useState(false), myself = board.participants[me];
   const originName = (type: string, o?: BoardObject) => o ? objectName(board, o) : objectTypeName(type);
   const [mode, setMode] = useState<BoardMode>('select');
   const [pen, setPen] = useState<StrokeAppearance>(DEFAULT_STROKE);
@@ -79,7 +78,6 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
   useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
-  const boardDiscussionOpen = discussionView !== null && discussionView !== 'list' && discussionView.objectId === null;
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   function setBoardMode(next: BoardMode) {
@@ -180,6 +178,12 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       else if (edge) { editor.disconnect(edge); selectEdge(null); }
     };
     const keys = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        const { status, connected, conflict } = editor.getSnapshot();
+        if (connected && !conflict && status !== 'saved' && status !== 'saving') void editor.save();
+        return;
+      }
       if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'd' && live.length) {
@@ -360,15 +364,20 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     void flow.current?.fitBounds(bounds(objects), { padding: matchMedia('(max-width: 600px)').matches ? '8%' : '14%', duration: animate ? viewportTransition() : 0 });
   }
   return <EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className="app-shell">
-    <header className="app-header"><Brand/><h1 title={board.title}>{board.title}</h1><div className="save-actions">
-      <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
-      <button className="header-discussions" aria-label="Discussions" aria-pressed={boardDiscussionOpen}
-        onClick={() => boardDiscussionOpen ? setDiscussionView(null) : openDiscussion(null)}><Icon name="discussion"/><span>Discussions</span></button>
-      <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
-      <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
-    </div></header>
+    <header className="top-bar">
+      <div className="island"><Brand/><span className="island-divider"/><h1 className="board-title" title={board.title}>{board.title}</h1></div>
+      <div className="island">
+        <div className="presence"/>
+        <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{!connected ? 'Disconnected' : saveStatus === 'error' ? 'Not saved' : ''}</span>
+        {connected && saveStatus === 'error' && !state.conflict && <button className="bar-retry" onClick={() => void editor.save()}>Retry</button>}
+        <button className="bar-share" aria-label="Share" disabled aria-disabled="true"><Icon name="link"/><span>Share</span></button>
+        <button className="bar-button" aria-label="Notifications" disabled aria-disabled="true"><Icon name="bell"/></button>
+        <button className="bar-button bar-menu" aria-label="Preferences" disabled aria-disabled="true"><Icon name="sliders"/><Icon name="chevron"/></button>
+        {myself && <button className="bar-me" aria-label={`${myself.name}: edit name and icon`} title={myself.name} onClick={() => setEditingMe(true)}><ParticipantIcon actor={myself}/></button>}
+      </div>
+    </header>
     <main className="board-stage">
-    {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
+    {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span>{state.conflict && <button onClick={() => location.reload()}>Reload saved board</button>}</div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
     <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => {
       if (e.target instanceof Element && drawingSurface.current?.contains(e.target)) boardPointers.current.add(e.pointerId);
@@ -452,17 +461,21 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main>{!board.participants[me] && <JoinMenu board={board} me={me} onJoin={(name, icon) => void editor.join(me, name, icon)}/>}</div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
+  </main>{!myself && <JoinMenu board={board} me={me} onJoin={(name, icon) => void editor.join(me, name, icon)}/>}
+    {myself && editingMe && <JoinMenu board={board} me={me} onCancel={() => setEditingMe(false)} onJoin={(name, icon) => {
+      setEditingMe(false);
+      if (name !== myself.name || icon !== myself.icon) void editor.join(me, name, icon);
+    }}/>}</div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
-root.render(<div className="app-shell"><header className="app-header"><Brand/></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
+root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
   fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
 ]).then(([board, me, cleared]) => root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared}/>))
-  .catch(error => root.render(<div className="app-shell"><header className="app-header"><Brand/></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
+  .catch(error => root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {
  const openedAt = useRef(versionOf(object, 'name'));

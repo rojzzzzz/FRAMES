@@ -9,7 +9,7 @@ import { writeTable } from '../../src/client/table';
 import { cleanup, project, repository, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 

@@ -7,7 +7,7 @@ import { readTable } from '../../src/client/table';
 import { cleanup, object, project, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 const at = (x: number, y: number, width = 180, height = 120) => ({ x, y, width, height, rotation: 0 });
 const menu = (page: Page) => page.getByRole('menu');

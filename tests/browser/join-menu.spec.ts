@@ -41,12 +41,12 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
     await join.click();
     await expect(menu(page)).toBeHidden();
     await saved(page);
-    await expect(page.getByRole('button', { name: 'Your name: Luis' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
     const me = await page.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; return (await (await fetch('/api/board')).json()).participants[me]; });
     expect(me).toMatchObject({ name: 'Luis', icon: 'faces/shy' });
 
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Your name: Luis' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
     await expect(menu(page)).toHaveCount(0);
   } finally { await first.close(); await guest.close(); await host.stop(); await cleanup(folder); }
 });

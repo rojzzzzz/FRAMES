@@ -7,18 +7,22 @@ import { ParticipantIcon, iconUrl } from './participant-icon';
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
 const iconLabel = (icon: string) => { const name = icon.split('/')[1]; return name[0].toUpperCase() + name.slice(1); };
 
-/** What a browser new to the board sees first: it enters once it picks a name nobody uses, with an icon nobody holds. */
-export function JoinMenu({ board, me, onJoin }: { board: Board; me: string; onJoin: (name: string, icon: string | undefined) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [name, setName] = useState(''), [chosen, choose] = useState<string | undefined>(), [open, setOpen] = useState(false);
-  // The first free icon until the newcomer picks one; a pick someone else takes meanwhile falls back to the next free one.
-  const icon = chosen && !holderOf(board.participants, chosen, me) ? chosen : freeIcon(board.participants);
+/**
+ * What a browser new to the board sees first: it enters once it picks a name nobody uses, with an icon nobody holds.
+ * Given `onCancel`, the same card edits a participant already on the board, starting from their name and icon.
+ */
+export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: string; onJoin: (name: string, icon: string | undefined) => void; onCancel?: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null), current = onCancel ? board.participants[me] : undefined;
+  const [name, setName] = useState(current?.name ?? ''), [chosen, choose] = useState<string | undefined>(), [open, setOpen] = useState(false);
+  // The first free icon (or their own) until they pick one; a pick someone else takes meanwhile falls back to it.
+  const icon = chosen && !holderOf(board.participants, chosen, me) ? chosen : current ? current.icon : freeIcon(board.participants);
   const [pack, setPack] = useState<IconPack>(() => (icon && packOf(icon)) || 'stamps');
   const trimmed = name.trim(), problem = trimmed ? nameProblem(board, me, trimmed) : undefined;
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="join-menu" aria-label="Join board" onCancel={e => e.preventDefault()}>
+  // Opening the dialog focuses its first control, so the name field takes focus after it opens.
+  useEffect(() => { dialog.current?.showModal(); dialog.current?.querySelector<HTMLInputElement>('.join-name')?.focus(); }, []);
+  return <dialog ref={dialog} className="join-menu" aria-label={onCancel ? 'Edit name and icon' : 'Join board'} onCancel={e => { e.preventDefault(); onCancel?.(); }}>
     <form className="join-card" autoComplete="off" onSubmit={e => { e.preventDefault(); if (trimmed && !problem) onJoin(trimmed, icon); }}>
-      <header className="join-logo"><img src={brandMark} width="40" height="40" alt=""/><span>FRAMES</span></header>
+      {!onCancel && <header className="join-logo"><img src={brandMark} width="40" height="40" alt=""/><span>FRAMES</span></header>}
       <div className="join-body">
         <button type="button" className="join-avatar" aria-label="Change icon" aria-expanded={open} aria-controls="join-icons" onClick={() => setOpen(!open)}>
           <ParticipantIcon actor={{ id: me, name: trimmed, kind: 'human', ...(icon ? { icon } : {}) }} size="large"/>
@@ -26,9 +30,11 @@ export function JoinMenu({ board, me, onJoin }: { board: Board; me: string; onJo
         </button>
         <div className="join-fields">
           <label htmlFor="join-name">Your name</label>
-          <input id="join-name" className="join-name" autoFocus maxLength={MAX_NAME_LENGTH} value={name} aria-invalid={!!problem} aria-describedby="join-problem" onChange={e => setName(e.target.value)}/>
+          <input id="join-name" className="join-name" onFocus={e => e.target.select()} maxLength={MAX_NAME_LENGTH} value={name} aria-invalid={!!problem} aria-describedby="join-problem" onChange={e => setName(e.target.value)}/>
           <p id="join-problem" className="join-problem" aria-live="polite">{problem}</p>
-          <button type="submit" className="join-submit" disabled={!trimmed || !!problem}>Join board</button>
+          {onCancel ? <div className="join-actions"><button type="button" className="join-cancel" onClick={onCancel}>Cancel</button>
+            <button type="submit" className="join-submit" disabled={!trimmed || !!problem}>Save</button></div>
+            : <button type="submit" className="join-submit" disabled={!trimmed || !!problem}>Join board</button>}
         </div>
       </div>
       <div id="join-icons" className="join-drawer" data-open={open} inert={!open}><div><div className="join-drawer-inner">

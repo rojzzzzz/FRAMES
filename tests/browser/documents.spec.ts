@@ -119,7 +119,7 @@ test('clicking away saves an empty Markdown document', async ({ page, browser })
     await expect(otherDoc.getByRole('heading', { name: 'Original' })).toBeVisible();
     await doc.getByRole('heading', { name: 'Original' }).dblclick();
     await doc.getByRole('textbox', { name: 'Markdown source' }).fill('');
-    await page.locator('.react-flow__pane').click({ position: { x: 50, y: 50 } });
+    await page.locator('.react-flow__pane').click({ position: { x: 50, y: 200 } });
     await expect(doc.getByRole('textbox', { name: 'Markdown source' })).toHaveCount(0);
     await expect(otherDoc.getByRole('heading', { name: 'Original' })).toHaveCount(0);
 
@@ -185,7 +185,7 @@ test('a second Markdown draft can begin before the first save is confirmed', asy
     await input.fill('# Second draft\n');
     await committed;
     confirm();
-    await expect(page.getByRole('status')).toHaveText('Unsaved');
+    await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'unsaved');
     await input.press('Escape');
     await expect.poll(async () => (await board(page, host.url)).revision).toBe(3);
     await expect(doc.getByRole('heading', { name: 'Second draft' })).toBeVisible();

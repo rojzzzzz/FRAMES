@@ -15,7 +15,7 @@ for (const theme of [
       await saved(page);
       const header = page.getByRole('banner');
       await expect(header.getByText('FRAMES', { exact: true })).toBeVisible();
-      await expect(header).toHaveCSS('background-color', theme.surface);
+      await expect(header.locator('.island').first()).toHaveCSS('background-color', theme.surface);
       if (theme.scheme === 'dark') {
         const pixels = await header.locator('img').evaluate(async (logo: HTMLImageElement) => {
           await logo.decode();
@@ -95,10 +95,12 @@ test('compact boards keep the canvas, name edit, tools and discussion reachable'
     await page.goto(host.url);
     await saved(page);
     const header = page.getByRole('banner');
-    await header.getByRole('button', { name: /^Your name:/ }).click();
-    const name = header.getByRole('textbox', { name: 'Your name' });
+    const islands = await Promise.all((await header.locator('.island').all()).map(island => island.boundingBox()));
+    expect(islands.every(box => box && box.x >= 0 && box.x + box.width <= 320)).toBe(true);
+    await header.getByRole('button', { name: /: edit name and icon$/ }).click();
+    const name = page.getByRole('dialog', { name: 'Edit name and icon' }).getByRole('textbox', { name: 'Your name' });
     await expect(name).toBeFocused();
-    expect((await header.getByRole('heading', { level: 1 }).boundingBox())!.width).toBeGreaterThan(48);
+    await expect(name).toBeInViewport();
     await name.press('Escape');
     await page.getByRole('button', { name: 'Fit board' }).click();
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
@@ -107,7 +109,7 @@ test('compact boards keep the canvas, name edit, tools and discussion reachable'
     const boxes = await Promise.all((await toolbar.getByRole('button').all()).map(button => button.boundingBox()));
     expect(boxes).toHaveLength(10);
     expect(boxes.every(box => box && box.x >= 0 && box.x + box.width <= 320)).toBe(true);
-    await header.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const discussion = page.getByRole('complementary', { name: 'Discussion', exact: true });
     await expect(discussion.getByRole('combobox', { name: 'Message' })).toBeInViewport();
     await discussion.getByRole('button', { name: 'Close discussion', exact: true }).click();
@@ -122,7 +124,7 @@ test('the discussion composer remains usable in a short mobile viewport', async 
   try {
     await page.goto(host.url);
     await saved(page);
-    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const discussion = page.getByRole('complementary', { name: 'Discussion', exact: true });
     await discussion.getByRole('combobox', { name: 'Message' }).fill('Ready for review');
     await discussion.getByRole('button', { name: 'Send', exact: true }).click();

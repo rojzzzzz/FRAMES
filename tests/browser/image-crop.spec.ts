@@ -59,9 +59,10 @@ test('crop handles commit, cancel, undo and restore the original image across br
     expect((await board(page, host.url)).assets).toEqual(initial.assets);
     await other.reload(); await saved(other);
     await node(other, id).dblclick();
-    const guestHandle = other.getByRole('button', { name: 'Crop bottom', exact: true });
+    // Fitted, the image's bottom edge lies under the board tools, so the guest crops from the top.
+    const guestHandle = other.getByRole('button', { name: 'Crop top', exact: true });
     const guestEdge = (await guestHandle.boundingBox())!;
-    await drag(other, { x: guestEdge.x + guestEdge.width / 2, y: guestEdge.y + guestEdge.height / 2 }, { x: guestEdge.x, y: guestEdge.y - 50 });
+    await drag(other, { x: guestEdge.x + guestEdge.width / 2, y: guestEdge.y + guestEdge.height / 2 }, { x: guestEdge.x, y: guestEdge.y + 50 });
     await other.keyboard.press('Enter'); await saved(other);
     await expect.poll(async () => ((await board(page, host.url)).objects[0].content.crop as { height: number }).height).toBeLessThan(1);
     await expect(image.locator('.cropped-image')).toHaveAttribute('data-crop', await node(other, id).locator('.cropped-image').getAttribute('data-crop') ?? '');

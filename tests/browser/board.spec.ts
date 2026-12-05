@@ -8,7 +8,7 @@ import { cleanup, object, project, repository, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const evidence = join(repository, 'docs', 'evidence', 'F04');
-async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 async function drag(page: Page, x: number, y: number, dx: number, dy: number) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 12 }); await page.mouse.up(); }
 async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
@@ -70,14 +70,14 @@ test('distinguishes unsaved, saving and confirmed state and retains local work t
   try {
     await page.goto(host.url); await saved(page);
     await page.route('**/api/commands', async route => { if (held) { held = false; await gate; } await route.continue(); });
-    const id = await add(page, 'Note', 'Waiting for confirmation'); await expect(page.getByRole('status')).toHaveText('Unsaved');
-    await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByRole('status')).toHaveText('Saving…');
+    const id = await add(page, 'Note', 'Waiting for confirmation'); await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'unsaved');
+    await page.keyboard.press('Control+s'); await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saving');
     expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8')).objects).toHaveLength(0);
     release(); await saved(page); await page.unroute('**/api/commands');
     let fail = true;
     await page.route('**/api/commands', async route => { if (fail) { fail = false; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Disk unavailable. Retry to save your changes.' }) }); } else await route.continue(); });
-    await node(page, id).dblclick(); await node(page, id).getByRole('textbox').fill('Still local after failure'); await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('status')).toHaveText('Not saved'); await expect(node(page, id).getByRole('textbox')).toHaveValue('Still local after failure');
+    await node(page, id).dblclick(); await node(page, id).getByRole('textbox').fill('Still local after failure'); await page.keyboard.press('Control+s');
+    await expect(page.locator('.board-status')).toHaveText('Not saved'); await expect(node(page, id).getByRole('textbox')).toHaveValue('Still local after failure');
     expect((await board(page, host.url)).objects[0].content.text).toBe('Waiting for confirmation');
     await page.getByRole('button', { name: 'Retry', exact: true }).click(); await saved(page);
     expect((await board(page, host.url)).objects[0].content.text).toBe('Still local after failure');

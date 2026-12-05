@@ -40,7 +40,7 @@ test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page
       await page.mouse.move(x + 15, y + 10);
       await page.mouse.up();
 
-      await expect(page.getByRole('status')).toHaveText('Saved');
+      await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved');
       expect(await savedGeometry()).toEqual({ ...note.geometry, width: 70, height: 52 });
 
     } finally {
