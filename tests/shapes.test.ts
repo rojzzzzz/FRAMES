@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { SHAPE_KINDS, shapeKind } from '../src/domain/board';
-import { SHAPE_PICKER, shapeOutline, shapeSize } from '../src/client/shapes';
+import { SHAPE_PICKER, shapeOutline } from '../src/client/shapes';
 
 /** Every point a path passes through or bends towards: line ends, curve controls and arc ends. */
 function points(paths: string[]) {
@@ -20,10 +20,6 @@ const extent = (paths: string[]) => {
 it('offers every kind the board knows, in picker order', () => {
   expect(SHAPE_PICKER.map(k => k.name)).toEqual(['Rectangle', 'Circle', 'Pill', 'Diamond', 'Rounded square', 'Hexagon', 'Parallelogram', 'Cylinder', 'Horizontal cylinder', 'Document', 'Cloud', 'Person', 'Table']);
   expect(SHAPE_PICKER.map(k => k.id)).toEqual([...SHAPE_KINDS]);
-});
-it('places circles and rounded squares square, and other shapes wide', () => {
-  expect(shapeSize('circle')).toEqual({ width: 180, height: 180 }); expect(shapeSize('rounded')).toEqual({ width: 180, height: 180 });
-  expect(shapeSize('cloud')).toEqual({ width: 240, height: 180 });
 });
 it.each([...SHAPE_KINDS])('%s fills its box and stretches with it', kind => {
   for (const [width, height] of [[240, 180], [480, 90], [64, 300]]) {

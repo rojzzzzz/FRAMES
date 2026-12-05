@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BoardError, canvasGeometry, type Board, type Command, type Geometry, type NewObject, type ObjectStyle, type ShapeKind } from '../domain/board.ts';
-import { OBJECT_DEFAULTS } from '../domain/object-defaults.ts';
+import { createObject, objectSize } from '../domain/object-defaults.ts';
 
 export const writeLimit = 500;
 
@@ -23,10 +23,7 @@ export function missing(board: Board, key: string): never {
   });
 }
 
-export const measure = (input: ObjectInput) => ({
-  width: input.width ?? (input.type === 'section' ? 640 : input.shape === 'circle' || input.shape === 'rounded' ? 180 : 240),
-  height: input.height ?? (input.type === 'section' ? 420 : 180),
-});
+export const measure = (input: ObjectInput) => objectSize(input.type ?? 'shape', input);
 export function nextPosition(board: Board) {
   let right = -Infinity;
   for (const item of board.objects) {
@@ -36,12 +33,5 @@ export function nextPosition(board: Board) {
   return { x: Math.max(40, right + 80), y: 40 };
 }
 export function newObject(type: string, input: ObjectInput): NewObject {
-  const { x = 0, y = 0, parent = null, rotation = 0, shape = 'rectangle', style } = input;
-  const defaults = OBJECT_DEFAULTS[type];
-  return {
-    id: randomUUID(), type, parent, ...(input.name !== undefined ? { name: input.name } : {}),
-    content: { text: input.text ?? defaults.text, ...(type === 'shape' ? { shape } : {}) },
-    geometry: { x, y, ...measure({ ...input, type }), rotation },
-    style: { ...defaults.style, ...style },
-  };
+  return createObject(randomUUID(), type, input);
 }

@@ -1,3 +1,4 @@
+import { CONNECTOR_STROKE } from '../domain/object-defaults.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canonicalJson, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
@@ -321,7 +322,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
     const source = resolve(edge.from!), target = resolve(edge.to!);
     const [fromSide, toSide] = facing(box(source), box(target));
     return {
-      id: randomUUID(), label: edge.label ?? '', style: { stroke: '#4f6357', arrow: edge.arrow ?? 'end' },
+      id: randomUUID(), label: edge.label ?? '', style: { stroke: CONNECTOR_STROKE, arrow: edge.arrow ?? 'end' },
       ends: { source: { objectId: source, handle: edge.fromSide ?? fromSide }, target: { objectId: target, handle: edge.toSide ?? toSide } },
     };
   });
