@@ -12,7 +12,7 @@ const evidence = join(repository, 'docs', 'evidence', 'F05');
 // CRLF line endings: a text conversion anywhere on the way would change these bytes.
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">\r\n<rect width="320" height="200" fill="#dce8f5"/>\r\n<path d="M40 100h240" stroke="#26382f" stroke-width="8"/>\r\n</svg>\r\n');
 const sha = createHash('sha256').update(svg).digest('hex');
-async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 14 }); await page.mouse.up(); }
 const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });

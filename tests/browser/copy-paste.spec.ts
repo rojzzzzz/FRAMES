@@ -7,7 +7,7 @@ import { applyRequest, createBoard, serializeBoard, type Board } from '../../src
 import { cleanup, object, project, startHost } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><rect width="200" height="120" fill="#dce8f5"/></svg>');
 const sha = createHash('sha256').update(svg).digest('hex');

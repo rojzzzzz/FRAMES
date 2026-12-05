@@ -63,7 +63,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await first.keyboard.press('Delete');
     await saved(first);
     await expect(node(first, id)).toHaveCount(0);
-    await first.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await first.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await panel(first).getByRole('button', { name: 'Object discussions' }).click();
     const discussions = first.getByRole('complementary', { name: 'Discussions' });
     await discussions.getByRole('group', { name: 'Archived' }).getByText('Archived').click();
@@ -127,7 +127,7 @@ test('the discussion panel widens by its edge and keeps that width when it opens
   try {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto(host.url);
-    const open = () => page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    const open = () => page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const width = async () => (await panel(page).boundingBox())!.width;
     await open();
     const start = await width();
@@ -153,7 +153,7 @@ test('collaborators reply and react live in the board discussion and keep both a
   let host = await startHost(folder);
   const second = await browser.newPage();
   const open = async (page: Page) => {
-    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await expect(panel(page).getByRole('heading', { name: 'Board discussion' })).toBeVisible();
     await expect(panel(page).getByRole('combobox', { name: 'Message' })).toBeFocused();
   };
@@ -214,7 +214,7 @@ test('reply branches collapse by keyboard and receive nested replies live', asyn
   const second = await browser.newPage();
   try {
     await first.goto(host.url);
-    await first.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await first.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await send(first, 'Opening message');
     await messages(first).filter({ hasText: 'Opening message' }).hover();
     await messages(first).filter({ hasText: 'Opening message' }).getByRole('button', { name: 'Reply', exact: true }).click();
@@ -230,7 +230,7 @@ test('reply branches collapse by keyboard and receive nested replies live', asyn
     await expect(first.locator('p').filter({ hasText: /^First reply$/ })).toBeHidden();
     await expect(first.locator('p').filter({ hasText: /^Opening message$/ })).toBeVisible();
     await second.goto(host.url);
-    await second.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await second.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await messages(second).filter({ has: second.locator('p').filter({ hasText: /^First reply$/ }) }).hover();
     await messages(second).filter({ has: second.locator('p').filter({ hasText: /^First reply$/ }) }).getByRole('button', { name: 'Reply', exact: true }).click();
     await send(second, 'Live nested reply');
@@ -256,7 +256,7 @@ test('/clear empties a discussion for the person who confirms it and nobody else
   const folder = await project('Clear discussion ');
   let host = await startHost(folder);
   const second = await browser.newPage();
-  const open = (page: Page) => page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  const open = (page: Page) => page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
   const confirm = (page: Page) => page.getByRole('dialog', { name: 'Clear Board discussion for you?' });
   async function clear(page: Page) {
     const field = panel(page).getByRole('combobox', { name: 'Message' });
@@ -340,7 +340,7 @@ test('collaborators archive, restore and delete object discussions live, and kee
   const list = (page: Page) => page.getByRole('complementary', { name: 'Discussions' });
   const archived = (page: Page) => list(page).getByRole('group', { name: 'Archived' });
   async function openList(page: Page) {
-    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await panel(page).getByRole('button', { name: 'Object discussions' }).click();
     await expect(list(page)).toBeVisible();
   }

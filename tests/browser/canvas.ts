@@ -3,7 +3,8 @@ import type { Board } from '../../src/domain/board';
 
 /** Ways to work the canvas by pointer, as a person does, now that there is no panel for exact numbers. */
 export const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-export async function saved(page: Page) { await expect(page.getByRole('status')).toHaveText('Saved'); }
+/** Waits until the board has confirmed every change. The bar shows nothing then, so the state is read from its status region. */
+export async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 export async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 export const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 export async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {

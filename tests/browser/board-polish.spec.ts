@@ -45,7 +45,7 @@ test('dark mode keeps the section title, frame and text readable beside the boar
     await saved(page);
     const section = (await board(page, host.url)).objects[0];
     const frame = node(page, section.id);
-    await expect(page.locator('.app-header')).toHaveCSS('background-color', 'rgb(34, 36, 43)');
+    await expect(page.getByRole('banner').locator('.island').first()).toHaveCSS('background-color', 'rgb(34, 36, 43)');
     await expect(frame.getByRole('textbox', { name: 'Section title' })).toHaveCSS('color', 'rgb(244, 243, 247)');
     await expect(frame.locator('.canvas-object')).toHaveCSS('background-color', 'rgb(34, 36, 43)');
     await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(32, 34, 41)');
@@ -83,7 +83,7 @@ test('drawing a text box sets its bounds and the side panel formats it across a 
     await formatting.getByRole('slider', { name: 'Opacity' }).fill('70');
     await saved(page);
     const [object] = (await board(page, host.url)).objects;
-    expect(object.geometry).toMatchObject({ x: 520, y: 214, width: 340, height: 130 });
+    expect(object.geometry).toMatchObject({ x: 520, y: 280, width: 340, height: 130 });
 
     await host.stop();
     host = await startHost(folder);

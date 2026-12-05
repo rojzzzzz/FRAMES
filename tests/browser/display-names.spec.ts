@@ -5,6 +5,8 @@ import { node, saved } from './canvas';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const messages = (page: Page) => panel(page).getByRole('article');
+const avatar = (page: Page) => page.getByRole('banner').getByRole('button', { name: /: edit name and icon$/ });
+const card = (page: Page) => page.getByRole('dialog', { name: 'Edit name and icon' });
 async function send(page: Page, text: string) {
   const field = panel(page).getByRole('combobox', { name: 'Message' });
   await field.pressSequentially(text); await field.press('Enter'); await saved(page);
@@ -27,7 +29,7 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     await node(first, id).click({ button: 'right' });
     await first.getByRole('menuitem', { name: 'Discuss' }).click();
     await send(first, 'Who owns this?');
-    const oldName = (await first.getByRole('button', { name: 'Your name' }).innerText()).trim();
+    const oldName = (await avatar(first).getAttribute('aria-label'))!.replace(/: edit name and icon$/, '');
     expect(oldName).toMatch(/^Collaborator \d+$/);
 
     await second.goto(host.url);
@@ -37,10 +39,10 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     await send(second, 'you do');
     await expect(messages(first)).toHaveCount(2);
 
-    await first.getByRole('button', { name: 'Your name' }).click();
-    const field = first.getByRole('textbox', { name: 'Your name' });
+    await avatar(first).click();
+    const field = card(first).getByRole('textbox', { name: 'Your name' });
     await field.fill('Ana Ruiz'); await field.press('Enter');
-    await expect(first.getByRole('button', { name: 'Your name' })).toHaveText('Ana Ruiz');
+    await expect(avatar(first)).toHaveAccessibleName('Ana Ruiz: edit name and icon');
     await saved(first);
 
     await expect(messages(second).first()).toContainText('Ana Ruiz');
@@ -54,7 +56,7 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     await host.stop();
     host = await startHost(folder);
     await first.goto(host.url); await second.goto(host.url);
-    await expect(first.getByRole('button', { name: 'Your name' })).toHaveText('Ana Ruiz');
+    await expect(avatar(first)).toHaveAccessibleName('Ana Ruiz: edit name and icon');
     await node(second, id).getByRole('button', { name: 'Discussion, 2 messages' }).click();
     await expect(messages(second).first()).toContainText('Ana Ruiz');
     await expect(messages(second).nth(1).locator('.mention')).toHaveText('@Ana Ruiz');
@@ -70,13 +72,14 @@ test('a name someone else already has is refused without losing the current name
   const host = await startHost(folder);
   try {
     await page.goto(host.url);
-    await page.getByRole('button', { name: 'Your name' }).click();
-    const field = page.getByRole('textbox', { name: 'Your name' });
+    await avatar(page).click();
+    const field = card(page).getByRole('textbox', { name: 'Your name' });
     await field.fill('host'); await field.press('Enter');
-    await expect(page.getByRole('alert')).toContainText('already has that name');
+    await expect(card(page)).toContainText('already has that name');
     await expect(field).toBeVisible();
     await field.press('Escape');
-    await expect(page.getByRole('button', { name: 'Your name' })).not.toHaveText('host');
+    await expect(card(page)).toBeHidden();
+    await expect(avatar(page)).not.toHaveAccessibleName('host: edit name and icon');
   } finally {
     await host.stop();
     await cleanup(folder);

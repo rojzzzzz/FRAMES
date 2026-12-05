@@ -24,25 +24,25 @@ test('public Funnel participants edit, poll over time, disconnect and recover af
     const remote = await browser.newPage(), local = await browser.newPage();
     for (const page of [remote, local]) await page.context().addInitScript(preJoin);
     await remote.goto(publicUrl); await local.goto(host.url);
-    await expect(remote.getByRole('status')).toHaveText('Saved');
+    await expect(remote.locator('.board-status')).toHaveAttribute('data-state', 'saved');
     await remote.getByRole('button', { name: 'Note', exact: true }).click();
     await remote.locator('.react-flow__node.selected').getByRole('textbox', { name: 'Note text' }).fill('Through public Funnel');
-    await expect(remote.getByRole('status')).toHaveText('Saved');
+    await expect(remote.locator('.board-status')).toHaveAttribute('data-state', 'saved');
     await expect(local.getByRole('textbox', { name: 'Note text' })).toHaveValue('Through public Funnel');
     // A sustained sequence exercises fresh poll requests rather than a persistent socket.
     const until = Date.now() + 60000;
     while (Date.now() < until) {
       const status = await remote.evaluate(async () => (await fetch('/api/board')).status); expect(status).toBe(200);
-      await expect(remote.getByRole('status')).toHaveText('Saved');
+      await expect(remote.locator('.board-status')).toHaveAttribute('data-state', 'saved');
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
     expect((await remote.request.get(publicUrl + '.frames/agent-secret')).status()).toBe(404);
     expect((await remote.request.get(publicUrl + 'api/agent/tools')).status()).toBe(403);
     await host.stop();
-    await expect(remote.getByRole('status')).toHaveText('Disconnected', { timeout: 15000 });
+    await expect(remote.locator('.board-status')).toHaveText('Disconnected', { timeout: 15000 });
     host = await launch(folder, { noOpen: true, share: true });
     expect(host.publicUrl).toBe(publicUrl);
-    await expect(remote.getByRole('status')).toHaveText('Saved', { timeout: 20000 });
+    await expect(remote.locator('.board-status')).toHaveAttribute('data-state', 'saved', { timeout: 20000 });
     await expect(remote.getByRole('textbox', { name: 'Note text' })).toHaveValue('Through public Funnel');
   } finally { await browser?.close(); await host.stop(); await cleanup(folder); }
 });

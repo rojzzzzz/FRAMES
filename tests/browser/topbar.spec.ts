@@ -1,0 +1,71 @@
+import { expect, test } from './fixtures';
+import { type Page } from '@playwright/test';
+import { cleanup, project, startHost } from '../helpers';
+import { board, saved } from './canvas';
+
+const avatar = (page: Page) => page.getByRole('banner').getByRole('button', { name: /: edit name and icon$/ });
+const card = (page: Page) => page.getByRole('dialog', { name: 'Edit name and icon' });
+
+test('the board reaches the top edge under the islands, which show a save only when it fails', async ({ page }) => {
+  const folder = await project('Top bar '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    expect((await page.getByRole('region', { name: 'Board canvas' }).boundingBox())!.y).toBe(0);
+    const bar = page.getByRole('banner');
+    await expect(bar.getByRole('heading', { level: 1 })).toHaveText((await board(page, host.url)).title);
+    for (const name of ['Save', 'Discussions']) await expect(bar.getByRole('button', { name, exact: true })).toHaveCount(0);
+    await expect(bar.getByRole('status')).toHaveText('');
+    for (const name of ['Share', 'Notifications', 'Preferences']) {
+      await expect(bar.getByRole('button', { name, exact: true })).toBeDisabled();
+      await expect(bar.getByRole('button', { name, exact: true })).toHaveAttribute('aria-disabled', 'true');
+    }
+
+    let fail = true;
+    await page.route('**/api/commands', async route => { if (fail) { fail = false; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Disk unavailable.' }) }); } else await route.continue(); });
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    await page.keyboard.press('Control+s');
+    await expect(bar.locator('.board-status')).toHaveText('Not saved');
+    await bar.getByRole('button', { name: 'Retry', exact: true }).click();
+    await saved(page);
+    await expect(bar.getByRole('status')).toHaveText('');
+    expect((await board(page, host.url)).objects).toHaveLength(1);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('your avatar edits your name and icon in one save and refuses a name someone has', async ({ page }) => {
+  const folder = await project('Top bar avatar '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    const before = (await avatar(page).getAttribute('aria-label'))!.replace(/: edit name and icon$/, '');
+    expect(before).toMatch(/^Collaborator \d+$/);
+
+    await avatar(page).click();
+    const name = card(page).getByRole('textbox', { name: 'Your name' });
+    await expect(name).toHaveValue(before);
+    await name.fill('host');
+    await expect(card(page).getByText('Someone on this board already has that name.')).toBeVisible();
+    await expect(card(page).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toBeHidden();
+    await expect(avatar(page)).toHaveAccessibleName(`${before}: edit name and icon`);
+
+    await avatar(page).click();
+    await card(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(card(page)).toBeHidden();
+
+    let requests = 0;
+    page.on('request', request => { if (request.url().endsWith('/api/commands')) requests++; });
+    await avatar(page).click();
+    await name.fill('Ana');
+    await card(page).getByRole('button', { name: 'Change icon' }).click();
+    await card(page).getByRole('tab', { name: 'Faces' }).click();
+    await card(page).getByRole('button', { name: 'Shy', exact: true }).click();
+    await card(page).getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(card(page)).toBeHidden();
+    await saved(page);
+    await expect(avatar(page)).toHaveAccessibleName('Ana: edit name and icon');
+    const me = await page.evaluate(async () => (await (await fetch('/api/me')).json()).id as string);
+    expect((await board(page, host.url)).participants[me]).toMatchObject({ name: 'Ana', icon: 'faces/shy' });
+    expect(requests).toBe(1);
+  } finally { await host.stop(); await cleanup(folder); }
+});

@@ -111,7 +111,7 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(request(guest, 'rename the plan')).toContainText('Failed');
     await expect(request(guest, 'rename the plan')).toContainText('The note changed while I worked.');
     expect(store.read().objects.find(item => item.id === 'plan')!.content.text).toBe('Launch plan v2');
-    await guest.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await guest.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await expect(panel(guest).getByRole('combobox', { name: 'Message' })).toBeFocused();
     await send(guest, ' review the board', 'Codex');
     const review = request(guest, 'review the board');
@@ -229,7 +229,7 @@ test('typing immediately after choosing a mention preserves the whole message', 
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('No fixture host address');
     await page.goto(`http://127.0.0.1:${address.port}/`);
-    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const field = panel(page).getByRole('combobox', { name: 'Message' });
     await field.pressSequentially('@Cod');
     await expect(panel(page).getByRole('option', { name: 'Codex' })).toBeVisible();
