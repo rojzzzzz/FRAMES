@@ -15,6 +15,8 @@ import { readTable } from './table';
 
 import { Icon } from './icon';
 import { ShareButton } from './share-button';
+import { openShortcuts, pressed, SHORTCUTS } from './shortcuts';
+import { ShortcutsList } from './shortcuts-list';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
@@ -181,8 +183,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
     };
     const removeSelection = (e: KeyboardEvent) => {
-      if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented || e.isComposing || e.repeat ||
-        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog') || boardPointers.current.size) return;
+      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog') || boardPointers.current.size) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);
@@ -190,20 +191,20 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       else if (edge) { editor.disconnect(edge); selectEdge(null); }
     };
     const keys = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+      if (pressed(SHORTCUTS.save, e)) {
         e.preventDefault();
         const { status, connected, conflict } = editor.getSnapshot();
         if (connected && !conflict && status !== 'saved' && status !== 'saving') void editor.save();
         return;
       }
       if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
-      const key = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && key === 'd' && live.length) {
+      if (pressed(SHORTCUTS.duplicate, e) && live.length) {
         e.preventDefault(); place(copyObjects(board, live), 1);
-      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && !boardPointers.current.size) {
-        const shortcut = BOARD_TOOLS.find(tool => tool.key.toLowerCase() === key);
-        if (shortcut) { e.preventDefault(); runTool(shortcut.id); }
-        else if (key === 'escape' && !isSelecting) runTool('select');
+      } else if (!e.repeat && !boardPointers.current.size) {
+        const tool = BOARD_TOOLS.find(({ id }) => pressed(SHORTCUTS[id], e))?.id;
+        if (tool) { e.preventDefault(); runTool(tool); }
+        else if (pressed(SHORTCUTS.backToSelect, e) && !isSelecting) runTool('select');
+        else if (pressed(SHORTCUTS.shortcuts, e)) { e.preventDefault(); openShortcuts(); }
       }
     };
     window.addEventListener('copy', copy); window.addEventListener('paste', paste); window.addEventListener('keydown', keys);
@@ -400,15 +401,15 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       if (e.target instanceof Element && drawingSurface.current?.contains(e.target)) boardPointers.current.add(e.pointerId);
     }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
-      if (isSelecting && e.key === 'Enter' && o && (o.type === 'section' || canEditObjectTextAt(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
-      if (o && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+      if (isSelecting && pressed(SHORTCUTS.startTyping, e) && o && (o.type === 'section' || canEditObjectTextAt(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
+      if (o && pressed(SHORTCUTS.objectMenu, e)) {
         const box = (e.target as HTMLElement).getBoundingClientRect();
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
-        panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
+        panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
@@ -482,7 +483,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     {myself && editingMe && <JoinMenu board={board} me={me} onCancel={() => setEditingMe(false)} onJoin={(name, icon) => {
       setEditingMe(false);
       if (name !== myself.name || icon !== myself.icon) void editor.join(me, name, icon);
-    }}/>}</div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
+    }}/>}<ShortcutsList/></div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 unlockMentionSound();
 const root = createRoot(document.getElementById('root')!);

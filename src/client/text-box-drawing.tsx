@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { useViewport, type ReactFlowInstance } from '@xyflow/react';
 import { OBJECT_SIZE_LIMITS, type Geometry } from '../domain/board';
+import { pressed, SHORTCUTS } from './shortcuts';
 
 type Point = { x: number; y: number };
 const arrowSteps: Record<string, Point> = {
@@ -58,19 +59,19 @@ export function TextBoxDrawing({ flow, onDraw, onCancel }: {
     onPointerCancel={event => { if (gesture.current?.id === event.pointerId) clear(); }}
     onLostPointerCapture={event => { if (gesture.current?.id === event.pointerId) clear(); }}
     onKeyDown={event => {
-      if (event.key === 'Escape') {
+      if (pressed(SHORTCUTS.cancelTextBox, event)) {
         event.preventDefault();
         clear();
         onCancel();
         return;
       }
       if (gesture.current) return;
-      if (event.key === 'Enter' && preview) {
+      if (pressed(SHORTCUTS.placeTextBox, event) && preview) {
         event.preventDefault();
         onDraw(preview);
         return;
       }
-      const step = arrowSteps[event.key];
+      const step = pressed(SHORTCUTS.sizeTextBox, event) ? arrowSteps[event.key] : undefined;
       if (!step) return;
       event.preventDefault();
       const width = Math.min(240, event.currentTarget.clientWidth * 0.65 / viewport.zoom);

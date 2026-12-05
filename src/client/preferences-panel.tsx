@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icon';
 import { setPreference, usePreferences } from './preferences';
+import { keyCap, openShortcuts, SHORTCUTS } from './shortcuts';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className="preference-row"><span>{label}</span>{children}</div>;
@@ -36,6 +37,9 @@ export function usePreferencesMenu() {
   }, [open]);
   const trigger = <button ref={button} type="button" className="bar-button bar-menu" aria-label="Preferences" aria-expanded={open} aria-controls={id}
     onClick={() => setOpen(value => !value)}><Icon name="sliders"/><Icon name="chevron"/></button>;
+  const listKey = SHORTCUTS.shortcuts.keys[0];
+  // Focus goes back to Preferences first, so closing the list returns there rather than to a hidden row.
+  const showShortcuts = () => { setOpen(false); button.current?.focus(); openShortcuts(); };
   const popover = <div ref={panel} id={id} className="preferences" role="dialog" aria-label="Preferences" hidden={!open}>
     <Row label="Theme"><Segmented label="Theme" disabled value="system" options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
@@ -43,8 +47,8 @@ export function usePreferencesMenu() {
     <Row label="Mention sound"><Switch label="Mention sound" checked={prefs.mentionSound} onChange={value => setPreference('mentionSound', value)}/></Row>
     <Row label="Show grid"><Switch label="Show grid" checked disabled/></Row>
     <Row label="Snap to grid"><Switch label="Snap to grid" checked={false} disabled/></Row>
-    <button type="button" className="preference-link" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" disabled>
-      <span><Icon name="keyboard"/>Keyboard shortcuts</span><kbd aria-hidden="true">?</kbd></button>
+    <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
+      <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>
   </div>;
   return { trigger, popover };
 }

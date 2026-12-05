@@ -9,6 +9,7 @@ import { assetUrl, uploadAsset } from './board-assets';
 import { editTable, readTable, writeTable } from './table';
 import { ShapeSvg } from './shape-svg';
 import { Icon } from './icon';
+import { held, pressed, SHORTCUTS } from './shortcuts';
 import { StrokeBody } from './pen';
 import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint } from './theme';
@@ -50,7 +51,7 @@ function Rotate({ object }: { object: BoardObject }) {
   }} onPointerMove={e => {
     const g = gesture.current; if (!g) return;
     let degrees = normalizeRotation(g.geometry.rotation + angle(e.clientX, e.clientY, g.center) - g.angle);
-    if (e.shiftKey) degrees = normalizeRotation(Math.round(degrees / 15) * 15);
+    if (held(SHORTCUTS.snapRotation, e)) degrees = normalizeRotation(Math.round(degrees / 15) * 15);
     editor.update(object.id, 'geometry', { rotation: degrees });
   }} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}><Icon name="rotate"/></button>;
 }
@@ -66,7 +67,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const name = objectTypeName(object.type), kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
   const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: (e: React.FocusEvent) => { if ((e.relatedTarget as HTMLElement | null)?.closest('[data-text-formatting-for]')?.getAttribute('data-text-formatting-for') !== object.id) startTyping(id => id === object.id ? null : id); },
-    onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); field.current?.blur(); } },
+    onKeyDown: (e: ReactKeyboardEvent) => { if (pressed(SHORTCUTS.stopTyping, e)) { e.stopPropagation(); field.current?.blur(); } },
     onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
