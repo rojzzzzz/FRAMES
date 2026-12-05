@@ -104,6 +104,23 @@ test('a discussion leads back to the list of all discussions without closing', a
   } finally { await host.stop(); await cleanup(folder); }
 });
 
+test('an object discussion names its place on a path back to every discussion', async ({ page }) => {
+  const folder = await project('Discussion path ');
+  const host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
+    await page.keyboard.press('Escape');
+    await menuItem(page, node(page, id), 'Discuss');
+    await send(page, 'First thought');
+    const path = panel(page).getByRole('navigation', { name: 'Discussion path' });
+    await expect(path.getByRole('heading', { name: 'Note 1' })).toBeVisible();
+    await path.getByRole('button', { name: 'Object discussions' }).click();
+    await expect(page.getByRole('complementary', { name: 'Discussions' })).toBeVisible();
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
 test('collaborators reply and react live in the board discussion and keep both after restart', async ({ page: first, browser }) => {
   const folder = await project('Board discussion ');
   let host = await startHost(folder);
