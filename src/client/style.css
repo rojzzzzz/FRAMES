@@ -181,9 +181,9 @@ input, textarea { caret-color: currentColor; }
   left: 50%;
   transform: translateX(-50%);
   padding: 0 7px;
-  border-color: #3b3e48;
+  border-color: light-dark(var(--line), #3b3e48);
   border-radius: 16px;
-  background: light-dark(#16171a, #202229);
+  background: light-dark(var(--surface), #202229);
   box-shadow: none;
 }
 .board-tools [data-board-tool], .edit-actions button {
@@ -201,10 +201,10 @@ input, textarea { caret-color: currentColor; }
 .board-tools [data-board-tool]:hover, .edit-actions button:hover:where(:not(:disabled)) { background: var(--toolbar-hover); }
 .board-tools [data-board-tool]:focus-visible, .edit-actions button:focus-visible { outline-color: var(--focus-on-toolbar); outline-offset: -2px; }
 .board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]) {
-  background: #293a33;
-  color: var(--accent);
+  background: light-dark(var(--note-mint), #293a33);
+  color: var(--success);
 }
-.board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]):hover { background: #34483e; }
+.board-tools [data-board-tool]:is([aria-pressed="true"], [aria-expanded="true"]):hover { background: light-dark(#c4efd5, #34483e); }
 .board-tools [data-board-tool]:active { filter: brightness(1.18); }
 .board-tools [data-board-tool="discussion"] {
   position: relative;
@@ -654,7 +654,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .join-avatar .participant-icon { display: block; transition: transform 200ms cubic-bezier(.16, 1, .3, 1); }
 .join-avatar:hover .participant-icon { transform: scale(1.02); }
 .join-edit { position: absolute; right: 4px; bottom: 8px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%;
-  background: light-dark(var(--toolbar), var(--ink)); color: light-dark(var(--on-toolbar), var(--surface)); border: 3px solid var(--surface); transition: transform 140ms cubic-bezier(.16, 1, .3, 1); }
+  background: var(--ink); color: var(--surface); border: 3px solid var(--surface); transition: transform 140ms cubic-bezier(.16, 1, .3, 1); }
 .join-edit svg { width: 20px; height: 20px; }
 .join-avatar:hover .join-edit { transform: scale(1.08); }
 .join-upload { grid-area: upload; justify-self: center; min-height: 44px; }

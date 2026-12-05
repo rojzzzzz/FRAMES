@@ -20,9 +20,9 @@ colors:
   boundary-dark: "#7E8492"
   grid-light: "#CCD1C9"
   grid-dark: "#383C45"
-  toolbar-light: "#16171A"
+  toolbar-light: "#FFFFFF"
   toolbar-dark: "#262830"
-  on-toolbar-light: "#FFFFFF"
+  on-toolbar-light: "#16171A"
   on-toolbar-dark: "#F4F3F7"
   action-hover-light: "#72E8A1"
   action-hover-dark: "#A4F8C5"
@@ -107,8 +107,8 @@ Read this guide when designing FRAMES UI or branded assets. For UI work, Use [th
 ## Colors
 
 - Use `canvas`, `surface`, `ink`, and `muted` from the active theme. Use `divider` for quiet separators, `boundary` for meaningful outlines and connectors, and `grid` for the board grid.
-- Use brand mint with brand ink for the primary action. Use a mint icon on a muted green fill for the active board tool. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
-- Use themed `focus` for keyboard focus and board selection. Use `focus-dark` for focus on the toolbar in either theme.
+- Use brand mint with brand ink for the primary action. Use a dark green icon on a pale mint fill for the active board tool in Light mode, and a mint icon on a muted green fill in Dark mode. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
+- Use themed `focus` for keyboard focus and board selection. Use the active theme's `focus` for focus on the toolbar.
 - Use the themed note fills with the theme's `ink`. Use `success`, `warning`, and `danger` as status text and icon colors over their paired status surfaces. In the top bar, show a status label only when there is a problem: **Not saved** for a save error or **Disconnected** when the connection is lost. Keep successful saves and in-progress saves silent; do not show **Saved** or **Unsaved** labels.
 
 ## Typography
@@ -121,7 +121,7 @@ Use the spacing scale for new layouts and a quiet grid at 20 px intervals on the
 
 ## Elevation & Depth
 
-Separate board objects and controls with solid fills and borders. Use themed surface fills, subtle borders, and the dock shadow for the top-bar islands. Use the dark board-tool rail as a stable visual anchor in either theme.
+Separate board objects and controls with solid fills and borders. Use themed surface fills, subtle borders, and the dock shadow for the top-bar islands. Use white tool and edit bars with dark icons in Light mode and dark bars with light icons in Dark mode.
 
 ## Shapes
 
@@ -133,7 +133,7 @@ For brand graphics, use the [horizontal logo](docs/brand/frames-logo.png) on whi
 
 - **Board.** Use the themed canvas, a subtle grid, labeled sections, and flat note fills. Keep connectors legible where they cross section and canvas surfaces.
 - **Top bar.** Keep the brand mark and board title in the left island. Group presence, problem status, Share, Notifications, Preferences, and the participant icon in the right island. Offer Retry for a connected save error when there is no conflict. Keep status text readable when shown.
-- **Toolbar.** Use a low-profile rail with rounded edges and consistent icon strokes. Separate Discussion with a single subtle vertical rule. Use the active tool treatment for open tool pickers.
+- **Toolbar.** Use a low-profile rail with rounded edges and consistent icon strokes. Separate Discussion with a single subtle vertical rule. Use the active tool treatment for open tool pickers. Match the edit bar to the tool bar's light or dark surface.
 - **Controls.** Keep default, hover, pressed, and keyboard-focus states visible. Use 120–160 ms transitions for feedback and honor `prefers-reduced-motion`.
 
 ## Do's and Don'ts
