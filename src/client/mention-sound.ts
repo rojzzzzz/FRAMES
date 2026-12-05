@@ -1,4 +1,5 @@
-import { PENDING_AUTHOR, type Board } from '../domain/board';
+import type { Board } from '../domain/board';
+import { mentionsMe } from './discussion';
 
 /**
  * Whether `after` holds a message, missing from `before`, that mentions `me` and that someone else wrote.
@@ -7,8 +8,7 @@ import { PENDING_AUTHOR, type Board } from '../domain/board';
 export function hasNewMentionFor(me: string, before: Pick<Board, 'discussions'> | null, after: Pick<Board, 'discussions'>) {
   if (!before) return false;
   const seen = new Set(before.discussions.flatMap(d => d.messages.map(m => m.id)));
-  return after.discussions.some(d => d.messages.some(m =>
-    !seen.has(m.id) && m.authorId !== me && m.authorId !== PENDING_AUTHOR && m.mentions.includes(me)));
+  return after.discussions.some(d => d.messages.some(m => !seen.has(m.id) && mentionsMe(m, me)));
 }
 
 let audio: AudioContext | undefined;

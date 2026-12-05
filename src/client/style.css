@@ -131,10 +131,10 @@ input, textarea { caret-color: currentColor; }
 .notifications ul { margin: 0; padding: 0; list-style: none; }
 .notifications li + li { border-top: 1px solid var(--line); }
 .notifications-empty { margin: 0; padding: 12px 8px; color: var(--muted); font-size: 14px; }
-.notification { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; width: 100%; height: auto; padding: 10px 8px; border-color: transparent; background: transparent; text-align: start; font-weight: 400; }
-.notification[data-unread] { background: var(--hover); box-shadow: inset 3px 0 var(--focus); }
-.notification:hover { background: var(--active); }
-.notification strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notification { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; width: 100%; height: auto; padding: 12px 8px; border-color: transparent; background: transparent; text-align: start; font-weight: 400; }
+.notification[data-unread] { box-shadow: inset 4px 0 var(--focus); }
+.notification strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.notification[data-unread] strong { font-weight: 700; }
 .notification time { color: var(--muted); font-size: 12px; }
 .notification-excerpt { grid-column: 2 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--ink); font-size: 13px; line-height: 18px; }
 .preference-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 8px; font-size: 14px; }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, pendingMessage, type Board } from '../src/domain/board';
-import { mentionList } from '../src/client/discussion';
+import { mentionExcerpt, mentionList } from '../src/client/discussion';
 import { object } from './helpers';
 
 const me = { id: 'me', name: 'Ana', kind: 'human' as const }, luis = { id: 'luis', name: 'Luis', kind: 'human' as const };
@@ -59,4 +59,14 @@ it('leaves out a message still waiting to be saved', () => {
   const b = say(board(), 'saved', 1);
   b.discussions[0].messages.push(pendingMessage({ id: 'waiting', text: 'waiting', mentions: [me.id] }, at(2)));
   expect(listed(b)).toEqual(['saved']);
+});
+
+it('starts the excerpt near your mention when a long message mentions you late', () => {
+  const excerpt = (text: string) => {
+    const b = say(board(), 'm', 1);
+    return mentionExcerpt({ ...b.discussions[0].messages[0], text }, me.id, b).map(part => part.text).join('');
+  };
+  expect(excerpt('@Ana can you check?')).toBe('@Ana can you check?');
+  expect(excerpt('The launch moved to Friday, so the budget and the owners of every part changed. @Ana please confirm.'))
+    .toBe('… and the owners of every part changed. @Ana please confirm.');
 });

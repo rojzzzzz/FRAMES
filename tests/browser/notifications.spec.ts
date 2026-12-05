@@ -53,6 +53,11 @@ test('the bell counts new mentions without a reload, lists them and opens each a
     await expect(message(ana, 'check this note')).toBeFocused();
     await expect(node(ana, id)).toHaveClass(/selected/);
     await expect(bell(ana)).toHaveAccessibleName('Notifications, 1 unread');
+    // Reading the message never deletes the object it is about.
+    await ana.keyboard.press('Delete');
+    await ana.keyboard.press('Backspace');
+    await saved(ana);
+    expect((await board(ana, host.url)).objects.map(o => o.id)).toEqual([id]);
 
     // The board discussion replaces the object's, and what was read stays read after a reload.
     await bell(ana).click();

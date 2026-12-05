@@ -1,12 +1,12 @@
 import type { Board } from '../domain/board';
-import type { Mention } from './discussion';
+import { mentionExcerpt, type MentionedMessage } from './discussion';
 import { MessageText, when } from './discussion-panel';
 import { Icon } from './icon';
 import { ParticipantIcon } from './participant-icon';
 import { usePopover } from './popover';
 
 /** The bell for the top bar, counting unread mentions, and the list it opens below the bar. */
-export function useNotificationsMenu({ board, mentions, onOpen }: { board: Board; mentions: Mention[]; onOpen: (mention: Mention) => void }) {
+export function useNotificationsMenu({ board, me, mentions, onOpen }: { board: Board; me: string; mentions: MentionedMessage[]; onOpen: (mention: MentionedMessage) => void }) {
   const popover = usePopover();
   const unread = mentions.filter(mention => mention.unread).length;
   const trigger = <button {...popover.trigger} className="bar-button bar-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
@@ -19,7 +19,7 @@ export function useNotificationsMenu({ board, mentions, onOpen }: { board: Board
         <ParticipantIcon actor={author}/>
         <strong>{author?.name ?? 'Someone'}</strong>
         <time dateTime={message.createdAt}>{when(message.createdAt)}</time>
-        <span className="notification-excerpt"><MessageText message={message} board={board}/></span>
+        <span className="notification-excerpt"><MessageText parts={mentionExcerpt(message, me, board)}/></span>
       </button></li>;
     })}</ul>}
   </div>;

@@ -7,6 +7,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 export function usePopover() {
   const [open, setOpen] = useState(false), id = useId();
   const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  /** Closes the panel and hands focus back to its button. */
+  const dismiss = () => { setOpen(false); button.current?.focus(); };
   useEffect(() => {
     if (!open) return;
     panel.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
@@ -17,7 +19,7 @@ export function usePopover() {
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault(); e.stopPropagation();
-      setOpen(false); button.current?.focus();
+      dismiss();
     };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
@@ -29,5 +31,5 @@ export function usePopover() {
     };
   }, [open]);
   const trigger = { ref: button, type: 'button' as const, 'aria-expanded': open, 'aria-controls': id, onClick: () => setOpen(value => !value) };
-  return { open, close: () => setOpen(false), button, trigger, panel: { ref: panel, id, role: 'dialog', hidden: !open } };
+  return { trigger, panel: { ref: panel, id, role: 'dialog', hidden: !open }, close: () => setOpen(false), dismiss };
 }

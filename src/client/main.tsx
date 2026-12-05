@@ -22,7 +22,7 @@ import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type Strok
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
-import { mentionList, type Mention } from './discussion';
+import { mentionList, type MentionedMessage } from './discussion';
 import { useMessageMarks } from './message-marks';
 import { useNotificationsMenu } from './notifications';
 import { JoinMenu } from './join-menu';
@@ -100,10 +100,10 @@ function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: stri
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
-  const notifications = useNotificationsMenu({ board, mentions, onOpen: openMention });
-  function openMention({ message, objectId }: Mention) {
+  const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });
+  function openMention({ message, objectId }: MentionedMessage) {
     openDiscussion(objectId, message.id);
-    if (objectId !== null && board.objects.some(o => o.id === objectId)) reveal(objectId);
+    if (objectId !== null && board.objects.some(o => o.id === objectId)) { setBoardMode('select'); reveal(objectId); }
     markRead([message.id]).catch(() => setNotice('That mention could not be marked as read.'));
   }
   function setBoardMode(next: BoardMode) {
@@ -195,7 +195,8 @@ function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: stri
       if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
     };
     const removeSelection = (e: KeyboardEvent) => {
-      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog') || boardPointers.current.size) return;
+      // A key pressed while in a dialog or reading a discussion is not about the board's selection.
+      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog, .discussion-panel') || boardPointers.current.size) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);
