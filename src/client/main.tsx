@@ -13,6 +13,7 @@ import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './m
 import { readTable } from './table';
 
 import { Icon } from './icon';
+import { ShareButton } from './share-button';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
@@ -370,7 +371,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         <div className="presence"/>
         <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{!connected ? 'Disconnected' : saveStatus === 'error' ? 'Not saved' : ''}</span>
         {connected && saveStatus === 'error' && !state.conflict && <button className="bar-retry" onClick={() => void editor.save()}>Retry</button>}
-        <button className="bar-share" aria-label="Share" disabled aria-disabled="true"><Icon name="link"/><span>Share</span></button>
+        <ShareButton onError={setNotice}/>
         <button className="bar-button" aria-label="Notifications" disabled aria-disabled="true"><Icon name="bell"/></button>
         <button className="bar-button bar-menu" aria-label="Preferences" disabled aria-disabled="true"><Icon name="sliders"/><Icon name="chevron"/></button>
         {myself && <button className="bar-me" aria-label={`${myself.name}: edit name and icon`} title={myself.name} onClick={() => setEditingMe(true)}><ParticipantIcon actor={myself}/></button>}
