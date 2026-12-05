@@ -97,5 +97,8 @@ async function fixtureWritten(path: string, content: string) {
     if (!info.isFile() || info.size > Buffer.byteLength(content) + 2) return false;
     const written = await readFile(path, 'utf8');
     return written === content + '\n' || written === content + '\r\n';
-  } catch { return false; }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
 }

@@ -1,10 +1,13 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { AgentOutcome } from '../src/server/agent-sessions';
 import { runtimeSession, type TurnResult } from '../src/server/agent-runtime-session';
 import { MENTION_TIMEOUT_MS, type FramesMcpCommand } from '../src/server/mention-prompt';
 import { cleanup, project } from './helpers';
+
+vi.mock('node:fs/promises', { spy: true });
 
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
 const fixture = { name: 'frames-fake-smoke.md', content: '# FRAMES fake smoke', writePrompt: 'Write the fake smoke file.' };
@@ -37,6 +40,21 @@ function fakeSession(folder: string, replies: TurnResult[], options: { mcpComman
 
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 const reply = (text: string, denied = false) => ({ reply: text, denied });
+
+test.each(['lstat', 'readFile'] as const)('the write smoke test propagates %s errors from checking the written file', operation => inProject(async folder => {
+  const error = Object.assign(new Error('Access denied to smoke fixture.'), { code: 'EACCES' });
+  const session = runtimeSession({
+    label: 'Fake', name: 'Fake Agent', project: folder, fixture,
+    turn: async () => {
+      await writeFile(join(folder, fixture.name), fixture.content + '\n');
+      vi.mocked(fs[operation]).mockRejectedValueOnce(error);
+      return reply('Done.');
+    },
+  });
+  try {
+    await expect(session.run({ scenario: 'write' }, context)).rejects.toBe(error);
+  } finally { vi.restoreAllMocks(); }
+}));
 
 async function inProject(run: (folder: string) => Promise<void>) {
   const folder = await project('Runtime session ');
