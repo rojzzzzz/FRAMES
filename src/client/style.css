@@ -645,15 +645,16 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .join-logo { display: flex; align-items: center; gap: 12px; padding: 32px 48px 0; }
 .join-logo img { width: 40px; height: 40px; }
 .join-logo span { font: 400 30px/1 "Archivo Black", "Segoe UI", sans-serif; letter-spacing: .01em; }
-.join-body { display: grid; grid-template-columns: auto 1fr; gap: 48px; align-items: center; padding: 40px 48px 48px; }
-.join-avatar { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.join-body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "avatar fields" "upload ."; gap: 24px 48px; align-items: center; padding: 40px 48px 24px; }
+.join-avatar { grid-area: avatar; position: relative; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .join-avatar .participant-icon { display: block; transition: transform 200ms cubic-bezier(.16, 1, .3, 1); }
 .join-avatar:hover .participant-icon { transform: scale(1.02); }
 .join-edit { position: absolute; right: 4px; bottom: 8px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%;
   background: light-dark(var(--toolbar), var(--ink)); color: light-dark(var(--on-toolbar), var(--surface)); border: 3px solid var(--surface); transition: transform 140ms cubic-bezier(.16, 1, .3, 1); }
 .join-edit svg { width: 20px; height: 20px; }
 .join-avatar:hover .join-edit { transform: scale(1.08); }
-.join-fields { display: grid; gap: 8px; }
+.join-upload { grid-area: upload; justify-self: center; min-height: 44px; }
+.join-fields { grid-area: fields; display: grid; gap: 8px; }
 .join-fields label { font-size: 16px; font-weight: 600; }
 .join-name { height: 56px; padding: 0 16px; font: inherit; font-size: 18px; color: var(--ink); background: var(--surface); border: 1px solid var(--boundary); border-radius: var(--radius-control); transition: border-color var(--feedback); }
 .join-name:hover { border-color: var(--ink); }
@@ -672,8 +673,6 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .join-drawer > div { overflow: hidden; }
 .join-drawer[data-open="true"] { grid-template-rows: 1fr; border-top-color: var(--line); }
 .join-drawer-inner { display: grid; gap: 20px; padding: 24px 48px 40px; }
-.join-icon-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.join-upload { min-height: 44px; }
 .join-tabs { display: inline-flex; justify-self: start; gap: 4px; padding: 4px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-control); }
 .join-tabs button { height: 36px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--muted); background: transparent; border: 0; border-radius: var(--radius-section); cursor: pointer; transition: background var(--feedback), color var(--feedback); }
 .join-tabs button:hover { color: var(--ink); }
@@ -687,7 +686,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .join-pick:disabled img { opacity: .3; filter: grayscale(1); }
 @media (max-width: 640px) {
   .join-logo { padding: 24px 20px 0; }
-  .join-body { grid-template-columns: 1fr; justify-items: center; gap: 24px; padding: 28px 20px 32px; }
+  .join-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "avatar" "upload" "fields"; justify-items: center; padding: 28px 20px 32px; }
   .join-avatar .participant-icon.large { --icon-size: 152px; }
   .join-fields { width: 100%; }
   .join-drawer-inner { padding: 20px; }

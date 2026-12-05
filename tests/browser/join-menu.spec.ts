@@ -58,7 +58,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
   try {
     await page.goto(host.url);
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Ana');
-    await menu(page).getByRole('button', { name: 'Change icon' }).click();
+    await expect(menu(page).getByRole('button', { name: 'Change icon' })).toHaveAttribute('aria-expanded', 'false');
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVBcAAAAASUVORK5CYII=', 'base64');
     const chooseImage = () => Promise.all([
       page.waitForEvent('filechooser'),
