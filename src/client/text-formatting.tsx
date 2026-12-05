@@ -77,15 +77,20 @@ export function TextBoxFormatting({ style, editing = false, drawing = false, onC
   </div>;
 }
 
-export function TextFormatting({ object, onChange }: {
+export function TextFormatting({ object, onChange, onClose }: {
   object: BoardObject;
+  onClose: () => void;
   onChange: (style: Partial<ObjectStyle>) => void;
 }) {
   const { style, type } = object;
   const defaultSize = type === 'text' ? 24 : (type === 'section' || (type === 'shape' && shapeKind(object) === 'table')) ? 15 : 18;
   const size = isTextSize(style.textSize) ? style.textSize : defaultSize;
   const options = sizes.includes(size) ? sizes : [...sizes, size].sort((a, b) => a - b);
-  return <div className="object-formatting" role="group" aria-label="Text formatting">
+  return <div className="object-formatting" role="group" aria-label="Text formatting" data-text-formatting-for={object.id}
+    onBlur={event => {
+      const next = event.relatedTarget as HTMLElement | null;
+      if (!event.currentTarget.contains(next) && next?.closest('.react-flow__node')?.getAttribute('data-id') !== object.id) onClose();
+    }}>
     <label>Style <select value={isTextStyle(style.textStyle) ? style.textStyle : 'default'} onChange={e => onChange({ textStyle: e.currentTarget.value as TextStyle })}>
       {TEXT_STYLES.map(option => <option key={option} value={option}>{styleLabels[option]}</option>)}
     </select></label>
