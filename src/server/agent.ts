@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BoardError, nameFormatProblem, nameProblem, type Board } from '../domain/board.ts';
-import { agentBoardView, READ_LIMITS, storeSources, type AgentBoardView as View, type ToolError, type ViewResult } from './agent-board-view.ts';
+import { agentBoardView, READ_LIMITS, storeSources, type ToolError, type ViewResult } from './agent-board-view.ts';
+import { boardOutline, readObjects, searchBoard, boardInfoProblem } from './agent-read-arguments.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import { writeAgentTool, writeTools } from './agent-write.ts';
@@ -71,15 +72,16 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   const { participantId, profile } = identity;
 
   if (!record(call) || typeof call.requestId !== 'string' || !requestId.test(call.requestId)) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
+  const view = agentBoardView(board, storeSources(store));
   if (call.tool === 'board_info') {
-    if (!record(call.arguments) || Object.keys(call.arguments).length > 0) return invalidArgument('arguments', 'board_info takes an empty arguments object.');
-    return success({ boardId: board.id, title: board.title, revision: board.revision, hint: agentBoardView(board, storeSources(store)).hint(), you: { participantId, name: profile.name }, limits });
+    const problem = boardInfoProblem(call.arguments);
+    if (problem) return reply(problem);
+    return success({ boardId: board.id, title: board.title, revision: board.revision, hint: view.hint(), you: { participantId, name: profile.name }, limits });
   }
 
-  const view = agentBoardView(board, storeSources(store));
-  if (call.tool === 'board_outline') return boardOutline(view, call.arguments);
-  if (call.tool === 'read_objects') return readObjects(view, call.arguments);
-  if (call.tool === 'search_board') return searchBoard(view, call.arguments);
+  if (call.tool === 'board_outline') return reply(boardOutline(view, call.arguments));
+  if (call.tool === 'read_objects') return reply(await readObjects(view, call.arguments));
+  if (call.tool === 'search_board') return reply(await searchBoard(view, call.arguments));
 
   try {
     const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),
@@ -96,8 +98,6 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   }
 }
 
-/** `path` names the argument within the call, as in `arguments/limit`. */
-const invalidArgument = (path: string, message: string) => failure(400, 'invalid_arguments', message, { path });
 const success = (body: unknown): AgentReply => ({ status: 200, body });
 
 const statuses: Record<ToolError['code'], number> = { invalid_arguments: 400, not_found: 404, file_not_found: 404, stale_cursor: 409, too_large: 413 };
@@ -108,39 +108,3 @@ const reply = <T>(result: ViewResult<T>): AgentReply => {
   }
   return success(result);
 };
-
-function readArguments(args: unknown, keys: string[]): AgentReply | undefined {
-  if (!record(args)) return invalidArgument('arguments', 'Send an arguments object.');
-  const unknown = Object.keys(args).find(key => !keys.includes(key));
-  if (unknown !== undefined) return invalidArgument('arguments/' + unknown, 'This tool does not accept that argument.');
-}
-
-function boardOutline(view: View, input: unknown): AgentReply {
-  const problem = readArguments(input, ['within', 'cursor', 'limit']);
-  if (problem) return problem;
-  const { within, cursor, limit } = input as Record<string, unknown>;
-  if (within !== undefined && (typeof within !== 'string' || !requestId.test(within))) {
-    return invalidArgument('arguments/within', 'Send a section or group ID.');
-  }
-  return reply(view.outline({ within: within as string | undefined, cursor, limit }));
-}
-
-async function readObjects(view: View, input: unknown): Promise<AgentReply> {
-  const problem = readArguments(input, ['ids', 'cursor']);
-  if (problem) return problem;
-  const { ids, cursor } = input as Record<string, unknown>;
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > limits.readIds || !ids.every(id => typeof id === 'string' && requestId.test(id))) {
-    return invalidArgument('arguments/ids', `Send 1 to ${limits.readIds} object or connector IDs.`);
-  }
-  return reply(await view.read(ids, { cursor }));
-}
-
-async function searchBoard(view: View, input: unknown): Promise<AgentReply> {
-  const problem = readArguments(input, ['query', 'cursor', 'limit']);
-  if (problem) return problem;
-  const { query, cursor, limit } = input as Record<string, unknown>;
-  if (typeof query !== 'string' || query.length < 1 || [...query.slice(0, 402)].length > 200) {
-    return invalidArgument('arguments/query', 'Send a query of 1 to 200 characters.');
-  }
-  return reply(await view.search(query, { cursor, limit }));
-}

@@ -1,4 +1,4 @@
-import { isAssetObjectType, type Board, type BoardObject } from '../domain/board.ts';
+import { isAssetObjectType, type BoardObject } from '../domain/board.ts';
 import { agentBoardView, capText, storeSources, type AgentBoardView, type ContextPart } from './agent-board-view.ts';
 import type { ProjectStore } from './store.ts';
 
@@ -29,15 +29,14 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const message = discussion?.messages.find(item => item.id === input.messageId);
   if (!discussion || !message) throw new Error('The request is not on this board.');
   const repliedTo = discussion.messages.find(item => item.id === message.replyTo);
-  const objects = new Map(board.objects.map(item => [item.id, item]));
+  const view = agentBoardView(board, storeSources(store));
   const originId = discussion.origin.objectId;
-  const origin = originId === null ? undefined : objects.get(originId);
-  const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => objects.get(id) ?? []);
+  const origin = originId === null ? undefined : view.object(originId);
+  const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => view.object(id) ?? []);
   // Selected artifacts are the explicit attachments: board files only, never a host path.
   const artifacts = selected.filter(item => isAssetObjectType(item.type));
-  const view = agentBoardView(board, storeSources(store));
   const capped = (object: BoardObject) => view.body(object, { sourceChars: MENTION_LIMITS.attachmentChars });
-  return fitPayload(board, view, {
+  return fitPayload(view, {
     request: {
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
       from: board.participants[message.authorId]?.name ?? 'Someone', agent: input.agentName,
@@ -59,11 +58,10 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
 export const contextJson = (payload: MentionPayload) => JSON.stringify(payload).replace(/</g, '\\u003c');
 
 /** Keeps the payload within `payloadChars`: attachments go first, then selected bodies, then the origin's source is cut. */
-function fitPayload(board: Board, view: AgentBoardView, payload: MentionPayload): MentionPayload {
-  const objects = new Map(board.objects.map(item => [item.id, item]));
+function fitPayload(view: AgentBoardView, payload: MentionPayload): MentionPayload {
   const shed = (part: ContextPart) => {
     const { id } = part.items.pop() as { id: string };
-    const object = objects.get(id);
+    const object = view.object(id);
     if (object) part.omitted.unshift(view.entry(object));
     part.truncated = true;
   };
