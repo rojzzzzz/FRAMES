@@ -293,6 +293,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   /** Opens the menu for objects, keeping a selection the pointer is on, or selecting the object under it. */
   function openObjectMenu(e: { preventDefault(): void; clientX: number; clientY: number; target: EventTarget | null }, id: string) {
     e.preventDefault();
+    startTyping(null); closePicker();
     const ids = live.includes(id) ? live : [id];
     choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
@@ -427,14 +428,14 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           <ControlButton aria-label="Fit board" title="Fit board" onClick={() => fit()}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
-      {!openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
-      {!openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
+      {!menu && !openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
+      {!menu && !openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
         onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
-      {mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle} drawing
+      {!menu && mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle} drawing
         onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
-      {isSelecting && textObject && !openPicker && (textObject.type === 'text'
+      {!menu && isSelecting && textObject && !openPicker && (textObject.type === 'text' || editing === textObject.id) && (textObject.type === 'text'
         ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
-        : <TextFormatting object={textObject} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
+        : <TextFormatting object={textObject} onClose={() => startTyping(null)} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
       <div className="edit-actions" role="toolbar" aria-label="Edit actions">
         <button type="button" aria-label="Undo" title="Undo" disabled={!editor.canUndo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('undo'); }}><Icon name="undo"/></button>
         <button type="button" aria-label="Redo" title="Redo" disabled={!editor.canRedo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('redo'); }}><Icon name="redo"/></button>

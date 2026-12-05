@@ -64,7 +64,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = objectTypeName(object.type), kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
-  const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: () => startTyping(id => id === object.id ? null : id),
+  const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: (e: React.FocusEvent) => { if ((e.relatedTarget as HTMLElement | null)?.closest('[data-text-formatting-for]')?.getAttribute('data-text-formatting-for') !== object.id) startTyping(id => id === object.id ? null : id); },
     onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); field.current?.blur(); } },
     onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
@@ -112,7 +112,7 @@ function TableBody({ object, editing }: { object: BoardObject; editing: boolean 
   }, [editing, active]);
   return <div ref={grid} className="table-grid" style={{ gridTemplateColumns: `repeat(${cells[0].length}, minmax(0, 1fr))` }}
     onDoubleClick={e => { const cell = cellAt(e.target); if (cell) setActive(cell); }}
-    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) startTyping(id => id === object.id ? null : id); }}>
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null) && (e.relatedTarget as HTMLElement | null)?.closest('[data-text-formatting-for]')?.getAttribute('data-text-formatting-for') !== object.id) startTyping(id => id === object.id ? null : id); }}>
     {cells.map((row, r) => row.map((value, c) => <div key={`${r}:${c}`} className={`table-cell ${r === 0 ? 'is-header' : ''} ${r === cells.length - 1 ? 'is-last-row' : ''} ${c === row.length - 1 ? 'is-last-column' : ''}`} data-row={r} data-column={c}>
       <textarea value={value} readOnly={!editing} tabIndex={editing ? 0 : -1} className={`object-text ${editable}`} aria-label={`Row ${r + 1}, column ${c + 1}`} onFocus={() => setActive([r, c])}
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }}
