@@ -6,12 +6,12 @@ import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
 import { ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
-import { OBJECT_DEFAULTS } from '../domain/object-defaults';
+import { OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { bounds } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
-import { shapeSize } from './shapes';
+
 import { Icon } from './icon';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
@@ -183,11 +183,10 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     setBoardMode('select'); choose([id]); startTyping(id);
   }
   function add(type: 'note' | 'shape', shape?: ShapeKind) {
-    const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22, now = new Date().toISOString();
-    const size = shape ? shapeSize(shape) : { width: 240, height: 180 };
-    const next: BoardObject = { id, type, content: shape ? { text: '', shape } : { text: '' }, geometry: { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 },
-      style: { fill: type === 'note' ? '#f6e8a6' : type === 'shape' ? '#e2eee6' : 'transparent', stroke: type === 'shape' ? '#8ba593' : 'transparent', color: '#26382f' },
-      incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
+    const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22;
+    const size = objectSize(type, { shape });
+    const next = newObject(board, id, type, { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 }, null);
+    if (shape) next.content = { ...next.content, shape };
     editor.add(next); choose([id]); startTyping(id);
   }
   function addSticker(emoji: string) {
@@ -201,7 +200,8 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     if (wrapped) return choose([wrapped]);
     if (live.length) return setNotice('Only objects in the same section or group can share a new section.');
     const point = viewCenter(), id = crypto.randomUUID();
-    const geometry = { x: point.x - 320, y: point.y - 210, width: 640, height: 420, rotation: 0 };
+    const size = objectSize('section');
+    const geometry = { x: point.x - size.width / 2, y: point.y - size.height / 2, ...size, rotation: 0 };
     editor.add(newObject(board, id, 'section', geometry, null), 0);
     choose([id]);
     // Keep the title in view when the default frame is wider or taller than the canvas.
@@ -475,3 +475,4 @@ function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClos
  <button type="submit">Save</button><button type="button" onClick={close}>Cancel</button>{error && <p role="alert">{error}</p>}
  </form></dialog>;
 }
+

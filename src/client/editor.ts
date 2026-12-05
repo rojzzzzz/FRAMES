@@ -4,7 +4,7 @@ import { pasteClip, type Clip } from './clipboard';
 import { decide, type ReviewKey } from '../domain/agent-review';
 import { mentionsIn } from './discussion';
 
-import { OBJECT_DEFAULTS } from '../domain/object-defaults';
+import { createObject, CONNECTOR_STROKE } from '../domain/object-defaults';
 
 /** The board's assets with `added` registered, keeping any already on it. */
 function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
@@ -14,8 +14,11 @@ function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
 }
 const imageIds = (images: Record<string, NewAsset>) => Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id]));
 export function newObject(board: Board, id: string, type: string, geometry: Geometry, parent: string | null): BoardObject {
-  const now = new Date().toISOString(), defaults = OBJECT_DEFAULTS[type] ?? OBJECT_DEFAULTS.shape;
-  return { id, type, content: { text: defaults.text }, geometry, style: clone(defaults.style), parent, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },
+  const now = new Date().toISOString();
+  const object = createObject(id, type, { ...geometry, parent });
+  // Legacy editor callers choose shape content separately (including old rounded shapes).
+  if (type === 'shape') object.content = { text: object.content.text };
+  return { ...object, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },
     provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
 }
 
@@ -161,7 +164,7 @@ export class Editor {
   }
   connect(source: string, target: string, sourceHandle: Handle = 'right', targetHandle: Handle = 'left'): string {
     const id = crypto.randomUUID(), now = new Date().toISOString(), board = this.state.board;
-    const connection: Connection = { id, ends: { source: { objectId: source, handle: sourceHandle }, target: { objectId: target, handle: targetHandle } }, label: '', style: { stroke: '#4f6357', arrow: 'end' },
+    const connection: Connection = { id, ends: { source: { objectId: source, handle: sourceHandle }, target: { objectId: target, handle: targetHandle } }, label: '', style: { stroke: CONNECTOR_STROKE, arrow: 'end' },
       incarnation: 0, revision: 0, versions: { ends: 0, label: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
     this.changed({ ...board, connections: [...board.connections, connection] });
     return id;

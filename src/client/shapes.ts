@@ -10,9 +10,6 @@ export const SHAPE_PICKER: readonly { id: ShapeKind; name: string; icon: Size }[
   { id: 'document', name: 'Document', icon: icon(28, 22) }, { id: 'cloud', name: 'Cloud', icon: icon(30, 22) }, { id: 'person', name: 'Person', icon: icon(22, 24) }, { id: 'table', name: 'Table', icon: icon(28, 22) }
 ];
 export const shapeName = (kind: ShapeKind) => SHAPE_PICKER.find(k => k.id === kind)!.name;
-/** The size a new shape is placed at: circles and rounded squares start square. */
-export const shapeSize = (kind: ShapeKind): Size => kind === 'circle' || kind === 'rounded' ? { width: 180, height: 180 } : { width: 240, height: 180 };
-
 /**
  * The outline of a shape in a `width` × `height` box, in the box's own pixels, so corners and curves stay crisp at any size.
  * `body` is filled and stroked; `details` (rims, table rules) is stroked only and may be empty.
