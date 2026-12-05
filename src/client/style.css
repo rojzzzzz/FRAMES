@@ -109,6 +109,8 @@ input, textarea { caret-color: currentColor; }
   padding: 0; border: 0; background: transparent; font: inherit;
   text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.board-title > button:hover { background: var(--hover); }
+.board-title > button:active { background: var(--active); }
 .board-title:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
 .board-title > :focus-visible { outline: none; }
 .island-divider { flex: none; width: 1px; height: 24px; margin-inline: 4px 2px; background: var(--line); }
