@@ -6,8 +6,8 @@ export function BoardTitle({ title, version, onSave }: { title: string; version:
   const startedAt = useRef(version);
   const trigger = useRef<HTMLButtonElement>(null);
   function close() { setDraft(null); requestAnimationFrame(() => trigger.current?.focus()); }
-  return <h1 className="board-title" title={title}>
-    {draft === null ? <button ref={trigger} type="button" aria-label="Rename board" onClick={() => { startedAt.current = version; setDraft(title); }}>{title}</button>
+  return <h1 className="board-title" title={title} aria-label={title}>
+    {draft === null ? <button ref={trigger} type="button" aria-label={`Rename board: ${title}`} onClick={() => { startedAt.current = version; setDraft(title); }}>{title}</button>
       : <input aria-label="Board name" value={draft} maxLength={MAX_BOARD_TITLE_LENGTH} autoFocus
         onFocus={event => event.currentTarget.select()} onChange={event => setDraft(event.target.value)}
         onBlur={() => setDraft(null)} onKeyDown={event => {
