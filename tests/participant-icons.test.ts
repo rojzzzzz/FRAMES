@@ -5,7 +5,7 @@ import { ProjectStore } from '../src/server/store';
 import { ICONS } from '../src/domain/participant-icons';
 import { cleanup, object, project } from './helpers';
 import { Editor } from '../src/client/editor';
-import { applyRequest, clone, createBoard, parseBoard, serializeBoard, namesOf, type Board } from '../src/domain/board';
+import { applyRequest, clone, createBoard, parseBoard, serializeBoard, namesOf, type Board, type ChangeRequest } from '../src/domain/board';
 
 const setIcon = (board: Board, participantId: string, icon: unknown, actorId = participantId) =>
   applyRequest(board, { id: crypto.randomUUID(), commands: [{ type: 'icon', participantId, icon } as never] }, actorId, '2026-12-04T10:05:00.000Z');
@@ -93,5 +93,18 @@ describe('choosing an icon in the editor', () => {
       expect(editor.getSnapshot().board.participants.guest.icon).toBe('stamps/bolt');
       expect(editor.hasUnsaved()).toBe(false);
     } finally { editor.dispose(); }
+  });
+  it('joins a newcomer with their name and chosen icon in one save', async () => {
+    const folder = await project('Join ');
+    try {
+      const store = await ProjectStore.open(folder);
+      const requests: ChangeRequest[] = [];
+      const editor = new Editor(store.read(), async request => { requests.push(request); return (await store.change(request, 'newcomer')).board; });
+      try {
+        await editor.join('newcomer', 'Luis', 'faces/shy');
+        expect(requests).toHaveLength(1);
+        expect(store.read().participants.newcomer).toMatchObject({ name: 'Luis', icon: 'faces/shy', kind: 'human' });
+      } finally { editor.dispose(); }
+    } finally { await cleanup(folder); }
   });
 });

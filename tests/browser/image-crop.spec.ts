@@ -1,6 +1,6 @@
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { cleanup, project } from '../helpers';
 import { board, drag, node, resizeTo, saved } from './canvas';
 

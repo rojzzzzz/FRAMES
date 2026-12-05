@@ -311,6 +311,12 @@ export class Editor {
   setIcon(participantId: string, icon: string) {
     this.changed({ ...this.state.board, participants: withIcon(this.state.board.participants, participantId, icon) });
   }
+  /** Puts `participantId` on the board as `name`, holding `icon` when one is free, and saves both together at once. */
+  join(participantId: string, name: string, icon?: string): Promise<void> {
+    const participants = withName(this.state.board.participants, participantId, name);
+    this.changed({ ...this.state.board, participants: icon ? withIcon(participants, participantId, icon) : participants });
+    return this.save();
+  }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {
     const board = this.state.board, moving = new Set(ids.flatMap(id => subtree(board, id)));

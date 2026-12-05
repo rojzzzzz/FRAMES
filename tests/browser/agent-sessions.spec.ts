@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { deterministicAgent } from '../../src/server/deterministic-agent';

@@ -1,6 +1,6 @@
 ﻿import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { cleanup, object, project, startHost } from '../helpers';
 import { node } from './canvas';
 

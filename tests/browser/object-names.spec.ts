@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
 test('renames from the menu and discussion header, clears names and reloads', async ({ page }) => {

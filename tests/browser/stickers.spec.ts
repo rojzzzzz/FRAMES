@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, moveTo, node, resizeTo, rotateTo, saved } from './canvas';
 

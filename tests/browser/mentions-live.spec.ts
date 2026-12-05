@@ -1,4 +1,5 @@
-import { test, expect, chromium, type Page } from '@playwright/test';
+import { test, expect, preJoin } from './fixtures';
+import { chromium, type Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
 import { cleanup, project } from '../helpers';
 import { menuItem } from './canvas';
@@ -22,6 +23,7 @@ test('a remote guest mentions both real agents through the public link and sees 
     }, { timeout: 30000 }).toBe(true);
     browser = await chromium.launch({ channel: 'msedge', args: [`--host-resolver-rules=MAP ${hostname} ${ip}`, '--no-proxy-server'] });
     const guest = await browser.newPage();
+    await guest.context().addInitScript(preJoin);
     await guest.goto(publicUrl);
     await guest.getByRole('button', { name: 'Note', exact: true }).click();
     const note = guest.locator('.react-flow__node.selected');

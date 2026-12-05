@@ -20,6 +20,7 @@ import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { useCleared } from './cleared';
 import { NameField } from './name-field';
+import { JoinMenu } from './join-menu';
 import { ParticipantIcon } from './participant-icon';
 import { markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
@@ -451,7 +452,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main></div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
+  </main>{!board.participants[me] && <JoinMenu board={board} me={me} onJoin={(name, icon) => void editor.join(me, name, icon)}/>}</div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
 root.render(<div className="app-shell"><header className="app-header"><Brand/></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
