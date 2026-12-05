@@ -1,10 +1,11 @@
-import { assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { editTable, readTable, writeTable, type TableEdit } from './table';
+import { OBJECT_SIZE_LIMITS, assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { decide, type ReviewKey } from '../domain/agent-review';
 import { mentionsIn } from './discussion';
 
-import { createObject, CONNECTOR_STROKE } from '../domain/object-defaults';
+import { createObject, CONNECTOR_STYLE, type ObjectOptions } from '../domain/object-defaults';
 
 /** The board's assets with `added` registered, keeping any already on it. */
 function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
@@ -13,11 +14,9 @@ function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
   return assets;
 }
 const imageIds = (images: Record<string, NewAsset>) => Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id]));
-export function newObject(board: Board, id: string, type: string, geometry: Geometry, parent: string | null): BoardObject {
+export function newObject(board: Board, id: string, type: string, input: ObjectOptions, parent: string | null = input.parent ?? null): BoardObject {
   const now = new Date().toISOString();
-  const object = createObject(id, type, { ...geometry, parent });
-  // Legacy editor callers choose shape content separately (including old rounded shapes).
-  if (type === 'shape') object.content = { text: object.content.text };
+  const object = createObject(id, type, { ...input, parent });
   return { ...object, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },
     provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
 }
@@ -141,6 +140,27 @@ export class Editor {
     }
     this.changed({ ...board, order, objects: board.objects.map(o => o.id === id ? { ...o, parent, geometry: { ...o.geometry, x: own.x - origin.x, y: own.y - origin.y } } : o) });
   }
+  /** After a drag, an object belongs to the innermost section under its center, or stays in its group while inside it. */
+  settle(ids: string[]) {
+    const current = this.getSnapshot().board, depth = (o: BoardObject) => { let d = 0; for (let p = o.parent; p; p = current.objects.find(x => x.id === p)?.parent) d++; return d; };
+    for (const id of ids) {
+      const moving = current.objects.find(o => o.id === id); if (!moving) continue;
+      const g = this.absolute(id), c = { x: g.x + g.width / 2, y: g.y + g.height / 2 }, inside = new Set(subtree(current, id));
+      const target = current.objects.filter(o => !inside.has(o.id) && (o.type === 'section' || o.id === moving.parent)).filter(o => {
+        const a = this.absolute(o.id); return c.x >= a.x && c.x <= a.x + a.width && c.y >= a.y && c.y <= a.y + a.height;
+      }).sort((p, q) => depth(q) - depth(p))[0];
+      this.reparent(id, target?.id ?? null);
+    }
+  }
+  /** Inserts or deletes table rows and columns; the table grows or shrinks with them so its cells keep their size. */
+  editCells(id: string, edit: TableEdit) {
+    const o = this.state.board.objects.find(o => o.id === id);
+    if (!o) return;
+    const cells = readTable(o.content.text), next = editTable(cells, edit), { width, height } = OBJECT_SIZE_LIMITS;
+    const clamp = (v: number, limit: { min: number; max: number }) => Math.min(limit.max, Math.max(limit.min, Math.round(v)));
+    this.update(o.id, 'text', writeTable(next));
+    this.update(o.id, 'geometry', { width: clamp(o.geometry.width * next[0].length / cells[0].length, width), height: clamp(o.geometry.height * next.length / cells.length, height) });
+  }
   /** Wraps objects that share a container in a new group or section placed behind them. Returns its ID. */
   group(ids: string[], type: 'group' | 'section' = 'group'): string | undefined {
     const board = this.state.board, members = board.objects.filter(o => ids.includes(o.id));
@@ -164,7 +184,7 @@ export class Editor {
   }
   connect(source: string, target: string, sourceHandle: Handle = 'right', targetHandle: Handle = 'left'): string {
     const id = crypto.randomUUID(), now = new Date().toISOString(), board = this.state.board;
-    const connection: Connection = { id, ends: { source: { objectId: source, handle: sourceHandle }, target: { objectId: target, handle: targetHandle } }, label: '', style: { stroke: CONNECTOR_STROKE, arrow: 'end' },
+    const connection: Connection = { id, ends: { source: { objectId: source, handle: sourceHandle }, target: { objectId: target, handle: targetHandle } }, label: '', style: { ...CONNECTOR_STYLE },
       incarnation: 0, revision: 0, versions: { ends: 0, label: 0, style: 0 }, provenance: { createdBy: board.ownerId, createdAt: now, updatedBy: board.ownerId, updatedAt: now } };
     this.changed({ ...board, connections: [...board.connections, connection] });
     return id;

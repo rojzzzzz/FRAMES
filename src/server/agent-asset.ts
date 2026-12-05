@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { createObject } from '../domain/object-defaults.ts';
 import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { ASSET_TYPES, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES, isImageType, versionOf, type Board, type Command, type NewAsset } from '../domain/board.ts';
 import { imagePaths } from '../domain/markdown-images.ts';
-import { invalid, missing, newObject, nextPosition, WriteError, writeLimit, type WritePlan } from './agent-write-common.ts';
+import { invalid, missing, nextPosition, WriteError, writeLimit, type WritePlan } from './agent-write-common.ts';
 import type { ProjectStore } from './store.ts';
 
 const extensionTypes = new Map(Object.entries(ASSET_TYPES).map(([type, extension]) => ['.' + extension, type]));
@@ -124,7 +126,7 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
     }
   }
   const commands: Command[] = assets.map(asset => ({ type: 'asset', asset }));
-  const fresh = existing ? undefined : newObject(type, {
+  const fresh = existing ? undefined : createObject(randomUUID(), type, {
     x: x ?? (parent ? 32 : nextPosition(board).x), y: y ?? (parent ? 32 : 40), parent,
     width: width ?? (type === 'document' ? 560 : 320), height: height ?? (type === 'document' ? 720 : 240),
   });

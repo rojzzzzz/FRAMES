@@ -1,8 +1,8 @@
-import { CONNECTOR_STROKE } from '../domain/object-defaults.ts';
+import { createObject, objectSize, CONNECTOR_STYLE } from '../domain/object-defaults.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canonicalJson, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
-import { invalid, measure, missing, newObject, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
+import { invalid, missing, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
 import { attachAsset } from './agent-asset.ts';
 import type { ProjectStore } from './store.ts';
 
@@ -272,7 +272,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
   const added = inputs.map((item, index): NewObject => {
     const type = item.type ?? 'shape';
     if (item.shape && type !== 'shape') invalid('arguments/' + list + '/' + index + '/shape', 'Only shapes have an outline.');
-    const object = newObject(type, item);
+    const object = createObject(randomUUID(), type, item);
     if (item.ref) {
       if (refs.has(item.ref)) invalid('arguments/' + list + '/' + index + '/ref', 'Refs must be unique within a call.');
       refs.set(item.ref, object.id);
@@ -312,7 +312,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
     const top = Math.min(y, ...boxes.map(box => box.y - 32));
     const right = Math.max(...boxes.map(box => box.x + box.width + 32));
     const bottom = Math.max(...boxes.map(box => box.y + box.height + 32));
-    section.geometry = { ...section.geometry, x: left, y: top, width: Math.max(640, right - left), height: Math.max(420, bottom - top) };
+    section.geometry = { ...section.geometry, x: left, y: top, width: Math.max(objectSize('section').width, right - left), height: Math.max(objectSize('section').height, bottom - top) };
     for (const item of added) if (item.parent === section.id) {
       item.geometry.x += x - left;
       item.geometry.y += y - top;
@@ -322,7 +322,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
     const source = resolve(edge.from!), target = resolve(edge.to!);
     const [fromSide, toSide] = facing(box(source), box(target));
     return {
-      id: randomUUID(), label: edge.label ?? '', style: { stroke: CONNECTOR_STROKE, arrow: edge.arrow ?? 'end' },
+      id: randomUUID(), label: edge.label ?? '', style: { ...CONNECTOR_STYLE, arrow: edge.arrow ?? CONNECTOR_STYLE.arrow },
       ends: { source: { objectId: source, handle: edge.fromSide ?? fromSide }, target: { objectId: target, handle: edge.toSide ?? toSide } },
     };
   });
@@ -357,7 +357,7 @@ function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosi
       if (--incoming[target] === 0) queue.push(target);
     }
   }
-  const sizes = nodes.map(measure), span: number[] = [], offsets: number[] = [], lanes: number[] = [];
+  const sizes = nodes.map(node => objectSize(node.type ?? 'shape', node)), span: number[] = [], offsets: number[] = [], lanes: number[] = [];
   for (const [i, depth] of depths.entries()) span[depth] = Math.max(span[depth] ?? 0, down ? sizes[i].height : sizes[i].width);
   for (let i = 0, offset = padding; i < span.length; i++) {
     offsets[i] = offset;
@@ -371,7 +371,7 @@ function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosi
     // Positions under an explicit parent use that parent's coordinate system.
     return { ...node, x: section === undefined && !node.parent ? at.x + x : x, y: section === undefined && !node.parent ? at.y + y : y };
   });
-  const frame = section === undefined ? undefined : newObject('section', { ...at, text: section });
+  const frame = section === undefined ? undefined : createObject(randomUUID(), 'section', { ...at, text: section });
   return createObjects(board, positioned, edges, frame, 'nodes');
 }
 
