@@ -1,0 +1,101 @@
+import { lstat, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { AgentOutcome, AgentSession } from './agent-sessions.ts';
+import { isRecord as record } from '../domain/validation.ts';
+import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type FramesMcpCommand } from './mention-prompt.ts';
+
+/** What one agent turn returns: its final reply and whether it refused a tool request, or a failure. */
+export type TurnResult = { reply: string; denied: boolean } | AgentOutcome;
+
+/**
+ * One turn in the agent's board session. `boardTools` starts `frames mcp` for this turn only and
+ * the adapter approves only those tools (ADR 0004). A session the adapter cannot resume fails with
+ * `session_unavailable`, and the adapter starts a new one on the next turn.
+ */
+export type AgentTurn = (prompt: string, boardTools?: FramesMcpCommand, timeoutMs?: number) => Promise<TurnResult>;
+
+/** The file the `write` smoke test asks the agent to create with its own file tool. */
+export type SmokeFixture = { name: string; content: string; writePrompt: string };
+
+const prompts = {
+  discussion: 'For this FRAMES discussion, invent a token consisting of FRAME- followed by exactly eight random alphanumeric characters. Reply with only that token. Do not use tools or modify files.',
+  resume: 'Reply with only the FRAME token you gave in your previous discussion reply. If you cannot find it in this conversation, reply "No previous token." Do not use tools or modify files.',
+};
+const scenarios = ['discussion', 'resume', 'write'] as const;
+
+const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
+
+/**
+ * Runs mentions and smoke tests on one agent's board session through the adapter's `turn`.
+ * A mention runs with the board tools; the smoke tests check that the session remembers
+ * a discussion and that the agent can write a project file.
+ */
+export function runtimeSession({ label, name, project, fixture, mcpCommand, turn }: {
+  /** The agent product as people know it, such as "Codex". */
+  label: string;
+  /** The agent's participant name on the board. */
+  name: string;
+  project: string;
+  fixture: SmokeFixture;
+  /** How the agent starts `frames mcp`. Without it, mentions fail as unavailable. */
+  mcpCommand?: FramesMcpCommand;
+  turn: AgentTurn;
+}): AgentSession {
+  let token: string | undefined;
+
+  async function sessionTurn(...args: Parameters<AgentTurn>) {
+    const result = await turn(...args);
+    if ('status' in result && result.status === 'failed' && result.code === 'session_unavailable') token = undefined;
+    return result;
+  }
+
+  return {
+    async run(payload) {
+      if (isMentionPayload(payload)) {
+        if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
+        const result = await sessionTurn(mentionPrompt(payload), framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS);
+        if ('status' in result) return result;
+        // Keep what the agent said: it may have answered the rest of the request.
+        if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);
+        return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${label} finished without a reply.`);
+      }
+      const scenario = record(payload) && Object.keys(payload).length === 1 ? scenarios.find(item => item === payload.scenario) : undefined;
+      if (!scenario) return failed('capability_unavailable', `Choose a supported ${label} smoke test.`);
+      if (scenario === 'resume' && !token) return failed('session_unavailable', `Run the ${label} discussion test first.`);
+      const path = join(project, fixture.name);
+      if (scenario === 'write' && await fixtureExists(path)) return failed('fixture_exists', 'The smoke test file already exists.');
+      const result = await sessionTurn(scenario === 'write' ? fixture.writePrompt : prompts[scenario]);
+      if ('status' in result) return result;
+      if (result.denied) return failed('permission_denied', `${label} denied a tool request.`);
+      if (scenario === 'write') {
+        return await fixtureWritten(path, fixture.content)
+          ? { status: 'completed', explanation: `Created ${fixture.name}.` }
+          : failed('write_not_completed', `${label} did not create the expected smoke test file.`);
+      }
+      if (scenario === 'discussion') {
+        if (!/^FRAME-[A-Za-z0-9]{8}$/.test(result.reply)) return failed('unexpected_reply', `${label} did not reply with a discussion token.`);
+        token = result.reply;
+      }
+      if (result.reply !== token) return failed('unexpected_reply', `${label} did not recall the previous discussion token.`);
+      return { status: 'completed', explanation: result.reply };
+    },
+  };
+}
+
+async function fixtureExists(path: string) {
+  try { await lstat(path); return true; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+/** The fixture is a regular file holding exactly its content and one line ending. */
+async function fixtureWritten(path: string, content: string) {
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.size > Buffer.byteLength(content) + 2) return false;
+    const written = await readFile(path, 'utf8');
+    return written === content + '\n' || written === content + '\r\n';
+  } catch { return false; }
+}
