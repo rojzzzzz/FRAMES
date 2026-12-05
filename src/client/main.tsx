@@ -344,7 +344,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         <MenuItem disabled={table[0].length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
       {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
-        onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); setMenu(null); }}/>
+        onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); }}/>
         {!strokesOnly && <Slider label="Transparency" value={single && isFillTransparency(single.style.fillTransparency) ? single.style.fillTransparency : 0}
           onChange={fillTransparency => { for (const o of colourable) if (o.type !== 'stroke') editor.update(o.id, 'style', { fillTransparency }); }}/>}</>}
       <Separator/>

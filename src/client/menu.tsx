@@ -22,7 +22,7 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
   function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key === 'Tab') { e.preventDefault(); onClose(); return; }
-    if ((e.target as HTMLElement).matches('input')) return;
+    if ((e.target as HTMLElement).matches('input:not([type=color])')) return;
     const step = ({ ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[e.key];
     if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
@@ -39,6 +39,10 @@ export function MenuItem({ children, onSelect, disabled, danger }: { children: R
 export function Swatches({ label, colors, value, paint, onSelect }: { label: string; colors: [string, string][]; value?: string; paint: 'fill' | 'outline'; onSelect: (color: string) => void }) {
   return <div className="menu-swatches" role="group" aria-label={label}>
     {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: boardPaint(color, paint) }} onClick={() => onSelect(color)}/>)}
+    <label className="menu-custom-color">Custom color
+      <input type="color" role="menuitem" tabIndex={-1} aria-label="Custom color" title="Custom color"
+        value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#ffffff'} onChange={event => onSelect(event.currentTarget.value)}/>
+    </label>
   </div>;
 }
 /** A labelled percentage slider; arrow keys and dragging change it live. */
