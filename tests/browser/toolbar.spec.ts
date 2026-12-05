@@ -115,6 +115,9 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await page.keyboard.press('Escape');
 
     const openFile = page.waitForEvent('filechooser');
+    // The browser starts intercepting file pickers only after that subscription reaches the page, and a key press can overtake it.
+    // A round-trip through the page waits for it. Without this the picker opens unseen and the test times out.
+    await page.evaluate(() => {});
     await page.keyboard.press('f');
     await (await openFile).setFiles({
       name: 'toolbar.svg', mimeType: 'image/svg+xml',
