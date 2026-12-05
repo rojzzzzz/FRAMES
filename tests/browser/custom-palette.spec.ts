@@ -33,3 +33,21 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the object palette a
     expect((await board(page, host.url)).objects[0].style).toMatchObject({ fill: '#f5dcd6', fillTransparency: 35 });
   } finally { await other.close(); await host.stop(); await cleanup(folder); }
 });
+
+test('keyboard navigation moves into and past the custom color picker', async ({ page }) => {
+  const folder = await project('Palette keyboard '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.getByRole('button', { name: 'Section', exact: true }).click(); await saved(page);
+    const id = (await board(page, host.url)).objects[0].id;
+    await node(page, id).focus(); await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu'), custom = menu.getByLabel('Custom color', { exact: true });
+    await custom.focus(); await page.keyboard.press('ArrowUp');
+    await expect(menu.getByRole('menuitemradio').last()).toBeFocused();
+    await page.keyboard.press('ArrowDown'); await expect(custom).toBeFocused();
+    await page.keyboard.press('ArrowDown'); await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowUp'); await expect(custom).toBeFocused();
+    await page.keyboard.press('Home'); await expect(menu.getByRole('menuitem', { name: 'Bring to front', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0);
+  } finally { await host.stop(); await cleanup(folder); }
+});

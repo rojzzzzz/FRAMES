@@ -22,7 +22,7 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
   function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key === 'Tab') { e.preventDefault(); onClose(); return; }
-    if ((e.target as HTMLElement).matches('input')) return;
+    if ((e.target as HTMLElement).matches('input:not([type=color])')) return;
     const step = ({ ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[e.key];
     if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
