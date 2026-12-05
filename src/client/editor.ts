@@ -441,7 +441,7 @@ export class Editor {
             return;
           }
           const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
-          if (receipt && receipt.revision === confirmed.revision && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
+          if (receipt && receipt.revision === confirmed.revision && receipt.effects.length && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
           else this.undoRevisions = [];
           this.redoRevisions = [];
           this.base = clone(confirmed);

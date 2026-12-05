@@ -51,6 +51,33 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
   } finally { await first.close(); await guest.close(); await host.stop(); await cleanup(folder); }
 });
 
+test('a newcomer whose icon someone else takes first still joins, with a free one and no error', async ({ browser }) => {
+  const folder = await project('Join race ');
+  const host = await startHost(folder);
+  const first = await browser.newContext(), second = await browser.newContext();
+  try {
+    const ana = await first.newPage(), luis = await second.newPage();
+    await ana.goto(host.url);
+    await luis.goto(host.url);
+    await expect(menu(luis)).toBeVisible();
+    // Luis's browser has not heard about Ana when he joins, so both menus offer the same icon.
+    await luis.route(/\/api\/board(\?.*)?$/, route => route.fulfill({ status: 204 }));
+    for (const [page, name] of [[ana, 'Ana'], [luis, 'Luis']] as const) {
+      await menu(page).getByRole('textbox', { name: 'Your name' }).fill(name);
+      await menu(page).getByRole('button', { name: 'Join board' }).click();
+      await expect(menu(page)).toBeHidden();
+      await saved(page);
+    }
+    await expect(luis.getByRole('alert')).toHaveCount(0);
+    const participants = await ana.evaluate(async () => Object.values((await (await fetch('/api/board')).json()).participants as Record<string, { name: string; icon: string }>).map(p => [p.name, p.icon]));
+    expect(participants).toEqual([['Host', 'stamps/star'], ['Ana', 'stamps/bolt'], ['Luis', 'stamps/spiral']]);
+    await luis.unroute(/\/api\/board(\?.*)?$/);
+    await luis.reload();
+    await expect(luis.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
+    await expect(menu(luis)).toHaveCount(0);
+  } finally { await first.close(); await second.close(); await host.stop(); await cleanup(folder); }
+});
+
 test('a guest image becomes a circular icon other collaborators can see after a restart', async ({ page, browser }) => {
   const folder = await project('Uploaded participant icon ');
   let host = await startHost(folder);

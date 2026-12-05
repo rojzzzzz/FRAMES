@@ -28,11 +28,15 @@ export const packOf = (icon: string): IconPack | undefined => ICON_PACKS.find(pa
 export const holderOf = (participants: Record<string, Actor>, icon: string, participantId?: string): Actor | undefined =>
   Object.values(participants).find(p => p.id !== participantId && p.icon === icon);
 
+/** Whether `icon` is a pack icon someone other than `participantId` holds. Uploaded images are never taken. */
+export const isTaken = (participants: Record<string, Actor>, icon: unknown, participantId: string): boolean =>
+  isIcon(icon) && !!holderOf(participants, icon, participantId);
+
 /** Why `participantId` cannot take `icon`, or undefined when they can. */
 export function iconProblem(participants: Record<string, Actor>, participantId: string, icon: unknown): string | undefined {
   if (iconAssetId(icon)) return undefined;
   if (!isIcon(icon)) return 'Choose one of the board icons.';
-  if (holderOf(participants, icon, participantId)) return 'Someone on this board already has that icon.';
+  if (isTaken(participants, icon, participantId)) return 'Someone on this board already has that icon.';
 }
 
 /** The first icon nobody holds, or undefined when every icon is taken. */
