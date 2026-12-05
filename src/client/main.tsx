@@ -20,6 +20,7 @@ import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { useCleared } from './cleared';
 import { NameField } from './name-field';
+import { ParticipantIcon } from './participant-icon';
 import { markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import { LEGACY_INK } from './theme';
@@ -297,7 +298,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     /** Moves one layer, unless the neighbour it would pass is also being moved: selected objects keep their order among themselves. */
     const step = (id: string, direction: -1 | 1) => { const order = editor.getSnapshot().board.order; if (!ids.includes(order[order.indexOf(id) + direction])) editor.layer(id, direction); };
     const table = single && single.type === 'shape' && shapeKind(single) === 'table' && cell ? readTable(single.content.text) : undefined;
-    const name = (actor: string) => board.participants[actor]?.name ?? 'Someone';
+    const name = (actor: string) => <><ParticipantIcon actor={board.participants[actor]}/>{board.participants[actor]?.name ?? 'Someone'}</>;
     return <>
       <MenuItem onSelect={run(() => editor.arrange(ids, 'front'))}>Bring to front</MenuItem>
       <MenuItem onSelect={run(() => [...byOrder].reverse().forEach(id => step(id, 1)))}>Bring forward</MenuItem>

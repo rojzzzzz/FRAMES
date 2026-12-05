@@ -3,6 +3,7 @@ import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Ac
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type ThreadMessage } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
+import { ParticipantIcon } from './participant-icon';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
 export type OriginName = (type: string, object?: BoardObject) => string;
@@ -102,13 +103,13 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     const { message, quotes: answered } = thread, task = thread.agent?.progress, result = thread.agent?.answer?.message, agent = thread.agent?.name;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
       tabIndex={-1}>
-      <header><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
+      <header><ParticipantIcon actor={board.participants[message.authorId === PENDING_AUTHOR ? me : message.authorId]}/><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
       {answered && quote(answered)}
       <p>{messageParts(message, board).map((part, i) => part.mention ? <span key={i} className="mention">{part.text}</span> : part.text)}</p>
       {reactions(message)}
       {agent && <div className="discussion-task">
         <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
-          <header><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
+          <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
           {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
           {result && reactions(result)}
         </section>
