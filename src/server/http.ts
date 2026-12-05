@@ -30,6 +30,8 @@ export const clientDirectory = fileURLToPath(new URL('../../dist/client/', impor
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 /** A download header naming the file as saved on the board, with a plain-ASCII fallback for old clients. */
 const attachment = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+const BROWSER_COOKIE = 'frames_browser';
+const MAX_HEADER_BYTES = 256 * 1024;
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Whether an `Authorization` header carries the agent secret. Without a secret, no agent call is accepted. */
 function authorizedAgent(header: string | undefined, secret: string | undefined) {
@@ -37,13 +39,15 @@ function authorizedAgent(header: string | undefined, secret: string | undefined)
   return timingSafeEqual(createHash('sha256').update(header.slice(7)).digest(), createHash('sha256').update(secret).digest());
 }
 export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter, sharing: { publicOrigin?: string } = {}) {
-  // Cookies are scoped to the hostname, so restarting on another port keeps attribution.
-  const cookieName = `frames_${digest(store.boardId)}`;
+  // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
+  // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.
+  const boardCookie = `frames_${digest(store.boardId)}`;
   const tasks = adapter && new AgentSessions(store, adapter);
   // Connected agents join the board as participants so collaborators can mention them.
   const connected = tasks?.connect() ?? Promise.resolve();
   connected.catch(() => {});
-  const server = createServer(async (request, response) => {
+  // Browsers still carry the old board-specific cookies, so accept far more than Node's default 16 KB of headers.
+  const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, async (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
     };
@@ -58,9 +62,10 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       const host = !remote && request.headers['x-forwarded-for'] === undefined && request.headers.forwarded === undefined;
       const url = URL.parse(request.url ?? '/', origin);
       if (!url) return reply(404, { error: 'Not found.' });
-      const token = request.headers.cookie?.split(';').map(cookie => cookie.trim())
-        .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-      const participantId = token && browserToken.test(token) ? `browser-${digest(token)}` : undefined;
+      const cookies = request.headers.cookie?.split(';').map(cookie => cookie.trim()) ?? [];
+      const cookie = (name: string) => cookies.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
+      const token = [cookie(boardCookie), cookie(BROWSER_COOKIE)].find(value => value && browserToken.test(value));
+      const participantId = token && `browser-${digest(token)}`;
       if (url.pathname.startsWith('/api/agent/')) {
         if (remote) return reply(403, { error: 'Agent tools are available only on the local address.' });
         if (!authorizedAgent(request.headers.authorization, agentSecret)) {
@@ -201,7 +206,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       const data = await readFile(actual);
       const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
       if (pathname === '/index.html' && !participantId) {
-        response.setHeader('Set-Cookie', `${cookieName}=${randomUUID()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`);
+        response.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${randomUUID()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`);
       }
       response.writeHead(200, { 'Content-Type': `${types[extname(actual)] ?? 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'" });
       response.end(data);
