@@ -17,7 +17,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 
 | Field | Meaning |
 | --- | --- |
-| `id`, `title` | Stable board identity and initial project-folder name |
+| `id`, `title` | Stable board identity and editable board name (initially the project-folder name) |
 | `revision`, `orderRevision` | Committed history position and last stacking-order write |
 | `createdAt`, `updatedAt` | UTC ISO timestamps |
 | `ownerId`, `participants` | Persistent actor identities and attribution, including Host and browser collaborators |
@@ -31,6 +31,8 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `extensions` | Integration metadata |
 
 Unfamiliar fields are retained at the root and inside objects, content, geometry, style, provenance, actors, assets and history. Edits merge known semantic fields into the existing record; they do not rebuild the document from visible canvas objects. Unknown object types retain their common content/geometry and render with the basic object adapter.
+
+Board renames use `set-title` with `title` and `expected` (the revision of the last `title` history effect, or zero before any rename). The authority validates the name and rejects stale writes. Each accepted rename records a `title` effect with before/after values and the author, and participates in Undo/Redo. Older boards need no additional fields.
 
 ## Object
 
