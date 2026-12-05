@@ -145,7 +145,7 @@ test('theme choices apply immediately and survive reload', async ({ page }) => {
     await expect(page.locator('.react-flow__controls')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(page.locator('.react-flow__controls-button').first()).toHaveCSS('color', 'rgb(22, 23, 26)');
     await expect(page.getByRole('banner').locator('.island').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(22, 23, 26)');
+    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   } finally { await host.stop(); await cleanup(folder); }
 });
 

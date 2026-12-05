@@ -25,16 +25,16 @@
   --active: color-mix(in srgb, var(--focus) 12%, var(--surface));
   --swatch-line: color-mix(in srgb, var(--ink) 40%, transparent);
 
-  --toolbar: light-dark(#16171a, #262830);
-  --on-toolbar: light-dark(#ffffff, #f4f3f7);
+  --toolbar: light-dark(#ffffff, #262830);
+  --on-toolbar: light-dark(#16171a, #f4f3f7);
   --toolbar-hover: color-mix(in srgb, var(--on-toolbar) 13%, var(--toolbar));
-  --toolbar-line: color-mix(in srgb, var(--on-toolbar) 23%, var(--toolbar));
+  --toolbar-line: light-dark(var(--line), color-mix(in srgb, var(--on-toolbar) 23%, var(--toolbar)));
   --accent: var(--brand-mint);
   --accent-hover: light-dark(#72e8a1, #a4f8c5);
   --accent-press: light-dark(#5edb8f, #72e8a1);
   --on-accent: var(--brand-ink);
   --focus: light-dark(#5233aa, #c4b5ff);
-  --focus-on-toolbar: #c4b5ff;
+  --focus-on-toolbar: var(--focus);
   --link: var(--focus);
 
   --success: light-dark(#14633b, #88f4b3);
