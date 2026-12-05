@@ -93,3 +93,16 @@ it('refuses forwarded requests when the board is not shared', async () => {
   expect((await send(url + '/api/board', { headers: { Host: new URL(url).host, 'X-Forwarded-For': '203.0.113.7' } })).status).toBe(403);
   expect((await send(url + '/api/board', { headers: { Host: new URL(url).host } })).status).toBe(200);
 });
+
+it('refuses agent setting changes that another page in the host browser sends to the local address', async () => {
+  const { url, local } = await host();
+  const boardId = (await send(url + '/api/board', { headers: local })).body.id;
+  const change = (headers: Record<string, string>) => send(url + '/api/agent-settings', { method: 'PUT', headers: { ...local, 'Content-Type': 'application/json', ...headers }, body: '{"agents":[]}' });
+
+  for (const headers of <Record<string, string>[]>[{ Origin: 'https://evil.example', 'X-Frames-Board': boardId }, { 'X-Frames-Board': boardId }, { Origin: url }, { Origin: url, 'X-Frames-Board': 'another-board' }]) {
+    const response = await change(headers);
+    expect(response.status, JSON.stringify(headers)).toBe(403);
+    expect(response.body).toEqual({ error: 'Changes must come from this board.' });
+  }
+  expect((await change({ Origin: url, 'X-Frames-Board': boardId })).status).toBe(405);
+});
