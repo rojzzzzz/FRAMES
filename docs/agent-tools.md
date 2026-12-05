@@ -327,7 +327,10 @@ the agent's reply or the failure.
 
 To discuss several objects at once, select them and choose **Discuss** on one
 of them. That object is the origin, and the others go with each message as its
-`selection`. FRAMES sends the agent this context
+saved selection. Documents and images in that set become `attachments`; other
+objects become `selection`. This is the attach action for a mention. Discuss
+captures the set when opened; later canvas selection changes do not replace it.
+Opening a discussion another way sends no selection. FRAMES sends the agent this context
 ([ADR 0003](adr/0003-agent-context-selection.md)):
 
 | Field | Content |
