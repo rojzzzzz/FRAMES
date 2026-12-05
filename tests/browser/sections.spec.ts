@@ -27,8 +27,8 @@ for (const [layout, viewport] of Object.entries({ desktop: { width: 1440, height
       const area = frame.locator('.canvas-object');
       await expect(title).toHaveValue('Section');
       await expect(area).toHaveCSS('border-top-width', '1px');
-      await expect(area).toHaveCSS('border-top-left-radius', '10px');
-      await expect(area).toHaveCSS('background-color', 'rgb(243, 245, 241)');
+      await expect(area).toHaveCSS('border-top-left-radius', '4px');
+      await expect(area).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       const box = (await area.boundingBox())!;
       const label = (await title.boundingBox())!;
       const gap = box.y - (label.y + label.height);

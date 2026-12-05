@@ -365,7 +365,14 @@
       "deps": ["AG-07"],
       "at": "2026-11-28T06:14:42Z",
       "by": "human",
-      "desc": "# Visual, UI and UX check\n\nBefore starting to prepare for release we have to make sure that all the functionalities are as expected and the GUI is visually appealing.\n\n## Visual and UI\n\nOur goal is to have a really pretty and friendly UI. It must be very pretty so anyone, independently can use it\n\n## UX\n\nMake sure that the existing functions work correctly, are actually useful and make sure that nothing is missing"
+      "desc": "# Visual, UI and UX check\n\nBefore starting to prepare for release we have to make sure that all the functionalities are as expected and the GUI is visually appealing.\n\n## Visual and UI\n\nOur goal is to have a really pretty and friendly UI. It must be very pretty so anyone, independently can use it\n\n## UX\n\nMake sure that the existing functions work correctly, are actually useful and make sure that nothing is missing",
+      "notes": [
+        {
+          "at": "2026-12-05T04:05:11Z",
+          "by": "codex",
+          "text": "The Overlapping Sections identity now covers the board, tools, overlays, discussion and agent review in light and dark themes. Browser captures cover desktop and phone, with focused checks for keyboard focus, saved paint and narrow viewports."
+        }
+      ]
     },
     {
       "id": "FN-04",

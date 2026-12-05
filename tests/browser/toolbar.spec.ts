@@ -183,14 +183,14 @@ test('the edit bar deletes a selection and can undo and redo it', async ({ page 
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('zoom and fit remain clickable above the edit bar on a narrow screen', async ({ page }) => {
+test('zoom and fit remain clickable beside the edit bar on a narrow screen', async ({ page }) => {
   const folder = await project('Narrow controls '), host = await startHost(folder);
   try {
     await page.setViewportSize({ width: 320, height: 720 }); await page.goto(host.url); await saved(page);
     const actions = page.getByRole('toolbar', { name: 'Edit actions' });
     const fit = page.getByRole('button', { name: 'Fit board' });
     const bar = (await actions.boundingBox())!, control = (await fit.boundingBox())!;
-    expect(control.y + control.height).toBeLessThanOrEqual(bar.y);
+    expect(control.x).toBeGreaterThanOrEqual(bar.x + bar.width);
     await fit.click({ trial: true });
     await page.getByRole('button', { name: 'Zoom in', exact: false }).click({ trial: true });
   } finally { await host.stop(); await cleanup(folder); }

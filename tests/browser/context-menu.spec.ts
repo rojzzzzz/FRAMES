@@ -64,6 +64,7 @@ test('right-click reaches everything the side panel did, and more', async ({ pag
     expect((await board(page, host.url)).objects.some(o => o.type === 'group')).toBe(false);
 
     await page.locator('.react-flow__edge-textbg').click({ button: 'right' });
+    await expect(menu(page).getByRole('menuitemradio', { name: 'Moss', exact: true })).toHaveAttribute('aria-checked', 'true');
     await menu(page).getByRole('menuitemradio', { name: 'Both' }).click();
     await menu(page).getByRole('menuitemradio', { name: 'Red' }).click();
     await menu(page).getByRole('textbox', { name: 'Label' }).fill('depends on'); await page.keyboard.press('Enter'); await saved(page);

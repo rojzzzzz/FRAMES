@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { boardPaint } from './theme';
 import { objectName, referencedObject, type Board, type Resolution } from '../domain/board';
 import { compare, type Part } from './agent-conflicts';
 import { agentReviews, objectReviews, reviewKey, type AgentReview, type ReviewKey } from '../domain/agent-review';
@@ -58,7 +59,7 @@ export function ConflictReview({ board, onResolve, onReveal, ...origin }: {
         tabIndex={'objectId' in origin ? -1 : undefined}>
         <header>
           {c.objectId ? <button type="button" className="conflict-object" onClick={() => onReveal(c.objectId!)}>
-            <i className="conflict-swatch" style={fill ? { background: fill } : undefined}/><span>{name}</span>
+            <i className="conflict-swatch" style={fill ? { backgroundColor: boardPaint(fill, 'fill') } : undefined}/><span>{name}</span>
           </button> : <span className="conflict-object">{name}</span>}
           {again || (c.applied && !c.applicable) ? <span className="conflict-again">Changed again</span> :
             'objectId' in origin ? <span className="conflict-field">{agentName}</span> :
