@@ -54,12 +54,14 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
     try {
       const address = server.address();
       const localOrigin = address && typeof address === 'object' ? `http://127.0.0.1:${address.port}` : '';
-      const remote = Boolean(sharing.publicOrigin && request.headers.host === new URL(sharing.publicOrigin).host);
+      // Share-link guests arrive through the Funnel proxy, which always adds forwarding headers and passes their Host through,
+      // so a guest who rewrites Host to the local address is still remote. The host is whoever opens the local address directly.
+      const forwarded = request.headers['x-forwarded-for'] !== undefined || request.headers.forwarded !== undefined;
+      const remote = forwarded || Boolean(sharing.publicOrigin && request.headers.host === new URL(sharing.publicOrigin).host);
+      if (remote && !sharing.publicOrigin) return reply(403, { error: 'This board is not shared.' });
       const origin = remote ? sharing.publicOrigin! : localOrigin;
       if (!remote && `http://${request.headers.host}` !== localOrigin) return reply(403, { error: 'Use the FRAMES address shown in your terminal.' });
-      // The host opens the local address. Share-link guests arrive through the Funnel proxy, which always adds forwarding headers,
-      // so a guest who rewrites Host to the local address is still a guest.
-      const host = !remote && request.headers['x-forwarded-for'] === undefined && request.headers.forwarded === undefined;
+      const host = !remote;
       const url = URL.parse(request.url ?? '/', origin);
       if (!url) return reply(404, { error: 'Not found.' });
       const cookies = request.headers.cookie?.split(';').map(cookie => cookie.trim()) ?? [];
