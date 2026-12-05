@@ -315,7 +315,9 @@ export class Editor {
     this.changed({ ...this.state.board, participants: withIcon(this.state.board.participants, participantId, icon) });
   }
   /** Puts `participantId` on the board as `name`, holding `icon` when one is free, and saves both together at once. */
-  join(participantId: string, name: string, icon?: string, image?: NewAsset): Promise<void> {
+  join(participantId: string, name: string, selection?: string | NewAsset): Promise<void> {
+    const image = typeof selection === 'object' ? selection : undefined;
+    const icon = typeof selection === 'string' ? selection : image && `asset/${image.id}`;
     const participants = withName(this.state.board.participants, participantId, name);
     const board = this.state.board;
     this.changed({ ...board, assets: image ? registered(board, [image]) : board.assets,

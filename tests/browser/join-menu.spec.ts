@@ -1,7 +1,7 @@
 // These tests open boards without the shared pre-join fixture, so each new browser meets the join menu.
 import { expect, test, type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
-import { saved } from './canvas';
+import { node, saved } from './canvas';
 
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Join board' });
 
@@ -60,10 +60,13 @@ test('a guest image becomes a circular icon other collaborators can see after a 
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Ana');
     await menu(page).getByRole('button', { name: 'Change icon' }).click();
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVBcAAAAASUVORK5CYII=', 'base64');
-    const picker = menu(page).locator('input[type=file]');
-    await picker.setInputFiles({ name: 'too-large.png', mimeType: 'image/png', buffer: Buffer.alloc(2_000_001) });
+    const chooseImage = () => Promise.all([
+      page.waitForEvent('filechooser'),
+      menu(page).getByRole('button', { name: 'Upload image' }).click(),
+    ]).then(([chooser]) => chooser);
+    await (await chooseImage()).setFiles({ name: 'too-large.png', mimeType: 'image/png', buffer: Buffer.alloc(2_000_001) });
     await expect(menu(page).getByRole('alert')).toHaveText('Images can be up to 2 MB.');
-    await picker.setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: png });
+    await (await chooseImage()).setFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: png });
     await expect(menu(page).getByRole('alert')).toBeHidden();
     await expect(menu(page).getByRole('button', { name: 'Change icon' }).locator('.participant-icon')).toHaveCSS('background-size', /^cover/);
     await menu(page).getByRole('button', { name: 'Join board' }).click();
@@ -79,8 +82,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
         await menu(other).getByRole('textbox', { name: 'Your name' }).fill('Luis');
         await menu(other).getByRole('button', { name: 'Join board' }).click();
       }
-      const note = other.locator(`[data-id="${id}"]`);
-      await note.click({ button: 'right' });
+      await node(other, id).click({ button: 'right' });
       const icon = other.locator('.object-attribution .participant-icon');
       await expect(icon).toHaveCSS('border-radius', '50%');
       await expect(icon).toHaveCSS('background-size', /^cover/);

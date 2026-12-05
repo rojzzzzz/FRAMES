@@ -12,7 +12,7 @@ const iconLabel = (icon: string) => { const name = icon.split('/')[1]; return na
  * What a browser new to the board sees first: it enters once it picks a name nobody uses, with a free pack icon or an uploaded image.
  * Given `onCancel`, the same card edits a participant already on the board, starting from their name and icon.
  */
-export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: string; onJoin: (name: string, icon: string | undefined, image?: NewAsset) => void; onCancel?: () => void }) {
+export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: string; onJoin: (name: string, icon?: string | NewAsset) => void; onCancel?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), current = onCancel ? board.participants[me] : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>(), [preview, setPreview] = useState<string>();
@@ -57,7 +57,7 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
     try {
       const asset = await uploadAsset(file);
       rememberPreview(asset.id, file);
-      onJoin(trimmed, `asset/${asset.id}`, asset);
+      onJoin(trimmed, asset);
     } catch (error) {
       setImageError(error instanceof Error ? error.message : 'The image could not be uploaded. Try again.');
     } finally {

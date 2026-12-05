@@ -466,10 +466,10 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main>{!myself && <JoinMenu board={board} me={me} onJoin={(name, icon, image) => void editor.join(me, name, icon, image)}/>}
-    {myself && editingMe && <JoinMenu board={board} me={me} onCancel={() => setEditingMe(false)} onJoin={(name, icon, image) => {
+  </main>{!myself && <JoinMenu board={board} me={me} onJoin={(name, icon) => void editor.join(me, name, icon)}/>}
+    {myself && editingMe && <JoinMenu board={board} me={me} onCancel={() => setEditingMe(false)} onJoin={(name, icon) => {
       setEditingMe(false);
-      if (name !== myself.name || icon !== myself.icon) void editor.join(me, name, icon, image);
+      if (name !== myself.name || icon !== myself.icon) void editor.join(me, name, icon);
     }}/>}</div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
