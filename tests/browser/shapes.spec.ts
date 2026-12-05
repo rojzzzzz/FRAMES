@@ -14,6 +14,8 @@ async function board(page: Page, url: string): Promise<Board> { return (await pa
 const center = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
 test('all thirteen shapes can be placed, resized, labelled, connected and reopened after a restart', async ({ page }) => {
+  // Each shape is moved and resized by pointer and every change waits for its autosave: about a minute of work in all.
+  test.setTimeout(120_000);
   const folder = await project('Shape library '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
     await page.goto(host.url); await saved(page);
