@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { BOARD_PALETTE } from '../domain/object-defaults';
 
 export const LEGACY_INK = '#26382f';
@@ -23,4 +24,9 @@ export function boardPaint(color: string, paint: 'fill' | 'ink' | 'outline') {
   const dark = key === LEGACY_INK && paint === 'ink' ? 'var(--ink)'
     : `color-mix(in srgb, ${color}, var(--ink) ${paint === 'ink' ? 70 : 55}%)`;
   return `light-dark(${color}, ${dark})`;
+}
+
+/** Keep a native color input's displayed swatch in sync with the canvas. */
+export function paintPreview(color: string, paint: 'ink' | 'outline'): CSSProperties {
+  return { '--paint-preview': boardPaint(color === 'transparent' ? BOARD_PALETTE.ink : color, paint) } as CSSProperties;
 }

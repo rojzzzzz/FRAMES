@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { isTextAlignment, isTextOpacity, isTextSize, isTextStyle, shapeKind, TEXT_ALIGNMENTS, TEXT_STYLES, type BoardObject, type ObjectStyle, type TextStyle } from '../domain/board';
 import { BOARD_PALETTE } from '../domain/object-defaults';
-import { boardPaint, LEGACY_INK } from './theme';
+import { boardPaint, LEGACY_INK, paintPreview } from './theme';
 
 const styleLabels: Record<TextStyle, string> = {
   default: 'Default', regular: 'Regular', bold: 'Bold', italic: 'Italic', 'bold-italic': 'Bold italic',
@@ -33,9 +33,6 @@ const presets = [['Small', 'S', 16], ['Medium', 'M', 24], ['Large', 'L', 32], ['
 const typefaces = ['regular', 'bold', 'italic', 'bold-italic'] as const;
 const alignmentLabels = { left: 'Left', center: 'Center', right: 'Right', justify: 'Justify' };
 
-function inkPreview(color: string): CSSProperties {
-  return { '--ink-preview': boardPaint(color === 'transparent' ? BOARD_PALETTE.ink : color, 'ink') } as CSSProperties;
-}
 
 export function TextBoxFormatting({ style, editing = false, drawing = false, onChange }: {
   style: ObjectStyle; editing?: boolean; drawing?: boolean; onChange: (style: Partial<ObjectStyle>) => void;
@@ -52,7 +49,7 @@ export function TextBoxFormatting({ style, editing = false, drawing = false, onC
     <div className="text-formatting-adjustment">
       <input type="range" min={0} max={100} value={isTextOpacity(textOpacity) ? textOpacity : 100} aria-label="Opacity" title="Opacity"
         onChange={e => onChange({ textOpacity: e.currentTarget.valueAsNumber })}/>
-      <input type="color" className="theme-ink-input" style={inkPreview(color)} value={color === 'transparent' ? BOARD_PALETTE.ink : color} aria-label="Custom color" title="Custom color"
+      <input type="color" className="paint-swatch-input" style={paintPreview(color, 'ink')} value={color === 'transparent' ? BOARD_PALETTE.ink : color} aria-label="Custom color" title="Custom color"
         onChange={e => onChange({ color: e.currentTarget.value })}/>
     </div>
     <div className="text-formatting-options text-formatting-row text-formatting-sizes" role="group" aria-label="Size">
@@ -95,6 +92,6 @@ export function TextFormatting({ object, onChange }: {
     <label>Size <select value={size} onChange={e => onChange({ textSize: Number(e.currentTarget.value) })}>
       {options.map(option => <option key={option} value={option}>{option}</option>)}
     </select></label>
-    <label>Color <input type="color" className="theme-ink-input" style={inkPreview(style.color)} value={style.color === 'transparent' ? BOARD_PALETTE.ink : style.color} onChange={e => onChange({ color: e.currentTarget.value })}/></label>
+    <label>Color <input type="color" className="paint-swatch-input" style={paintPreview(style.color, 'ink')} value={style.color === 'transparent' ? BOARD_PALETTE.ink : style.color} onChange={e => onChange({ color: e.currentTarget.value })}/></label>
   </div>;
 }
