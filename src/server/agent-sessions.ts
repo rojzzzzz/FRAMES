@@ -1,3 +1,4 @@
+import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
@@ -81,15 +82,15 @@ export class AgentSessions {
   }
 
   /**
-   * Starts a task for each message a person saved with change `changeId` that mentions a connected agent.
+   * Starts a task for each message a person saved in the accepted change that mentions a connected agent.
    * A message goes to the first connected agent it mentions; saving it again starts nothing.
    */
-  async dispatchMentions(changeId: string): Promise<void> {
+  async dispatchMentions(messages: readonly CreatedMessage[]): Promise<void> {
     const names = this.adapter.agents ?? [];
     if (!names.length) return;
     const board = this.store.read();
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
-    for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, changeId, new Set(agents.keys()))) {
+    for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages, new Set(agents.keys()))) {
       if (this.requests.has(messageId)) continue;
       const payload = await mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed].name })
         .catch(() => unreadableContext);

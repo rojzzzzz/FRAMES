@@ -523,6 +523,24 @@ export function setLocal(object: BoardObject, field: Field, value: unknown): Boa
   if (field === 'parent') return { ...object, parent: value as string | null };
   return { ...object, [field]: { ...object[field], ...(value as Record<string, unknown>) } };
 }
+export type CreatedMessage = { discussionId: string; message: Message };
+export type ChangeResult = { board: Board; createdMessages: CreatedMessage[] };
+
+/** Report newly saved messages; replaying a receipt creates none. */
+export function applyRequestWithResult(...args: Parameters<typeof applyRequest>): ChangeResult {
+  const board = applyRequest(...args);
+  const entry = board.revision > args[0].revision ? board.history.at(-1) : undefined;
+  const createdMessages: CreatedMessage[] = [];
+  for (const effect of entry?.effects ?? []) {
+    if (!effect.discussionId || effect.before.exists || !effect.after.exists) continue;
+    const messageId = effect.target === 'message' ? effect.messageId
+      : effect.target === 'discussion' ? (effect.after.value as Discussion).messages[0]?.id : undefined;
+    const message = board.discussions.find(d => d.id === effect.discussionId)?.messages.find(m => m.id === messageId);
+    if (message) createdMessages.push({ discussionId: effect.discussionId, message: clone(message) });
+  }
+  return { board, createdMessages };
+}
+
 export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString(), agentChange?: AgentChange): Board {
   if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined && request.resolve === undefined && !agentChange?.conflicts?.length) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
   const receipt = board.history.find(e => e.id === request.id);

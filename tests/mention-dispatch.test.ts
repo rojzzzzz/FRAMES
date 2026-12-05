@@ -38,8 +38,8 @@ async function setup(adapters: Record<string, AgentAdapter>, origin = object('or
     const request = { id: `save-${count}`, commands: [started
       ? { type: 'reply' as const, discussionId: 'thread', message: { id: messageId, text, mentions, selection, replyTo } }
       : { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text, mentions, selection } } }] };
-    await store.change(request, author);
-    await sessions.dispatchMentions(request.id);
+    const saved = await store.change(request, author);
+    await sessions.dispatchMentions(saved.createdMessages);
     return messageId;
   };
   return { folder, store, sessions, id, say };
@@ -65,8 +65,8 @@ test('a guest mentioning a connected agent starts one task with the mention payl
 
     // Saving the same request again, a person-only mention, and the agent's own reply start nothing.
     const resaved = { id: 'save-1', commands: [{ type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: ask, text: '@Claude Code explain this', mentions: [id('Claude Code')], selection: [] } } }] };
-    await store.change(resaved, 'browser-guest');
-    await sessions.dispatchMentions(resaved.id);
+    const replay = await store.change(resaved, 'browser-guest');
+    await sessions.dispatchMentions(replay.createdMessages);
     await say('@Host please check', [store.read().ownerId]);
     await sessions.idle();
     expect(runs).toHaveLength(1);
@@ -166,8 +166,8 @@ test('a board discussion mention can read the whole board and posts its result i
     const request = { id: 'ask-board', commands: [{ type: 'discuss' as const, discussion: {
       id: 'stale-thread', objectId: null, message: { id: 'ask', text: '@Codex review both notes', mentions: [id('Codex')] },
     } }] };
-    await store.change(request, 'browser-guest');
-    await sessions.dispatchMentions(request.id);
+    const saved = await store.change(request, 'browser-guest');
+    await sessions.dispatchMentions(saved.createdMessages);
     await expect.poll(() => sessions.progress(null).map(task => task.status)).toEqual(['completed']);
     expect(runs).toHaveLength(1);
     expect(runs[0].payload).toMatchObject({ request: { discussionId: 'board-thread' }, origin: null, selection: { items: [] } });

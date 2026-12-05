@@ -14,10 +14,14 @@ The client entry point composes [object rendering](src/client/canvas-object.tsx)
 
 [The agent board view](src/server/agent-board-view.ts) is everything an agent reads of the board: the one-line hint, outline entries, object bodies with capped document sources, paged reads and search. The agent tool router and the mention context both read through it, and a missing document source is marked `missingSource` on the body.
 
-[Agent mentions](src/domain/agent-mentions.ts) reads the mentions a saved change created from its history entry. [Agent sessions](src/server/agent-sessions.ts) start each one through the typed `start`; the HTTP `dispatch` only validates its input and calls it.
+[Agent mentions](src/domain/agent-mentions.ts) selects mentions from the created messages reported by a saved change. [Agent sessions](src/server/agent-sessions.ts) start each one through the typed `start`; the HTTP `dispatch` only validates its input and calls it.
 
 The code under [proofs/canvas](proofs/canvas/README.md) remains a disposable feasibility proof. Accepted FN-01 demonstrated rendering/fidelity, and accepted FN-02 demonstrated convergence, field-revision conflicts and selective compensating task undo. [The production decision](docs/adr/0002-production-board-and-startup.md) carries those findings into F04 / FN-03. Subsequent features extend the same semantic board and authority rather than persisting canvas-library state.
 
 Agent context selection (Q13) was resolved by the user in [ADR 0003: agent context](docs/adr/0003-agent-context-selection.md). Context payloads stay minimal and further content is fetched on demand. Exact budgets/caps remain F16 work. [ADR 0005](docs/adr/0005-html-cards-run-scripts.md) keeps HTML cards able to run their scripts. [ADR 0004](docs/adr/0004-agent-tool-contract.md) records how agents connect, and [the agent tool reference](docs/agent-tools.md) specifies their tools. Public sharing, runtime adapters, production agent conflict/undo, recovery and capacity validation remain later tickets.
 
 [Object defaults](src/domain/object-defaults.ts) owns initial object content, styles, dimensions and placement, plus connector style defaults for both the editor and agent writes. The Editor owns drag settling and table edits; browser handlers supply user intent.
+
+The board authority and agent review module deliberately retain a runtime import cycle: the authority enforces review decisions, while review builders share board value/revision helpers, field vocabulary and errors. Neither module calls the other during initialization. Splitting these primitives solely to remove the cycle would spread this cohesive domain contract across modules; keep calls deferred and revisit if either module needs initialization-time review work.
+
+`applyRequestWithResult` and `ProjectStore.change` report newly created messages alongside the board. Mention dispatch consumes that report after durable save; it does not look up change IDs in history. `applyRequest` retains the board-only interface for domain consumers. Receipt replays report no new messages.

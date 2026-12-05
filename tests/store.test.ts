@@ -15,9 +15,9 @@ it('acknowledges changes only after durable replacement, and retains the old sta
     fail = true; await expect(store.change(request)).rejects.toThrow('Could not save');
     expect(store.read()).toEqual(initial); expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(initial);
     fail = false; const confirmed = await store.change(request);
-    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(confirmed);
-    expect((await ProjectStore.open(folder)).read()).toEqual(confirmed);
-    expect(await store.change(request)).toEqual(confirmed);
+    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(confirmed.board);
+    expect((await ProjectStore.open(folder)).read()).toEqual(confirmed.board);
+    expect((await store.change(request)).board).toEqual(confirmed.board);
   } finally { await cleanup(folder); }
 });
 it('serializes saves so overlapping requests cannot lose unrelated objects', async () => {
@@ -46,6 +46,20 @@ it.skipIf(process.platform !== 'win32')('saves while another program briefly hol
     const released = delay(800).finally(() => handle.close());
     const saved = await store.change({ id: 'held', commands: [{ type: 'create', object: object('held') }] });
     await released;
-    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(saved);
+    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(saved.board);
+  } finally { await cleanup(folder); }
+});
+
+it('reports created messages only after saving, and reports none for a replay', async () => {
+  const folder = await project('Messages ');
+  try {
+    const store = await ProjectStore.open(folder);
+    const request = { id: 'ask', commands: [{ type: 'discuss' as const, discussion: {
+      id: 'thread', objectId: null, message: { id: 'question', text: 'Hello', mentions: [] },
+    } }] };
+    const saved = await store.change(request);
+    expect(saved.createdMessages).toMatchObject([{ discussionId: 'thread', message: { id: 'question', authorId: store.ownerId } }]);
+    expect((await store.change(request)).createdMessages).toEqual([]);
+    expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(saved.board);
   } finally { await cleanup(folder); }
 });

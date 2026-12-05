@@ -17,8 +17,8 @@ async function mention(folder: string, name: string, adapter: AgentAdapter, text
   await sessions.connect();
   const agent = Object.values(store.read().participants).find(actor => actor.kind === 'agent')!;
   const request = { id: 'save', commands: [{ type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: `@${name} ${text}`, mentions: [agent.id] } } }] };
-  await store.change(request, 'browser-guest');
-  await sessions.dispatchMentions(request.id);
+  const saved = await store.change(request, 'browser-guest');
+  await sessions.dispatchMentions(saved.createdMessages);
   await sessions.idle();
   await store.idle();
   return { progress: sessions.progress('origin')[0], reply: store.read().discussions[0].messages.at(-1)! };
@@ -137,8 +137,8 @@ test.each(['Claude Code', 'Codex'])('%s reports a session it cannot resume and s
       const request = { id: `save-${id}`, commands: [i === 0
         ? { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message } }
         : { type: 'reply' as const, discussionId: 'thread', message }] };
-      await store.change(request, 'browser-guest');
-      await sessions.dispatchMentions(request.id);
+      const saved = await store.change(request, 'browser-guest');
+      await sessions.dispatchMentions(saved.createdMessages);
       await sessions.idle();
     }
     await store.idle();
