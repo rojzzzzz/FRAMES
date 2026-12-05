@@ -32,6 +32,7 @@ test('Share confirms a copy on a narrow dark board', async ({ page, context }) =
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(host.url); await saved(page);
+    await expect(page.getByRole('button', { name: 'Share', exact: true }).locator('span')).toBeHidden();
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(page.getByText('Copied', { exact: true })).toBeVisible();
   } finally { await host.stop(); await cleanup(folder); }

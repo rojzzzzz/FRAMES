@@ -39,6 +39,6 @@ export function ShareButton({ onError }: { onError: (message: string) => void })
     }
   }
   return <button className="bar-share" aria-label="Share" disabled={!url} aria-disabled={!url} onClick={() => void copy()}>
-    <Icon name="link"/><span aria-live="polite">{feedback === 'copied' ? 'Copied' : 'Share'}</span>
+    <Icon name="link"/><span className={feedback === 'copied' ? 'share-copied' : undefined} aria-live="polite">{feedback === 'copied' ? 'Copied' : 'Share'}</span>
   </button>;
 }
