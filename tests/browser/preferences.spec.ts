@@ -1,0 +1,125 @@
+import { expect, test } from './fixtures';
+import { type Page } from '@playwright/test';
+import { cleanup, project, startHost } from '../helpers';
+import { menuItem, node, saved } from './canvas';
+
+const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Preferences', exact: true });
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Preferences' });
+const option = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
+const toggle = (page: Page, name: string) => panel(page).getByRole('switch', { name, exact: true });
+const view = async (page: Page) => (await page.locator('.react-flow__viewport').getAttribute('style'))!;
+const scale = async (page: Page) => Number(/scale\(([\d.]+)\)/.exec(await view(page))![1]);
+
+async function open(page: Page) {
+  if (await button(page).getAttribute('aria-expanded') !== 'true') await button(page).click();
+  await expect(panel(page)).toBeVisible();
+}
+
+test('Preferences opens a panel that closes on Escape, on an outside click and on its button', async ({ page }) => {
+  const folder = await project('Preferences '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await expect(button(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel(page)).toBeHidden();
+
+    await button(page).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+    await expect(button(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(button(page)).toBeFocused();
+
+    await button(page).click();
+    await expect(panel(page)).toBeVisible();
+    await page.getByRole('region', { name: 'Board canvas' }).click({ position: { x: 400, y: 500 } });
+    await expect(panel(page)).toBeHidden();
+
+    await button(page).click();
+    await button(page).click();
+    await expect(panel(page)).toBeHidden();
+    await expect(button(page)).toHaveAttribute('aria-expanded', 'false');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('rows that later tasks make work are shown but disabled', async ({ page }) => {
+  const folder = await project('Preferences disabled '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await open(page);
+    for (const name of ['Light', 'Dark', 'System']) await expect(option(page, name)).toBeDisabled();
+    await expect(option(page, 'System')).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['Show grid', 'Snap to grid']) await expect(toggle(page, name)).toBeDisabled();
+    await expect(panel(page).getByRole('button', { name: /^Keyboard shortcuts/ })).toBeDisabled();
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('hiding comment counts keeps the discussion icon and survives a reload', async ({ page }) => {
+  const folder = await project('Preferences counts '), host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
+    await page.keyboard.press('Escape');
+    await menuItem(page, node(page, id), 'Discuss');
+    const field = page.getByRole('complementary', { name: 'Discussion' }).getByRole('combobox', { name: 'Message' });
+    await field.pressSequentially('Who owns this?'); await field.press('Enter'); await saved(page);
+    const badge = node(page, id).getByRole('button', { name: 'Discussion, 1 message' });
+    await expect(badge).toHaveText('1');
+
+    await open(page);
+    await expect(toggle(page, 'Comment counts')).toHaveAttribute('aria-checked', 'true');
+    await toggle(page, 'Comment counts').click();
+    await expect(toggle(page, 'Comment counts')).toHaveAttribute('aria-checked', 'false');
+    await expect(badge).toHaveText('');
+    await expect(badge).toBeVisible();
+
+    await page.reload(); await saved(page);
+    await expect(badge).toHaveText('');
+    await open(page);
+    await expect(toggle(page, 'Comment counts')).toHaveAttribute('aria-checked', 'false');
+    await toggle(page, 'Comment counts').click();
+    await expect(badge).toHaveText('1');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the mouse wheel zooms by default, pans when chosen, and keeps the choice after a reload', async ({ page }) => {
+  const folder = await project('Preferences wheel '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    const canvas = page.getByRole('region', { name: 'Board canvas' });
+    await canvas.hover({ position: { x: 600, y: 500 } });
+    const zoomed = await scale(page);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => scale(page)).not.toBe(zoomed);
+
+    await open(page);
+    await expect(option(page, 'Zoom')).toHaveAttribute('aria-pressed', 'true');
+    await option(page, 'Pan').click();
+    await expect(option(page, 'Pan')).toHaveAttribute('aria-pressed', 'true');
+    await expect(option(page, 'Zoom')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.reload(); await saved(page);
+    await canvas.hover({ position: { x: 600, y: 500 } });
+    const before = await view(page), steady = await scale(page);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => view(page)).not.toBe(before);
+    expect(await scale(page)).toBe(steady);
+    await open(page);
+    await expect(option(page, 'Pan')).toHaveAttribute('aria-pressed', 'true');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the mention sound can be turned off and stays off after a reload', async ({ page }) => {
+  const folder = await project('Preferences sound '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await open(page);
+    await expect(toggle(page, 'Mention sound')).toHaveAttribute('aria-checked', 'true');
+    await toggle(page, 'Mention sound').click();
+    await expect(toggle(page, 'Mention sound')).toHaveAttribute('aria-checked', 'false');
+    await page.reload(); await saved(page);
+    await open(page);
+    await expect(toggle(page, 'Mention sound')).toHaveAttribute('aria-checked', 'false');
+  } finally { await host.stop(); await cleanup(folder); }
+});

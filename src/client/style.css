@@ -121,6 +121,23 @@ input, textarea { caret-color: currentColor; }
 .bar-share { padding: 0 14px; min-width: 104px; gap: 8px; border: 1.5px solid var(--brand-ink); background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .bar-share svg { width: 18px; height: 18px; }
 .bar-share:disabled, .bar-button:disabled { opacity: 1; }
+.preferences { pointer-events: auto; position: absolute; top: calc(100% + 8px); right: 0; z-index: 31; width: 340px; padding: 8px; display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-toolbar); box-shadow: var(--shadow-float); }
+.preferences[hidden] { display: none; }
+.preference-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 8px; font-size: 14px; }
+.preference-row:has(:disabled) > span { color: var(--muted); }
+.preference-row + .preference-row, .preference-row + .preference-link { border-top: 1px solid var(--line); }
+.segmented { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--canvas); }
+.segmented button { min-height: 28px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-section); background: transparent; color: var(--muted); font-weight: 600; }
+.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px light-dark(#16171a26, #0008); }
+.segmented button:focus-visible { outline-offset: 1px; }
+.switch { position: relative; flex: none; width: 40px; min-height: 24px; height: 24px; padding: 0; border: 1.5px solid var(--boundary); border-radius: 12px; background: var(--canvas); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--boundary); transition: translate var(--reveal), background-color var(--feedback); }
+.switch[aria-checked="true"], .switch[aria-checked="true"]:hover:where(:not(:disabled)) { background: var(--accent); border-color: var(--brand-ink); }
+.switch[aria-checked="true"]::after { translate: 16px 0; background: var(--brand-ink); }
+.preference-link { justify-content: space-between; min-height: 44px; padding: 0 8px; border: 0; border-radius: 0; background: transparent; font-size: 14px; font-weight: 600; }
+.preference-link > span { display: inline-flex; align-items: center; gap: 10px; }
+.preference-link svg { width: 18px; height: 18px; }
+.preference-link kbd { font: 12px/1 Consolas, ui-monospace, monospace; padding: 3px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--radius-section); color: var(--muted); }
 .bar-me { width: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; transition: transform 140ms ease-out; }
 .bar-me .participant-icon { --icon-size: 40px; border-width: 2px; line-height: 36px; }
 .bar-me:hover:where(:not(:disabled)) { background: transparent; transform: scale(1.06); }
@@ -341,6 +358,7 @@ input, textarea { caret-color: currentColor; }
   .island:first-child { padding-inline-start: 8px; }
   .island { gap: 4px; padding-inline: 6px; }
   .bar-share { min-width: 40px; padding: 0 10px; }
+  .preferences { left: 0; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; } }
 .canvas-object.shape { border: 0; background: transparent; }
@@ -408,6 +426,7 @@ input, textarea { caret-color: currentColor; }
 .paint-swatch-input::-moz-color-swatch { background-color: var(--paint-preview) !important; }
 .discussion-badge { position: absolute; top: -12px; right: -12px; z-index: 4; min-height: 26px; height: 26px; padding: 2px 8px 2px 6px; gap: 4px; border-radius: 13px; font-size: 12px; font-weight: 600; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-dock); }
 .discussion-badge svg { width: 15px; height: 15px; }
+.discussion-badge.no-count { padding-inline: 6px; }
 .agent-request { right: auto; left: -12px; }
 .review-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--focus); box-shadow: 0 0 0 2px var(--surface); }
 .review-dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--brand-lilac); opacity: 0; animation: review-ping 1.6s ease-out 2; }
