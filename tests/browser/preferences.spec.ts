@@ -47,7 +47,6 @@ test('rows that later tasks make work are shown but disabled', async ({ page }) 
   try {
     await page.goto(host.url); await saved(page);
     await open(page);
-    for (const name of ['Light', 'Dark', 'System']) await expect(option(page, name)).toBeDisabled();
     await expect(option(page, 'System')).toHaveAttribute('aria-pressed', 'true');
     for (const name of ['Show grid', 'Snap to grid']) await expect(toggle(page, name)).toBeDisabled();
   } finally { await host.stop(); await cleanup(folder); }
@@ -120,5 +119,48 @@ test('the mention sound can be turned off and stays off after a reload', async (
     await page.reload(); await saved(page);
     await open(page);
     await expect(toggle(page, 'Mention sound')).toHaveAttribute('aria-checked', 'false');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+
+test('theme choices apply immediately and survive reload', async ({ page }) => {
+  const folder = await project('Preferences theme '), host = await startHost(folder);
+  try {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(host.url); await saved(page); await open(page);
+    await expect(option(page, 'Dark')).toBeEnabled();
+    await option(page, 'Dark').click();
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
+    await expect(option(page, 'Dark')).toHaveAttribute('aria-pressed', 'true');
+    await page.reload(); await saved(page); await open(page);
+    await expect(option(page, 'Dark')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
+    await option(page, 'Light').click();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+
+test('System follows OS changes and explicit themes render before the app loads', async ({ page }) => {
+  const folder = await project('Preferences startup theme '), host = await startHost(folder);
+  try {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(host.url); await saved(page); await open(page);
+    await option(page, 'Dark').click();
+    await option(page, 'System').click();
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
+    await page.reload(); await saved(page); await open(page);
+    await expect(option(page, 'System')).toHaveAttribute('aria-pressed', 'true');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+    await option(page, 'Dark').click();
+    // Hold the app bundle: startup colors must not depend on React mounting.
+    await page.route('**/assets/*.js', route => route.abort());
+    await page.reload();
+    await expect(page.locator('#root')).toBeEmpty();
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
   } finally { await host.stop(); await cleanup(folder); }
 });

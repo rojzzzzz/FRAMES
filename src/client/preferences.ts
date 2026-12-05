@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /** Personal display and input choices, kept by this browser only. Add a field with its default and its check. */
 export type Preferences = {
+  theme: 'light' | 'dark' | 'system';
   /** Show the number beside the discussion icon on board objects. */
   commentCounts: boolean;
   /** What the mouse wheel does on the canvas. */
@@ -10,8 +11,9 @@ export type Preferences = {
   mentionSound: boolean;
 };
 
-export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({ commentCounts: true, wheel: 'zoom', mentionSound: true });
+export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({ theme: 'system', commentCounts: true, wheel: 'zoom', mentionSound: true });
 const checks: { [K in keyof Preferences]: (value: unknown) => value is Preferences[K] } = {
+  theme: (v): v is Preferences['theme'] => v === 'light' || v === 'dark' || v === 'system',
   commentCounts: (v): v is boolean => typeof v === 'boolean',
   wheel: (v): v is Preferences['wheel'] => v === 'zoom' || v === 'pan',
   mentionSound: (v): v is boolean => typeof v === 'boolean',
@@ -41,6 +43,7 @@ export function preferences(): Preferences { return current; }
 /** Applies a change at once and remembers it in this browser when it can. */
 export function setPreference<K extends keyof Preferences>(name: K, value: Preferences[K]) {
   current = { ...current, [name]: value };
+  if (name === 'theme') document.documentElement.style.colorScheme = current.theme === 'system' ? 'light dark' : current.theme;
   try { localStorage.setItem(key, JSON.stringify(current)); } catch { /* The choice lasts until the page reloads. */ }
   for (const listener of listeners) listener();
 }

@@ -41,7 +41,7 @@ export function usePreferencesMenu() {
   // Focus goes back to Preferences first, so closing the list returns there rather than to a hidden row.
   const showShortcuts = () => { setOpen(false); button.current?.focus(); openShortcuts(); };
   const popover = <div ref={panel} id={id} className="preferences" role="dialog" aria-label="Preferences" hidden={!open}>
-    <Row label="Theme"><Segmented label="Theme" disabled value="system" options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
+    <Row label="Theme"><Segmented label="Theme" value={prefs.theme} onChange={value => setPreference('theme', value)} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
     <Row label="Mouse wheel"><Segmented label="Mouse wheel" value={prefs.wheel} options={[['zoom', 'Zoom'], ['pan', 'Pan']]} onChange={value => setPreference('wheel', value)}/></Row>
     <Row label="Mention sound"><Switch label="Mention sound" checked={prefs.mentionSound} onChange={value => setPreference('mentionSound', value)}/></Row>
