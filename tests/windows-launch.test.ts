@@ -7,7 +7,25 @@ import { cleanup, object, project, repository, waitForHost } from './helpers';
 
 const run = promisify(execFile);
 
-it.skipIf(process.platform !== 'win32')('frames.cmd opens the running project in the Windows default browser', async () => {
+const windows = process.platform === 'win32';
+// Opening the real default browser leaves a tab and a cookie in the person's own profile, so it runs only when asked.
+const realBrowser = windows && process.env.FRAMES_TEST_BROWSER === '1';
+
+it.skipIf(!windows)('frames.cmd reuses the running project', async () => {
+  const folder = await project();
+  let host: Awaited<ReturnType<typeof startWindowsHost>> | undefined;
+  try {
+    host = await startWindowsHost(folder);
+    const { shell, args, options } = windowsCommand(folder, true);
+    const { stdout } = await run(shell, args, { ...options, timeout: 15_000 });
+    expect(stdout).toContain(`FRAMES ${host.url} (already running)`);
+  } finally {
+    await host?.stop();
+    await cleanup(folder);
+  }
+}, 45_000);
+
+it.skipIf(!realBrowser)('frames.cmd opens the running project in the Windows default browser', async () => {
   const folder = await project();
   let host: Awaited<ReturnType<typeof startWindowsHost>> | undefined;
   try {
@@ -25,7 +43,7 @@ it.skipIf(process.platform !== 'win32')('frames.cmd opens the running project in
   }
 }, 45_000);
 
-it.skipIf(process.platform !== 'win32')('attributes object creation and edits in the board served by frames.cmd', async () => {
+it.skipIf(!windows)('attributes object creation and edits in the board served by frames.cmd', async () => {
   const folder = await project();
   let host: Awaited<ReturnType<typeof startWindowsHost>> | undefined;
   try {
