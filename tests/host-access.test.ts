@@ -1,0 +1,64 @@
+import { afterEach, expect, it } from 'vitest';
+import { request } from 'node:http';
+import { once } from 'node:events';
+import { connectAgents } from '../src/server/agent-sessions';
+import { createBoardServer } from '../src/server/http';
+import { ProjectStore } from '../src/server/store';
+import { cleanup, project } from './helpers';
+
+const publicOrigin = 'https://board.example.ts.net';
+const guest = { Host: 'board.example.ts.net', Origin: publicOrigin, 'X-Forwarded-For': '203.0.113.7' };
+let stop: (() => Promise<void>) | undefined;
+afterEach(async () => { await stop?.(); stop = undefined; });
+
+async function send(url: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
+  const headers = options.body === undefined ? options.headers : { ...options.headers, 'Content-Length': String(Buffer.byteLength(options.body)) };
+  const req = request(url, { ...options, headers });
+  const response = once(req, 'response'); req.end(options.body);
+  const [res] = await response; const chunks: Buffer[] = [];
+  for await (const chunk of res) chunks.push(chunk);
+  const text = Buffer.concat(chunks).toString();
+  return { status: res.statusCode, body: text ? JSON.parse(text) : undefined };
+}
+
+async function host() {
+  const folder = await project();
+  const adapter = connectAgents({ Codex: { async open() { return { async run() { return { status: 'completed', explanation: 'Done.' }; } }; } } });
+  const server = createBoardServer(await ProjectStore.open(folder), 'host-test', folder, 'secret', adapter, { publicOrigin });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  await server.agentsConnected();
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  stop = async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); };
+  return { url, local: { Host: new URL(url).host } };
+}
+
+it('tells the browser on the local address that it is the host, and a Share-link guest that it is not', async () => {
+  const { url, local } = await host();
+
+  expect((await send(url + '/api/me', { headers: local })).body.host).toBe(true);
+  expect((await send(url + '/api/me', { headers: guest })).body.host).toBe(false);
+});
+
+it('shows the host which agents collaborators can mention', async () => {
+  const { url, local } = await host();
+
+  const response = await send(url + '/api/agent-settings', { headers: local });
+
+  expect(response.status).toBe(200);
+  expect(response.body).toEqual({ agents: [{ name: 'Codex' }] });
+});
+
+it('keeps agent settings from a Share-link guest, even one who forges the local address or forces a change', async () => {
+  const { url, local } = await host();
+  const forged = { ...guest, Host: local.Host, Origin: url };
+
+  expect((await send(url + '/api/me', { headers: forged })).body.host).toBe(false);
+  for (const headers of [guest, forged]) {
+    for (const method of ['GET', 'PUT', 'POST', 'PATCH', 'DELETE']) {
+      const response = await send(url + '/api/agent-settings', { method, headers: { ...headers, 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{"agents":[]}' });
+      expect(response.status, `${method} ${headers.Host}`).toBe(403);
+      expect(response.body).toEqual({ error: 'Only the host can manage agents.' });
+    }
+  }
+  expect((await send(url + '/api/agent-settings', { headers: local })).body).toEqual({ agents: [{ name: 'Codex' }] });
+});
