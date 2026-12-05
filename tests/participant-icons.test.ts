@@ -73,6 +73,7 @@ describe('icons on the host', () => {
 });
 
 describe('choosing an icon in the editor', () => {
+  const editorFor = (store: ProjectStore, participantId: string) => new Editor(store.read(), async request => (await store.change(request, participantId)).board);
   it('shows the new icon at once and saves it through the normal save', async () => {
     let authority = initial();
     const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
@@ -111,9 +112,9 @@ describe('choosing an icon in the editor', () => {
     const folder = await project('Join race ');
     try {
       const store = await ProjectStore.open(folder);
-      const editor = new Editor(store.read(), async request => (await store.change(request, 'late')).board);
+      const editor = editorFor(store, 'late');
       try {
-        await new Editor(store.read(), async request => (await store.change(request, 'early')).board).join('early', 'Ana', 'stamps/bolt');
+        await editorFor(store, 'early').join('early', 'Ana', 'stamps/bolt');
         await editor.join('late', 'Luis', 'stamps/bolt');
         expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
         expect(store.read().participants.late).toMatchObject({ name: 'Luis', icon: 'stamps/spiral' });
@@ -126,10 +127,10 @@ describe('choosing an icon in the editor', () => {
     const folder = await project('Profile race ');
     try {
       const store = await ProjectStore.open(folder);
-      const editor = new Editor(store.read(), async request => (await store.change(request, 'late')).board);
+      const editor = editorFor(store, 'late');
       try {
         await editor.join('late', 'Luis', 'faces/wink');
-        await new Editor(store.read(), async request => (await store.change(request, 'early')).board).join('early', 'Ana', 'faces/shy');
+        await editorFor(store, 'early').join('early', 'Ana', 'faces/shy');
         await editor.join('late', name, 'faces/shy');
         expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
         expect(editor.canUndo).toBe(false);

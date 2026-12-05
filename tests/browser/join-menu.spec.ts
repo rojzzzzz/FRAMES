@@ -61,7 +61,8 @@ test('a newcomer whose icon someone else takes first still joins, with a free on
     await luis.goto(host.url);
     await expect(menu(luis)).toBeVisible();
     // Luis's browser has not heard about Ana when he joins, so both menus offer the same icon.
-    await luis.route(/\/api\/board(\?.*)?$/, route => route.fulfill({ status: 204 }));
+    const polls = /\/api\/board(\?.*)?$/;
+    await luis.route(polls, route => route.fulfill({ status: 204 }));
     for (const [page, name] of [[ana, 'Ana'], [luis, 'Luis']] as const) {
       await menu(page).getByRole('textbox', { name: 'Your name' }).fill(name);
       await menu(page).getByRole('button', { name: 'Join board' }).click();
@@ -71,7 +72,7 @@ test('a newcomer whose icon someone else takes first still joins, with a free on
     await expect(luis.getByRole('alert')).toHaveCount(0);
     const participants = await ana.evaluate(async () => Object.values((await (await fetch('/api/board')).json()).participants as Record<string, { name: string; icon: string }>).map(p => [p.name, p.icon]));
     expect(participants).toEqual([['Host', 'stamps/star'], ['Ana', 'stamps/bolt'], ['Luis', 'stamps/spiral']]);
-    await luis.unroute(/\/api\/board(\?.*)?$/);
+    await luis.unroute(polls);
     await luis.reload();
     await expect(luis.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
     await expect(menu(luis)).toHaveCount(0);
