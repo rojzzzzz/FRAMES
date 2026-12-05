@@ -70,6 +70,7 @@ Enable an agent on a shared board only if you trust everyone who has the link, o
 - **Fit board** includes the visual bounds of rotated objects. Zoom controls and canvas panning keep large layouts reachable.
 - Changes save automatically after editing pauses or a gesture ends. **Ctrl+S** saves them immediately. The top bar shows **Not saved** only when a save fails. Failed saves retain the local edits; use **Retry**. Closing with unconfirmed changes triggers the browser's native warning.
 - Select your avatar at the top right to change your name and icon.
+- Press **?** to list every keyboard shortcut.
 - Open the same local URL in another browser or profile to edit the board together. An object's right-click menu shows its creator and last editor. FRAMES assigns each browser profile a board-specific display name on its first saved edit. Clearing the board's browser cookie starts a new participant identity.
 - If the host becomes unreachable, **Disconnected** appears in the top bar. Keep the tab open to retain local edits. When the host returns at the same URL, FRAMES retries pending saves and catches up with the board. Use the same `frames --port <number>` across restarts to keep that URL. An edit to a field that changed in the meantime remains a local draft until you reload the saved board.
 

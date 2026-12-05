@@ -50,7 +50,6 @@ test('rows that later tasks make work are shown but disabled', async ({ page }) 
     for (const name of ['Light', 'Dark', 'System']) await expect(option(page, name)).toBeDisabled();
     await expect(option(page, 'System')).toHaveAttribute('aria-pressed', 'true');
     for (const name of ['Show grid', 'Snap to grid']) await expect(toggle(page, name)).toBeDisabled();
-    await expect(panel(page).getByRole('button', { name: /^Keyboard shortcuts/ })).toBeDisabled();
   } finally { await host.stop(); await cleanup(folder); }
 });
 

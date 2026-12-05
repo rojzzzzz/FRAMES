@@ -695,3 +695,18 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
   .join-pick { width: 56px; height: 56px; }
 }
 @media (prefers-reduced-motion: reduce) { .join-menu { animation: none; } }
+/* The shortcuts list: a card over the dimmed board, one column of groups on a phone and two side by side where they fit. */
+.shortcuts { width: min(720px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-toolbar); box-shadow: var(--shadow-float); overflow: auto; overscroll-behavior: contain; }
+.shortcuts::backdrop { background: color-mix(in srgb, var(--canvas) 72%, transparent); }
+.shortcuts-card > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.shortcuts-card h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; }
+.shortcuts-card > header .icon-button { width: 44px; height: 44px; min-height: 44px; padding: 12px; }
+.shortcuts-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px 32px; padding: 16px 24px 24px; }
+.shortcuts-groups h3 { margin: 0 0 4px; font-size: 12px; line-height: 18px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.shortcuts-groups ul { margin: 0; padding: 0; list-style: none; }
+.shortcuts-groups li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.shortcuts-groups li:last-child { border-bottom: 0; }
+.shortcut-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 50%; }
+.shortcuts kbd { min-width: 24px; padding: 2px 6px; font: 13px/18px Consolas, ui-monospace, monospace; text-align: center; color: var(--ink); background: var(--canvas); border: 1px solid var(--boundary); border-bottom-width: 2px; border-radius: var(--radius-control); white-space: nowrap; }
+@media (max-width: 600px) { .shortcuts-card > header { padding-left: 16px; } .shortcuts-groups { padding: 12px 16px 16px; } }
