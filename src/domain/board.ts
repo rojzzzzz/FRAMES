@@ -1,5 +1,6 @@
 import { checkResolution, checkSavedResolution, needsTextReview } from './agent-review.ts';
 import { isId as id, isRecord } from './validation.ts';
+import { iconProblem } from './participant-icons.ts';
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
 export const FULL_IMAGE: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
@@ -10,7 +11,8 @@ export function isImageCrop(value: unknown): value is ImageCrop | null {
   return [x, y, width, height].every(n => typeof n === 'number' && Number.isFinite(n)) &&
     x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000000001 && y + height <= 1.000000001;
 }
-export type Actor = { id: string; name: string; kind: 'human' | 'agent'; [key: string]: unknown };
+/** `icon` is an ID from `ICONS`, such as `stamps/star`; no two participants hold the same one. */
+export type Actor = { id: string; name: string; kind: 'human' | 'agent'; icon?: string; [key: string]: unknown };
 export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
 export const MAX_COORDINATE = 1e7;
 export const PAINT_PATTERN = /^(#[0-9a-fA-F]{6}|transparent)$/;
@@ -159,7 +161,7 @@ export const MAX_MESSAGE_LENGTH = 10_000;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
   target: 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'reaction' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
-  discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField;
+  discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField | 'icon';
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number; reviewText?: true;
   [key: string]: unknown;
 };
@@ -199,7 +201,8 @@ export type Command =
   | { type: 'react'; messageId: string; emoji: ReactionEmoji; participantId: string; active: boolean }
   | { type: 'archive'; discussionId: string; archived: boolean }
   | { type: 'delete-discussion'; discussionId: string }
-  | { type: 'rename'; participantId: string; name: string };
+  | { type: 'rename'; participantId: string; name: string }
+  | { type: 'icon'; participantId: string; icon: string };
 export const MAX_NAME_LENGTH = 40;
 /** Why `name` cannot be anyone's name, or undefined when it can. */
 export function nameFormatProblem(name: unknown): string | undefined {
@@ -217,11 +220,14 @@ export function nameProblem(board: Pick<Board, 'participants'>, participantId: s
 /** `participants` with `participantId` called `name`, adding them if they have not saved anything yet. */
 export const withName = (participants: Record<string, Actor>, participantId: string, name: string): Record<string, Actor> =>
   ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, kind: 'human' }), name } });
+/** `participants` with `participantId` holding `icon`, adding them if they have not saved anything yet. */
+export const withIcon = (participants: Record<string, Actor>, participantId: string, icon: string): Record<string, Actor> =>
+  ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, name: '', kind: 'human' }), icon } });
 /** Every name a participant has had on this board, current first. */
 export function namesOf(board: Pick<Board, 'participants' | 'history'>, participantId: string): string[] {
   const names = [board.participants[participantId]?.name ?? ''];
   for (const entry of board.history) for (const e of entry.effects) {
-    if (e.target === 'participant' && e.participantId === participantId && typeof e.before.value === 'string' && !names.includes(e.before.value)) names.push(e.before.value);
+    if (e.target === 'participant' && e.field === undefined && e.participantId === participantId && typeof e.before.value === 'string' && !names.includes(e.before.value)) names.push(e.before.value);
   }
   return names.filter(Boolean);
 }
@@ -423,7 +429,7 @@ export function parseBoard(source: string): Board {
   if (!Array.isArray(b.discussions)) throw new BoardError('The saved board has an invalid document structure.');
   const board = b as Board;
   for (const [actorId, actor] of Object.entries(board.participants)) {
-    if (!id(actorId) || !record(actor) || actor.id !== actorId || typeof actor.name !== 'string' || !actor.name || !['human', 'agent'].includes(actor.kind)) throw new BoardError('Invalid participant attribution.');
+    if (!id(actorId) || !record(actor) || actor.id !== actorId || typeof actor.name !== 'string' || !actor.name || !['human', 'agent'].includes(actor.kind) || (actor.icon !== undefined && typeof actor.icon !== 'string')) throw new BoardError('Invalid participant attribution.');
   }
   if (!Object.hasOwn(board.participants, board.ownerId)) throw new BoardError('The board owner is missing.');
   const ids = new Set<string>();
@@ -626,12 +632,18 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   try {
   for (const command of request.commands) {
     current = command;
-    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename', 'icon'].includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'rename') {
       if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
       const problem = nameProblem(board, actorId, command.name);
       if (problem) throw new BoardError(problem);
       if (touched.has('rename')) throw new BoardError('A change renames you more than once.'); touched.add('rename'); continue;
+    }
+    if (command.type === 'icon') {
+      if (command.participantId !== actorId) throw new BoardError('You can only change your own icon.', 403);
+      const problem = iconProblem(board.participants, actorId, command.icon);
+      if (problem) throw new BoardError(problem);
+      if (touched.has('icon')) throw new BoardError('A change sets your icon more than once.'); touched.add('icon'); continue;
     }
     if (command.type === 'discuss' || command.type === 'reply') {
       const message: unknown = command.type === 'discuss' ? (record(command.discussion) ? command.discussion.message : undefined) : command.message;
@@ -795,6 +807,10 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       const actor = next.participants[actorId];
       entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
       next.participants[actorId] = { ...actor, name: command.name };
+    } else if (command.type === 'icon') {
+      const actor = next.participants[actorId];
+      entry.effects.push({ target: 'participant', participantId: actorId, field: 'icon', before: actor.icon === undefined ? { exists: false } : { exists: true, value: actor.icon }, after: { exists: true, value: command.icon }, beforeVersion: 0 });
+      next.participants[actorId] = { ...actor, icon: command.icon };
     } else if (command.type === 'order') order(command.order);
     else if (command.type === 'set-connection' || command.type === 'disconnect') {
       const index = next.connections.findIndex(c => c.id === command.connectionId), connection = next.connections[index];
@@ -850,7 +866,8 @@ export function setConnectionLocal(connection: Connection, field: ConnectionFiel
 export function diff(base: Board, local: Board): Command[] {
   const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
   for (const actor of Object.values(local.participants)) {
-    if (base.participants[actor.id]?.name !== actor.name) commands.push({ type: 'rename', participantId: actor.id, name: actor.name });
+    if (actor.name && base.participants[actor.id]?.name !== actor.name) commands.push({ type: 'rename', participantId: actor.id, name: actor.name });
+    if (actor.icon !== undefined && base.participants[actor.id]?.icon !== actor.icon) commands.push({ type: 'icon', participantId: actor.id, icon: actor.icon });
   }
   for (const [assetId, asset] of Object.entries(local.assets)) {
     if (!Object.hasOwn(base.assets, assetId)) commands.push({ type: 'asset', asset: { id: asset.id, mediaType: asset.mediaType, size: asset.size, name: asset.name } });
@@ -984,6 +1001,7 @@ export function overlay(board: Board, commands: Command[]): Board {
         local.discussions.push({ id, origin, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] });
       }
     } else if (c.type === 'rename') local.participants = withName(local.participants, c.participantId, c.name);
+    else if (c.type === 'icon') local.participants = withIcon(local.participants, c.participantId, c.icon);
     else if (c.type === 'react') {
       const target = messageTarget(local, c.messageId);
       if (target) setReaction(target.message, c);

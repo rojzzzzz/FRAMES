@@ -199,7 +199,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       if (within.startsWith('..') || !within || resolve(root, within) !== actual) return reply(404, { error: 'Not found.' });
       if (!(await stat(actual)).isFile()) return reply(404, { error: 'Not found.' });
       const data = await readFile(actual);
-      const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
+      const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
       if (pathname === '/index.html' && !participantId) {
         response.setHeader('Set-Cookie', `${cookieName}=${randomUUID()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`);
       }

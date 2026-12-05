@@ -1,5 +1,6 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
-import { OBJECT_SIZE_LIMITS, assetPath, nameProblem, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { OBJECT_SIZE_LIMITS, assetPath, nameProblem, withIcon, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { iconProblem } from '../domain/participant-icons';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { decide, type ReviewKey } from '../domain/agent-review';
@@ -43,7 +44,7 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
     (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
   // Posts append, reactions and names change only the saving participant's state, and the last archive or delete of a conversation wins.
-  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'react' || command.type === 'rename' ||
+  if (command.type === 'discuss' || command.type === 'reply' || command.type === 'react' || command.type === 'rename' || command.type === 'icon' ||
     command.type === 'archive' || command.type === 'delete-discussion') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
@@ -306,6 +307,10 @@ export class Editor {
   rename(participantId: string, name: string) {
     this.changed({ ...this.state.board, participants: withName(this.state.board.participants, participantId, name) });
   }
+  /** Changes the icon others see for `participantId`, who may not have saved anything yet. */
+  setIcon(participantId: string, icon: string) {
+    this.changed({ ...this.state.board, participants: withIcon(this.state.board.participants, participantId, icon) });
+  }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {
     const board = this.state.board, moving = new Set(ids.flatMap(id => subtree(board, id)));
@@ -378,9 +383,10 @@ export class Editor {
     if (board.revision <= this.base.revision || this.gestures || this.running || this.reversing || this.deciding || this.retry || this.reverseRetry || this.state.conflict) return true;
     // Keep the editor mounted if a collaborator deletes its document while a draft is open.
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
-    // A name someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
+    // A name or icon someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
     // Likewise, archiving or deleting a conversation someone else deleted first has nothing left to do.
     const draft = diff(this.base, this.state.board).filter(c => c.type === 'rename' ? !nameProblem(board, c.participantId, c.name)
+      : c.type === 'icon' ? !iconProblem(board.participants, c.participantId, c.icon)
       : c.type !== 'archive' && c.type !== 'delete-discussion' || board.discussions.some(d => d.id === c.discussionId));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
     this.undoRevisions = []; this.redoRevisions = [];

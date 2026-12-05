@@ -2,6 +2,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { freeIcon, withIcons } from '../domain/participant-icons.ts';
 import { applyRequestWithResult, type ChangeResult, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
@@ -22,9 +23,12 @@ export class ProjectStore {
     let board: Board;
     try {
       board = parseBoard(await readFile(file, 'utf8'));
+      // Boards saved before icons existed give everyone a free icon once.
+      const participants = withIcons(board.participants);
+      if (JSON.stringify(participants) !== JSON.stringify(board.participants)) { board = { ...board, participants }; await writer(file, board); }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Cannot open ${file}: ${(error as Error).message} Restore a valid board file and retry.`);
-      board = createBoard(basename(project), { id: randomUUID(), name: 'Host', kind: 'human' });
+      board = createBoard(basename(project), { id: randomUUID(), name: 'Host', kind: 'human', icon: freeIcon({}) });
       await writer(file, board);
     }
     return new ProjectStore(project, board, writer);
@@ -67,7 +71,7 @@ export class ProjectStore {
     }
   }
   idle(): Promise<void> { return this.chain; }
-  /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N". */
+  /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N", holding the first free icon. */
   change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<ChangeResult> {
     return this.serialize(() => this.commit(request, participantId, profile));
   }
@@ -100,8 +104,9 @@ export class ProjectStore {
       const names = new Set(Object.values(board.participants).map(actor => actor.name.toLocaleLowerCase()));
       let number = Object.keys(board.participants).length;
       while (names.has(`collaborator ${number}`)) number++;
+      const icon = freeIcon(board.participants);
       board = { ...board, participants: {
-        ...board.participants, [actorId]: profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
+        ...board.participants, [actorId]: { ...(profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' as const }), ...(icon ? { icon } : {}) },
       } };
     }
     const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);

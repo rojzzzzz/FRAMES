@@ -553,3 +553,16 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .crop-handle[data-axis="vertical"]::after { width: 4px; height: 13px; border: 0; border-radius: 3px; box-shadow: 0 0 0 1px var(--focus), var(--shadow-dock); }
 .crop-handle:hover::after, .crop-handle:focus-visible::after { background: var(--active); }
 .crop-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-radius: 50%; }
+/* A participant's icon: the stamp sits contained in a circle of canvas fill with an ink border. */
+.participant-icon {
+  --icon-size: 20px;
+  display: inline-block; flex: none; box-sizing: border-box;
+  width: var(--icon-size); height: var(--icon-size);
+  border: 1.5px solid var(--ink); border-radius: 50%;
+  background: var(--icon-image, none) center / 74% no-repeat, var(--canvas);
+  color: var(--ink); font-size: calc(var(--icon-size) * .5); font-weight: 700; line-height: calc(var(--icon-size) - 3px); text-align: center;
+}
+.participant-icon[data-initial]::before { content: attr(data-initial); }
+.participant-icon.large { --icon-size: 184px; border-width: 3px; }
+.object-attribution .participant-icon { --icon-size: 18px; vertical-align: middle; margin-inline: 2px 6px; }
+.discussion-message > header > .participant-icon { --icon-size: 24px; }
