@@ -1,6 +1,6 @@
 import { checkResolution, checkSavedResolution, needsTextReview } from './agent-review.ts';
 import { isId as id, isRecord } from './validation.ts';
-import { iconProblem } from './participant-icons.ts';
+import { iconAssetId, iconAssetProblem, iconProblem } from './participant-icons.ts';
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
 export const FULL_IMAGE: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
@@ -11,7 +11,7 @@ export function isImageCrop(value: unknown): value is ImageCrop | null {
   return [x, y, width, height].every(n => typeof n === 'number' && Number.isFinite(n)) &&
     x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000000001 && y + height <= 1.000000001;
 }
-/** `icon` is an ID from `ICONS`, such as `stamps/star`; no two participants hold the same one. */
+/** `icon` identifies a unique pack icon or an uploaded board asset. */
 export type Actor = { id: string; name: string; kind: 'human' | 'agent'; icon?: string; [key: string]: unknown };
 export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
 export const MAX_COORDINATE = 1e7;
@@ -459,6 +459,12 @@ export function parseBoard(source: string): Board {
   }
   if (invalidParent(board)) throw new BoardError(parentMessage);
   for (const [key, asset] of Object.entries(board.assets)) if (!fullAsset(key, asset, board)) throw new BoardError('Invalid file asset reference.');
+  for (const actor of Object.values(board.participants)) {
+    const assetId = iconAssetId(actor.icon);
+    if (!assetId) continue;
+    const problem = iconAssetProblem(board.assets[assetId]);
+    if (problem) throw new BoardError(problem);
+  }
   const unregistered = unregisteredFiles(board);
   if (unregistered) throw new BoardError(unregistered);
   const objectIds = new Set(board.objects.map(o => o.id));

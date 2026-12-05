@@ -1,4 +1,4 @@
-import type { Actor } from './board.ts';
+import type { Actor, NewAsset } from './board.ts';
 
 /** The icon packs participants choose from, in the order new participants receive them. */
 export const ICON_PACKS = [
@@ -6,6 +6,18 @@ export const ICON_PACKS = [
   { id: 'faces', name: 'Faces', icons: ['wink', 'tongue', 'surprise', 'shy'] },
 ] as const;
 export type IconPack = typeof ICON_PACKS[number]['id'];
+export const MAX_PARTICIPANT_IMAGE_BYTES = 2_000_000;
+export const PARTICIPANT_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+
+export function iconAssetId(icon: unknown): string | undefined {
+  return typeof icon === 'string' ? /^asset\/([0-9a-f]{64})$/.exec(icon)?.[1] : undefined;
+}
+
+export function iconAssetProblem(asset: Pick<NewAsset, 'mediaType' | 'size'> | undefined): string | undefined {
+  if (!asset || !PARTICIPANT_IMAGE_TYPES.includes(asset.mediaType)) return 'Choose a PNG, JPEG or WebP image.';
+  if (asset.size > MAX_PARTICIPANT_IMAGE_BYTES) return 'Images can be up to 2 MB.';
+}
+
 /** Every icon ID, such as `stamps/star`, in pack order. */
 export const ICONS: readonly string[] = ICON_PACKS.flatMap(pack => pack.icons.map(icon => `${pack.id}/${icon}`));
 
@@ -18,6 +30,7 @@ export const holderOf = (participants: Record<string, Actor>, icon: string, part
 
 /** Why `participantId` cannot take `icon`, or undefined when they can. */
 export function iconProblem(participants: Record<string, Actor>, participantId: string, icon: unknown): string | undefined {
+  if (iconAssetId(icon)) return undefined;
   if (!isIcon(icon)) return 'Choose one of the board icons.';
   if (holderOf(participants, icon, participantId)) return 'Someone on this board already has that icon.';
 }
@@ -35,6 +48,7 @@ export function withIcons(participants: Record<string, Actor>): Record<string, A
   for (const actor of Object.values(participants)) if (isIcon(actor.icon) && !held.has(actor.icon)) held.add(actor.icon);
   const kept = new Set<string>();
   for (const [id, actor] of Object.entries(participants)) {
+    if (iconAssetId(actor.icon)) { result[id] = actor; continue; }
     if (isIcon(actor.icon) && !kept.has(actor.icon)) { kept.add(actor.icon); result[id] = actor; continue; }
     const icon = ICONS.find(candidate => !held.has(candidate));
     const { icon: _dropped, ...rest } = actor;
