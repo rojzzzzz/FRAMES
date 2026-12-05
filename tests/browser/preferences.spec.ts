@@ -131,13 +131,21 @@ test('theme choices apply immediately and survive reload', async ({ page }) => {
     await expect(option(page, 'Dark')).toBeEnabled();
     await option(page, 'Dark').click();
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
+    await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
     await expect(option(page, 'Dark')).toHaveAttribute('aria-pressed', 'true');
     await page.reload(); await saved(page); await open(page);
+    await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
     await expect(option(page, 'Dark')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
     await option(page, 'Light').click();
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+    await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+    await expect(page.locator('.react-flow__background circle')).toHaveCSS('fill', 'rgb(204, 209, 201)');
+    await expect(page.locator('.react-flow__controls')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.react-flow__controls-button').first()).toHaveCSS('color', 'rgb(22, 23, 26)');
+    await expect(page.getByRole('banner').locator('.island').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(22, 23, 26)');
   } finally { await host.stop(); await cleanup(folder); }
 });
 
@@ -150,12 +158,15 @@ test('System follows OS changes and explicit themes render before the app loads'
     await option(page, 'Dark').click();
     await option(page, 'System').click();
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+    await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
+    await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
     await page.reload(); await saved(page); await open(page);
     await expect(option(page, 'System')).toHaveAttribute('aria-pressed', 'true');
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
+    await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
     await option(page, 'Dark').click();
     // Hold the app bundle: startup colors must not depend on React mounting.
     await page.route('**/assets/*.js', route => route.abort());
