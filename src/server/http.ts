@@ -102,7 +102,11 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       }
       if (url.pathname === '/api/agent-settings') {
         if (!host) return reply(403, { error: 'Only the host can manage agents.' });
-        if (request.method !== 'GET') return reply(405, { error: 'Agent settings cannot be changed yet.' });
+        // Any page open in the host's browser can send to the local address, so changes must come from the board itself.
+        if (request.method !== 'GET' && (request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId)) {
+          return reply(403, { error: 'Changes must come from this board.' });
+        }
+        if (request.method !== 'GET') return reply(405,{ error: 'Agent settings cannot be changed yet.' });
         return reply(200, { agents: (adapter?.agents ?? []).map(name => ({ name })) });
       }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
