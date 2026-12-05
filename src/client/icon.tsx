@@ -1,4 +1,4 @@
-type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron';
+type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard';
 export function Icon({ name }: { name: IconName }) {
   const paths = {
     discussion: <path d="M4 5h16v11H9l-5 4z"/>,
@@ -25,7 +25,8 @@ export function Icon({ name }: { name: IconName }) {
     link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></>,
     bell: <><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></>,
     sliders: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></>,
-    chevron: <path d="m7 10 5 5 5-5"/>
+    chevron: <path d="m7 10 5 5 5-5"/>,
+    keyboard: <><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></>
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }

@@ -5,7 +5,7 @@ import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMedi
 import { useEffect, useLayoutEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
-import { titleVersion, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
+import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { bounds } from './geometry';
@@ -23,6 +23,9 @@ import { DiscussionList, DiscussionPanel } from './discussion-panel';
 import { useCleared } from './cleared';
 import { JoinMenu } from './join-menu';
 import { ParticipantIcon } from './participant-icon';
+import { usePreferencesMenu } from './preferences-panel';
+import { preferences, usePreferences } from './preferences';
+import { hasNewMentionFor, playMentionSound, unlockMentionSound } from './mention-sound';
 import { markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
 import { LEGACY_INK } from './theme';
@@ -52,6 +55,13 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [cleared, clearMessages] = useCleared(board.id, savedCleared);
+  const { wheel } = usePreferences(), preferencesMenu = usePreferencesMenu();
+  // The board as it loaded and as it last changed, so only mentions that arrive afterwards chime.
+  const heard = useRef<Board | null>(null);
+  useEffect(() => {
+    if (preferences().mentionSound && hasNewMentionFor(me, heard.current, board)) playMentionSound();
+    heard.current = board;
+  }, [board, me]);
   const saveStatus = status === 'saved' ? editor.documentStatus : status;
   const [selected, select] = useState<string[]>([]), [editing, startTyping] = useState<string | null>(null), [edge, selectEdge] = useState<string | null>(null), [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null), [editingMe, setEditingMe] = useState(false), myself = board.participants[me];
@@ -378,9 +388,10 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         {connected && saveStatus === 'error' && !state.conflict && <button className="bar-retry" onClick={() => void editor.save()}>Retry</button>}
         <ShareButton onError={setNotice}/>
         <button className="bar-button" aria-label="Notifications" disabled aria-disabled="true"><Icon name="bell"/></button>
-        <button className="bar-button bar-menu" aria-label="Preferences" disabled aria-disabled="true"><Icon name="sliders"/><Icon name="chevron"/></button>
+        {preferencesMenu.trigger}
         {myself && <button className="bar-me" aria-label={`${myself.name}: edit name and icon`} title={myself.name} onClick={() => setEditingMe(true)}><ParticipantIcon actor={myself}/></button>}
       </div>
+      {preferencesMenu.popover}
     </header>
     <main className="board-stage">
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span>{state.conflict && <button onClick={() => location.reload()}>Reload saved board</button>}</div>}
@@ -396,7 +407,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
-        className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
+        className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
@@ -473,6 +484,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       if (name !== myself.name || icon !== myself.icon) void editor.join(me, name, icon);
     }}/>}</div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
+unlockMentionSound();
 const root = createRoot(document.getElementById('root')!);
 root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
