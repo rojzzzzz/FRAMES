@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { Editor } from '../src/client/editor';
+import { Editor, newObject } from '../src/client/editor';
 import { applyRequest, clone, createBoard, type Board, type BoardObject, type ChangeRequest } from '../src/domain/board';
 import { object } from './helpers';
 
@@ -93,5 +93,42 @@ it('adds an image together with its asset registration', async () => {
     await editor.save();
     expect(requests[0].commands.map(c => c.type)).toEqual(['asset', 'create']);
     expect(authority().objects[0]).toMatchObject({ id: image, type: 'image', content: { assetId: asset.id, text: 'photo.png' }, geometry: { width: 640, height: 480 } });
+  } finally { editor.dispose(); }
+});
+it('settles a dragged object into the innermost section and back onto the canvas', async () => {
+  const { editor, get } = setup(at('outer', 0, 0, 'section'), at('inner', 10, 10, 'section'), at('a', 20, 20));
+  try {
+    editor.update('outer', 'geometry', { width: 600, height: 500 });
+    editor.update('inner', 'geometry', { width: 300, height: 250 });
+    editor.reparent('inner', 'outer');
+    editor.settle(['a']); await editor.save();
+    expect(get('a').parent).toBe('inner');
+    expect(editor.absolute('a')).toMatchObject({ x: 20, y: 20 });
+    editor.update('a', 'geometry', { x: 900, y: 900 });
+    editor.settle(['a']); await editor.save();
+    expect(get('a').parent).toBeNull();
+    expect(editor.absolute('a')).toMatchObject({ x: 910, y: 910 });
+  } finally { editor.dispose(); }
+});
+it('edits table rows and columns while preserving cell size and other geometry', async () => {
+  const table = at('table', 20, 30, 'shape');
+  table.content = { text: '| A | B |\n| --- | --- |\n| C | D |', shape: 'table' };
+  const { editor, get } = setup(table);
+  try {
+    editor.editCells('table', { type: 'insert-row', at: 1 }); await editor.save();
+    expect(get('table').content.text).toBe('| A | B |\n| --- | --- |\n|  |  |\n| C | D |');
+    expect(get('table').geometry).toEqual({ x: 20, y: 30, width: 100, height: 120, rotation: 0 });
+    editor.editCells('table', { type: 'delete-column', at: 0 }); await editor.save();
+    expect(get('table').content.text).toBe('| B |\n| --- |\n|  |\n| D |');
+    expect(get('table').geometry.width).toBe(64);
+  } finally { editor.dispose(); }
+});
+
+it('adds a centered circle with its default size and explicit outline', async () => {
+  const { editor, get } = setup();
+  try {
+    editor.add(newObject(editor.getSnapshot().board, 'circle', 'shape', { shape: 'circle', center: { x: 400, y: 300 } }));
+    await editor.save();
+    expect(get('circle')).toMatchObject({ content: { shape: 'circle', text: '' }, geometry: { x: 310, y: 210, width: 180, height: 180, rotation: 0 } });
   } finally { editor.dispose(); }
 });

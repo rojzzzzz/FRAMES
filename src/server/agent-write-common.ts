@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { BoardError, canvasGeometry, type Board, type Command, type Geometry, type NewObject, type ObjectStyle, type ShapeKind } from '../domain/board.ts';
-import { createObject, objectSize } from '../domain/object-defaults.ts';
+import { BoardError, canvasGeometry, type Board, type Command, type Geometry, type ObjectStyle, type ShapeKind } from '../domain/board.ts';
 
 export const writeLimit = 500;
 
@@ -23,7 +21,6 @@ export function missing(board: Board, key: string): never {
   });
 }
 
-export const measure = (input: ObjectInput) => objectSize(input.type ?? 'shape', input);
 export function nextPosition(board: Board) {
   let right = -Infinity;
   for (const item of board.objects) {
@@ -31,7 +28,4 @@ export function nextPosition(board: Board) {
     right = Math.max(right, box.x + box.width);
   }
   return { x: Math.max(40, right + 80), y: 40 };
-}
-export function newObject(type: string, input: ObjectInput): NewObject {
-  return createObject(randomUUID(), type, input);
 }

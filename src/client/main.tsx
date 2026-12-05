@@ -4,13 +4,13 @@ import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMedi
 import { useEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
-import { ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, parseBoard, shapeKind, subtree, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
+import { ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { bounds } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
-import { editTable, readTable, writeTable, type TableEdit } from './table';
+import { readTable } from './table';
 
 import { Icon } from './icon';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
@@ -184,9 +184,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
   }
   function add(type: 'note' | 'shape', shape?: ShapeKind) {
     const point = viewCenter(), id = crypto.randomUUID(), offset = board.objects.length % 5 * 22;
-    const size = objectSize(type, { shape });
-    const next = newObject(board, id, type, { x: point.x - size.width / 2 + offset, y: point.y - size.height / 2 + offset, ...size, rotation: 0 }, null);
-    if (shape) next.content = { ...next.content, shape };
+    const next = newObject(board, id, type, { center: { x: point.x + offset, y: point.y + offset }, shape });
     editor.add(next); choose([id]); startTyping(id);
   }
   function addSticker(emoji: string) {
@@ -256,18 +254,6 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     const onto = (e.target as Element | null)?.closest?.('.react-flow__node')?.getAttribute('data-id') ?? undefined;
     e.preventDefault(); void addFiles(files, flow.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY }), onto);
   }
-  /** After a drag, an object belongs to the innermost section under its center, or stays in its group while inside it. */
-  function settle(ids: string[]) {
-    const current = editor.getSnapshot().board, depth = (o: BoardObject) => { let d = 0; for (let p = o.parent; p; p = current.objects.find(x => x.id === p)?.parent) d++; return d; };
-    for (const id of ids) {
-      const moving = current.objects.find(o => o.id === id); if (!moving) continue;
-      const g = editor.absolute(id), c = { x: g.x + g.width / 2, y: g.y + g.height / 2 }, inside = new Set(subtree(current, id));
-      const target = current.objects.filter(o => !inside.has(o.id) && (o.type === 'section' || o.id === moving.parent)).filter(o => {
-        const a = editor.absolute(o.id); return c.x >= a.x && c.x <= a.x + a.width && c.y >= a.y && c.y <= a.y + a.height;
-      }).sort((p, q) => depth(q) - depth(p))[0];
-      editor.reparent(id, target?.id ?? null);
-    }
-  }
   /** Saves a board file with its original name and bytes, as the host serves it to every browser. */
   function download(object: BoardObject) {
     const link = document.createElement('a');
@@ -282,13 +268,6 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     e.preventDefault();
     const ids = live.includes(id) ? live : [id];
     choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
-  }
-  /** Inserts or deletes table rows and columns; the table grows or shrinks with them so its cells keep their size. */
-  function editCells(o: BoardObject, edit: TableEdit) {
-    const cells = readTable(o.content.text), next = editTable(cells, edit), { width, height } = OBJECT_SIZE_LIMITS;
-    const clamp = (v: number, limit: { min: number; max: number }) => Math.min(limit.max, Math.max(limit.min, Math.round(v)));
-    editor.update(o.id, 'text', writeTable(next));
-    editor.update(o.id, 'geometry', { width: clamp(o.geometry.width * next[0].length / cells[0].length, width), height: clamp(o.geometry.height * next.length / cells.length, height) });
   }
   /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
   function objectMenu(ids: string[], cell?: [number, number], origin = ids[0]) {
@@ -318,12 +297,12 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         {single?.type === 'group' && <MenuItem onSelect={run(() => { editor.ungroup(single.id); choose([]); })}>Ungroup</MenuItem>}
       </>}
       {single && table && cell && <><Separator/>
-        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-row', at: cell[0] }))}>Insert row above</MenuItem>
-        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-row', at: cell[0] + 1 }))}>Insert row below</MenuItem>
-        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-column', at: cell[1] }))}>Insert column left</MenuItem>
-        <MenuItem onSelect={run(() => editCells(single, { type: 'insert-column', at: cell[1] + 1 }))}>Insert column right</MenuItem>
-        <MenuItem disabled={table.length < 2} onSelect={run(() => editCells(single, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
-        <MenuItem disabled={table[0].length < 2} onSelect={run(() => editCells(single, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
+        <MenuItem onSelect={run(() => editor.editCells(single.id, { type: 'insert-row', at: cell[0] }))}>Insert row above</MenuItem>
+        <MenuItem onSelect={run(() => editor.editCells(single.id, { type: 'insert-row', at: cell[0] + 1 }))}>Insert row below</MenuItem>
+        <MenuItem onSelect={run(() => editor.editCells(single.id, { type: 'insert-column', at: cell[1] }))}>Insert column left</MenuItem>
+        <MenuItem onSelect={run(() => editor.editCells(single.id, { type: 'insert-column', at: cell[1] + 1 }))}>Insert column right</MenuItem>
+        <MenuItem disabled={table.length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
+        <MenuItem disabled={table[0].length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
       {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']}
         onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); setMenu(null); }}/>
@@ -395,7 +374,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
         onEdgeContextMenu={(e, link) => { e.preventDefault(); selectEdge(link.id); select([]); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'connector', id: link.id } }); }}
         onPaneContextMenu={e => { if (!lastClip.current) return; e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'canvas' } }); }}
-        onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { settle(dragged.map(n => n.id)); editor.endGesture(); }}
+        onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { editor.settle(dragged.map(n => n.id)); editor.endGesture(); }}
         onPaneClick={() => { select([]); selectEdge(null); }}
         onNodesChange={changes => {
           let next = live;
