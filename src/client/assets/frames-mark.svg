@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .frame { fill: #fff; stroke: #0a0a0a; stroke-width: 2.4; }
+    @media (prefers-color-scheme: dark) {
+      .frame { fill: #22242b; stroke: #f4f3f7; }
+    }
+  </style>
+  <path class="frame" d="M3 11h17v17H3z"/>
+  <path fill="#a491f7" d="M6 21h11v4H6z"/>
+  <path class="frame" d="M12 3h17v17H12z"/>
+  <path fill="#88f4b3" d="m15 14 11-5v4l-11 5z"/>
+</svg>

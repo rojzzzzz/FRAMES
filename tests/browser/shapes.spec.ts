@@ -27,13 +27,13 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
       await moveTo(page, host.url, id, { x: 40 + i % 5 * 230, y: 120 + Math.floor(i / 5) * 220 }); await resizeTo(page, host.url, id, 180, 130);
       if (kind.id !== 'table') await expect(node(page, id).locator('svg.shape-outline')).toHaveAttribute('viewBox', '0 0 180 130');
     }
-    await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 900 } }); await saved(page);
+    await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 820 } }); await saved(page);
     for (let i = 0; i + 1 < ids.length; i++) {
       const from = center((await node(page, ids[i]).locator('.react-flow__handle[data-handleid="right"]').boundingBox())!);
       const to = center((await node(page, ids[i + 1]).locator('.react-flow__handle[data-handleid="left"]').boundingBox())!);
       await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up();
     }
-    await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 900 } }); await saved(page);
+    await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 820 } }); await saved(page);
     const confirmed = await board(page, host.url), labelledTable = writeTable([['Table', '', ''], ['', '', ''], ['', '', '']]);
     expect(confirmed.connections.map(c => [c.ends.source.objectId, c.ends.target.objectId])).toEqual(ids.slice(1).map((id, i) => [ids[i], id]));
     expect(ids.map(id => confirmed.objects.find(o => o.id === id))).toEqual(SHAPE_KINDS.map(kind => expect.objectContaining({ type: 'shape', content: { text: kind.id === 'table' ? labelledTable : kind.name, shape: kind.id }, geometry: expect.objectContaining({ width: 180, height: 130 }) })));

@@ -1,12 +1,12 @@
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
-import { useEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useCallback, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
 import { ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
-import { OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
+import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { bounds } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
@@ -22,10 +22,28 @@ import { useCleared } from './cleared';
 import { NameField } from './name-field';
 import { markdownSource, matchImages, rememberSource } from './document';
 import '@xyflow/react/dist/style.css';
+import { LEGACY_INK } from './theme';
+import './theme.css';
 import './style.css';
 
-const FILLS: [string, string][] = [['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], ['#ffffff', 'White'], ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist']];
-const STROKES: [string, string][] = [['#4f6357', 'Moss'], ['#26382f', 'Ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue']];
+const FILLS: [string, string][] = [
+  [BOARD_PALETTE.mint, 'Mint'], [BOARD_PALETTE.lilac, 'Lilac'], [BOARD_PALETTE.amber, 'Amber'],
+  ['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], [BOARD_PALETTE.paper, 'White'],
+  ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist'],
+];
+const STROKES: [string, string][] = [
+  [BOARD_PALETTE.boundary, 'Slate'], [BOARD_PALETTE.ink, 'Ink'], ['#4f6357', 'Moss'],
+  [LEGACY_INK, 'Forest ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue'],
+];
+const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
+function viewportTransition() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160;
+}
+
+function Brand() {
+  return <strong className="wordmark"><img src={brandMark} width="26" height="26" alt=""/><span>FRAMES</span></strong>;
+}
+
 type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number]; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
 function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCleared: string[] }) {
   const surface = useRef<HTMLElement>(null);
@@ -131,7 +149,8 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     if (roots.length) choose(roots);
     if (missing) setNotice(`${missing === 1 ? 'A picture' : `${missing} pictures`} from another board could not be pasted.`);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Board shortcuts are available when the ready interface is first painted.
     // Editable fields keep the browser's own copy and paste.
     const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
     const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
@@ -209,7 +228,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     const titledFrame = { ...geometry, y: geometry.y - titleSpace, height: geometry.height + titleSpace };
     const topLeft = instance.flowToScreenPosition(titledFrame);
     if (topLeft.x < canvas.left || topLeft.y < canvas.top) {
-      void instance.fitBounds(titledFrame, { padding: '14%', duration: 180 });
+      void instance.fitBounds(titledFrame, { padding: '14%', duration: viewportTransition() });
     }
   }
   /** Adds documents and images. Images a Markdown document names show in it when they come with it or land on it (`onto`). */
@@ -304,7 +323,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         <MenuItem disabled={table.length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
         <MenuItem disabled={table[0].length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
-      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']}
+      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
         onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); setMenu(null); }}/>
         {!strokesOnly && <Slider label="Transparency" value={single && isFillTransparency(single.style.fillTransparency) ? single.style.fillTransparency : 0}
           onChange={fillTransparency => { for (const o of colourable) if (o.type !== 'stroke') editor.update(o.id, 'style', { fillTransparency }); }}/>}</>}
@@ -321,14 +340,14 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
     const c = board.connections.find(x => x.id === id); if (!c) return null;
     return <>
       <Choices label="Arrow" options={[['none', 'None'], ['end', 'End'], ['both', 'Both']]} value={c.style.arrow} onSelect={arrow => editor.updateConnection(id, 'style', { arrow })}/>
-      <Swatches label="Colour" colors={STROKES} value={c.style.stroke} onSelect={stroke => editor.updateConnection(id, 'style', { stroke })}/>
+      <Swatches label="Colour" colors={STROKES} value={c.style.stroke} paint="outline" onSelect={stroke => editor.updateConnection(id, 'style', { stroke })}/>
       <input className="menu-label" aria-label="Label" placeholder="Label" value={c.label} maxLength={1000} onChange={e => editor.updateConnection(id, 'label', e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') setMenu(null); }}/>
       <Separator/>
       <MenuItem danger onSelect={() => { editor.disconnect(id); selectEdge(null); setMenu(null); }}>Delete</MenuItem>
     </>;
   }
-  function fit() {
+  function fit(animate = true) {
     if (!board.objects.length) return;
     const objects = board.objects.map(o => {
       const geometry = editor.absolute(o.id);
@@ -336,16 +355,17 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
       const titleSpace = Math.ceil(o.style.textSize * 1.3) + 14;
       return { geometry: { ...geometry, y: geometry.y - titleSpace, height: geometry.height + titleSpace } };
     });
-    void flow.current?.fitBounds(bounds(objects), { padding: '14%', duration: 180 });
+    void flow.current?.fitBounds(bounds(objects), { padding: matchMedia('(max-width: 600px)').matches ? '8%' : '14%', duration: animate ? viewportTransition() : 0 });
   }
-  return <EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><main>
-    <header className="app-header"><strong className="wordmark">FRAMES</strong><h1 title={board.title}>{board.title}</h1><div className="save-actions">
+  return <EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className="app-shell">
+    <header className="app-header"><Brand/><h1 title={board.title}>{board.title}</h1><div className="save-actions">
       <NameField board={board} me={me} onRename={name => editor.rename(me, name)} onProblem={setNotice}/>
-      <button aria-pressed={boardDiscussionOpen}
-        onClick={() => boardDiscussionOpen ? setDiscussionView(null) : openDiscussion(null)}><Icon name="discussion"/>Discussions</button>
-      <span role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
+      <button className="header-discussions" aria-label="Discussions" aria-pressed={boardDiscussionOpen}
+        onClick={() => boardDiscussionOpen ? setDiscussionView(null) : openDiscussion(null)}><Icon name="discussion"/><span>Discussions</span></button>
+      <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{connected ? ({ saved: 'Saved', unsaved: 'Unsaved', saving: 'Saving…', error: 'Not saved' })[saveStatus] : 'Disconnected'}</span>
       <button className="primary" disabled={!connected || state.conflict || status === 'saved' || status === 'saving'} onClick={() => void editor.save()}>Save</button>
     </div></header>
+    <main className="board-stage">
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span><button onClick={() => state.conflict ? location.reload() : void editor.save()}>{state.conflict ? 'Reload saved board' : 'Retry'}</button></div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
     <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => {
@@ -358,7 +378,7 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(fit); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : 'Space'} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
@@ -384,17 +404,17 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
           }
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
-        <Background gap={24}/>
+        <Background gap={20} size={1.25}/>
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
         {mode === 'text' && <TextBoxDrawing flow={flow} onDraw={addTextBox} onCancel={() => setBoardMode('select')}/>}
-        <Controls showInteractive={false} showFitView={false}>
-          <ControlButton aria-label="Fit board" title="Fit board" onClick={fit}><Icon name="fit"/></ControlButton>
+        <Controls position="bottom-right" showInteractive={false} showFitView={false}>
+          <ControlButton aria-label="Fit board" title="Fit board" onClick={() => fit()}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
       {!openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
       {!openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
         onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
-      {mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle}
+      {mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle} drawing
         onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
       {isSelecting && textObject && !openPicker && (textObject.type === 'text'
         ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
@@ -424,23 +444,23 @@ function App({ editor, me, savedCleared }: { editor: Editor; me: string; savedCl
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
-        onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 }); }}/>}
+        onReveal={id => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell, menu.target.origin) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
+  </main></div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 const root = createRoot(document.getElementById('root')!);
-root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong><span role="status">Opening…</span></header></main>);
+root.render(<div className="app-shell"><header className="app-header"><Brand/></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
   fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
 ]).then(([board, me, cleared]) => root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared}/>))
-  .catch(error => root.render(<main><header className="app-header"><strong className="wordmark">FRAMES</strong></header><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main>));
+  .catch(error => root.render(<div className="app-shell"><header className="app-header"><Brand/></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {
  const openedAt = useRef(versionOf(object, 'name'));
@@ -451,6 +471,6 @@ function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClos
  const close = () => { dialog.current?.close(); onClose(); };
  return <dialog ref={dialog} aria-label="Rename object" onCancel={e => { e.preventDefault(); close(); }}><form className="rename-object" onPointerDown={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); if (versionOf(object, 'name') !== openedAt.current) { setError('This name has newer changes. Close and reopen Rename.'); return; } dialog.current?.close(); onSave(value.trim()); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
  <input autoFocus aria-label="Object name" maxLength={120} value={value} onChange={e => setValue(e.target.value)} onFocus={e => e.currentTarget.select()}/>
- <button type="submit">Save</button><button type="button" onClick={close}>Cancel</button>{error && <p role="alert">{error}</p>}
+ <button type="button" onClick={close}>Cancel</button><button className="primary" type="submit">Save</button>{error && <p role="alert">{error}</p>}
  </form></dialog>;
 }

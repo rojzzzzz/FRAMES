@@ -1,5 +1,7 @@
 # FRAMES
 
+<img src="docs/brand/frames-logo.png" alt="FRAMES Overlapping Sections logo" width="360">
+
 A project-local whiteboard for Windows. Notes, text and shapes are saved with the project in `.frames/board.json`.
 
 ## Set up

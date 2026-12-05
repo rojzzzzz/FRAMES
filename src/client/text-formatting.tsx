@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { isTextAlignment, isTextOpacity, isTextSize, isTextStyle, shapeKind, TEXT_ALIGNMENTS, TEXT_STYLES, type BoardObject, type ObjectStyle, type TextStyle } from '../domain/board';
-import { boardPaint } from './theme';
+import { BOARD_PALETTE } from '../domain/object-defaults';
+import { boardPaint, LEGACY_INK, paintPreview } from './theme';
 
 const styleLabels: Record<TextStyle, string> = {
   default: 'Default', regular: 'Regular', bold: 'Bold', italic: 'Italic', 'bold-italic': 'Bold italic',
@@ -24,7 +25,7 @@ export function textProperties({ textStyle, textSize, textAlign, textOpacity }: 
 }
 
 const colors = [
-  ['Default', '#26382f'], ['Slate', '#8792a8'], ['Lilac', '#bb76d7'], ['Purple', '#8d44b6'],
+  ['Default', BOARD_PALETTE.ink], ['Slate', '#8792a8'], ['Lilac', '#bb76d7'], ['Purple', '#8d44b6'],
   ['Blue', '#4e70eb'], ['Sky', '#2496d1'], ['Gold', '#b97710'], ['Orange', '#d86122'],
   ['Teal', '#138779'], ['Green', '#349655'], ['Rose', '#d96379'], ['Red', '#d74548'],
 ] as const;
@@ -32,21 +33,23 @@ const presets = [['Small', 'S', 16], ['Medium', 'M', 24], ['Large', 'L', 32], ['
 const typefaces = ['regular', 'bold', 'italic', 'bold-italic'] as const;
 const alignmentLabels = { left: 'Left', center: 'Center', right: 'Right', justify: 'Justify' };
 
-export function TextBoxFormatting({ style, editing = false, onChange }: {
-  style: ObjectStyle; editing?: boolean; onChange: (style: Partial<ObjectStyle>) => void;
+
+export function TextBoxFormatting({ style, editing = false, drawing = false, onChange }: {
+  style: ObjectStyle; editing?: boolean; drawing?: boolean; onChange: (style: Partial<ObjectStyle>) => void;
 }) {
   const { color, textSize, textStyle, textAlign, textOpacity } = style;
+  const selectedInk = color.toLowerCase() === LEGACY_INK ? BOARD_PALETTE.ink : color.toLowerCase();
   const size = isTextSize(textSize) ? textSize : 24;
   const sizeOptions = [...new Set([...sizes, ...presets.map(([, , value]) => value), size])].sort((a, b) => a - b);
-  return <div className={`text-formatting-panel${editing ? ' is-editing' : ''}`} role="group" aria-label="Text formatting">
+  return <div className={`text-formatting-panel${editing ? ' is-editing' : ''}${drawing ? ' is-drawing' : ''}`} role="group" aria-label="Text formatting">
     <div className="text-formatting-options" role="group" aria-label="Color">
-      {colors.map(([name, value]) => <button key={value} type="button" aria-label={name} title={name} aria-pressed={color.toLowerCase() === value}
+      {colors.map(([name, value]) => <button key={value} type="button" aria-label={name} title={name} aria-pressed={selectedInk === value}
         onClick={() => onChange({ color: value })}><span className="text-color-chip" style={{ backgroundColor: boardPaint(value, 'ink') }}/></button>)}
     </div>
     <div className="text-formatting-adjustment">
       <input type="range" min={0} max={100} value={isTextOpacity(textOpacity) ? textOpacity : 100} aria-label="Opacity" title="Opacity"
         onChange={e => onChange({ textOpacity: e.currentTarget.valueAsNumber })}/>
-      <input type="color" value={color === 'transparent' ? '#26382f' : color} aria-label="Custom color" title="Custom color"
+      <input type="color" className="paint-swatch-input" style={paintPreview(color, 'ink')} value={color === 'transparent' ? BOARD_PALETTE.ink : color} aria-label="Custom color" title="Custom color"
         onChange={e => onChange({ color: e.currentTarget.value })}/>
     </div>
     <div className="text-formatting-options text-formatting-row text-formatting-sizes" role="group" aria-label="Size">
@@ -89,6 +92,6 @@ export function TextFormatting({ object, onChange }: {
     <label>Size <select value={size} onChange={e => onChange({ textSize: Number(e.currentTarget.value) })}>
       {options.map(option => <option key={option} value={option}>{option}</option>)}
     </select></label>
-    <label>Color <input type="color" value={style.color === 'transparent' ? '#26382f' : style.color} onChange={e => onChange({ color: e.currentTarget.value })}/></label>
+    <label>Color <input type="color" className="paint-swatch-input" style={paintPreview(style.color, 'ink')} value={style.color === 'transparent' ? BOARD_PALETTE.ink : style.color} onChange={e => onChange({ color: e.currentTarget.value })}/></label>
   </div>;
 }

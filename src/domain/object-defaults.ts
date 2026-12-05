@@ -1,14 +1,23 @@
 import type { BoardObject, Connection, Geometry, NewObject, ObjectStyle, ShapeKind } from './board.ts';
 
+export const BOARD_PALETTE = {
+  ink: '#16171a',
+  paper: '#ffffff',
+  boundary: '#70776e',
+  mint: '#d9f8e5',
+  lilac: '#ebe4ff',
+  amber: '#fff0c4',
+} as const;
+
 export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text: string }> = {
-  note: { text: '', style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } },
-  text: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
-  shape: { text: '', style: { fill: '#e2eee6', stroke: '#8ba593', color: '#26382f' } },
-  image: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
-  document: { text: '', style: { fill: '#ffffff', stroke: '#c9d2c6', color: '#26382f' } },
-  sticker: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: '#26382f' } },
-  group: { text: '', style: { fill: 'transparent', stroke: '#9aa79f', color: '#4f6357' } },
-  section: { text: 'Section', style: { fill: '#f3f5f1', stroke: '#c9d2c6', color: '#26382f' } }
+  note: { text: '', style: { fill: BOARD_PALETTE.mint, stroke: 'transparent', color: BOARD_PALETTE.ink } },
+  text: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
+  shape: { text: '', style: { fill: BOARD_PALETTE.lilac, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
+  image: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
+  document: { text: '', style: { fill: BOARD_PALETTE.paper, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
+  sticker: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
+  group: { text: '', style: { fill: 'transparent', stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
+  section: { text: 'Section', style: { fill: BOARD_PALETTE.paper, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } }
 };
 
 export type ObjectPlacement = Partial<Geometry> & { parent?: string | null; center?: { x: number; y: number } };
@@ -30,4 +39,4 @@ export function createObject(id: string, type: string, input: ObjectOptions = {}
     style: { ...defaults.style, ...input.style } };
 }
 
-export const CONNECTOR_STYLE: Connection['style'] = { stroke: '#4f6357', arrow: 'end' };
+export const CONNECTOR_STYLE: Connection['style'] = { stroke: BOARD_PALETTE.boundary, arrow: 'end' };

@@ -1,3 +1,4 @@
+import { boardPaint } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 /**
@@ -35,9 +36,9 @@ export function MenuItem({ children, onSelect, disabled, danger }: { children: R
   return <button role="menuitem" tabIndex={-1} disabled={disabled} className={danger ? 'danger' : undefined} onClick={onSelect}>{children}</button>;
 }
 /** A row of colour swatches; the current colour is checked. */
-export function Swatches({ label, colors, value, onSelect }: { label: string; colors: [string, string][]; value?: string; onSelect: (color: string) => void }) {
+export function Swatches({ label, colors, value, paint, onSelect }: { label: string; colors: [string, string][]; value?: string; paint: 'fill' | 'outline'; onSelect: (color: string) => void }) {
   return <div className="menu-swatches" role="group" aria-label={label}>
-    {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: color }} onClick={() => onSelect(color)}/>)}
+    {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: boardPaint(color, paint) }} onClick={() => onSelect(color)}/>)}
   </div>;
 }
 /** A labelled percentage slider; arrow keys and dragging change it live. */

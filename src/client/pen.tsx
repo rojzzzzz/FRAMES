@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useViewport, type ReactFlowInstance } from '@xyflow/react';
 import { isStrokePattern, isStrokeWidth, MAX_STROKE_POINTS, OBJECT_SIZE_LIMITS, STROKE_PATTERNS,
   type BoardObject, type Geometry, type ObjectStyle, type StrokePattern, type StrokePoint } from '../domain/board';
-import { boardPaint } from './theme';
+import { BOARD_PALETTE } from '../domain/object-defaults';
+import { boardPaint, paintPreview } from './theme';
 
 export type StrokeAppearance = { stroke: string; strokeWidth: number; strokePattern: StrokePattern };
-export const DEFAULT_STROKE: StrokeAppearance = { stroke: '#26382f', strokeWidth: 3, strokePattern: 'solid' };
+export const DEFAULT_STROKE: StrokeAppearance = { stroke: BOARD_PALETTE.ink, strokeWidth: 3, strokePattern: 'solid' };
 const widths = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 const patternNames: Record<StrokePattern, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
 
@@ -30,7 +31,7 @@ export function PenFormatting({ appearance, onChange }: {
     <label>Size <select value={strokeWidth} onChange={e => onChange({ strokeWidth: Number(e.currentTarget.value) })}>
       {options.map(width => <option value={width} key={width}>{width}</option>)}
     </select></label>
-    <label>Color <input type="color" value={stroke === 'transparent' ? DEFAULT_STROKE.stroke : stroke}
+    <label>Color <input type="color" className="paint-swatch-input" style={paintPreview(stroke, 'outline')} value={stroke === 'transparent' ? DEFAULT_STROKE.stroke : stroke}
       onChange={e => onChange({ stroke: e.currentTarget.value })}/></label>
   </div>;
 }

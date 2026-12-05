@@ -45,10 +45,10 @@ test('dark mode keeps the section title, frame and text readable beside the boar
     await saved(page);
     const section = (await board(page, host.url)).objects[0];
     const frame = node(page, section.id);
-    await expect(page.locator('.app-header')).toHaveCSS('background-color', 'rgb(33, 43, 49)');
-    await expect(frame.getByRole('textbox', { name: 'Section title' })).toHaveCSS('color', 'rgb(231, 238, 242)');
-    await expect(frame.locator('.canvas-object')).not.toHaveCSS('background-color', 'rgb(243, 245, 241)');
-    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(29, 29, 32)');
+    await expect(page.locator('.app-header')).toHaveCSS('background-color', 'rgb(34, 36, 43)');
+    await expect(frame.getByRole('textbox', { name: 'Section title' })).toHaveCSS('color', 'rgb(244, 243, 247)');
+    await expect(frame.locator('.canvas-object')).toHaveCSS('background-color', 'rgb(34, 36, 43)');
+    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(38, 40, 48)');
   } finally { await host.stop(); await cleanup(folder); }
 });
 

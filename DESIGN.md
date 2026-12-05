@@ -100,7 +100,7 @@ components:
 
 The approved identity uses the Overlapping Sections logo. Two straight black frames offset diagonally echo sections on the board. Mint and lilac accents bring the color of board objects into the mark.
 
-Read this guide when designing FRAMES UI or branded assets. For UI work, locate the affected styles in [the client stylesheet](src/client/style.css) and apply these tokens within the requested scope. Preserve board behavior, saved object colors, and unrelated surfaces.
+Read this guide when designing FRAMES UI or branded assets. For UI work, Use [theme.css](src/client/theme.css) for interface colors and [object defaults](src/domain/object-defaults.ts) for stored paints on new objects. Apply the tokens within the requested scope. Preserve board behavior, saved object colors, and unrelated surfaces.
 
 ## Colors
 
@@ -111,7 +111,7 @@ Read this guide when designing FRAMES UI or branded assets. For UI work, locate 
 
 ## Typography
 
-Use Archivo Black for brand headings. Use Segoe UI for section titles, controls, and board copy. Use Consolas for paths and technical values. Draw stickers and the emoji picker with the platform's color emoji font, never as text. The horizontal logo uses its original lettering.
+Use Archivo Black for brand headings. Use Segoe UI for section titles, controls, and board copy. Use Consolas for paths and technical values. Draw stickers and the emoji picker with the platform's color emoji font, never as text. The horizontal logo uses its original lettering. The compact app mark uses the same frame geometry with a transparent background and theme-aware outlines.
 
 ## Layout
 
@@ -125,7 +125,7 @@ Separate board objects and controls with solid fills and borders. Use the dark t
 
 Use the radius tokens for notes, sections, controls, and the toolbar. Show selected objects with a 2 px focus outline and square resize handles. Give keyboard focus a 3 px offset where space allows.
 
-For brand graphics, use the horizontal logo on white at widths of 160 px or more. Leave clear space equal to at least one quarter of the symbol height. Use straight, diagonally offset frames as the supporting motif. Reserve brush texture for the logo and brand graphics.
+For brand graphics, use the [horizontal logo](docs/brand/frames-logo.png) on white at widths of 160 px or more. Leave clear space equal to at least one quarter of the symbol height. Use straight, diagonally offset frames as the supporting motif. Reserve brush texture for the logo and brand graphics.
 
 ## Components
 

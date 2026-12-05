@@ -1,0 +1,112 @@
+import { expect, test } from '@playwright/test';
+import { cleanup, project, startHost } from '../helpers';
+import { board, saved } from './canvas';
+
+for (const theme of [
+  { scheme: 'light', surface: 'rgb(255, 255, 255)', toolbar: 'rgb(22, 23, 26)' },
+  { scheme: 'dark', surface: 'rgb(34, 36, 43)', toolbar: 'rgb(38, 40, 48)' },
+] as const) {
+  test(`the board applies the FRAMES identity in ${theme.scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme.scheme, reducedMotion: 'reduce' });
+    const folder = await project('Visual identity ');
+    const host = await startHost(folder);
+    try {
+      await page.goto(host.url);
+      await saved(page);
+      const header = page.getByRole('banner');
+      await expect(header.getByText('FRAMES', { exact: true })).toBeVisible();
+      await expect(header).toHaveCSS('background-color', theme.surface);
+      if (theme.scheme === 'dark') {
+        const pixels = await header.locator('img').evaluate(async (logo: HTMLImageElement) => {
+          await logo.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 32;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(logo, 0, 0, 32, 32);
+          return {
+            cornerAlpha: context.getImageData(0, 0, 1, 1).data[3],
+            frame: [...context.getImageData(20, 3, 1, 1).data].slice(0, 3),
+          };
+        });
+        expect(pixels).toEqual({ cornerAlpha: 0, frame: [244, 243, 247] });
+      }
+      const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
+      await expect(toolbar).toHaveCSS('background-color', theme.toolbar);
+      const select = toolbar.getByRole('button', { name: 'Select', exact: true });
+      const hand = toolbar.getByRole('button', { name: 'Hand', exact: true });
+      await expect(select).toHaveCSS('background-color', 'rgb(136, 244, 179)');
+      await select.focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowLeft');
+      await expect(select).toBeFocused();
+      await expect(select).toHaveCSS('outline-color', 'rgb(10, 10, 10)');
+      await hand.click();
+      await expect(hand).toHaveAttribute('aria-pressed', 'true');
+      await expect(hand).toHaveCSS('color', 'rgb(10, 10, 10)');
+      await expect(select).toHaveAttribute('aria-pressed', 'false');
+    } finally { await host.stop(); await cleanup(folder); }
+  });
+}
+
+test('new notes are mint, select in lilac, and keep their stored color across themes', async ({ page }) => {
+  const folder = await project('Board appearance ');
+  const host = await startHost(folder);
+  try {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto(host.url);
+    await saved(page);
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const note = page.locator('.canvas-object.note');
+    await expect(note).toHaveCSS('background-color', 'rgb(217, 248, 229)');
+    await note.click();
+    await expect(note).toHaveCSS('outline-color', 'rgb(82, 51, 170)');
+    await expect(note).toHaveCSS('outline-width', '2px');
+    await saved(page);
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await expect(note).toHaveCSS('background-color', 'rgb(37, 61, 50)');
+    expect((await board(page, host.url)).objects[0].style.fill).toBe('#d9f8e5');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('compact boards keep the canvas, name edit, tools and discussion reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const folder = await project('Quarterly launch ');
+  const host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await saved(page);
+    const header = page.getByRole('banner');
+    await header.getByRole('button', { name: /^Your name:/ }).click();
+    const name = header.getByRole('textbox', { name: 'Your name' });
+    await expect(name).toBeFocused();
+    expect((await header.getByRole('heading', { level: 1 }).boundingBox())!.width).toBeGreaterThan(48);
+    await name.press('Escape');
+    await page.getByRole('button', { name: 'Fit board' }).click();
+    const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
+    const zoomDock = (await page.getByRole('button', { name: 'Fit board' }).boundingBox())!;
+    expect(zoomDock.y + zoomDock.height).toBeLessThan((await toolbar.boundingBox())!.y);
+    const boxes = await Promise.all((await toolbar.getByRole('button').all()).map(button => button.boundingBox()));
+    expect(boxes).toHaveLength(10);
+    expect(boxes.every(box => box && box.x >= 0 && box.x + box.width <= 320)).toBe(true);
+    await header.getByRole('button', { name: 'Discussions', exact: true }).click();
+    const discussion = page.getByRole('complementary', { name: 'Discussion', exact: true });
+    await expect(discussion.getByRole('combobox', { name: 'Message' })).toBeInViewport();
+    await discussion.getByRole('button', { name: 'Close discussion', exact: true }).click();
+    await expect(discussion).toHaveCount(0);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the discussion composer remains usable in a short mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 540, height: 300 });
+  const folder = await project('Landscape board ');
+  const host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await saved(page);
+    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    const discussion = page.getByRole('complementary', { name: 'Discussion', exact: true });
+    await discussion.getByRole('combobox', { name: 'Message' }).fill('Ready for review');
+    await discussion.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(discussion.getByText('Ready for review', { exact: true })).toBeVisible();
+  } finally { await host.stop(); await cleanup(folder); }
+});

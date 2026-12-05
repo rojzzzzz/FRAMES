@@ -1,0 +1,58 @@
+@font-face {
+  font-family: "Archivo Black";
+  src: url("./assets/ArchivoBlack-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+
+  --brand-ink: #0a0a0a;
+  --brand-mint: #88f4b3;
+  --brand-lilac: #a491f7;
+  --canvas: light-dark(#f5f6f3, #17181c);
+  --surface: light-dark(#ffffff, #22242b);
+  --ink: light-dark(#16171a, #f4f3f7);
+  --muted: light-dark(#50545f, #b9bcc8);
+  --line: light-dark(#daddd7, #3b3e48);
+  --boundary: light-dark(#70776e, #7e8492);
+  --grid: light-dark(#ccd1c9, #383c45);
+  --note-mint: light-dark(#d9f8e5, #253d32);
+  --note-lilac: light-dark(#ebe4ff, #352c50);
+  --note-amber: light-dark(#fff0c4, #41351e);
+  --hover: color-mix(in srgb, var(--ink) 6%, var(--surface));
+  --active: color-mix(in srgb, var(--focus) 12%, var(--surface));
+  --swatch-line: color-mix(in srgb, var(--ink) 40%, transparent);
+
+  --toolbar: light-dark(#16171a, #262830);
+  --on-toolbar: light-dark(#ffffff, #f4f3f7);
+  --toolbar-hover: color-mix(in srgb, var(--on-toolbar) 13%, var(--toolbar));
+  --toolbar-line: color-mix(in srgb, var(--on-toolbar) 23%, var(--toolbar));
+  --accent: var(--brand-mint);
+  --accent-hover: light-dark(#72e8a1, #a4f8c5);
+  --accent-press: light-dark(#5edb8f, #72e8a1);
+  --on-accent: var(--brand-ink);
+  --focus: light-dark(#5233aa, #c4b5ff);
+  --focus-on-toolbar: #c4b5ff;
+  --link: var(--focus);
+
+  --success: light-dark(#14633b, #88f4b3);
+  --success-surface: light-dark(#e6f7ed, #233a30);
+  --warning: light-dark(#744c00, #ffd27c);
+  --warning-surface: light-dark(#fff1d5, #3d321f);
+  --danger: light-dark(#9d2738, #ffafba);
+  --danger-surface: light-dark(#fcecef, #41262e);
+
+  --radius-note: 2px;
+  --radius-section: 4px;
+  --radius-control: 6px;
+  --radius-toolbar: 12px;
+  --shadow-dock: 0 4px 12px light-dark(#16171a20, #0005);
+  --shadow-float: 0 12px 32px light-dark(#16171a21, #0007);
+  --feedback: 120ms ease-out;
+  --reveal: 160ms cubic-bezier(.2, .8, .2, 1);
+
+  color: var(--ink);
+  background-color: var(--canvas);
+}
