@@ -109,7 +109,7 @@ Read this guide when designing FRAMES UI or branded assets. For UI work, Use [th
 - Use `canvas`, `surface`, `ink`, and `muted` from the active theme. Use `divider` for quiet separators, `boundary` for meaningful outlines and connectors, and `grid` for the board grid.
 - Use brand mint with brand ink for the primary action. Use a mint icon on a muted green fill for the active board tool. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
 - Use themed `focus` for keyboard focus and board selection. Use `focus-dark` for focus on the toolbar in either theme.
-- Use the themed note fills with the theme's `ink`. Use `success`, `warning`, and `danger` as status text and icon colors over their paired status surfaces. Keep the text label visible, such as **Saved**, **Unsaved**, or **Disconnected**.
+- Use the themed note fills with the theme's `ink`. Use `success`, `warning`, and `danger` as status text and icon colors over their paired status surfaces. In the top bar, show a status label only when there is a problem: **Not saved** for a save error or **Disconnected** when the connection is lost. Keep successful saves and in-progress saves silent; do not show **Saved** or **Unsaved** labels.
 
 ## Typography
 
@@ -117,11 +117,11 @@ Use Archivo Black for brand headings. Use Segoe UI for section titles, controls,
 
 ## Layout
 
-Use the spacing scale for new layouts and a quiet grid at 20 px intervals on the board. Keep the canvas visually dominant, with tools grouped by action. Size toolbar targets at 44 px where space allows.
+Use the spacing scale for new layouts and a quiet grid at 20 px intervals on the board. Keep the canvas visually dominant, with tools grouped by action. Size toolbar targets at 44 px where space allows. The top bar floats over the canvas as two separate islands: board identity on the left and collaboration and account controls on the right. Keep the canvas visible and interactive between them; do not join them with a full-width header surface. On narrow screens, compact the islands by hiding the board title, wordmark text, and Share text while retaining the icons and accessible control names.
 
 ## Elevation & Depth
 
-Separate board objects and controls with solid fills and borders. Use the dark toolbar as a stable visual anchor in either theme.
+Separate board objects and controls with solid fills and borders. Use themed surface fills, subtle borders, and the dock shadow for the top-bar islands. Use the dark board-tool rail as a stable visual anchor in either theme.
 
 ## Shapes
 
@@ -132,6 +132,7 @@ For brand graphics, use the [horizontal logo](docs/brand/frames-logo.png) on whi
 ## Components
 
 - **Board.** Use the themed canvas, a subtle grid, labeled sections, and flat note fills. Keep connectors legible where they cross section and canvas surfaces.
+- **Top bar.** Keep the brand mark and board title in the left island. Group presence, problem status, Share, Notifications, Preferences, and the participant icon in the right island. Offer Retry for a connected save error when there is no conflict. Keep status text readable when shown.
 - **Toolbar.** Use a low-profile rail with rounded edges and consistent icon strokes. Separate Discussion with a single subtle vertical rule. Use the active tool treatment for open tool pickers.
 - **Controls.** Keep default, hover, pressed, and keyboard-focus states visible. Use 120–160 ms transitions for feedback and honor `prefers-reduced-motion`.
 
