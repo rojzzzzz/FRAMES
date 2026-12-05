@@ -1,6 +1,6 @@
 import { checkResolution, checkSavedResolution, needsTextReview } from './agent-review.ts';
 import { isId as id, isRecord } from './validation.ts';
-import { iconAssetId, iconAssetProblem, iconProblem } from './participant-icons.ts';
+import { iconAssetId, iconAssetProblem, iconProblem, isTaken } from './participant-icons.ts';
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
 export const FULL_IMAGE: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
@@ -203,7 +203,7 @@ export type Command =
   | { type: 'archive'; discussionId: string; archived: boolean }
   | { type: 'delete-discussion'; discussionId: string }
   | { type: 'rename'; participantId: string; name: string }
-  | { type: 'icon'; participantId: string; icon: string };
+  | { type: 'icon'; participantId: string; icon: string; ifFree?: true };
 export const MAX_BOARD_TITLE_LENGTH = 120;
 /** The last committed title write; older boards start at zero. */
 export function titleVersion(board: Board): number {
@@ -663,7 +663,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     if (command.type === 'icon') {
       if (command.participantId !== actorId) throw new BoardError('You can only change your own icon.', 403);
       const problem = iconProblem(board.participants, actorId, command.icon);
-      if (problem) throw new BoardError(problem);
+      if (problem && !(command.ifFree === true && isTaken(board.participants, command.icon, actorId))) throw new BoardError(problem);
       if (touched.has('icon')) throw new BoardError('A change sets your icon more than once.'); touched.add('icon'); continue;
     }
     if (command.type === 'discuss' || command.type === 'reply') {
@@ -832,6 +832,8 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
       next.participants[actorId] = { ...actor, name: command.name };
     } else if (command.type === 'icon') {
+      // Only an `ifFree` icon gets here taken: the participant keeps the one they hold.
+      if (isTaken(next.participants, command.icon, actorId)) continue;
       const actor = next.participants[actorId];
       entry.effects.push({ target: 'participant', participantId: actorId, field: 'icon', before: actor.icon === undefined ? { exists: false } : { exists: true, value: actor.icon }, after: { exists: true, value: command.icon }, beforeVersion: 0 });
       next.participants[actorId] = { ...actor, icon: command.icon };
@@ -892,7 +894,7 @@ export function diff(base: Board, local: Board): Command[] {
   if (base.title !== local.title) commands.push({ type: 'set-title', title: local.title, expected: titleVersion(base) });
   for (const actor of Object.values(local.participants)) {
     if (actor.name && base.participants[actor.id]?.name !== actor.name) commands.push({ type: 'rename', participantId: actor.id, name: actor.name });
-    if (actor.icon !== undefined && base.participants[actor.id]?.icon !== actor.icon) commands.push({ type: 'icon', participantId: actor.id, icon: actor.icon });
+    if (actor.icon !== undefined && base.participants[actor.id]?.icon !== actor.icon) commands.push({ type: 'icon', participantId: actor.id, icon: actor.icon, ifFree: true });
   }
   for (const [assetId, asset] of Object.entries(local.assets)) {
     if (!Object.hasOwn(base.assets, assetId)) commands.push({ type: 'asset', asset: { id: asset.id, mediaType: asset.mediaType, size: asset.size, name: asset.name } });
