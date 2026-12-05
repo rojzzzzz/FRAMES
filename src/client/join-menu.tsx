@@ -73,6 +73,12 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
           <ParticipantIcon actor={{ id: me, name: trimmed, kind: 'human', ...(icon ? { icon } : {}) }} size="large" preview={preview}/>
           <span className="join-edit"><Icon name="pen"/></span>
         </button>
+        <button type="button" className="join-upload" disabled={busy} onClick={() => picker.current?.click()}><Icon name="image"/>Upload image</button>
+        <input ref={picker} type="file" hidden accept={PARTICIPANT_IMAGE_TYPES.join(',')} onChange={e => {
+          const image = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (image) void pickImage(image);
+        }}/>
         <div className="join-fields">
           <label htmlFor="join-name">Your name</label>
           <input id="join-name" className="join-name" readOnly={busy} onFocus={e => e.target.select()} maxLength={MAX_NAME_LENGTH} value={name} aria-invalid={!!problem} aria-describedby="join-problem" onChange={e => setName(e.target.value)}/>
@@ -84,16 +90,8 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
         </div>
       </div>
       <div id="join-icons" className="join-drawer" data-open={open} inert={!open}><div><div className="join-drawer-inner">
-        <div className="join-icon-controls">
-          <div className="join-tabs" role="tablist" aria-label="Icon pack">
-            {ICON_PACKS.map(p => <button key={p.id} type="button" role="tab" aria-selected={pack === p.id} onClick={() => setPack(p.id)}>{p.name}</button>)}
-          </div>
-          <button type="button" className="join-upload" disabled={busy} onClick={() => picker.current?.click()}>Upload image</button>
-          <input ref={picker} type="file" hidden accept={PARTICIPANT_IMAGE_TYPES.join(',')} onChange={e => {
-            const image = e.currentTarget.files?.[0];
-            e.currentTarget.value = '';
-            if (image) void pickImage(image);
-          }}/>
+        <div className="join-tabs" role="tablist" aria-label="Icon pack">
+          {ICON_PACKS.map(p => <button key={p.id} type="button" role="tab" aria-selected={pack === p.id} onClick={() => setPack(p.id)}>{p.name}</button>)}
         </div>
         <div className="join-picks" role="tabpanel">
           {ICON_PACKS.find(p => p.id === pack)!.icons.map(id => {

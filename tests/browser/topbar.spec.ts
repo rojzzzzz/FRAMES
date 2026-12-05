@@ -40,6 +40,19 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     expect(before).toMatch(/^Collaborator \d+$/);
 
     await avatar(page).click();
+    const upload = card(page).getByRole('button', { name: 'Upload image' });
+    await expect(upload).toBeVisible();
+    await expect.poll(() => upload.evaluate(button => {
+      const control = button.getBoundingClientRect();
+      const dialog = button.closest('dialog')!;
+      const preview = dialog.querySelector('[aria-label="Change icon"]')!.getBoundingClientRect();
+      const divider = dialog.querySelector('.join-drawer')!.getBoundingClientRect();
+      return {
+        centerOffset: Math.round(control.x + control.width / 2 - preview.x - preview.width / 2),
+        above: Math.round(control.top - preview.bottom),
+        below: Math.round(divider.top - control.bottom),
+      };
+    })).toEqual({ centerOffset: 0, above: 24, below: 24 });
     const name = card(page).getByRole('textbox', { name: 'Your name' });
     await expect(name).toHaveValue(before);
     await name.fill('host');
