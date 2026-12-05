@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type ThreadMessage } from './discussion';
@@ -245,11 +245,19 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
+  // Place the caret with the inserted value, before another keystroke can arrive.
+  const pickedCaret = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (pickedCaret.current === undefined) return;
+    field.current?.focus();
+    field.current?.setSelectionRange(pickedCaret.current, pickedCaret.current);
+    pickedCaret.current = undefined;
+  }, [value, field]);
   function pick(actor: Actor) {
     if (!typed) return;
     const inserted = `@${actor.name} `, next = value.slice(0, typed.start) + inserted + value.slice(caret), at = typed.start + inserted.length;
+    pickedCaret.current = at;
     setValue(next); setCaret(at); setActive(0);
-    requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(at, at); });
   }
   function send() {
     if (!value.trim()) return;

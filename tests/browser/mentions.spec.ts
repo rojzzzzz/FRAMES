@@ -215,3 +215,38 @@ test('a Share-link guest downloads the Markdown document made for their mention'
     await cleanup(folder);
   }
 });
+
+test('typing immediately after choosing a mention preserves the whole message', async ({ page }) => {
+  const folder = await project('Mention caret ');
+  const store = await ProjectStore.open(folder);
+  const codex: AgentAdapter = { async open() { return { async run() { return { status: 'completed', explanation: 'Received.' }; } }; } };
+  const server = createBoardServer(store, 'mention-caret', undefined, 'fixture-secret', connectAgents({ Codex: codex }));
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    await server.agentsConnected();
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No fixture host address');
+    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    const field = panel(page).getByRole('combobox', { name: 'Message' });
+    await field.pressSequentially('@Cod');
+    await expect(panel(page).getByRole('option', { name: 'Codex' })).toBeVisible();
+    // Type across a frame boundary: delayed caret placement must not split the message.
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    await field.press('Enter');
+    await field.pressSequentially('diagram ');
+    await page.clock.runFor(32);
+    await field.pressSequentially('the rollout');
+    await expect(field).toHaveValue('@Codex diagram the rollout');
+    await field.press('Enter');
+    await page.clock.resume();
+    await expect(request(page, 'diagram the rollout')).toBeVisible();
+  } finally {
+    await page.clock.resume();
+    const closed = server.listening ? once(server, 'close') : Promise.resolve();
+    server.close(); server.closeAllConnections(); await closed;
+    await server.idleAgentTasks(); await store.idle(); await cleanup(folder);
+  }
+});
