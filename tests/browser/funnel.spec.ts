@@ -1,4 +1,5 @@
-import { test, expect, chromium } from '@playwright/test';
+import { test, expect, preJoin } from './fixtures';
+import { chromium } from '@playwright/test';
 import { launch } from '../../src/server/host';
 import { cleanup, project } from '../helpers';
 
@@ -21,6 +22,7 @@ test('public Funnel participants edit, poll over time, disconnect and recover af
     }, { timeout: 30000 }).toBe(true);
     browser = await chromium.launch({ channel: 'msedge', args: [`--host-resolver-rules=MAP ${hostname} ${ip}`, '--no-proxy-server'] });
     const remote = await browser.newPage(), local = await browser.newPage();
+    for (const page of [remote, local]) await page.context().addInitScript(preJoin);
     await remote.goto(publicUrl); await local.goto(host.url);
     await expect(remote.getByRole('status')).toHaveText('Saved');
     await remote.getByRole('button', { name: 'Note', exact: true }).click();

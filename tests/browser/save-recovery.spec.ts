@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChangeRequest } from '../../src/domain/board';
