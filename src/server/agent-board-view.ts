@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { CONTAINER_TYPES, HTML_TYPE, isAssetObjectType, isDocumentType, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
+import { READ_LIMITS, Paging, pageLimit, containerProblem } from './agent-read-arguments.ts';
+import { HTML_TYPE, isAssetObjectType, isDocumentType, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 
 /** What an agent may read per call. `board_info` reports these; docs/agent-tools.md lists them. */
-export const READ_LIMITS = { outlinePage: 200, searchPage: 50, readIds: 50, sourceChars: 100_000, readPageBytes: 2_000_000 };
+export { READ_LIMITS } from './agent-read-arguments.ts';
 
 /** A document's text by asset ID, or `undefined` when its file is missing. */
 export type DocumentSources = (assetId: string) => Promise<string | undefined>;
@@ -75,6 +75,7 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
       return `rev ${board.revision} · ${board.objects.length} objects · ${sections.length} sections${names.length ? `: ${names.join(', ')}` : ''}`;
     },
 
+    object: (id: string) => objects.get(id),
     entry,
     body,
 
@@ -105,7 +106,8 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
       if (options.within !== undefined) {
         const container = objects.get(options.within);
         if (!container) return missingIds(board, [options.within]);
-        if (!CONTAINER_TYPES.includes(container.type)) return invalidArgument('arguments/within', 'Send a section or group ID.');
+        const problem = containerProblem(container);
+        if (problem) return problem;
         members = containerMembers(board, options.within);
       }
       const scopedObjects = members ? ordered().filter(item => members.has(item.id)) : ordered();
@@ -185,7 +187,6 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
 
 export type AgentBoardView = ReturnType<typeof agentBoardView>;
 
-const invalidArgument = (path: string, message: string) => ({ error: { code: 'invalid_arguments' as const, message, details: { path } } });
 const firstLine = (value: string) => value.split(/[\r\n\u2028\u2029]/, 1)[0];
 
 function objectEntry(board: Board, item: BoardObject): OutlineEntry {
@@ -223,38 +224,6 @@ function missingIds(board: Board, ids: string[]) {
   return { error: { code: 'not_found' as const, message: `The board has no item with ID ${ids.map(id => JSON.stringify(id)).join(', ')}.`, details: { ids, removedAt } } };
 }
 
-function pageLimit(limit: unknown, maximum: number) {
-  if (limit === undefined) return maximum;
-  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > maximum) {
-    return invalidArgument('arguments/limit', `Send a limit from 1 to ${maximum}.`);
-  }
-  return limit;
-}
-
-/** Continuations are bound to the board, the call's arguments and the revision they were read at. */
-class Paging {
-  constructor(private readonly board: Board) {}
-
-  offset(scope: unknown[], cursor: unknown): number | { error: ToolError } {
-    if (cursor === undefined) return 0;
-    const parts = typeof cursor === 'string' && cursor.length <= 80 && /^([0-9a-f]{24})\.([0-9]{1,16})\.([0-9]{1,16})$/.exec(cursor);
-    if (!parts || !Number.isSafeInteger(Number(parts[3]))) return invalidArgument('arguments/cursor', 'Use the continuation returned by this tool.');
-    if (parts[1] !== this.scope(scope)) return invalidArgument('arguments/cursor', 'Use a continuation for the same board and arguments.');
-    if (Number(parts[2]) !== this.board.revision) return { error: { code: 'stale_cursor', message: 'The board changed. Start the read again without a cursor.' } };
-    return Number(parts[3]);
-  }
-
-  page<K extends 'entries' | 'items', T>(scope: unknown[], key: K, entries: T[], next?: number) {
-    return {
-      revision: this.board.revision, [key]: entries,
-      ...(next === undefined ? {} : { next: `${this.scope(scope)}.${this.board.revision}.${next}` }),
-    } as { revision: number; next?: string } & Record<K, T[]>;
-  }
-
-  private scope(scope: unknown[]) {
-    return createHash('sha256').update(JSON.stringify([this.board.id, ...scope])).digest('hex').slice(0, 24);
-  }
-}
 
 function matchExcerpt(text: string, pattern: RegExp) {
   const match = pattern.exec(text);

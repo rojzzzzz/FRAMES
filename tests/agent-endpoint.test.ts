@@ -648,3 +648,19 @@ it('records separate decisions for rewires that propose the same removed endpoin
   const resolved = agentReviews(await decision.json()).filter(review => review.sourceTaskId === 'task-rewire');
   expect(resolved.map(conflict => conflict.decision?.choice)).toEqual(['keep', undefined]);
 });
+it('keeps read argument error precedence and exact wire messages', async () => {
+  const board = await openBoard();
+  const cases: [string, object, string, string][] = [
+    ['board_outline', { within: 12, cursor: 'bad', limit: 0 }, 'within', 'Send a section or group ID.'],
+    ['board_outline', { cursor: 'bad', limit: 0 }, 'cursor', 'Use the continuation returned by this tool.'],
+    ['board_outline', { within: 'missing', limit: 0 }, 'limit', 'Send a limit from 1 to 200.'],
+    ['search_board', { query: '', cursor: 'bad', limit: 0 }, 'query', 'Send a query of 1 to 200 characters.'],
+    ['search_board', { query: 'hello', limit: 51 }, 'limit', 'Send a limit from 1 to 50.'],
+    ['read_objects', { ids: [], cursor: 'bad' }, 'ids', 'Send 1 to 50 object or connector IDs.'],
+  ];
+  for (const [tool, args, field, message] of cases) {
+    expect(await readTool(board, tool, args)).toEqual({ status: 400, body: {
+      error: { code: 'invalid_arguments', message, details: { path: `arguments/${field}` } },
+    } });
+  }
+});
