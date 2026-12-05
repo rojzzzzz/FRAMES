@@ -475,4 +475,3 @@ function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClos
  <button type="submit">Save</button><button type="button" onClick={close}>Cancel</button>{error && <p role="alert">{error}</p>}
  </form></dialog>;
 }
-

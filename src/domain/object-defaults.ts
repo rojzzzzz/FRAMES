@@ -30,4 +30,3 @@ export function createObject(id: string, type: string, input: ObjectOptions = {}
 }
 
 export const CONNECTOR_STROKE = '#4f6357';
-
