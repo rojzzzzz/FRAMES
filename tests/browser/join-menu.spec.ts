@@ -1,7 +1,7 @@
 // These tests open boards without the shared pre-join fixture, so each new browser meets the join menu.
 import { expect, test, type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
-import { saved } from './canvas';
+import { node, saved } from './canvas';
 
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Join board' });
 
@@ -49,4 +49,51 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
     await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
     await expect(menu(page)).toHaveCount(0);
   } finally { await first.close(); await guest.close(); await host.stop(); await cleanup(folder); }
+});
+
+test('a guest image becomes a circular icon other collaborators can see after a restart', async ({ page, browser }) => {
+  const folder = await project('Uploaded participant icon ');
+  let host = await startHost(folder);
+  const other = await browser.newPage();
+  try {
+    await page.goto(host.url);
+    await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Ana');
+    await menu(page).getByRole('button', { name: 'Change icon' }).click();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVBcAAAAASUVORK5CYII=', 'base64');
+    const chooseImage = () => Promise.all([
+      page.waitForEvent('filechooser'),
+      menu(page).getByRole('button', { name: 'Upload image' }).click(),
+    ]).then(([chooser]) => chooser);
+    await (await chooseImage()).setFiles({ name: 'too-large.png', mimeType: 'image/png', buffer: Buffer.alloc(2_000_001) });
+    await expect(menu(page).getByRole('alert')).toHaveText('Images can be up to 2 MB.');
+    await (await chooseImage()).setFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: png });
+    await expect(menu(page).getByRole('alert')).toBeHidden();
+    await expect(menu(page).getByRole('button', { name: 'Change icon' }).locator('.participant-icon')).toHaveCSS('background-size', /^cover/);
+    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(page)).toBeHidden();
+    await saved(page);
+
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
+    await saved(page);
+    const seeIcon = async (joinBoard = false) => {
+      await other.goto(host.url);
+      if (joinBoard) {
+        await menu(other).getByRole('textbox', { name: 'Your name' }).fill('Luis');
+        await menu(other).getByRole('button', { name: 'Join board' }).click();
+      }
+      await node(other, id).click({ button: 'right' });
+      const icon = other.locator('.object-attribution .participant-icon');
+      await expect(icon).toHaveCSS('border-radius', '50%');
+      await expect(icon).toHaveCSS('background-size', /^cover/);
+      const image = await icon.evaluate(el => /url\("([^"]+)"\)/.exec(getComputedStyle(el).backgroundImage)?.[1]);
+      const response = await other.request.get(image!);
+      expect(response.ok()).toBe(true);
+      expect(await response.body()).toEqual(png);
+    };
+    await seeIcon(true);
+    await host.stop();
+    host = await startHost(folder);
+    await seeIcon();
+  } finally { await other.close(); await host.stop(); await cleanup(folder); }
 });
