@@ -108,7 +108,7 @@ describe('generated names', () => {
       const create = (id: string) => ({ id: crypto.randomUUID(), commands: [{ type: 'create' as const, object: object(id) }] });
       await store.change(create('a'), 'first');
       await store.change({ id: crypto.randomUUID(), commands: [{ type: 'rename', participantId: 'first', name: 'collaborator 2' }] }, 'first');
-      const board = await store.change(create('b'), 'second');
+      const { board } = await store.change(create('b'), 'second');
       expect(board.participants.second.name.toLowerCase()).not.toBe('collaborator 2');
     } finally { await cleanup(folder); }
   });

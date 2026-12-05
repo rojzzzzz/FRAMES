@@ -2,7 +2,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { applyRequest, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequestWithResult, type ChangeResult, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   await writeFileAtomic(file, serializeBoard(board));
@@ -68,7 +68,7 @@ export class ProjectStore {
   }
   idle(): Promise<void> { return this.chain; }
   /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N". */
-  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<Board> {
+  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<ChangeResult> {
     return this.serialize(() => this.commit(request, participantId, profile));
   }
 
@@ -92,7 +92,7 @@ export class ProjectStore {
     return operation;
   }
 
-  private async commit(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>, agentChange?: AgentChange): Promise<Board> {
+  private async commit(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>, agentChange?: AgentChange): Promise<ChangeResult> {
     await this.verifyAssets(request);
     const actorId = participantId ?? this.current.ownerId;
     let board = this.current;
@@ -104,12 +104,12 @@ export class ProjectStore {
         ...board.participants, [actorId]: profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' },
       } };
     }
-    const next = applyRequest(board, request, actorId, undefined, agentChange);
+    const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {
       try { await this.writer(this.file, next); }
       catch (error) { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause: error }); }
       this.current = next;
     }
-    return this.read();
+    return { board: this.read(), createdMessages };
   }
 }

@@ -28,6 +28,11 @@ export const reviewKey = (review: Pick<ReviewKey, 'revision' | 'id' | 'field'>):
   `${review.revision}:${review.id}:${review.field}`;
 
 const revision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+/** Shared structural boundary for submitted and persisted review decisions. */
+function isResolution(value: unknown): value is Resolution {
+  return record(value) && id(value.taskId) && revision(value.revision) && id(value.id) &&
+    typeof value.field === 'string' && ['keep', 'apply', 'restore'].includes(value.choice as string) && revision(value.against);
+}
 const keyFor = (entry: HistoryEntry, id: string, field: string, against: number): ReviewKey =>
   ({ taskId: entry.taskId ?? entry.id, revision: entry.revision, id, field, against });
 
@@ -98,8 +103,7 @@ export function decide(board: Board, key: ReviewKey, choice: Resolution['choice'
 /** Host enforcement uses the same decision builder as the browser. Command revisions are also checked by applyRequest. */
 export function checkResolution(board: Board, request: ChangeRequest, actorId: string): void {
   const decision = request.resolve;
-  if (!record(decision) || !id(decision.taskId) || !revision(decision.revision) || !id(decision.id) || typeof decision.field !== 'string' ||
-    !['keep', 'apply', 'restore'].includes(decision.choice) || !revision(decision.against) || board.participants[actorId].kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
+  if (!isResolution(decision) || board.participants[actorId].kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
   const expected = decide(board, decision, decision.choice, request.id).commands[0];
   const [command, ...rest] = request.commands;
   if (expected === undefined ? command !== undefined : rest.length || command?.type !== expected.type ||
@@ -113,9 +117,8 @@ export function checkResolution(board: Board, request: ChangeRequest, actorId: s
 /** Validate a persisted decision's origin and uniqueness without rechecking later field changes. */
 export function checkSavedResolution(board: Board, entry: HistoryEntry): void {
   if (entry.resolution === undefined) return;
-  const decision = entry.resolution, origin = record(decision) && revision(decision.revision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
-  if (!origin || board.participants[entry.actorId].kind !== 'human' || !id(decision.taskId) ||
-    !revision(decision.against) || !['keep', 'apply', 'restore'].includes(decision.choice) || !reviewForDecision(origin, decision) ||
+  const decision = entry.resolution, origin = isResolution(decision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
+  if (!origin || board.participants[entry.actorId].kind !== 'human' || !reviewForDecision(origin, decision) ||
     board.history.slice(0, entry.revision - 1).some(e => e.resolution && sameDecision(e.resolution, decision))) throw new BoardError('Invalid decision on an agent change.');
 }
 

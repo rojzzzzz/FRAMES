@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyRequest, createBoard, type Board, type ChangeRequest } from '../src/domain/board';
+import { applyRequest, applyRequestWithResult, createBoard, type CreatedMessage, type Board, type ChangeRequest } from '../src/domain/board';
 import { agentMentions } from '../src/domain/agent-mentions';
 import { object } from './helpers';
 
@@ -13,8 +13,9 @@ function board(): Board {
   next = applyRequest(next, { id: 'seed', commands: [{ type: 'create', object: object('note') }] }, host.id);
   return next;
 }
-const save = (current: Board, request: ChangeRequest, actor = guest.id) => applyRequest(current, request, actor);
-const list = (current: Board, requestId: string) => [...agentMentions(current, requestId, agents)];
+const reports = new Map<string, CreatedMessage[]>();
+const save = (current: Board, request: ChangeRequest, actor = guest.id) => { const result = applyRequestWithResult(current, request, actor); reports.set(request.id, result.createdMessages); return result.board; };
+const list = (current: Board, requestId: string) => [...agentMentions(current, reports.get(requestId) ?? [], agents)];
 
 it('reads each message a saved change created, addressed to the first connected agent it mentions', () => {
   const saved = save(board(), { id: 'ask', commands: [
@@ -41,8 +42,8 @@ it('places a new board discussion message in the board discussion it joined', ()
 it('finds nothing for an unknown request, a change by an agent, or a board with no connected agents', () => {
   const mention = { id: 'reply', discussionId: 'thread', message: { id: 'agent-says', text: '@Codex hi', mentions: [codex.id] } };
   const asked = save(board(), { id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'q', text: '@Codex', mentions: [codex.id] } } }] });
-  const answered = applyRequest(asked, { id: 'agent-reply', commands: [{ type: 'reply', ...mention }] }, claude.id);
+  const answered = save(asked, { id: 'agent-reply', commands: [{ type: 'reply', ...mention }] }, claude.id);
   expect(list(answered, 'missing')).toEqual([]);
   expect(list(answered, 'agent-reply')).toEqual([]);
-  expect([...agentMentions(answered, 'ask', new Set())]).toEqual([]);
+  expect([...agentMentions(answered, reports.get('ask')!, new Set())]).toEqual([]);
 });
