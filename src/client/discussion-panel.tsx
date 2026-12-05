@@ -9,7 +9,6 @@ import { ParticipantIcon } from './participant-icon';
 export type OriginName = (type: string, object?: BoardObject) => string;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
-const backIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
 const archiveIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg>;
@@ -66,6 +65,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   const replyTarget = replyId ? messages.find(message => message.id === replyId) : undefined;
+  const people = [...new Set(messages.map(message => message.authorId === PENDING_AUTHOR ? me : message.authorId))];
   function selectReply(id?: string) {
     setReplyId(id);
     field.current?.focus();
@@ -109,7 +109,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
       {reactions(message)}
       {agent && <div className="discussion-task">
         <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
-          <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
+          <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
           {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
           {result && reactions(result)}
         </section>
@@ -123,9 +123,16 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     e.stopPropagation();
     if (replyTarget) selectReply(); else onClose();
   }}>
-    <header className="discussion-header with-back">
-      <button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{objectId === null ? listIcon : backIcon}</button>
-      <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
+    <header className="discussion-header">
+      {objectId === null
+        ? <><button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{listIcon}</button><h2>{title}</h2></>
+        : <nav className="discussion-path" aria-label="Discussion path">
+          <button type="button" aria-label="Object discussions" onClick={onBack}>Discussions</button><span aria-hidden="true">/</span>
+          <h2>{removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
+        </nav>}
+      {people.length > 1 && <span className="discussion-people" aria-hidden="true">
+        {people.slice(0, 3).map(id => <ParticipantIcon key={id} actor={board.participants[id]}/>)}
+      </span>}
       {objectId !== null && discussions.length > 0 && <>
         {!removal && (archived
           ? <button className="icon-button" aria-label="Restore discussion" title="Restore discussion" onClick={() => onArchive(false)}>{restoreIcon}</button>
@@ -299,9 +306,11 @@ export function DiscussionList({ board, cleared, name, onOpen, onClose, onBack }
     </button></li>;
   };
   return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-    <header className="discussion-header with-back">
-      <button className="icon-button" aria-label="Board discussion" title="Board discussion" onClick={onBack} autoFocus>{backIcon}</button>
-      <h2>Object discussions</h2>
+    <header className="discussion-header">
+      <nav className="discussion-path" aria-label="Discussion path">
+        <button type="button" aria-label="Board discussion" onClick={onBack} autoFocus>Board</button><span aria-hidden="true">/</span>
+        <h2>Object discussions</h2>
+      </nav>
       <button className="icon-button" aria-label="Close discussions" onClick={onClose}>{closeIcon}</button>
     </header>
     <div className="discussion-lists">

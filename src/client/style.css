@@ -410,11 +410,18 @@ input.your-name { width: clamp(64px, 20vw, 180px); min-height: 38px; padding: 8p
 .discussion-panel :is(.discussion-messages, .discussion-lists) { scrollbar-color: var(--boundary) transparent; }
 .discussion-header { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line); }
 .discussion-header .icon-button { width: 34px; min-height: 34px; }
+.discussion-path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
+.discussion-path > button { flex: none; min-height: 34px; padding: 0 8px; border-color: transparent; color: var(--muted); font-size: 14px; }
+.discussion-path > button:hover { color: var(--ink); }
+.discussion-path > span { flex: none; margin-right: 6px; color: var(--muted); }
+.discussion-path h2 { justify-items: start; }
+.discussion-path .object-name { justify-content: flex-start; max-width: 100%; }
 .discussion-header h2 { margin: 0; flex: 1; min-width: 0; font-size: 16px; font-weight: 700; display: grid; gap: 2px; }
 .discussion-header h2 span, .discussion-origin span { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discussion-removed { margin: 0; padding: 8px 16px; font-size: 12px; color: var(--warning); background: var(--warning-surface); border-bottom: 1px solid var(--line); }
 .discussion-messages { list-style: none; margin: 0; padding: 4px 0; flex: 1; min-height: 0; overflow: auto; }
-.discussion-messages article { padding: 10px 16px; }
+.discussion-message { position: relative; }
+.discussion-messages article { padding: 10px 16px 10px 50px; }
 .discussion-messages article header { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .discussion-messages time { color: var(--muted); font-size: 11px; }
 .discussion-messages p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -443,7 +450,12 @@ input.your-name { width: clamp(64px, 20vw, 180px); min-height: 38px; padding: 8p
 .discussion-messages .message-reactors { flex-basis: 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .message-quote { display: block; width: 100%; min-width: 0; overflow: hidden; margin-top: 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--hover); text-align: left; font-size: 12px; }
 .message-quote strong, .message-quote span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.discussion-task { margin-top: 8px; padding-inline-start: 10px; border-inline-start: 1px solid var(--line); }
+.discussion-task { margin-top: 8px; padding: 6px 12px 10px; border-radius: 8px; background: var(--note-lilac); }
+.discussion-status { padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; color: var(--muted); background: var(--surface); }
+.discussion-status[data-status="active"] { color: var(--focus); background: var(--surface); }
+.discussion-status[data-status="completed"] { color: var(--success); background: var(--success-surface); }
+.discussion-status[data-status="interrupted"] { color: var(--warning); background: var(--warning-surface); }
+.discussion-status[data-status="failed"] { color: var(--danger); background: var(--danger-surface); }
 .mention { color: var(--link); font-weight: 600; }
 .discussion-composer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 .composer-reply { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; }
@@ -531,11 +543,13 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .clear-discussion [role=alert] { color: var(--danger); font-size: 12px; }
 .rename-object input { min-width: 0; width: 240px; max-width: 100%; padding: 8px; border: 1px solid var(--boundary); border-radius: var(--radius-control); background: var(--canvas); }
 
-.discussion-branch { margin: 0 16px 8px 21px; }
+.discussion-branch { margin: 0 16px 8px 50px; }
+.discussion-branch .discussion-branch { margin: 0 0 8px 48px; }
 .discussion-branch > summary { min-height: 44px; align-content: center; cursor: pointer; color: var(--ink); font-size: 13px; font-weight: 600; }
 .discussion-branch > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .discussion-branch > ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
-.discussion-branch > ol > li > article { padding: 10px 0 10px 14px; }
+.discussion-branch > ol > li > article { padding: 10px 0 10px 48px; }
+.discussion-branch > ol > li > article > header > .participant-icon { left: 14px; }
 .discussion-branch .discussion-branch { margin-right: 0; margin-left: 19px; }
 .discussion-branch .discussion-branch .discussion-branch { margin-left: 5px; }
 .discussion-branch .discussion-branch .discussion-branch .discussion-branch { margin-left: 0; }
@@ -565,7 +579,11 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .participant-icon[data-initial]::before { content: attr(data-initial); }
 .participant-icon.large { --icon-size: 184px; border-width: 3px; }
 .object-attribution .participant-icon { --icon-size: 18px; vertical-align: middle; margin-inline: 2px 6px; }
-.discussion-message > header > .participant-icon { --icon-size: 24px; }
+.discussion-message > header > .participant-icon { --icon-size: 24px; position: absolute; left: 16px; top: 15px; }
+.discussion-task > .discussion-message { padding-left: 34px; }
+.discussion-task > .discussion-message > header > .participant-icon { left: 0; top: 5px; }
+.discussion-people { display: flex; flex: none; margin-right: 4px; padding-left: 6px; }
+.discussion-people .participant-icon { --icon-size: 24px; margin-left: -6px; box-shadow: 0 0 0 2px var(--surface); }
 /* The join menu: a card over the dimmed board, with the avatar and name side by side and the icon drawer below. */
 .join-menu { width: min(760px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-section); box-shadow: 0 28px 70px -24px light-dark(#0a0a0a4d, #000a);
