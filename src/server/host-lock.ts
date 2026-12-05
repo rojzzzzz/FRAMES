@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { link, mkdir, open, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -96,19 +96,6 @@ function tryGuard(file: string) {
   }
 }
 
-async function publishStartingLock(pending: string, file: string, source: string) {
-  await writeFile(pending, source);
-  try {
-    await link(pending, file);
-  } catch (error) {
-    // Some Windows volumes do not support hard links.
-    if (!['ENOTSUP', 'ENOSYS', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
-    await writeFile(file, source, { flag: 'wx' });
-  } finally {
-    await unlink(pending);
-  }
-}
-
 async function publishReadyLock(pending: string, file: string, lock: Lock) {
   await writeFile(pending, JSON.stringify(lock));
   try {
@@ -155,7 +142,9 @@ export async function acquireHostLock(project: string): Promise<HostLock> {
           }
         }
         try {
-          await publishStartingLock(pending, file, JSON.stringify(lock));
+          // Not through a hard link: Windows can then refuse to replace the lock for seconds.
+          // Launchers that read it half-written wait, as they do for any unreadable lock.
+          await writeFile(file, JSON.stringify(lock), { flag: 'wx' });
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
           continue;

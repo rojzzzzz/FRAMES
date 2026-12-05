@@ -60,6 +60,27 @@ it.skipIf(process.platform !== 'win32')('releases the lock while another program
   }
 });
 
+// Windows can hold a just-published lock in System (PID 4), refusing to replace it for seconds.
+// It strikes only a few percent of starts, so it takes many to show.
+it.skipIf(process.platform !== 'win32')('publishes the ready lock right after acquiring it, start after start', async () => {
+  let held = 0;
+  for (let start = 0; start < 150; start++) {
+    const folder = await project();
+    const owned = await acquireHostLock(folder);
+    if (owned.reused) throw new Error('expected to own the lock');
+    try {
+      const started = performance.now();
+      await owned.ready('http://127.0.0.1:4321/');
+      if (performance.now() - started > 200) held++;
+    } finally {
+      await owned.release();
+      await cleanup(folder);
+    }
+  }
+  // Room for an unrelated stall or two on a busy PC.
+  expect(held).toBeLessThanOrEqual(2);
+}, 120000);
+
 it('starts when a crash left server.lock truncated', async () => {
   const folder = await project();
   try {
