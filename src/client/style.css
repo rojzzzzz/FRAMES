@@ -1,4 +1,6 @@
 .react-flow {
+  /* The canvas and its controls follow the app preference, including System. */
+  color-scheme: inherit;
   --xy-background-color: var(--canvas);
   --xy-background-pattern-color: var(--grid);
   --xy-selection-background-color: color-mix(in srgb, var(--focus) 12%, transparent);
