@@ -19,6 +19,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the object palette a
     await custom.fill('#197ac9');
     await expect(menu).toBeVisible();
     await menu.getByRole('slider', { name: 'Transparency', exact: true }).fill('35');
+    await page.screenshot({ path: test.info().outputPath('palette.png') });
     await page.keyboard.press('Escape'); await saved(page);
     expect((await board(page, host.url)).objects[0].style).toMatchObject({ fill: '#197ac9', fillTransparency: 35 });
     await expect.poll(async () => (await board(other, host.url)).objects[0]?.style.fill).toBe('#197ac9');
