@@ -113,3 +113,9 @@ it('describes the board in one capped line', () => {
   board = apply(board, ...Array.from({ length: 6 }, (_, i) => ({ type: 'create' as const, object: { ...object(`s-${i}`, 'section'), content: { text: `Section ${i} with a deliberately long title` } } })));
   expect(agentBoardView(board, noSources).hint()).toBe('rev 1 · 6 objects · 6 sections: Section 0 with a deliberately lo, Section 1 with a deliberately lo, Section 2 with a deliberately lo, Section 3 with a deliberately lo, … +2 more');
 });
+it('looks up board objects for context and leaves missing IDs undefined', () => {
+  const board = apply(createBoard('View', host), { type: 'create', object: note('chosen', 'Chosen') });
+  const view = agentBoardView(board, noSources);
+  expect(view.object('chosen')).toEqual(board.objects[0]);
+  expect(view.object('missing')).toBeUndefined();
+});

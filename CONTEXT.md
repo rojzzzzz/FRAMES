@@ -12,7 +12,7 @@ The client entry point composes [object rendering](src/client/canvas-object.tsx)
 
 [Discussions](src/client/discussion.ts) computes what a collaborator sees of a discussion with `discussionThread`: cleared messages left out, replies nested and counted, each request's agent answer and progress, and which messages `/clear` may clear. The discussion panel only draws it.
 
-[The agent board view](src/server/agent-board-view.ts) is everything an agent reads of the board: the one-line hint, outline entries, object bodies with capped document sources, paged reads and search. The agent tool router and the mention context both read through it, and a missing document source is marked `missingSource` on the body.
+[The agent board view](src/server/agent-board-view.ts) is everything an agent reads of the board: the one-line hint, outline entries, object bodies with capped document sources, paged reads and search. Read-tool argument and continuation checks live in [agent read arguments](src/server/agent-read-arguments.ts). The agent tool router and the mention context both read through the view, and a missing document source is marked `missingSource` on the body.
 
 [Agent mentions](src/domain/agent-mentions.ts) selects mentions from the created messages reported by a saved change. [Agent sessions](src/server/agent-sessions.ts) start each one through the typed `start`; the HTTP `dispatch` only validates its input and calls it.
 
