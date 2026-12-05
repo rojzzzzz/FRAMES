@@ -4,6 +4,7 @@ import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type ThreadMessage } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
+import { usePanelWidth } from './panel-edge';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
 export type OriginName = (type: string, object?: BoardObject) => string;
@@ -56,7 +57,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
 }) {
-  const progress = useAgentProgress(board.id, objectId);
+  const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
   const { roots, messages, clearable, running } = discussionThread(board, objectId, { cleared, progress, requestId });
   const discussions = discussionsOf(board, objectId);
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
@@ -118,11 +119,12 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
       </div>}
     </article>{renderBranch(thread)}</li>;
   }
-  return <aside className="discussion-panel" aria-label="Discussion" onKeyDown={e => {
+  return <aside className="discussion-panel" aria-label="Discussion" style={style} onKeyDown={e => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (replyTarget) selectReply(); else onClose();
   }}>
+    {edge}
     <header className="discussion-header">
       {objectId === null
         ? <><button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{listIcon}</button><h2>{title}</h2></>
@@ -294,7 +296,7 @@ export function DiscussionList({ board, cleared, name, onOpen, onClose, onBack }
   board: Board; cleared: ReadonlySet<string>; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void; onBack: () => void;
 }) {
   const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
-  const hidden = hiddenMessages(board, cleared);
+  const hidden = hiddenMessages(board, cleared), { style, edge } = usePanelWidth();
   // Conversations about removed objects and archived ones wait in one collapsed group.
   const settled = (objectId: string) => !board.objects.some(o => o.id === objectId) || discussionsOf(board, objectId).every(d => d.archived);
   const active = origins.filter(objectId => !settled(objectId)), archived = origins.filter(settled);
@@ -305,7 +307,8 @@ export function DiscussionList({ board, cleared, name, onOpen, onClose, onBack }
       <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
     </button></li>;
   };
-  return <aside className="discussion-panel" aria-label="Discussions" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+  return <aside className="discussion-panel" aria-label="Discussions" style={style} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    {edge}
     <header className="discussion-header">
       <nav className="discussion-path" aria-label="Discussion path">
         <button type="button" aria-label="Board discussion" onClick={onBack} autoFocus>Board</button><span aria-hidden="true">/</span>

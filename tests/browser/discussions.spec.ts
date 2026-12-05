@@ -121,6 +121,33 @@ test('an object discussion names its place on a path back to every discussion', 
   } finally { await host.stop(); await cleanup(folder); }
 });
 
+test('the discussion panel widens by its edge and keeps that width when it opens again', async ({ page }) => {
+  const folder = await project('Discussion width ');
+  const host = await startHost(folder);
+  try {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto(host.url);
+    const open = () => page.getByRole('button', { name: 'Discussions', exact: true }).click();
+    const width = async () => (await panel(page).boundingBox())!.width;
+    await open();
+    const start = await width();
+    const edge = panel(page).getByRole('separator', { name: 'Resize discussion' });
+    const box = (await edge.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 200, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await width()).toBeCloseTo(start + 200, -1);
+    await edge.focus();
+    await page.keyboard.press('ArrowRight');
+    const narrowed = await width();
+    expect(narrowed).toBeLessThan(start + 200);
+    await panel(page).getByRole('button', { name: 'Close discussion' }).click();
+    await open();
+    expect(await width()).toBe(narrowed);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
 test('collaborators reply and react live in the board discussion and keep both after restart', async ({ page: first, browser }) => {
   const folder = await project('Board discussion ');
   let host = await startHost(folder);

@@ -395,7 +395,7 @@ input.your-name { width: clamp(64px, 20vw, 180px); min-height: 38px; padding: 8p
   inset-block: var(--shell-inset) var(--above-docks);
   inset-inline-end: var(--shell-inset);
   z-index: 25;
-  width: 388px;
+  width: var(--discussion-width, 388px);
   max-width: calc(100% - 2 * var(--shell-inset));
   display: flex;
   flex-direction: column;
@@ -427,7 +427,12 @@ input.your-name { width: clamp(64px, 20vw, 180px); min-height: 38px; padding: 8p
 .discussion-messages p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-messages .discussion-message > header { align-items: center; min-height: 34px; }
 .discussion-message > header > strong { min-width: 0; overflow-wrap: anywhere; }
-.discussion-message > header > time { flex: 1; }
+.discussion-message > header > time { flex: 1; white-space: nowrap; }
+.discussion-messages .discussion-message > header { flex-wrap: wrap; row-gap: 0; }
+.discussion-edge { position: absolute; z-index: 3; inset-block: 0; left: 0; width: 8px; cursor: ew-resize; touch-action: none; }
+.discussion-edge::after { content: ""; position: absolute; inset-block: 12px; left: 0; width: 2px; border-radius: 1px; background: var(--focus); opacity: 0; transition: opacity var(--feedback); }
+.discussion-edge:hover::after, .discussion-edge:focus-visible::after { opacity: 1; }
+.discussion-edge:focus-visible { outline: none; }
 .discussion-message:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
 .message-actions { position: relative; display: flex; flex: none; gap: 2px; margin-left: auto; }
 .message-actions .icon-button { min-height: 34px; width: 34px; padding: 0; }
@@ -519,6 +524,7 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
 @media (prefers-reduced-motion: reduce) { .conflict-toggle::before, .conflict-value, .conflict-decided { transition: none; animation: none; } }
 
 @media (max-width: 600px) {
+  .discussion-edge { display: none; }
   .discussion-panel {
     inset-block-start: auto;
     inset-inline: var(--shell-inset);
@@ -550,6 +556,9 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .discussion-branch > ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .discussion-branch > ol > li > article { padding: 10px 0 10px 48px; }
 .discussion-branch > ol > li > article > header > .participant-icon { left: 14px; }
+.discussion-task .discussion-branch { margin: 0 0 4px 34px; }
+.discussion-task .discussion-branch > ol > li > article { padding-left: 40px; }
+.discussion-task .discussion-branch > ol > li > article > header > .participant-icon { left: 8px; }
 .discussion-branch .discussion-branch { margin-right: 0; margin-left: 19px; }
 .discussion-branch .discussion-branch .discussion-branch { margin-left: 5px; }
 .discussion-branch .discussion-branch .discussion-branch .discussion-branch { margin-left: 0; }
@@ -582,8 +591,8 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .discussion-message > header > .participant-icon { --icon-size: 24px; position: absolute; left: 16px; top: 15px; }
 .discussion-task > .discussion-message { padding-left: 34px; }
 .discussion-task > .discussion-message > header > .participant-icon { left: 0; top: 5px; }
-.discussion-people { display: flex; flex: none; margin-right: 4px; padding-left: 6px; }
-.discussion-people .participant-icon { --icon-size: 24px; margin-left: -6px; box-shadow: 0 0 0 2px var(--surface); }
+.discussion-people { display: flex; flex: none; margin-right: 4px; padding-left: 4px; }
+.discussion-people .participant-icon { --icon-size: 20px; margin-left: -4px; box-shadow: 0 0 0 2px var(--surface); }
 /* The join menu: a card over the dimmed board, with the avatar and name side by side and the icon drawer below. */
 .join-menu { width: min(760px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-section); box-shadow: 0 28px 70px -24px light-dark(#0a0a0a4d, #000a);
