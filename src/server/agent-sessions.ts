@@ -1,4 +1,5 @@
 import { nameKey } from '../domain/participants.ts';
+import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
 import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
@@ -28,6 +29,8 @@ export interface AgentAdapter {
   /** Agents collaborators can address as `@Name`. A saved mention of one starts its task. */
   readonly agents?: readonly string[];
   open(binding: { boardId: string; agentId: string; name: string }): Promise<AgentSession>;
+  /** The logo of the product behind the agent named `name`, if it has one; agents without one take a human icon. */
+  agentIcon?(name: string): string | undefined;
   /** Which agents are enabled, under what names and models, when the host chooses them in the browser. */
   readonly settings?: AgentSettingsControl;
 }
@@ -74,9 +77,16 @@ export class AgentSessions {
   async connect(): Promise<void> {
     for (const name of this.adapter.agents ?? []) {
       const participantId = agentId(this.store.boardId, name);
+      const logo = this.adapter.agentIcon?.(name);
       await this.store.changeAgent(participantId, async board => {
-        if (board.participants[participantId]) return { result: undefined };
-        const profile = agentProfile(board, participantId, name);
+        const known = board.participants[participantId];
+        if (known) {
+          // An agent that joined before it had a logo takes it; an image someone chose for it stays.
+          if (!logo || known.icon === logo || iconAssetId(known.icon) || (isAgentIcon(known.icon) && known.icon !== logo)) return { result: undefined };
+          return { result: undefined, request: { id: `agent-logo-${hash(`${participantId}
+${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }] } };
+        }
+        const profile = { ...agentProfile(board, participantId, name), ...(logo ? { icon: logo } : {}) };
         return { result: undefined, profile, request: {
           id: `agent-join-${hash(participantId).slice(0, 32)}`, commands: [{ type: 'rename', participantId, name: profile.name }],
         } };

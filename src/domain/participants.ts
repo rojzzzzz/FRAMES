@@ -39,11 +39,11 @@ export function agentName(participants: Record<string, Actor>, participantId: st
   }
 }
 
-/** A new participant: a person named after the next free Collaborator number unless given a profile, holding the first free icon. */
-export function admit(participants: Record<string, Actor>, participantId: string, profile?: Pick<Actor, 'name' | 'kind'>): Actor {
+/** A new participant: a person named after the next free Collaborator number unless given a profile, holding the icon it brings, else the first free one. */
+export function admit(participants: Record<string, Actor>, participantId: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>): Actor {
   let number = Object.keys(participants).length;
   while (nameTaken(participants, participantId, `Collaborator ${number}`)) number++;
-  const icon = freeIcon(participants);
+  const icon = profile?.icon ?? freeIcon(participants);
   return { id: participantId, ...(profile ?? { name: `Collaborator ${number}`, kind: 'human' as const }), ...(icon ? { icon } : {}) };
 }
 
