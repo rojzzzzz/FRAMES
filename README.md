@@ -72,7 +72,7 @@ Enable an agent on a shared board only if you trust everyone who has the link, o
 - Select your avatar at the top right to change your name and icon. The host also chooses agents there.
 - Press **?** to list every keyboard shortcut.
 - Whoever opens the local address is the **Host**, with or without a cookie, including after a restart and in a second browser on the host PC.
-- A guest opens the **Share** link and picks a name and icon in the join menu. The menu stays until the host accepts them; the name must be free (case and Unicode form ignored). Until then a guest can't edit. A guest whose browser blocks cookies sees "Enable cookies to open this board."
+- A guest opens the **Share** link and picks a name and icon in the join menu. The menu stays until the board accepts the name, which must be free (case and Unicode form ignored). Until then a guest can't edit. A guest whose browser blocks cookies sees "Enable cookies to open this board."
 - The board cookie remembers a guest: returning skips the menu. After clearing cookies, join again with a free name.
 - Agents join under their own name, shown as "Name (agent)" or "Name (agent 2)" when taken.
 - Pack icons belong to one person; uploaded images may repeat.
