@@ -6,9 +6,10 @@ import type { AgentAdapter } from './agent-sessions.ts';
 import { writeFileAtomic } from './replace-file.ts';
 
 /** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
-export type RunSettings = () => { model?: string };
+export type RunSettings = () => { model?: string; effort?: string; fast?: boolean };
 
-export type ModelChoice = { id: string; label: string };
+/** A model the host can choose, with the reasoning levels it accepts and whether it has a fast speed. An absent option is not offered. */
+export type ModelChoice = { id: string; label: string; efforts?: string[]; fast?: boolean };
 /** An agent the host can enable: its product, the name it starts with, the models it accepts and how it runs. */
 export type AgentKind = {
   product: string;
@@ -18,8 +19,8 @@ export type AgentKind = {
 };
 export type AgentCatalog = Record<string, AgentKind>;
 
-/** The host's choice for one agent. `default` leaves the agent's own configured model. */
-export type AgentChoice = { id: string; enabled: boolean; name: string; model: string };
+/** The host's choice for one agent. `default` leaves the agent's own model, reasoning level or speed. */
+export type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string };
 export type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[] })[] };
 export interface AgentSettingsControl {
   read(): Promise<AgentSettingsView>;
@@ -39,18 +40,19 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
   let choices: AgentChoice[] = Object.entries(catalog).map(([id, kind]) => {
     const entry = record(saved[id]) ? saved[id] : {};
     const name = typeof entry.name === 'string' && !nameFormatProblem(entry.name) ? entry.name : kind.name;
-    return { id, enabled: entry.enabled === true || preset.includes(id), name, model: typeof entry.model === 'string' && entry.model ? entry.model : DEFAULT_MODEL.id };
+    return { id, enabled: entry.enabled === true || preset.includes(id), name, model: typeof entry.model === 'string' && entry.model ? entry.model : DEFAULT_MODEL.id,
+      effort: typeof entry.effort === 'string' && entry.effort ? entry.effort : 'default', speed: entry.speed === 'fast' ? 'fast' : 'default' };
   });
   if (preset.length) await save(project, choices);
 
   const choice = (id: string) => choices.find(item => item.id === id)!;
   const adapters = new Map(Object.entries(catalog).map(([id, kind]) => [id, kind.adapter(() => {
-    const { model } = choice(id);
-    return model === DEFAULT_MODEL.id ? {} : { model };
+    const { model, effort, speed } = choice(id);
+    return { ...(model === DEFAULT_MODEL.id ? {} : { model }), ...(effort === 'default' ? {} : { effort }), ...(speed === 'fast' ? { fast: true } : {}) };
   })]));
   const models = async (id: string): Promise<ModelChoice[]> => {
     const listed = await Promise.resolve().then(() => catalog[id].models()).catch(() => []);
-    const all = [DEFAULT_MODEL, ...listed.filter(model => model.id !== DEFAULT_MODEL.id)];
+    const all = [listed.find(model => model.id === DEFAULT_MODEL.id) ?? DEFAULT_MODEL, ...listed.filter(model => model.id !== DEFAULT_MODEL.id)];
     // A saved model the agent no longer lists stays selectable, so reading the settings never changes them.
     const current = choice(id).model;
     return all.some(model => model.id === current) ? all : [...all, { id: current, label: current }];
@@ -82,7 +84,14 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
             if (typeof entry.model !== 'string' || !(await models(target.id)).some(model => model.id === entry.model)) {
               return { problem: `Choose one of the ${catalog[target.id].product} models.` };
             }
-            Object.assign(target, { enabled: entry.enabled, name: entry.name, model: entry.model });
+            const accepted = (await models(target.id)).find(model => model.id === entry.model)!;
+            // Reasoning and speed follow the model: left out they stay when the model accepts them, and reset when it does not.
+            const effort = entry.effort ?? (accepted.efforts?.includes(target.effort) ? target.effort : 'default');
+            if (effort !== 'default' && (typeof effort !== 'string' || !accepted.efforts?.includes(effort))) return { problem: `Choose one of the ${catalog[target.id].product} reasoning levels.` };
+            const speed = entry.speed ?? (accepted.fast ? target.speed : 'default');
+            if (speed !== 'default' && speed !== 'fast') return { problem: 'Choose a speed.' };
+            if (speed === 'fast' && !accepted.fast) return { problem: `${catalog[target.id].product} does not offer a fast speed.` };
+            Object.assign(target, { enabled: entry.enabled, name: entry.name, model: entry.model, effort, speed });
           }
           if (new Set(changed.map(item => nameKey(item.name))).size !== changed.length) return { problem: 'Give each agent a different name.' };
           await save(project, changed);
@@ -109,6 +118,6 @@ async function readSaved(project: string): Promise<Record<string, unknown>> {
 
 async function save(project: string, choices: AgentChoice[]) {
   await mkdir(join(project, '.frames'), { recursive: true });
-  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model }) => [id, { enabled, name, model }]));
+  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model, effort, speed }) => [id, { enabled, name, model, effort, speed }]));
   await writeFileAtomic(settingsFile(project), JSON.stringify({ version: 1, agents }, null, 2) + '\n');
 }

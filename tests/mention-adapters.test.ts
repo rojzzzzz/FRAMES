@@ -216,3 +216,50 @@ test('Codex starts and resumes its thread with the model the host chose at that 
     expect(second).not.toHaveProperty('model');
   } finally { await cleanup(folder); }
 });
+
+test('Claude Code runs with the reasoning level and fast speed the host chose', async () => {
+  const folder = await project('Claude effort ');
+  try {
+    const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      for await (const chunk of process.stdin) void chunk;
+      const args = process.argv.slice(2);
+      appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + String.fromCharCode(10));
+      const session = args[args.indexOf('--session-id') + 1];
+      console.log(JSON.stringify({ type: 'result', session_id: session, is_error: false, result: 'Done.', permission_denials: [] }));
+    `);
+    let settings: { effort?: string; fast?: boolean } = { effort: 'high', fast: true };
+    const session = await claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => settings).open({ ...binding, name: 'Claude Code' });
+    await session.run({ scenario: 'discussion' }, context);
+    const [call] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]);
+    expect(call[call.indexOf('--effort') + 1]).toBe('high');
+    expect(JSON.parse(call[call.indexOf('--settings') + 1])).toEqual({ fastMode: true });
+    settings = {};
+  } finally { await cleanup(folder); }
+});
+
+test('Codex runs its thread with the reasoning level and fast speed the host chose', async () => {
+  const folder = await project('Codex effort ');
+  try {
+    const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-threads.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method, params } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start') { appendFileSync(${JSON.stringify(log)}, JSON.stringify(params.config ?? {}) + String.fromCharCode(10)); send({ id, result: { thread: { id: 'dedicated' } } }); }
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    const session = await codexAgent(folder, process.execPath, [mock], boardTools, () => ({ effort: 'xhigh', fast: true })).open(binding);
+    await session.run({ scenario: 'discussion' }, context);
+    const [config] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, unknown>);
+    expect(config).toMatchObject({ model_reasoning_effort: 'xhigh', service_tier: 'priority' });
+  } finally { await cleanup(folder); }
+});
