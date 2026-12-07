@@ -89,16 +89,12 @@ it('reclaims a killed host and reuses one replacement across simultaneous launch
     await cleanup(folder);
   }
 });
-it('warns that --claude-code and --codex are deprecated while still enabling the agent', async () => {
-  const folder = await project('Deprecated flags '), warnings: string[] = []; let host: Awaited<ReturnType<typeof launch>> | undefined;
+it.each(['--claude-code', '--codex'])('rejects the removed %s option like any unknown option', async flag => {
+  const folder = await project('Removed flag '); let output = '';
   try {
-    host = await launch(folder, { noOpen: true, share: false, codex: true, warn: message => { warnings.push(message); } });
-    expect(warnings).toEqual(['--claude-code and --codex are deprecated and will be removed in the next version. Turn agents on from the Agents step of your join menu in the browser.']);
-    expect(JSON.parse(await readFile(folder + '/.frames/agents.json', 'utf8')).agents.codex.enabled).toBe(true);
-  } finally { await host?.stop(); await cleanup(folder); }
-});
-it('prints no deprecation warning when no agent flag is given', async () => {
-  const folder = await project('No flags '), warnings: string[] = []; let host: Awaited<ReturnType<typeof launch>> | undefined;
-  try { host = await launch(folder, { noOpen: true, share: false, warn: message => { warnings.push(message); } }); expect(warnings).toEqual([]); }
-  finally { await host?.stop(); await cleanup(folder); }
+    const child = spawn(process.execPath, [join(process.cwd(), 'bin', 'frames.mjs'), '--no-open', '--local', flag], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stderr.on('data', chunk => { output += chunk; }); child.stdout.on('data', chunk => { output += chunk; });
+    const [code] = await once(child, 'exit');
+    expect(code).toBe(1); expect(output).toContain(`FRAMES: Unknown option ${flag}. Run frames --help.`);
+  } finally { await cleanup(folder); }
 });

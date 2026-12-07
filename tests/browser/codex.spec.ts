@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test } from './fixtures';
-import { cleanup, object, project, startHost } from '../helpers';
+import { cleanup, object, enableAgents, project, startHost } from '../helpers';
 import { node } from './canvas';
 
 test('Codex delivers fixed requests to the board with native permissions', async ({ page }) => {
@@ -24,7 +24,8 @@ test('Codex delivers fixed requests to the board with native permissions', async
       await mkdir(join(folder, '.codex'));
       await writeFile(join(folder, '.codex', 'config.toml'), 'sandbox_mode = "workspace-write"\n\n[windows]\nsandbox = "unelevated"\n');
     }
-    host = await startHost(folder, ['--codex']);
+    await enableAgents(folder, 'codex');
+    host = await startHost(folder);
     const secret = (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
     const seed = await fetch(host.url + 'api/commands', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

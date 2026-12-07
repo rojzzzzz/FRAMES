@@ -1,7 +1,7 @@
 import { test, expect, preJoin } from './fixtures';
 import { chromium, type Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
-import { cleanup, project } from '../helpers';
+import { cleanup, enableAgents, project } from '../helpers';
 import { menuItem } from './canvas';
 
 // Uses the host's Claude Code and Codex logins and publishes a Funnel link for the test's lifetime.
@@ -9,7 +9,8 @@ test.skip(!process.env.FRAMES_TEST_FUNNEL || !process.env.FRAMES_LIVE_MENTIONS, 
 test('a remote guest mentions both real agents through the public link and sees their work', async () => {
   test.setTimeout(30 * 60_000);
   const folder = await project('Live mentions ');
-  const host = await launch(folder, { noOpen: true, share: true, claudeCode: true, codex: true });
+  await enableAgents(folder, 'claude-code', 'codex');
+  const host = await launch(folder, { noOpen: true, share: true });
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
     expect(host.publicUrl).toBeTruthy();

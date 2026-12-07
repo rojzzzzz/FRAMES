@@ -21,10 +21,9 @@ export async function openBrowser(url: string): Promise<void> {
     child.once('error', reject); child.once('spawn', () => { child.unref(); resolve(); });
   });
 }
-export async function launch(projectPath: string, options: { port?: number; noOpen?: boolean; share?: boolean; claudeCode?: boolean; codex?: boolean; funnel?: typeof startFunnel; opener?: (url: string) => Promise<void>; warn?: (message: string) => void } = {}) {
+export async function launch(projectPath: string, options: { port?: number; noOpen?: boolean; share?: boolean; funnel?: typeof startFunnel; opener?: (url: string) => Promise<void>; warn?: (message: string) => void } = {}) {
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
-  if (options.claudeCode || options.codex) (options.warn ?? console.error)('--claude-code and --codex are deprecated and will be removed in the next version. Turn agents on from the Agents step of your join menu in the browser.');
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
   const secret = await agentSecret(project);
   const owned = await acquireHostLock(project);
@@ -50,11 +49,11 @@ export async function launch(projectPath: string, options: { port?: number; noOp
       void listed.then(models => { if (!models.length && codexList === listed) codexList = undefined; });
       return listed;
     };
-    // The host enables agents in the browser; the startup flags enable theirs too.
+    // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
       'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings) },
       codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings) },
-    }, [...options.claudeCode ? ['claude-code'] : [], ...options.codex ? ['codex'] : []]);
+    });
     const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     await server.agentsConnected();

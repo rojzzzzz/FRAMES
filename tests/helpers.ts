@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
@@ -38,4 +38,9 @@ export async function waitForHost(child: ChildProcessByStdio<null, Readable, Rea
   };
   try { return { child, url: await ready, stop, output: () => stdout, error: () => stderr }; }
   catch (error) { await stop(); throw error; }
+}
+/** Turns agents on the way the host menu does: in the project's saved agent settings, before the host starts. */
+export async function enableAgents(folder: string, ...ids: ('claude-code' | 'codex')[]) {
+  await mkdir(join(folder, '.frames'), { recursive: true });
+  await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: Object.fromEntries(ids.map(id => [id, { enabled: true }])) }));
 }

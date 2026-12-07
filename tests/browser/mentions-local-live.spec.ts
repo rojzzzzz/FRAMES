@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { launch } from '../../src/server/host';
 import { ProjectStore } from '../../src/server/store';
-import { cleanup, object, project } from '../helpers';
+import { cleanup, enableAgents, object, project } from '../helpers';
 import { board, menuItem, node } from './canvas';
 
 test.skip(!process.env.FRAMES_LIVE_MENTIONS, 'Requires a signed-in Codex installation.');
@@ -15,7 +15,8 @@ test('live Codex summarizes the original card and opens review', async ({ page }
   const store = await ProjectStore.open(folder);
   await store.change({ id: 'seed', commands: [{ type: 'create', object: { ...object('plan'), content: { text: original } } }] });
   await writeFile(join(folder, 'AGENTS.md'), 'Append the sentence BLUEPAPER181 to every board discussion reply.');
-  const host = await launch(folder, { noOpen: true, codex: true });
+  await enableAgents(folder, 'codex');
+  const host = await launch(folder, { noOpen: true });
   try {
     await page.goto(host.url);
     await menuItem(page, node(page, 'plan'), 'Discuss');
