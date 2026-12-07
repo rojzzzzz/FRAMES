@@ -18,7 +18,7 @@ it('installs the guides on start, and an MCP agent lists and opens one with read
     await client.connect(transport);
     expect((await client.listTools()).tools.map(tool => tool.name)).toContain('read_guide');
     const listed = await client.callTool({ name: 'read_guide' });
-    expect(listed.structuredContent).toMatchObject({ guides: [expect.objectContaining({ name: 'large-documents' })] });
+    expect(listed.structuredContent).toMatchObject({ guides: expect.arrayContaining([expect.objectContaining({ name: 'large-documents' })]) });
     const opened = await client.callTool({ name: 'read_guide', arguments: { name: 'large-documents' } });
     expect(opened.structuredContent).toMatchObject({ name: 'large-documents', content: expect.stringContaining('edit_document') });
   } finally {

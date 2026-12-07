@@ -92,3 +92,13 @@ Each call commits its result atomically. A write carries the board revision the 
 - F16 measured the page sizes and caps against a 600-object board and kept them; [mentioning agents](../agent-tools.md#mentioning-agents) records the mention payload limits.
 - Mentions arrive with F16 (AG-07): a saved `@Agent` message starts the task, and the adapter gives the agent `frames mcp` for that run (see [mentioning agents](../agent-tools.md#mentioning-agents)). Session runtimes and adapters for specific agent products are F11–F13.
 - Task undo is F15.
+
+### Images arrive as files, and only Codex creates them (AG-25)
+
+Accepted by the user on 2026-12-07.
+
+Agents never send image bytes through a tool: the model would have to carry the whole picture as text, and a typical generated PNG is about 1 MB. They save the image as a file and attach it by path. Besides the project folder, `attach_asset` accepts a PNG, JPEG, GIF or WebP file inside Codex's `generated_images` folder (`$CODEX_HOME/generated_images`, by default `~/.codex/generated_images`), where Codex writes the images it generates. The host resolves links and refuses anything that ends up elsewhere. This adds one read-only location, for image files only, to what the host reads on an agent's behalf; the host reads only the path the agent names, and the board keeps a copy.
+
+Codex's image generation (the `image_generation` feature, stable in Codex 0.174) is paid by the host's own Codex sign-in, like the rest of a Codex run. FRAMES turns the feature on in the thread config of a mention run, which only happens when the host enabled Codex. Claude Code has no image generation: its prompt says so and tells it to ask for @Codex when a request needs a new picture, and it can still attach existing image files.
+
+An image joins a Markdown or HTML document through the document's `images` map (`attach_asset` with `objectId` and `as`), and the agent then writes the name into the source with `edit_document`. For HTML, the board writes the mapped images into the preview and the running app as `data:` addresses when it serves them, so the stored source stays small and an agent can read and search it.

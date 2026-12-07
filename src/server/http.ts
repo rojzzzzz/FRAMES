@@ -7,7 +7,7 @@ import { BoardError, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES } from '../domain
 import { maxAppStorageBytes } from '../domain/html-app.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { addMarks, readMarks } from './message-marks.ts';
-import { htmlPreview, htmlPreviewPolicy } from './html-preview.ts';
+import { dataAddress, htmlPreview, htmlPreviewPolicy, type InlineImages } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
@@ -48,6 +48,12 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
   // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.
   const boardCookie = `frames_${digest(store.boardId)}`;
   const tasks = adapter && new AgentSessions(store, adapter);
+  /** The pictures a card attached for its HTML, read as `data:` addresses for the page that shows it. */
+  const cardImages = async (objectId: string, assetId: string): Promise<InlineImages> => {
+    const images: InlineImages = new Map();
+    for (const [reference, { mediaType, file }] of await store.cardImages(objectId, assetId)) images.set(reference, dataAddress(mediaType, await readFile(file)));
+    return images;
+  };
   // Connected agents join the board as participants so collaborators can mention them.
   const connected = tasks?.connect() ?? Promise.resolve();
   connected.catch(() => {});
@@ -200,7 +206,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         const scope = { project: store.project, boardId: store.boardId, participantId, objectId, incarnation: asset.incarnation, assetId };
         if (request.method === 'GET') {
           const [source, state] = await Promise.all([readFile(asset.file), readAppStorage(scope)]);
-          const rendered = htmlApp(source, state, origin);
+          const rendered = htmlApp(source, state, origin, await cardImages(objectId, assetId));
           response.writeHead(200, { ...htmlAppHeaders, 'Content-Length': Buffer.byteLength(rendered) });
           return response.end(rendered);
         }
@@ -220,7 +226,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (!asset || (preview && asset.mediaType !== HTML_TYPE)) return reply(404, { error: 'Not found.' });
         const data = await readFile(asset.file);
         if (preview) {
-          const rendered = htmlPreview(data);
+          const rendered = htmlPreview(data, await cardImages(url.searchParams.get('card') ?? '', assetMatch[1]));
           response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(rendered),
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': htmlPreviewPolicy });
           return response.end(rendered);

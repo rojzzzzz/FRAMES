@@ -14,6 +14,11 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload.request) && typeof payload.request.taskId === 'string' && typeof payload.request.text === 'string';
 }
 
+/** Only Codex can create pictures (with its own image generation); every other agent places pictures that already exist. The workflow is the `images` guide. */
+const imageInstruction = (agent: string) => agent === 'Codex'
+  ? 'You can generate images; attach them by file path, never as text.'
+  : 'You cannot generate images: for a new picture, ask them to mention @Codex.';
+
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
 export function mentionPrompt(payload: MentionPayload, guides: Guide[] = []): string {
   const { request, board, origin } = payload;
@@ -24,6 +29,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = []): st
     'Their request is in request.text in the context below. If request.replyTo is present, it contains the specific earlier message they are answering. The context includes the origin when present, selected objects (selection), attached board files (attachments) and a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
     'Use the FRAMES board tools for anything else on the board: board_outline lists objects and sections, search_board finds text, read_objects returns full content by ID. Results are paged; follow `next` only as far as you need.',
     `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Use attach_asset to add a new Markdown or HTML document or an image. To change an existing document or HTML app, use edit_document, not project files.`,
+    imageInstruction(request.agent),
     ...guides.length ? [['Guides, each a skill or opened with read_guide when the work calls for it:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [],
     origin === null ? 'Place requested new objects in a suitable spot using the board layout.'
       : 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.',

@@ -136,3 +136,17 @@ test('a mention whose sources escape to more than the payload limit sheds attach
   expect(payload.attachments.omitted.map(entry => entry.id)).toEqual(docs);
   expect(payload.origin).toMatchObject({ id: origin, truncated: true });
 }));
+
+test('only Codex is told it can generate images, and the others are pointed to Codex', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [
+    { type: 'create', object: note('origin', 'Landing page') },
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Add a hero image', mentions: [] } } },
+  ] });
+  const prompt = (agentName: string) => mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName }).then(payload => mentionPrompt(payload));
+  const codex = await prompt('Codex'), claude = await prompt('Claude Code');
+  expect(codex).toContain('You can generate images');
+  expect(codex).not.toContain('You cannot generate images');
+  expect(claude).toContain('You cannot generate images');
+  expect(claude).toContain('ask them to mention @Codex');
+  expect(claude).not.toContain('You can generate images');
+}));

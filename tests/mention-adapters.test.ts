@@ -94,6 +94,7 @@ test('Codex receives board tools and loads repository guidance on demand for men
     // The FRAMES board tools run without a prompt; Codex keeps its own approvals for everything else.
     expect(seen.thread.config).toEqual({
       project_doc_max_bytes: 0,
+      features: { image_generation: true },
       mcp_servers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Codex'], default_tools_approval_mode: 'approve' } },
     });
     expect(seen.turn.input[0].text).toContain('@Codex what is missing?');

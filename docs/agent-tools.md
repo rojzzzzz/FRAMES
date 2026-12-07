@@ -281,19 +281,36 @@ Changing any of `x`, `y`, `width`, `height` or `rotation` writes the object's ge
 
 ### `attach_asset`
 
-Puts an image, Markdown or HTML file on the board.
+Puts an image, Markdown or HTML file on the board, or attaches an image to a document.
 
 | Input | Meaning |
 | --- | --- |
-| `path` | File inside the project folder, absolute or relative to it |
+| `path` | File inside the project folder, absolute or relative to it. An image can also come from [Codex's generated images](#images-and-image-generation) by absolute path |
 | `text`, `name` | Instead of `path`: inline Markdown or HTML and its file name (`.md`, `.html`) |
 | `x`, `y`, `width`, `height`, `parent` | Placement in the [flat form](#objects-in-tool-input); without a position, the object goes to the right of the existing content |
-| `objectId` | Optional existing image or document to show the new file in instead of creating an object |
+| `objectId` | Optional existing image or document to show the new file in instead of creating an object. An image `path` with the `objectId` of a Markdown or HTML document attaches the image to that document |
+| `as` | With an image and a document `objectId`: the name the document uses for the image, such as `hero.png`; default is the file name |
 
 The media type follows the extension, with image types checked against their file signatures; the [board format](board-format.md#images-documents-and-assets) lists accepted types. A Markdown file's relative image paths that point to images inside the project folder are attached with it. The board keeps its own copy, so later edits to the file show only after attaching it again with `objectId`.
 
 ```json
 { "revision": 420, "objectId": "object-…", "assetId": "<sha256>", "mediaType": "text/html" }
+```
+
+#### Images and image generation
+
+Agents never send image bytes through the tools. An agent saves or generates the image as a file, then attaches it by path.
+
+- **Allowed paths.** The project folder (outside `.frames`), and, for PNG, JPEG, GIF and WebP only, the `generated_images` folder of Codex (`$CODEX_HOME/generated_images`, by default `~/.codex/generated_images`; Codex writes each image to `<thread>/<file>`). The path is resolved through links and refused when it ends up anywhere else, so `..`, junctions and symbolic links cannot leave these folders. Anything else is `path_refused`.
+- **Limits.** 25 MB; the signature must match the extension (`unsupported_file`, 415); a document attachment holds up to 500 images, and an HTML document shows PNG, JPEG, GIF and WebP, not SVG.
+- **A new image card.** `attach_asset` with an image `path` and no `objectId`.
+- **An image in a document.** `attach_asset` with the image `path`, the `objectId` of the Markdown or HTML document and `as`. The document's source is untouched; the result returns `reference`, the name to use. Then `edit_document` writes it into the source: `<img src="hero.png" alt="…">` in HTML, `![…](hero.png)` in Markdown. The card shows the image as soon as the source names it. For HTML, the board writes the image into the card's preview and app as it serves them; the stored source stays small and readable.
+- **Stale writes.** The attachment changes the document's `images` field, so it conflicts like any other write when the document changed after `basedOn`. Attaching with an `as` that is already in use replaces that image.
+
+Only Codex can create images, with its own image generation, paid by the host's Codex sign-in. Codex saves the image and reports its path; other agents attach images that already exist and ask the person to mention @Codex for new ones.
+
+```json
+{ "revision": 421, "objectId": "object-…", "assetId": "<sha256>", "mediaType": "image/png", "reference": "hero.png" }
 ```
 
 ### `edit_document`
@@ -305,7 +322,7 @@ Changes the source of a Markdown or HTML document in place, by exact replacement
 | `id` | Document object ID |
 | `edits` | `{ "old", "new" }` pairs, applied in order, each to the result of the one before |
 
-Each `old` must be non-empty and occur exactly once in the source at that point; `new` may be empty to delete. The call is all-or-nothing: if any pair fails, nothing changes. It saves a new version of the document's file like `attach_asset` with `objectId`, keeps the card and its position, and an HTML card or app is shown again from the new source. The card's image map is unchanged.
+Each `old` must be non-empty and occur exactly once in the source at that point; `new` may be empty to delete. The call is all-or-nothing: if any pair fails, nothing changes. It saves a new version of the document's file like `attach_asset` with `objectId`, keeps the card and its position, and an HTML card or app is shown again from the new source. The card's image map is unchanged: attach images first with `attach_asset`, then write their names with `edit_document`.
 
 ```json
 { "revision": 421, "objectId": "object-…", "assetId": "<sha256>", "mediaType": "text/html", "edits": 2, "totalChars": 276431, "totalLines": 4002 }
@@ -345,7 +362,7 @@ Every error has the same shape:
 | `stale` | 409 | All proposed changes were blocked by revision conflicts | `revision`, `outcome`, and `conflicts`: `{ id, field, basedOn, changedAt, current, proposed, reason }` per conflict. Raw commands may also include the explicit `expected` precondition. When a board rule rejects the change before it is recorded, there is no `outcome`, `revision` is the current one, and each conflict has only its `id`. |
 | `stale_cursor` | 409 | The board changed since the cursor was issued | |
 | `invalid_change` | 422 | The change breaks a board rule, such as a parent cycle or a non-empty container removed | `id`, the item the rule is about, such as the removed container |
-| `path_refused` | 403 | The path is outside the project folder or inside `.frames` | `path` |
+| `path_refused` | 403 | The path is outside the project folder and Codex's generated images, or inside `.frames` | `path` |
 | `file_not_found` | 404 | No file at the path | `path` |
 | `unsupported_file` | 415 | The file type is not accepted | `path`, `mediaType` |
 | `too_large` | 413 | A file, text or call exceeds its limit | `limit` |

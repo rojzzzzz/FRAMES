@@ -22,6 +22,7 @@ export async function markdownSource(assetId: string, url: string): Promise<stri
 export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { object: BoardObject; assetId: string; boardId: string; me: string; ready: boolean }) {
   const name = object.content.text;
   const appUrl = `/api/html-apps/${object.id}/${object.incarnation}/${assetId}`;
+  const imagesKey = Object.values((object.content.images ?? {}) as Record<string, string>).map(id => id.slice(0, 8)).join('');
   const pendingKey = `frames-app-pending:${JSON.stringify([boardId, me, appUrl])}`;
   const frame = useRef<HTMLIFrameElement>(null);
   const writes = useRef(Promise.resolve());
@@ -81,7 +82,7 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
       ? <iframe key="app" ref={frame} className="html-document-preview nodrag nopan nowheel" sandbox="allow-scripts allow-forms"
           referrerPolicy="no-referrer" title={name} src={appUrl}/>
       : <iframe key="preview" className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer"
-          title={name} src={`/api/assets/${assetId}/preview`}/>)}
+          title={name} src={`/api/assets/${assetId}/preview?card=${encodeURIComponent(object.id)}&images=${imagesKey}`}/>)}
   </>;
 }
 

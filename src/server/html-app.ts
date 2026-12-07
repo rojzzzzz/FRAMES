@@ -3,7 +3,7 @@ import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'nod
 import { join } from 'node:path';
 import { BoardError } from '../domain/board.ts';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app.ts';
-import { decodeHtml } from './html-preview.ts';
+import { htmlWithImages, type InlineImages } from './html-preview.ts';
 export const htmlAppHeaders = {
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -67,8 +67,8 @@ const bootstrap = String.raw`
   document.close();
 `;
 
-export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string): string {
-  const parameters = JSON.stringify([decodeHtml(bytes), JSON.parse(state), boardOrigin, maxAppStorageBytes]).replaceAll('<', '\\u003c');
+export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string, images?: InlineImages): string {
+  const parameters = JSON.stringify([htmlWithImages(bytes, images ?? new Map()), JSON.parse(state), boardOrigin, maxAppStorageBytes]).replaceAll('<', '\\u003c');
   return `<!doctype html><meta charset="utf-8"><p>To run this app, open the board in an up-to-date browser such as Edge or Chrome.</p>
 <script>(([source, initialState, boardOrigin, limit]) => {${bootstrap}})(${parameters})</script>`;
 }
