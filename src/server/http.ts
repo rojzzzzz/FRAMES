@@ -118,6 +118,12 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       if (remote && !participantId && request.method !== 'GET' && request.method !== 'HEAD') {
         return reply(403, { error: 'Enable cookies in your browser to join this board.' });
       }
+      // The cookie comes with the page, before a guest has chosen a name. Until the host accepts them, the only writes allowed
+      // are the join itself: an icon image, then a change that names them (see `joining` below).
+      const accepted = !remote || (participantId !== undefined && Object.hasOwn(store.read().participants, participantId));
+      const unaccepted = !accepted && request.method !== 'GET' && request.method !== 'HEAD';
+      const joinWrite = request.method === 'POST' && (url.pathname === '/api/commands' || (url.pathname === '/api/assets' && String(request.headers['content-type']).startsWith('image/')));
+      if (unaccepted && !joinWrite) return reply(403, { error: 'Join the board before making changes.' });
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
       if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? (host ? store.ownerId : null), host });
@@ -151,6 +157,10 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         const body = await readRequestBody(request, 4_000_000);
         if (!body) return reply(413, { error: 'This change is too large. Save smaller changes.' });
         const change = JSON.parse(body.toString('utf8'));
+        // Joining sets a name and icon, so a guest who is not on the board yet can send nothing else.
+        const commands: { type?: string; participantId?: string }[] = Array.isArray(change?.commands) ? change.commands : [];
+        const joins = (c: { type?: string; participantId?: string } | null) => c?.type === 'asset' || ((c?.type === 'rename' || c?.type === 'icon') && c.participantId === participantId);
+        if (unaccepted && !(commands.some(c => c?.type === 'rename') && commands.every(joins))) return reply(403, { error: 'Join the board before making changes.' });
         const saved = await store.change(change, participantId);
         // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
         await tasks?.dispatchMentions(saved.createdMessages).catch(() => {});
