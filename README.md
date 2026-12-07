@@ -69,9 +69,14 @@ Enable an agent on a shared board only if you trust everyone who has the link, o
 - A table shape has a cell grid: double-click a cell to type, Tab moves to the next one. Right-click a cell to insert or delete rows and columns. The table is saved as a Markdown table in the shape's text.
 - **Fit board** includes the visual bounds of rotated objects. Zoom controls and canvas panning keep large layouts reachable.
 - Changes save automatically after editing pauses or a gesture ends. **Ctrl+S** saves them immediately. The top bar shows **Not saved** only when a save fails. Failed saves retain the local edits; use **Retry**. Closing with unconfirmed changes triggers the browser's native warning.
-- Select your avatar at the top right to change your name and icon.
+- Select your avatar at the top right to change your name and icon. The host also chooses agents there.
 - Press **?** to list every keyboard shortcut.
-- Open the same local URL in another browser or profile to edit the board together. An object's right-click menu shows its creator and last editor. FRAMES assigns each browser profile a board-specific display name on its first saved edit. Clearing the FRAMES browser cookie starts a new participant identity.
+- Whoever opens the local address is the **Host**, with or without a cookie, including after a restart and in a second browser on the host PC.
+- A guest opens the **Share** link and picks a name and icon in the join menu. The menu stays until the host accepts them; the name must be free (case and Unicode form ignored). Until then a guest can't edit. A guest whose browser blocks cookies sees "Enable cookies to open this board."
+- The board cookie remembers a guest: returning skips the menu. After clearing cookies, join again with a free name.
+- Agents join under their own name, shown as "Name (agent)" or "Name (agent 2)" when taken.
+- Pack icons belong to one person; uploaded images may repeat.
+- An object's right-click menu shows its creator and last editor.
 - If the host becomes unreachable, **Disconnected** appears in the top bar. Keep the tab open to retain local edits. When the host returns at the same URL, FRAMES retries pending saves and catches up with the board. Use the same `frames --port <number>` across restarts to keep that URL. An edit to a field that changed in the meantime remains a local draft until you reload the saved board.
 
 Starting after a stop reads the same project file and preserves content, object identities, layout, rotation, layers, attribution, timestamps and unfamiliar extension metadata. A corrupt or unsupported saved file stops startup with an actionable error instead of creating an empty replacement.
