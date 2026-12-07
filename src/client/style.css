@@ -350,12 +350,6 @@ input, textarea { caret-color: currentColor; }
   outline-offset: -2px;
   z-index: 1;
 }
-.react-flow__attribution {
-  padding: 0;
-  background: transparent;
-  color: var(--muted);
-}
-.react-flow__attribution a { color: inherit; }
 @media (max-width: 800px) {
   .react-flow__controls.bottom { bottom: var(--board-dock-row); }
 }
