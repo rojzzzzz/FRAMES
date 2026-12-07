@@ -12,11 +12,12 @@ const readIfPresent = (file: string) => readFile(file, 'utf8').catch((error: Nod
   throw error;
 });
 
-async function ignoreHostState(folder: string) {
+/** Adds `entries` to `.frames/.gitignore` unless they are already there. */
+export async function ignoreInFrames(folder: string, entries: string[]) {
   const file = join(folder, '.gitignore');
   const existing = await readIfPresent(file) ?? '';
   const lines = new Set(existing.split(/\r?\n/));
-  const missing = IGNORED.filter(entry => !lines.has(entry));
+  const missing = entries.filter(entry => !lines.has(entry));
   if (missing.length) await writeFile(file, existing + (existing && !existing.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n');
 }
 
@@ -37,7 +38,7 @@ export async function agentSecret(project: string): Promise<string> {
   const folder = join(project, '.frames');
   const file = join(folder, 'agent-secret');
   await mkdir(folder, { recursive: true });
-  await ignoreHostState(folder);
+  await ignoreInFrames(folder, IGNORED);
   const existing = (await readIfPresent(file))?.trim();
   if (existing) return existing;
   // Protect the file before it holds the secret.

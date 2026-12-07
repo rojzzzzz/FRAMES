@@ -8,6 +8,7 @@ import { isRecord as record } from '../domain/validation.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
 import type { FramesMcpCommand } from './mention-prompt.ts';
 import type { ModelChoice, RunSettings } from './agent-settings.ts';
+import type { GuideFolders } from './guides.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
 const fixtureContent = '# FRAMES Claude Code smoke';
@@ -32,9 +33,10 @@ const failure = (code: string, explanation: string): AgentOutcome => ({ status: 
 
 /**
  * Runs Claude Code headless in the project. `prefix` precedes the CLI arguments (for a script runtime),
- * `mcpCommand` starts `frames mcp` for mention tasks, and `settings` gives the host's current choices for each turn.
+ * `mcpCommand` starts `frames mcp` for mention tasks, `settings` gives the host's current choices for each turn,
+ * and `guides` is where FRAMES installed its guides, loaded as a plugin for mentions.
  */
-export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({})): AgentAdapter {
+export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders): AgentAdapter {
   return {
     async open({ name }) {
       let sessionId: string | undefined;
@@ -45,6 +47,8 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
           const { model, effort, fast } = settings();
           const extra = [
+            // The guides load for this run only, as a plugin from FRAMES's own folder: no user or project skills change.
+            ...(boardTools && guides ? ['--plugin-dir', guides.plugin] : []),
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardTools } }), '--allowedTools', 'mcp__frames'] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),

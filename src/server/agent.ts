@@ -7,6 +7,7 @@ import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import { writeAgentTool, writeTools } from './agent-write.ts';
 import { WriteError, writeLimit } from './agent-write-common.ts';
+import { listGuides, readGuide } from './guides.ts';
 
 /** A tool result or an error, as the agent endpoint sends it. See docs/agent-tools.md. */
 export type AgentReply = { status: number; body: unknown };
@@ -65,6 +66,10 @@ export const AGENT_TOOLS = [{
     },
     required: ['id', 'query'], additionalProperties: false,
   },
+}, {
+  name: 'read_guide',
+  description: 'Open a FRAMES guide for a kind of work, such as reading and editing large documents. Without a name, lists the guides with one line each.',
+  inputSchema: { type: 'object', properties: { name: { type: 'string', maxLength: 64 } }, additionalProperties: false },
 }, ...Object.entries(writeTools).map(([name, definition]) => ({ name, ...definition }))];
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
@@ -106,6 +111,8 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   if (call.tool === 'read_document') return reply(await readDocument(view, call.arguments));
   if (call.tool === 'search_document') return reply(await searchDocument(view, call.arguments));
 
+  if (call.tool === 'read_guide') return readGuideTool(call.arguments);
+
   try {
     const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),
       call.requestId, call.tool, call.arguments, call.taskId);
@@ -131,3 +138,15 @@ const reply = <T>(result: ViewResult<T>): AgentReply => {
   }
   return success(result);
 };
+
+async function readGuideTool(args: unknown): Promise<AgentReply> {
+  const keys = record(args) ? Object.keys(args) : undefined;
+  if (!record(args) || !keys || keys.some(key => key !== 'name') || (args.name !== undefined && typeof args.name !== 'string')) {
+    return failure(400, 'invalid_arguments', 'read_guide takes an optional name.', { path: 'name' });
+  }
+  const guides = await listGuides();
+  if (args.name === undefined) return success({ guides });
+  const guide = await readGuide(args.name);
+  if (!guide) return failure(404, 'not_found', `There is no guide named "${args.name}".`, { guides: guides.map(item => item.name) });
+  return success({ name: guide.name, description: guide.description, content: guide.content });
+}

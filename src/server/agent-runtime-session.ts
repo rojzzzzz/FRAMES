@@ -2,6 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AgentOutcome, AgentSession } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
+import { listGuides } from './guides.ts';
 import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type FramesMcpCommand } from './mention-prompt.ts';
 
 /** What one agent turn returns: its final reply and whether it refused a tool request, or a failure. */
@@ -53,7 +54,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
     async run(payload) {
       if (isMentionPayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
-        const result = await sessionTurn(mentionPrompt(payload), framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS);
+        const result = await sessionTurn(mentionPrompt(payload, await listGuides()), framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS);
         if ('status' in result) return result;
         // Keep what the agent said: it may have answered the rest of the request.
         if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);

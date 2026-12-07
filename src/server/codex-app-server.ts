@@ -9,11 +9,12 @@ export type CodexTurnResult = { threadId: string; reply: string } | AgentOutcome
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 const unavailable = failed('runtime_unavailable', 'Install Codex and make codex available on the host PATH.');
 const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
-const rpc = { initialize: 1, thread: 2, turn: 3 };
+const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
 
 /** One App Server process and turn, including native session resume and shutdown. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000 }: {
-  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number;
+/** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
+export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots }: {
+  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number; skillRoots?: string[];
 }): Promise<CodexTurnResult> {
   const command = executable ?? await findCodex();
   if (!command) return unavailable;
@@ -43,6 +44,10 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     });
     const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
 
+    const startThread = () => send(resumeId
+      ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true, ...(config ? { config } : {}) } }
+      : { id: rpc.thread, method: 'thread/start', params: { cwd, ...(config ? { config } : {}) } });
+
     function receive(message: unknown) {
       if (!record(message)) return;
       const { id, method, params, result: response } = message;
@@ -57,9 +62,11 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
       if (id === rpc.initialize) {
         if (!record(response)) return stop(runtimeError);
         send({ method: 'initialized' });
-        send(resumeId
-          ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true, ...(config ? { config } : {}) } }
-          : { id: rpc.thread, method: 'thread/start', params: { cwd, ...(config ? { config } : {}) } });
+        if (skillRoots?.length) send({ id: rpc.skills, method: 'skills/extraRoots/set', params: { extraRoots: skillRoots } });
+        else startThread();
+      } else if (id === rpc.skills) {
+        // A Codex without this request answers with an error; the guides still reach the agent through `read_guide`.
+        startThread();
       } else if (id === rpc.thread) {
         const thread = record(response) && response.thread;
         if (!record(thread) || typeof thread.id !== 'string' || (resumeId && resumeId !== thread.id)) {
@@ -170,7 +177,7 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
 /** What an approval request says Codex tried, as ` to run \`git push\``, or nothing when the request names no step. */
 function attempt(params: unknown): string {
   if (!record(params)) return '';
-  const shorten = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 120 ? line.slice(0, 119) + '…' : line; };
+  const shorten = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 120 ? line.slice(0, 119) + 'ï¿½' : line; };
   const command = Array.isArray(params.command) ? params.command.filter(part => typeof part === 'string').join(' ') : params.command;
   if (typeof command === 'string' && command.trim()) return ` to run \`${shorten(command)}\``;
   if (record(params.fileChanges) && Object.keys(params.fileChanges).length) return ` to change ${shorten(Object.keys(params.fileChanges).join(', '))}`;
@@ -214,7 +221,7 @@ function runSandboxCheck(command: string, prefix: string[], cwd: string, timeout
       child.kill();
       resolve(problem);
     };
-    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('Codex’s sandbox did not answer in time.'); }, timeoutMs);
+    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('Codexï¿½s sandbox did not answer in time.'); }, timeoutMs);
     // A Codex that cannot run at all is reported where it is used, not as a sandbox problem.
     child.once('error', () => finish());
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { if (output.length < 8192) output += chunk; });
@@ -222,8 +229,8 @@ function runSandboxCheck(command: string, prefix: string[], cwd: string, timeout
       if (code === 0) return finish();
       log(`Codex sandbox check failed (${command}, exit ${code}): ${output.trim()}`);
       finish(/os error 3|cannot find the path/i.test(output)
-        ? 'Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm'
-        : 'Codex’s sandbox cannot start. Reinstall Codex.');
+        ? 'Codexï¿½s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm'
+        : 'Codexï¿½s sandbox cannot start. Reinstall Codex.');
     });
   });
 }

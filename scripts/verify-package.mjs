@@ -6,7 +6,7 @@ import { cleanup, project, repository, startHost } from '../tests/helpers.ts';
 
 const prefix = resolve(process.argv[2]);
 const installed = join(prefix, 'node_modules', '@frames-app', 'local');
-const required = ['src/client/main.tsx', 'src/domain/board.ts', 'src/server/host.ts', 'scripts/notices.mjs', 'dist/server/host.js', 'dist/domain/board.js', 'dist/client/index.html', 'dist/client/LICENSE', 'dist/client/THIRD_PARTY_NOTICES.txt', 'docs/board-format.md', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'];
+const required = ['src/client/main.tsx', 'src/domain/board.ts', 'src/server/host.ts', 'src/server/guides/large-documents/SKILL.md', 'scripts/notices.mjs', 'dist/server/host.js', 'dist/domain/board.js', 'dist/client/index.html', 'dist/client/LICENSE', 'dist/client/THIRD_PARTY_NOTICES.txt', 'docs/board-format.md', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'];
 for (const path of required) await access(join(installed, path));
 const shim = join(prefix, 'frames.cmd'); await access(shim);
 const help = await promisify(execFile)('cmd.exe', ['/d', '/c', shim, '--help'], { windowsHide: true });
