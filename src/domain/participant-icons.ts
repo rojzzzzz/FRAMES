@@ -44,7 +44,8 @@ export const freeIcon = (participants: Record<string, Actor>): string | undefine
   ICONS.find(icon => !holderOf(participants, icon));
 
 /**
- * `participants` where everyone without a valid icon, or sharing one with an earlier participant, gets the next free icon.
+ * `participants` where everyone without an icon, or sharing a pack icon with an earlier participant, gets the next free icon.
+ * An icon this version does not know, such as one from a newer pack, is kept and shows the initial.
  * Once every icon is taken, the rest have none and show their initial instead.
  */
 export function withIcons(participants: Record<string, Actor>): Record<string, Actor> {
@@ -52,7 +53,7 @@ export function withIcons(participants: Record<string, Actor>): Record<string, A
   for (const actor of Object.values(participants)) if (isIcon(actor.icon) && !held.has(actor.icon)) held.add(actor.icon);
   const kept = new Set<string>();
   for (const [id, actor] of Object.entries(participants)) {
-    if (iconAssetId(actor.icon)) { result[id] = actor; continue; }
+    if (iconAssetId(actor.icon) || (typeof actor.icon === 'string' && actor.icon && !isIcon(actor.icon))) { result[id] = actor; continue; }
     if (isIcon(actor.icon) && !kept.has(actor.icon)) { kept.add(actor.icon); result[id] = actor; continue; }
     const icon = ICONS.find(candidate => !held.has(candidate));
     const { icon: _dropped, ...rest } = actor;

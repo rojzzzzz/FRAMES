@@ -59,6 +59,34 @@ describe('icons on the host', () => {
       expect(Object.values(stored.participants).map(p => (p as { icon?: string }).icon)).toEqual(['stamps/star', 'stamps/bolt']);
     } finally { await cleanup(folder); }
   });
+  it('keeps an icon this version does not know when the board opens', async () => {
+    const folder = await project('Unknown icon ');
+    try {
+      const store = await ProjectStore.open(folder);
+      await store.change(note('a'), 'guest');
+      const file = join(folder, '.frames', 'board.json'), saved = JSON.parse(await readFile(file, 'utf8'));
+      saved.participants.guest.icon = 'newpack/rocket';
+      const text = JSON.stringify(saved);
+      await writeFile(file, text);
+      const reopened = await ProjectStore.open(folder);
+      expect(reopened.read().participants.guest.icon).toBe('newpack/rocket');
+      expect(await readFile(file, 'utf8')).toBe(text);
+    } finally { await cleanup(folder); }
+  });
+  it('says it could not save, not that the file is invalid, when an old board cannot be written', async () => {
+    const folder = await project('Read only ');
+    try {
+      const store = await ProjectStore.open(folder);
+      await store.change(note('a'), 'guest');
+      const file = join(folder, '.frames', 'board.json'), saved = JSON.parse(await readFile(file, 'utf8'));
+      for (const actor of Object.values(saved.participants) as { icon?: string }[]) delete actor.icon;
+      await writeFile(file, JSON.stringify(saved));
+      const failing = async () => { throw new Error('EACCES: permission denied'); };
+      const error = await ProjectStore.open(folder, failing).then(() => undefined, e => e as Error);
+      expect(error?.message).toMatch(/could not save/i);
+      expect(error?.message).not.toMatch(/restore a valid/i);
+    } finally { await cleanup(folder); }
+  });
   it('lets newcomers join without an icon once every icon is taken', async () => {
     const folder = await project('Full icons ');
     try {
