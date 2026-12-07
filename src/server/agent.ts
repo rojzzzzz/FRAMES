@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { BoardError, type Board } from '../domain/board.ts';
 import { agentName, nameFormatProblem, nameKey } from '../domain/participants.ts';
 import { agentBoardView, READ_LIMITS, storeSources, type ToolError, type ViewResult } from './agent-board-view.ts';
-import { boardOutline, readObjects, searchBoard, boardInfoProblem } from './agent-read-arguments.ts';
+import { boardOutline, readObjects, searchBoard, readDocument, searchDocument, boardInfoProblem } from './agent-read-arguments.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import { writeAgentTool, writeTools } from './agent-write.ts';
@@ -43,6 +43,28 @@ export const AGENT_TOOLS = [{
     properties: { query: { type: 'string', minLength: 1, maxLength: 200 }, ...pageSchema(limits.searchPage) },
     required: ['query'], additionalProperties: false,
   },
+}, {
+  name: 'read_document',
+  description: `Read part of a Markdown or HTML document's source: from startLine (to endLine) or from offset, up to length characters (default ${limits.rangeChars}). Returns totalChars and totalLines; follow nextOffset to continue. Prefer search_document to find the part you need.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      id: idSchema, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 },
+      offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1, maximum: limits.sourceChars },
+    },
+    required: ['id'], additionalProperties: false,
+  },
+}, {
+  name: 'search_document',
+  description: 'Find text in one document\'s source. Returns the match count and matches with line, column, offset and a short excerpt. Literal and case-insensitive unless regex or caseSensitive is set.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      id: idSchema, query: { type: 'string', minLength: 1, maxLength: 500 }, regex: { type: 'boolean' }, caseSensitive: { type: 'boolean' },
+      limit: { type: 'integer', minimum: 1, maximum: limits.searchMatches },
+    },
+    required: ['id', 'query'], additionalProperties: false,
+  },
 }, ...Object.entries(writeTools).map(([name, definition]) => ({ name, ...definition }))];
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
@@ -81,6 +103,8 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   if (call.tool === 'board_outline') return reply(boardOutline(view, call.arguments));
   if (call.tool === 'read_objects') return reply(await readObjects(view, call.arguments));
   if (call.tool === 'search_board') return reply(await searchBoard(view, call.arguments));
+  if (call.tool === 'read_document') return reply(await readDocument(view, call.arguments));
+  if (call.tool === 'search_document') return reply(await searchDocument(view, call.arguments));
 
   try {
     const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),

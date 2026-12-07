@@ -3,7 +3,7 @@ import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canonicalJson, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
 import { invalid, missing, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
-import { attachAsset } from './agent-asset.ts';
+import { attachAsset, editDocument } from './agent-asset.ts';
 import type { ProjectStore } from './store.ts';
 
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
@@ -51,6 +51,9 @@ export const writeTools = {
   attach_asset: tool('Attach an image, Markdown or HTML file from the project, or supply inline Markdown or HTML.', {
     path: string(32_767), name: string(255), text: string(1_000_000), objectId: id, ...placement,
   }),
+  edit_document: tool('Replace text in the source of a Markdown or HTML document. Each old text must occur exactly once; pairs apply in order and all-or-nothing.', {
+    id, edits: array(object({ old: string(1_000_000), new: string(1_000_000) }, ['old', 'new']), 1),
+  }, ['id', 'edits']),
   apply_changes: tool('Apply raw board commands with their expected revisions in one change.', {
     commands: array({ type: 'object', properties: { type: choice(commandTypes) }, required: ['type'] }, 1),
   }, ['commands']),
@@ -143,6 +146,7 @@ async function planWrite(name: ToolName, args: Record<string, unknown>, board: B
     case 'apply_changes': return { commands: args.commands as Command[] };
     case 'update_objects': return updateObjects(board, args as unknown as UpdateInput);
     case 'attach_asset': return attachAsset(store, board, args);
+    case 'edit_document': return editDocument(store, board, args);
     case 'add_objects': return createObjects(board, args.objects as ObjectInput[], (args.connectors ?? []) as EdgeInput[]);
     case 'create_diagram': return createDiagram(board, args as unknown as DiagramInput);
   }
@@ -158,7 +162,7 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
   const blocked = new Set<string>();
   function group(command: Command) {
     // Keep document source and image maps, and structure and its dependent commands, together.
-    if (tool === 'attach_asset') return 'attachment';
+    if (tool === 'attach_asset' || tool === 'edit_document') return 'attachment';
     if (command.type === 'set' && !removed.has(command.objectId) && command.field !== 'parent' &&
         !(command.field === 'geometry' && reparented.has(command.objectId))) return JSON.stringify([command.objectId, command.field]);
     if (command.type === 'set-connection' && !removed.has(command.connectionId) && command.field !== 'ends') return JSON.stringify([command.connectionId, command.field]);

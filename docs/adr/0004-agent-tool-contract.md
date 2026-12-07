@@ -72,6 +72,10 @@ Each agent appears on the board as its own participant of kind `agent`, named by
 
 Agents use a few tools that match what they want to do: read the board, create a diagram in one step, add or update objects, attach a file. Host-generated IDs, references between new items and sensible defaults keep calls short. `apply_changes` takes board commands directly for anything those tools do not cover.
 
+### Large documents are read and edited in parts
+
+A document's source can be far larger than an agent should load. `read_objects` still returns at most `sourceChars` of it with `truncated: true`; `read_document` returns any range by line or offset with the total size, and `search_document` finds the lines to read. `edit_document` changes a document by exact old/new pairs, all-or-nothing, and saves a new version of its file like `attach_asset` with `objectId`. It uses the same `basedOn` conflict check and review as that replacement, and returns the new revision so the next edit can chain from it. Agents change board documents through these tools, not through project files. The document tools take `id`, as the read tools do; the pair texts are limited to 1,000,000 characters, the inline limit of `attach_asset`.
+
 Each call commits its result atomically. A write carries the board revision the agent read (`basedOn`). F14 applies safe independent fields and records stale proposals alongside the accepted effects. The tool result reports conflicts and is replayable by request ID after restart. F15 covers task undo.
 
 ## Consequences

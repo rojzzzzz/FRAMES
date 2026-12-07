@@ -3,7 +3,7 @@ import { CONTAINER_TYPES, type Board, type BoardObject } from '../domain/board.t
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import type { AgentBoardView as View, ToolError, ViewResult } from './agent-board-view.ts';
 
-export const READ_LIMITS = { outlinePage: 200, searchPage: 50, readIds: 50, sourceChars: 100_000, readPageBytes: 2_000_000 };
+export const READ_LIMITS = { outlinePage: 200, searchPage: 50, readIds: 50, sourceChars: 100_000, rangeChars: 20_000, searchMatches: 100, readPageBytes: 2_000_000 };
 
 /** Tool argument checks and continuation validation share the wire contract here. */
 const invalidArgument = (path: string, message: string) => ({ error: { code: 'invalid_arguments' as const, message, details: { path } } });
@@ -46,6 +46,42 @@ export async function searchBoard(view: View, input: unknown): Promise<ViewResul
     return invalidArgument('arguments/query', 'Send a query of 1 to 200 characters.');
   }
   return view.search(query, { cursor, limit });
+}
+
+const integerFrom = (value: unknown, minimum: number, maximum = Number.MAX_SAFE_INTEGER) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum && value <= maximum;
+
+export async function readDocument(view: View, input: unknown): Promise<ViewResult<unknown>> {
+  const problem = readArguments(input, ['id', 'offset', 'startLine', 'endLine', 'length']);
+  if (problem) return problem;
+  const { id, offset, startLine, endLine, length } = input as Record<string, unknown>;
+  if (typeof id !== 'string' || !requestId.test(id)) return invalidArgument('arguments/id', 'Send a document ID.');
+  if (offset !== undefined && !integerFrom(offset, 0)) return invalidArgument('arguments/offset', 'Send an offset of 0 or more characters.');
+  if (startLine !== undefined && !integerFrom(startLine, 1)) return invalidArgument('arguments/startLine', 'Send a line number from 1.');
+  if (endLine !== undefined && !integerFrom(endLine, startLine === undefined ? 1 : Number(startLine))) {
+    return invalidArgument('arguments/endLine', 'Send an endLine that is not before startLine.');
+  }
+  if (endLine !== undefined && startLine === undefined) return invalidArgument('arguments/startLine', 'Send startLine with endLine.');
+  if (offset !== undefined && startLine !== undefined) return invalidArgument('arguments/offset', 'Send either offset or startLine.');
+  if (length !== undefined && !integerFrom(length, 1, READ_LIMITS.sourceChars)) {
+    return invalidArgument('arguments/length', `Send a length from 1 to ${READ_LIMITS.sourceChars}.`);
+  }
+  return view.readSource(id, { offset: offset as number | undefined, startLine: startLine as number | undefined, endLine: endLine as number | undefined, length: (length as number | undefined) ?? READ_LIMITS.rangeChars });
+}
+
+export async function searchDocument(view: View, input: unknown): Promise<ViewResult<unknown>> {
+  const problem = readArguments(input, ['id', 'query', 'regex', 'caseSensitive', 'limit']);
+  if (problem) return problem;
+  const { id, query, regex, caseSensitive, limit } = input as Record<string, unknown>;
+  if (typeof id !== 'string' || !requestId.test(id)) return invalidArgument('arguments/id', 'Send a document ID.');
+  if (typeof query !== 'string' || query.length < 1 || query.length > 500) return invalidArgument('arguments/query', 'Send a query of 1 to 500 characters.');
+  if (regex !== undefined && typeof regex !== 'boolean') return invalidArgument('arguments/regex', 'Send true or false.');
+  if (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') return invalidArgument('arguments/caseSensitive', 'Send true or false.');
+  if (limit !== undefined && !integerFrom(limit, 1, READ_LIMITS.searchMatches)) return invalidArgument('arguments/limit', `Send a limit from 1 to ${READ_LIMITS.searchMatches}.`);
+  let pattern: RegExp;
+  try { pattern = new RegExp(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'g' : 'gi'); }
+  catch { return invalidArgument('arguments/query', 'Send a valid JavaScript regular expression.'); }
+  return view.searchSource(id, { pattern, limit: (limit as number | undefined) ?? 20 });
 }
 
 export function pageLimit(limit: unknown, maximum: number) {
