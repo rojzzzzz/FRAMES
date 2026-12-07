@@ -10,7 +10,7 @@ import { launch } from '../src/server/host';
 import { createBoardServer } from '../src/server/http';
 import { agentReviews } from '../src/domain/agent-review';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { cleanup, enableAgents, object, project } from './helpers';
 
 const hosts: { stop: () => Promise<void> }[] = [];
 const folders: string[] = [];
@@ -135,10 +135,11 @@ it('keeps one owner-only, git-ignored agent secret across restarts', async () =>
   }
 });
 
-it('offers Claude Code and Codex to the host of a plain launch, enabling only those named by a startup flag', async () => {
+it('offers Claude Code and Codex to the host of a launch, enabling only those saved as on', async () => {
   const folder = await project('Agent settings ');
   folders.push(folder);
-  const first = await launch(folder, { noOpen: true, codex: true });
+  await enableAgents(folder, 'codex');
+  const first = await launch(folder, { noOpen: true });
   const listed = async (url: string) => (await (await fetch(url + 'api/agent-settings')).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
   expect(await listed(first.url)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
   await first.stop();

@@ -33,17 +33,16 @@ const settingsFile = (project: string) => join(project, '.frames', 'agents.json'
 /**
  * The agents collaborators can mention on this project's board, as the host chose them in the browser.
  * The choice lives in `.frames/agents.json` and takes effect at once: the returned adapter lists only enabled agents
- * under their chosen names, and each run reads its agent's current model. `preset` enables agents, as the startup flags do.
+ * under their chosen names, and each run reads its agent's current model.
  */
-export async function openAgentSettings(project: string, catalog: AgentCatalog, preset: readonly string[] = []): Promise<AgentAdapter & { settings: AgentSettingsControl }> {
+export async function openAgentSettings(project: string, catalog: AgentCatalog): Promise<AgentAdapter & { settings: AgentSettingsControl }> {
   const saved = await readSaved(project);
   let choices: AgentChoice[] = Object.entries(catalog).map(([id, kind]) => {
     const entry = record(saved[id]) ? saved[id] : {};
     const name = typeof entry.name === 'string' && !nameFormatProblem(entry.name) ? entry.name : kind.name;
-    return { id, enabled: entry.enabled === true || preset.includes(id), name, model: typeof entry.model === 'string' && entry.model ? entry.model : DEFAULT_MODEL.id,
+    return { id, enabled: entry.enabled === true, name, model: typeof entry.model === 'string' && entry.model ? entry.model : DEFAULT_MODEL.id,
       effort: typeof entry.effort === 'string' && entry.effort ? entry.effort : 'default', speed: entry.speed === 'fast' ? 'fast' : 'default' };
   });
-  if (preset.length) await save(project, choices);
 
   const choice = (id: string) => choices.find(item => item.id === id)!;
   const adapters = new Map(Object.entries(catalog).map(([id, kind]) => [id, kind.adapter(() => {

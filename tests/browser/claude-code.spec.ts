@@ -1,7 +1,7 @@
 ﻿import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from './fixtures';
-import { cleanup, object, project, startHost } from '../helpers';
+import { cleanup, object, enableAgents, project, startHost } from '../helpers';
 import { node } from './canvas';
 
 test('Claude Code delivers fixed requests to the board with native permissions', async ({ page }) => {
@@ -20,7 +20,8 @@ test('Claude Code delivers fixed requests to the board with native permissions',
   try {
     await mkdir(join(folder, '.claude'));
     await writeFile(settings, JSON.stringify({ permissions: { defaultMode: 'acceptEdits' } }));
-    host = await startHost(folder, ['--claude-code']);
+    await enableAgents(folder, 'claude-code');
+    host = await startHost(folder);
     const secret = (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
     const seed = await fetch(host.url + 'api/commands', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

@@ -44,7 +44,7 @@ The agent tools are local, but agent runs are not. The public address refuses ev
 
 A guest can:
 
-- Start a run of any agent the host enabled in the host menu. (`--claude-code` and `--codex` are deprecated and will be removed in the next version.) Runs queue per agent and use the host's login and usage.
+- Start a run of any agent the host enabled in the host menu. Runs queue per agent and use the host's login and usage.
 - Write the request the agent receives. The agent runs as the host user, in the project folder, with the board tools approved and its own rules for everything else. A guest's request can therefore cause whatever those rules allow without asking: typically reading project files and, where the host's settings allow it, editing them or running commands.
 - Read the result, including any project content the agent quotes in its reply or puts on the board.
 - Continue the agent's session. Each agent keeps one session per board while the host runs, so a guest's request can draw on earlier requests, the host's included.

@@ -351,10 +351,6 @@ out of Git so that cloning a project never turns agents on:
 }
 ```
 
-`--claude-code` and `--codex` are deprecated. They still turn their agent on
-and save that choice, but print a warning and will be removed in the next
-version. Turn agents on in the Agents step instead.
-
 ### Mentioning agents
 
 Each enabled agent

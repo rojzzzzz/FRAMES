@@ -86,15 +86,6 @@ test.each([
   } finally { await cleanup(folder); }
 });
 
-test('the startup flags enable their agents and save that choice', async () => {
-  const folder = await project();
-  try {
-    await openAgentSettings(folder, catalog().agents, ['codex']);
-
-    expect((await openAgentSettings(folder, catalog().agents)).agents).toEqual(['Codex']);
-  } finally { await cleanup(folder); }
-});
-
 test('the host turns agents on, off and renames them from the board page, and mentions follow at once', async () => {
   const folder = await project();
   const runs: string[] = [];
