@@ -510,10 +510,12 @@ root.render(<div className="app-shell"><header className="top-bar"><div classNam
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
   fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
-  fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string }).id; }),
+  fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return (await response.json() as { id: string | null }).id; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
   fetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
-]).then(([board, me, cleared, read]) => root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared} savedRead={read}/>))
+]).then(([board, me, cleared, read]) => me === null
+  ? root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">Enable cookies to open this board.<button onClick={() => location.reload()}>Retry</button></div></main></div>)
+  : root.render(<App editor={new Editor(board)} me={me} savedCleared={cleared} savedRead={read}/>))
   .catch(error => root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {

@@ -114,9 +114,13 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (request.method !== 'GET') return reply(405,{ error: 'Agent settings cannot be changed yet.' });
         return reply(200, { agents: (adapter?.agents ?? []).map(name => ({ name })) });
       }
+      // One rule for guests: a Share-link browser without its cookie has no identity, so it can read but never write.
+      if (remote && !participantId && request.method !== 'GET' && request.method !== 'HEAD') {
+        return reply(403, { error: 'Enable cookies in your browser to join this board.' });
+      }
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
-      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? store.ownerId, host });
+      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? (host ? store.ownerId : null), host });
       const marks = Object.hasOwn(MESSAGE_MARKS, url.pathname) ? MESSAGE_MARKS[url.pathname as keyof typeof MESSAGE_MARKS] : undefined;
       if (marks && request.method === 'GET') {
         return reply(200, participantId ? await readMarks({ project: store.project, boardId: store.boardId, participantId, mark: marks.mark }) : []);
@@ -140,7 +144,6 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         return reply(200, store.read());
       }
       if (url.pathname === '/api/commands' && request.method === 'POST') {
-        if (remote && !participantId) return reply(403, { error: 'Open the board link in your browser before saving changes.' });
         if (request.headers.origin && request.headers.origin !== origin) return reply(403, { error: 'Changes must come from this board.' });
         const boardId = request.headers['x-frames-board'];
         if (boardId !== undefined && boardId !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });

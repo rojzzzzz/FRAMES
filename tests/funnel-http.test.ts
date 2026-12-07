@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { writeFile } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { connectAgents } from '../src/server/agent-sessions';
 import type { MentionPayload } from '../src/server/mention-context';
@@ -77,5 +77,32 @@ it.each([undefined, 'frames_invalid=not-a-browser', 'invalid'])('refuses a Share
     await server.idleAgentTasks();
     expect(runs).toEqual([]);
     expect(await (await fetch(url + '/api/board', { headers })).json()).toEqual(before);
+  } finally { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); }
+});
+
+it('treats a Share-link browser without a cookie as nobody, and refuses every write from it', async () => {
+  const folder = await project();
+  const store = await ProjectStore.open(folder);
+  const server = createBoardServer(store, 'cookieless-test', undefined, undefined, undefined, { publicOrigin: 'https://board.example.ts.net' });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const headers = { Host: 'board.example.ts.net', Origin: 'https://board.example.ts.net', 'X-Frames-Board': store.boardId };
+  const local = { Host: new URL(url).host };
+  try {
+    expect(await (await fetch(url + '/api/me', { headers })).json()).toEqual({ id: null, host: false });
+    expect((await (await fetch(url + '/api/me', { headers: local })).json())).toEqual({ id: store.ownerId, host: true });
+    const writes: [string, string, Record<string, string>, string][] = [
+      ['POST', '/api/commands', { 'Content-Type': 'application/json' }, JSON.stringify({ id: 'w', commands: [{ type: 'create', object: object('n') }] })],
+      ['POST', '/api/assets', { 'Content-Type': 'image/png', 'X-Frames-Asset-Name': 'a.png' }, 'x'],
+      ['POST', '/api/cleared', { 'Content-Type': 'application/json' }, '[]'],
+      ['POST', '/api/read-mentions', { 'Content-Type': 'application/json' }, '[]'],
+      ['PUT', `/api/html-apps/card/1/${'a'.repeat(64)}`, {}, '{}'],
+    ];
+    for (const [method, path, extra, body] of writes) {
+      const response = await fetch(url + path, { method, headers: { ...headers, ...extra }, body });
+      expect([method, path, response.status]).toEqual([method, path, 403]);
+    }
+    expect((await (await fetch(url + '/api/board', { headers })).json()).objects).toEqual([]);
+    expect(await readdir(join(folder, '.frames')).then(names => names.includes('assets') ? readdir(join(folder, '.frames', 'assets')) : [])).toEqual([]);
   } finally { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); }
 });

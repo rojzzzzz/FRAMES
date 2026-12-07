@@ -164,3 +164,27 @@ test('a guest image becomes a circular icon other collaborators can see after a 
     await seeIcon();
   } finally { await other.close(); await host.stop(); await cleanup(folder); }
 });
+
+test('a guest whose browser blocks cookies is asked to enable them, not shown the board as Host', async ({ browser }) => {
+  const folder = await project('Cookieless guest ');
+  const host = await launch(folder, { noOpen: true, share: true, funnel: async (local, sharing) => {
+    sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
+    return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
+  } });
+  const guest = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
+  try {
+    // Drop every cookie the board sets, as a browser that blocks them does.
+    await guest.route('**/*', async route => {
+      await guest.clearCookies();
+      const response = await route.fetch();
+      await guest.clearCookies();
+      await route.fulfill({ response, headers: Object.fromEntries(Object.entries(response.headers()).filter(([name]) => name !== 'set-cookie')) });
+    });
+    const page = await guest.newPage();
+    await page.goto(host.publicUrl!);
+    await expect(page.getByRole('alert')).toHaveText(/Enable cookies/);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(page.getByText('Host', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Note', exact: true })).toHaveCount(0);
+  } finally { await guest.close(); await host.stop(); await cleanup(folder); }
+});
