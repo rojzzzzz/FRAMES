@@ -13,6 +13,7 @@ for (const theme of [
     try {
       await page.goto(host.url);
       await saved(page);
+      await expect(page.locator('.react-flow__attribution')).toHaveCount(0);
       const header = page.getByRole('banner');
       await expect(header.getByText('FRAMES', { exact: true })).toBeVisible();
       await expect(header.locator('.island').first()).toHaveCSS('background-color', theme.surface);
