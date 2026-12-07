@@ -1,5 +1,6 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AGENT_ICONS } from '../domain/participant-icons.ts';
 import { nameFormatProblem, nameKey } from '../domain/participants.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
@@ -63,6 +64,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog):
 
   return {
     get agents() { return choices.filter(item => item.enabled).map(item => item.name); },
+    agentIcon: name => AGENT_ICONS[choices.find(item => nameKey(item.name) === nameKey(name))?.id ?? ''],
     async open(binding) {
       const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
       if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);

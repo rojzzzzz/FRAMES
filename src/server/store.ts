@@ -100,7 +100,7 @@ export class ProjectStore {
   }
 
   /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N", holding the first free icon. */
-  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<ChangeResult> {
+  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>): Promise<ChangeResult> {
     return this.serialize(() => this.commit(request, participantId, profile));
   }
 
@@ -108,7 +108,7 @@ export class ProjectStore {
   changeAgent<T>(participantId: string, prepare: (board: Board) => Promise<{
     result: T;
     request?: ChangeRequest;
-    profile?: Pick<Actor, 'name' | 'kind'>;
+    profile?: Pick<Actor, 'name' | 'kind' | 'icon'>;
     agentChange?: AgentChange;
   }>): Promise<T> {
     return this.serialize(async () => {
@@ -124,7 +124,7 @@ export class ProjectStore {
     return operation;
   }
 
-  private async commit(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>, agentChange?: AgentChange): Promise<ChangeResult> {
+  private async commit(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>, agentChange?: AgentChange): Promise<ChangeResult> {
     await this.verifyAssets(request);
     const actorId = participantId ?? this.current.ownerId;
     let board = this.current;

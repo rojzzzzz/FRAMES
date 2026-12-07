@@ -21,6 +21,10 @@ export function iconAssetProblem(asset: Pick<NewAsset, 'mediaType' | 'size'> | u
 /** Every icon ID, such as `stamps/star`, in pack order. */
 export const ICONS: readonly string[] = ICON_PACKS.flatMap(pack => pack.icons.map(icon => `${pack.id}/${icon}`));
 
+/** The logos of the agent products, outside the human icon pool: only an agent can hold one, and holding one takes nothing from people. */
+export const AGENT_ICONS: Record<string, string> = { 'claude-code': 'agents/claude-code', codex: 'agents/codex' };
+export const isAgentIcon = (icon: unknown): icon is string => typeof icon === 'string' && Object.values(AGENT_ICONS).includes(icon);
+
 export const isIcon = (icon: unknown): icon is string => typeof icon === 'string' && ICONS.includes(icon);
 export const packOf = (icon: string): IconPack | undefined => ICON_PACKS.find(pack => icon.startsWith(`${pack.id}/`))?.id;
 
@@ -35,6 +39,7 @@ export const isTaken = (participants: Record<string, Actor>, icon: unknown, part
 /** Why `participantId` cannot take `icon`, or undefined when they can. */
 export function iconProblem(participants: Record<string, Actor>, participantId: string, icon: unknown): string | undefined {
   if (iconAssetId(icon)) return undefined;
+  if (isAgentIcon(icon) && participants[participantId]?.kind === 'agent') return undefined;
   if (!isIcon(icon)) return 'Choose one of the board icons.';
   if (isTaken(participants, icon, participantId)) return 'Someone on this board already has that icon.';
 }
@@ -53,7 +58,7 @@ export function withIcons(participants: Record<string, Actor>): Record<string, A
   for (const actor of Object.values(participants)) if (isIcon(actor.icon) && !held.has(actor.icon)) held.add(actor.icon);
   const kept = new Set<string>();
   for (const [id, actor] of Object.entries(participants)) {
-    if (iconAssetId(actor.icon) || (typeof actor.icon === 'string' && actor.icon && !isIcon(actor.icon))) { result[id] = actor; continue; }
+    if (iconAssetId(actor.icon) || isAgentIcon(actor.icon) || (typeof actor.icon === 'string' && actor.icon && !isIcon(actor.icon))) { result[id] = actor; continue; }
     if (isIcon(actor.icon) && !kept.has(actor.icon)) { kept.add(actor.icon); result[id] = actor; continue; }
     const icon = ICONS.find(candidate => !held.has(candidate));
     const { icon: _dropped, ...rest } = actor;
