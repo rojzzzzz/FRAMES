@@ -21,15 +21,19 @@ export class ProjectStore {
     const folder = join(project, '.frames'); await mkdir(folder, { recursive: true });
     const file = join(folder, 'board.json');
     let board: Board;
-    try {
-      board = parseBoard(await readFile(file, 'utf8'));
-      // Boards saved before icons existed give everyone a free icon once.
-      const participants = withIcons(board.participants);
-      if (JSON.stringify(participants) !== JSON.stringify(board.participants)) { board = { ...board, participants }; await writer(file, board); }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Cannot open ${file}: ${(error as Error).message} Restore a valid board file and retry.`);
+    let text: string | undefined;
+    try { text = await readFile(file, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Cannot open ${file}: ${(error as Error).message} Restore a valid board file and retry.`); }
+    if (text === undefined) {
       board = createBoard(basename(project), { id: randomUUID(), name: 'Host', kind: 'human', icon: freeIcon({}) });
       await writer(file, board);
+    } else {
+      try { board = parseBoard(text); } catch (error) { throw new Error(`Cannot open ${file}: ${(error as Error).message} Restore a valid board file and retry.`); }
+      // Boards saved before icons existed give everyone a free icon once.
+      const participants = withIcons(board.participants);
+      if (JSON.stringify(participants) !== JSON.stringify(board.participants)) {
+        board = { ...board, participants };
+        try { await writer(file, board); } catch (error) { throw new Error(`Could not save ${file}: ${(error as Error).message} Check that the folder is writable and retry.`); }
+      }
     }
     return new ProjectStore(project, board, writer);
   }
