@@ -13,11 +13,11 @@ const iconLabel = (icon: string) => { const name = icon.split('/')[1]; return na
  * What a browser new to the board sees first: it enters once it picks a name nobody uses, with a free pack icon or an uploaded image.
  * Given `onCancel`, the same card edits a participant already on the board, starting from their name and icon.
  */
-export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: string; onJoin: (name: string, icon?: string | NewAsset) => void; onCancel?: () => void }) {
+export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: string; onJoin: (name: string, icon?: string | NewAsset) => Promise<void>; onCancel?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), current = onCancel ? board.participants[me] : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>(), [preview, setPreview] = useState<string>();
-  const [imageError, setImageError] = useState(''), [busy, setBusy] = useState(false);
+  const [imageError, setImageError] = useState(''), [busy, setBusy] = useState(false), [refused, setRefused] = useState('');
   useEffect(() => {
     if (!file) { setPreview(undefined); return; }
     const url = URL.createObjectURL(file);
@@ -52,15 +52,22 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
 
   async function submit() {
     if (!trimmed || problem || busy) return;
-    if (!file) { onJoin(trimmed, icon); return; }
     setBusy(true);
     setImageError('');
+    setRefused('');
     try {
-      const asset = await uploadAsset(file);
-      rememberPreview(asset.id, file);
-      onJoin(trimmed, asset);
-    } catch (error) {
-      setImageError(error instanceof Error ? error.message : 'The image could not be uploaded. Try again.');
+      let selection: string | NewAsset | undefined = icon;
+      if (file) {
+        try {
+          const asset = await uploadAsset(file);
+          rememberPreview(asset.id, file);
+          selection = asset;
+        } catch (error) {
+          setImageError(error instanceof Error ? error.message : 'The image could not be uploaded. Try again.');
+          return;
+        }
+      }
+      try { await onJoin(trimmed, selection); } catch (error) { setRefused(error instanceof Error && error.message ? error.message : 'Could not join. Try again.'); }
     } finally {
       setBusy(false);
     }
@@ -82,8 +89,8 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
         }}/>
         <div className="join-fields">
           <label htmlFor="join-name">Your name</label>
-          <input id="join-name" className="join-name" readOnly={busy} onFocus={e => e.target.select()} maxLength={MAX_NAME_LENGTH} value={name} aria-invalid={!!problem} aria-describedby="join-problem" onChange={e => setName(e.target.value)}/>
-          <p id="join-problem" className="join-problem" aria-live="polite">{problem}</p>
+          <input id="join-name" className="join-name" readOnly={busy} onFocus={e => e.target.select()} maxLength={MAX_NAME_LENGTH} value={name} aria-invalid={!!problem} aria-describedby="join-problem" onChange={e => { setName(e.target.value); setRefused(''); }}/>
+          <p id="join-problem" className="join-problem" aria-live="polite">{problem ?? refused}</p>
           {imageError && <p className="join-problem" role="alert">{imageError}</p>}
           {onCancel ? <div className="join-actions"><button type="button" className="join-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
             <button type="submit" className="join-submit" disabled={!trimmed || !!problem || busy}>Save</button></div>

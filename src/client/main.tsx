@@ -498,10 +498,10 @@ function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: stri
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main>{!myself && <JoinMenu board={board} me={me} onJoin={(name, icon) => void editor.join(me, name, icon)}/>}
-    {myself && editingMe && <JoinMenu board={board} me={me} onCancel={() => setEditingMe(false)} onJoin={(name, icon) => {
+  </main>{!myself && <JoinMenu board={board} me={me} onJoin={(name, icon) => editor.join(me, name, icon)}/>}
+    {myself && editingMe && <JoinMenu board={board} me={me} onCancel={() => setEditingMe(false)} onJoin={async (name, icon) => {
+      if (name !== myself.name || icon !== myself.icon) await editor.join(me, name, icon);
       setEditingMe(false);
-      if (name !== myself.name || icon !== myself.icon) void editor.join(me, name, icon);
     }}/>}<ShortcutsList/></div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
 }
 unlockMentionSound();

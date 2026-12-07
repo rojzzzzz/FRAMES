@@ -187,4 +187,62 @@ test('a guest whose browser blocks cookies is asked to enable them, not shown th
     await expect(page.getByText('Host', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Note', exact: true })).toHaveCount(0);
   } finally { await guest.close(); await host.stop(); await cleanup(folder); }
+
+const sharedHost = (folder: string) => launch(folder, { noOpen: true, share: true, funnel: async (local, sharing) => {
+  sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
+  return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
+} });
+
+test('the join menu stays open with the host's reason when another guest takes the name first, and joins after a new name', async ({ browser }) => {
+  const folder = await project('Join name race ');
+  const host = await sharedHost(folder);
+  const early = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } }), late = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.8' } });
+  try {
+    const ana = await early.newPage(), luis = await late.newPage();
+    await ana.goto(host.publicUrl!); await luis.goto(host.publicUrl!);
+    await expect(menu(luis)).toBeVisible();
+    // Luis's request is held while Ana, who typed the same name, gets in first.
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await luis.route('**/api/commands', async route => { await held; await route.continue(); });
+    await menu(luis).getByRole('textbox', { name: 'Your name' }).fill('Sam');
+    await menu(luis).getByRole('button', { name: 'Join board' }).click();
+    await menu(ana).getByRole('textbox', { name: 'Your name' }).fill('sam');
+    await menu(ana).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(ana)).toBeHidden();
+    await saved(ana);
+    release();
+    await expect(menu(luis).getByText('Someone on this board already has that name.')).toBeVisible();
+    await expect(menu(luis)).toBeVisible();
+    await expect(luis.getByRole('button', { name: /edit name and icon/ })).toHaveCount(0);
+    const me = await luis.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; return (await (await fetch('/api/board')).json()).participants[me]?.name as string | undefined; });
+    expect(me).not.toBe('Sam');
+    await menu(luis).getByRole('textbox', { name: 'Your name' }).fill('Luis');
+    await menu(luis).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(luis)).toBeHidden();
+    await expect(luis.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
+  } finally { await early.close(); await late.close(); await host.stop(); await cleanup(folder); }
+});
+
+test('the join menu stays open when the save is rejected, and joining works on retry', async ({ browser }) => {
+  const folder = await project('Join rejected ');
+  const host = await sharedHost(folder);
+  const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
+  try {
+    const page = await context.newPage();
+    await page.goto(host.publicUrl!);
+    let reject = true;
+    await page.route('**/api/commands', async route => {
+      if (reject) await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'The host is not accepting guests.' }) });
+      else await route.continue();
+    });
+    await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Luis');
+    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(page).getByText('The host is not accepting guests.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toHaveCount(0);
+    reject = false;
+    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
+  } finally { await context.close(); await host.stop(); await cleanup(folder); }
 });
