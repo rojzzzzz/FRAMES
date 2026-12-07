@@ -15,7 +15,9 @@ $selectedTab = [Windows.Automation.AndCondition]::new($tabType, $selected)
 $buttonType = [Windows.Automation.PropertyCondition]::new($controlType, [Windows.Automation.ControlType]::Button)
 $invokable = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsInvokePatternAvailableProperty, $true)
 $tabButton = [Windows.Automation.AndCondition]::new($buttonType, $invokable)
-$heading = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $BoardTitle)
+$name = [Windows.Automation.AutomationElement]::NameProperty
+# A browser new to the board shows the modal Join board menu, which hides the board title from UI Automation until it joins.
+$board = [Windows.Automation.OrCondition]::new([Windows.Automation.PropertyCondition]::new($name, $BoardTitle), [Windows.Automation.PropertyCondition]::new($name, 'Join board'))
 
 $deadline = [System.Diagnostics.Stopwatch]::StartNew()
 $closeButton = $null
@@ -37,7 +39,7 @@ try {
                     $buttons = $tab.FindAll($descendants, $tabButton)
                     if ($buttons.Count -ne 1 -or $value.Current.Value -ne $Url -or $document.Current.IsOffscreen) { continue }
                     $closeButton = $buttons[0]
-                    if ($null -ne $document.FindFirst($descendants, $heading)) { return }
+                    if ($null -ne $document.FindFirst($descendants, $board)) { return }
                 }
             } catch [Windows.Automation.ElementNotAvailableException] {
                 # Browsers can replace the document element during navigation.
