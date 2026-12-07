@@ -89,3 +89,16 @@ it('reclaims a killed host and reuses one replacement across simultaneous launch
     await cleanup(folder);
   }
 });
+it('warns that --claude-code and --codex are deprecated while still enabling the agent', async () => {
+  const folder = await project('Deprecated flags '), warnings: string[] = []; let host: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    host = await launch(folder, { noOpen: true, share: false, codex: true, warn: message => { warnings.push(message); } });
+    expect(warnings).toEqual(['--claude-code and --codex are deprecated and will be removed in the next version. Turn agents on from the Agents step of your join menu in the browser.']);
+    expect(JSON.parse(await readFile(folder + '/.frames/agents.json', 'utf8')).agents.codex.enabled).toBe(true);
+  } finally { await host?.stop(); await cleanup(folder); }
+});
+it('prints no deprecation warning when no agent flag is given', async () => {
+  const folder = await project('No flags '), warnings: string[] = []; let host: Awaited<ReturnType<typeof launch>> | undefined;
+  try { host = await launch(folder, { noOpen: true, share: false, warn: message => { warnings.push(message); } }); expect(warnings).toEqual([]); }
+  finally { await host?.stop(); await cleanup(folder); }
+});
