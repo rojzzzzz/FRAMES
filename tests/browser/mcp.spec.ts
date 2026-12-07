@@ -101,7 +101,7 @@ test('an MCP agent finds, reads and edits one line of a 270 KB HTML app, and the
   const client = new Client({ name: 'MCP Editor', version: '1.0.0' });
   const transport = new StdioClientTransport({ command: process.execPath, args: [join(repository, 'bin', 'frames.mjs'), 'mcp'], cwd: folder, stderr: 'pipe' });
   let host: Awaited<ReturnType<typeof startHost>> | undefined;
-  const call = async (name: string, args: object) => {
+  const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args });
     expect(result.isError, JSON.stringify(result.structuredContent)).toBeFalsy();
     return result.structuredContent as any;
