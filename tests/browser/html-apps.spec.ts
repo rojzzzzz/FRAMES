@@ -3,7 +3,7 @@ import { type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
-import { guestContext, guestPage, startSharedHost } from './shared-host';
+import { joinGuest, guestContext, guestPage, startSharedHost } from './shared-host';
 
 async function upload(page: Page, name: string, buffer: Buffer) {
   const chooser = page.waitForEvent('filechooser');
@@ -30,7 +30,7 @@ test('collaborators run the same HTML card independently and restore their own s
   let host = await startSharedHost(folder);
   const peer = await (await guestContext(browser)).newPage();
   try {
-    await Promise.all([page.goto(host.url), peer.goto(host.publicUrl)]);
+    await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl)]);
     await upload(page, 'counter.html', counter);
     const savedBoard = await board(page, host.url);
     const { id } = savedBoard.objects[0];
@@ -61,7 +61,7 @@ test('collaborators run the same HTML card independently and restore their own s
     await host.stop();
     host = await startSharedHost(folder);
     expect(host.url).not.toBe(originalUrl);
-    await Promise.all([page.goto(host.url), peer.goto(host.publicUrl)]);
+    await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl)]);
     await expect(await run(page)).toHaveText('Count: 1');
     await expect(await run(peer)).toHaveText('Count: 2');
     expect(await board(page, host.url)).toEqual(savedBoard);

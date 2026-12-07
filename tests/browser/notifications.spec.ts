@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
-import { guestPage, startSharedHost } from './shared-host';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const bell = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Notifications/ });
 const notifications = (page: Page) => page.getByRole('dialog', { name: 'Notifications' });
@@ -29,7 +29,7 @@ test('the bell counts new mentions without a reload, lists them and opens each a
     await ana.keyboard.press('Escape');
     await expect(bell(ana)).toBeFocused();
 
-    await luis.goto(host.publicUrl);
+    await joinGuest(luis, host.publicUrl);
     await menuItem(luis, node(luis, id), 'Discuss');
     await send(luis, `@${anaName} check this note`);
     await send(luis, 'and a message without a mention');

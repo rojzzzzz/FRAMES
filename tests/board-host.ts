@@ -20,8 +20,14 @@ export async function host(folder: string) {
   const stop = async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; };
   /** A browser that has opened the board, keeping its cookie across restarts. */
   const join_ = async (cookie?: string) => {
+    const fresh = cookie === undefined;
     cookie ??= (await fetch(local + '/', { headers: guestHeaders })).headers.get('set-cookie')!.split(';')[0];
     const headers = { ...guestHeaders, Cookie: cookie, Origin: publicOrigin, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
+    // A guest must name themselves before saving anything else.
+    if (fresh) {
+      const { id } = await (await fetch(local + '/api/me', { headers })).json();
+      await fetch(local + '/api/commands', { method: 'POST', headers, body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name: 'Guest ' + id.slice(-6) }] }) });
+    }
     return {
       cookie,
       get: async (path: string) => (await fetch(local + path, { headers })).json(),

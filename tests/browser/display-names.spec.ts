@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { node, saved } from './canvas';
-import { guestPage, startSharedHost } from './shared-host';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const messages = (page: Page) => panel(page).getByRole('article');
@@ -33,7 +33,7 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     const oldName = (await avatar(first).getAttribute('aria-label'))!.replace(/: edit name and icon$/, '');
     expect(oldName).toBe('Host');
 
-    await second.goto(host.publicUrl);
+    await joinGuest(second, host.publicUrl);
     await node(second, id).getByRole('button', { name: 'Discussion, 1 message' }).click();
     await panel(second).getByRole('combobox', { name: 'Message' }).pressSequentially('@Hos');
     await panel(second).getByRole('option', { name: oldName }).click();
@@ -58,7 +58,7 @@ test('a collaborator renames themselves and everyone sees the new name on their 
 
     await host.stop();
     host = await startSharedHost(folder);
-    await first.goto(host.url); await second.goto(host.publicUrl);
+    await first.goto(host.url); await joinGuest(second, host.publicUrl);
     await expect(avatar(first)).toHaveAccessibleName('Ana Ruiz: edit name and icon');
     await node(second, id).getByRole('button', { name: 'Discussion, 2 messages' }).click();
     await expect(messages(second).first()).toContainText('Ana Ruiz');

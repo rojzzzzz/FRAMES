@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, moveTo, node, saved } from './canvas';
-import { guestPage, startSharedHost } from './shared-host';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const messages = (page: Page) => panel(page).getByRole('article');
@@ -29,7 +29,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await expect(messages(first)).toHaveCount(1);
     await expect(messages(first).first()).toContainText(firstName);
 
-    await second.goto(host.publicUrl);
+    await joinGuest(second, host.publicUrl);
     await node(second, id).getByRole('button', { name: 'Discussion, 1 message' }).click();
     await expect(messages(second).first()).toContainText('Who owns this?');
     await expect(messages(second).first()).toContainText(firstName);
@@ -160,7 +160,7 @@ test('collaborators reply and react live in the board discussion and keep both a
   };
   try {
     await first.goto(host.url);
-    await second.goto(host.publicUrl);
+    await joinGuest(second, host.publicUrl);
     await open(first);
     await open(second);
     await Promise.all([send(first, 'Ready to launch?'), send(second, 'Checking now')]);

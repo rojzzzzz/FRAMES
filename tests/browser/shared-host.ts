@@ -1,4 +1,4 @@
-import type { Browser, BrowserContextOptions } from '@playwright/test';
+import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
 
 /**
@@ -18,3 +18,17 @@ export async function guestContext(browser: Browser, options: BrowserContextOpti
   return browser.newContext({ ...options, extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7', ...options.extraHTTPHeaders } });
 }
 export const guestPage = async (browser: Browser) => (await guestContext(browser)).newPage();
+
+/** Opens the Share link and joins as `name` once, as the join menu does, since a guest can save nothing before they have. */
+export async function joinGuest(page: Page, publicUrl: string, name = 'Collaborator 1') {
+  await page.goto(publicUrl);
+  await page.evaluate(async name => {
+    // A frame's fetch is not the page's: the pre-join fixture would show this guest on the board before they are on it.
+    const frame = document.createElement('iframe'); document.body.append(frame);
+    const fetch = frame.contentWindow!.fetch.bind(frame.contentWindow);
+    const { id } = await (await fetch(location.origin + '/api/me')).json();
+    if ((await (await fetch(location.origin + '/api/board')).json()).participants[id]) return;
+    await fetch(location.origin + '/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name }] }) });
+  }, name);
+  await page.reload();
+}
