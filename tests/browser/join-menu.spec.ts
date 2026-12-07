@@ -193,7 +193,7 @@ const sharedHost = (folder: string) => launch(folder, { noOpen: true, share: tru
   return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
 } });
 
-test('the join menu stays open with the host's reason when another guest takes the name first, and joins after a new name', async ({ browser }) => {
+test('the join menu stays open with the host reason when another guest takes the name first, and joins after a new name', async ({ browser }) => {
   const folder = await project('Join name race ');
   const host = await sharedHost(folder);
   const early = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } }), late = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.8' } });
