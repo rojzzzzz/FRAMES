@@ -687,9 +687,9 @@ const bigPage = () => {
     : `<p class="row-${i}">Row ${i} ${'x'.repeat(50)}</p>`);
   return ['<!doctype html><html><body>', ...rows, '</body></html>'].join('\n');
 };
-async function boardWithPage(source = bigPage()) {
+async function boardWithPage(source = bigPage(), name = 'app.html') {
   const board = await openBoard();
-  const attached = await writeTool(board, 'attach_asset', { basedOn: 0, name: 'app.html', text: source });
+  const attached = await writeTool(board, 'attach_asset', { basedOn: 0, name, text: source });
   return { board, id: attached.body.objectId as string, source, revision: attached.body.revision as number };
 }
 
@@ -823,4 +823,48 @@ it('holds an edit based on an older revision as a conflict and leaves the docume
   const late = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '<p>b</p>', new: '<p>c</p>' }] });
   expect(late).toMatchObject({ status: 409, body: { error: { code: 'stale', details: { outcome: 'conflicted', conflicts: [{ id, field: 'assetId', reason: 'changed' }, { id, field: 'images', reason: 'changed' }] } } } });
   expect((await readTool(board, 'read_document', { id })).body.source).toBe('<p>b</p>');
+});
+
+const bigApp = () => {
+  const style = ['<style>', ...Array.from({ length: 800 }, (_, i) => `.c${i} { margin: ${i}px; padding: 4px; color: #333333; }`), '</style>'];
+  const sections = Array.from({ length: 40 }, (_, s) => [
+    `<section id="panel-${s}" class="panel">`, `<h2>Panel ${s}</h2>`,
+    ...Array.from({ length: 100 }, (_, r) => `<p class="cell">${s === 31 && r === 50 ? 'CHECKOUT-BUTTON-TARGET' : `Cell ${s}-${r}`} ${'y'.repeat(30)}</p>`),
+    '</section>']).flat();
+  const script = ['<script>', ...Array.from({ length: 700 }, (_, i) => `function handler${i}(event) { return event.target.dataset.value + ${i}; }`), '</script>'];
+  return ['<!doctype html>', '<html><head><title>Big app</title>', ...style, '</head><body>', '<header id="top"><h1>Big app</h1></header>', '<main>', ...sections, '</main>', ...script, '</body></html>'].join('\n');
+};
+
+it('gives an outline of a large HTML document that leads to the part to change', async () => {
+  const source = bigApp();
+  expect(source.length).toBeGreaterThan(280_000);
+  const { board, id, revision } = await boardWithPage(source);
+  const result = await readTool(board, 'read_document', { id, outline: true });
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({ id, name: 'app.html', mediaType: 'text/html', totalChars: source.length });
+  const size = JSON.stringify(result.body).length;
+  console.log(`outline of ${source.length} chars of HTML: ${size} chars of JSON`);
+  expect(size).toBeLessThan(8000);
+  expect(result.body.source).toBeUndefined();
+  const entries = result.body.outline as { tag: string; id?: string; text?: string; line: number; endLine: number }[];
+  expect(entries.find(entry => entry.tag === 'style')).toBeDefined();
+  expect(entries.find(entry => entry.tag === 'script')).toBeDefined();
+  const panel = entries.find(entry => entry.tag === 'h2' && entry.text === 'Panel 31')!;
+  const container = entries.find(entry => entry.id === 'panel-31')!;
+  expect(container.line).toBeLessThanOrEqual(panel.line);
+  const part = await readTool(board, 'read_document', { id, startLine: container.line, endLine: container.endLine });
+  expect(part.body.source).toContain('CHECKOUT-BUTTON-TARGET');
+  expect(part.body.source.length).toBeLessThan(10_000);
+  const edit = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: 'CHECKOUT-BUTTON-TARGET', new: 'PAY-NOW' }] });
+  expect(edit.status).toBe(200);
+});
+
+it('outlines Markdown and refuses to combine an outline with a range', async () => {
+  const { board, id } = await boardWithPage('# Plan\nintro\n## Steps\n1. a\n', 'plan.md');
+  expect((await readTool(board, 'read_document', { id, outline: true })).body.outline).toEqual([
+    { tag: 'h1', line: 1, endLine: 4, text: 'Plan' }, { tag: 'h2', line: 3, endLine: 4, text: 'Steps' }]);
+  for (const extra of [{ startLine: 1 }, { offset: 0 }, { length: 10 }, { endLine: 2 }]) {
+    expect((await readTool(board, 'read_document', { id, outline: true, ...extra })).body.error).toMatchObject({ code: 'invalid_arguments', details: { path: 'arguments/outline' } });
+  }
+  expect((await readTool(board, 'read_document', { id, outline: 'yes' })).body.error.code).toBe('invalid_arguments');
 });

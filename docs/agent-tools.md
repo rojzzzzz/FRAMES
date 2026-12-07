@@ -167,7 +167,7 @@ Returns outline entries with a `match` excerpt of up to 200 characters around th
 
 ### `read_document`
 
-Reads part of one Markdown or HTML document's source, so a large document never has to be read whole.
+Reads part of one Markdown or HTML document's source, or its outline, so a large document never has to be read whole.
 
 | Input | Meaning |
 | --- | --- |
@@ -175,6 +175,7 @@ Reads part of one Markdown or HTML document's source, so a large document never 
 | `startLine`, `endLine` | 1-based lines, `endLine` inclusive and optional; to the end of the document when omitted |
 | `offset` | Instead of lines: character offset to start at, from 0 |
 | `length` | Most characters to return; defaults to `rangeChars`, at most `sourceChars` |
+| `outline` | `true` returns the document's map instead of source; send it alone, without the range fields (`invalid_arguments` at `arguments/outline` otherwise) |
 
 A part stops at a line end when the cap falls inside a line and the part holds more than that line, so it can be shorter than `length`. Lines end at `
 `.
@@ -185,6 +186,24 @@ A part stops at a line end when the cap falls inside a line and the part holds m
 ```
 
 `nextOffset` is present while source remains inside the requested range; pass it as `offset` to continue. `source` is the exact text `edit_document` matches. A line or offset past the end returns `invalid_arguments` with `totalChars` and `totalLines`; an ID that is not a document returns `invalid_arguments`; a missing source file returns `file_not_found`.
+
+#### Outline
+
+`outline: true` returns the map of the document, so an agent finds the part to change without reading the rest. For a 340,000-character HTML app it is about 5 KB.
+
+```json
+{ "revision": 418, "id": "object-…", "assetId": "<sha256>", "name": "app.html", "mediaType": "text/html", "totalChars": 343405, "totalLines": 4846, "total": 87,
+  "outline": [ { "tag": "style", "line": 3, "endLine": 805, "chars": 38870 },
+               { "tag": "section", "id": "panel-31", "line": 3321, "endLine": 3423 },
+               { "tag": "h2", "line": 3322, "endLine": 3322, "text": "Panel 31" },
+               { "tag": "script", "line": 4043, "endLine": 4744, "chars": 53200 } ] }
+```
+
+- HTML: elements with an `id`, headings `h1`–`h6` (`text`, up to 80 characters), landmarks (`header`, `nav`, `main`, `aside`, `footer`, `section`, `article`, `form`, `dialog`), and `script` and `style` blocks (`chars` of inline code, or `src` for an external script), in document order.
+- Markdown: headings, each with the lines of its section.
+- `line` to `endLine` (1-based, inclusive) is a range to pass as `startLine` and `endLine`. `total` counts every entry found. At most 150 entries are returned: past that, plain `id` elements are left out first, then the end; `truncated: true` shows entries are missing, so use `search_document` for the rest.
+
+Navigate a large document by outline, then `search_document`, then a `read_document` range, then `edit_document`.
 
 ### `search_document`
 
