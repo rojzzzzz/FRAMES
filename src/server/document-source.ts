@@ -1,3 +1,5 @@
+import { Worker } from 'node:worker_threads';
+
 /** Text operations on a document's source, in UTF-16 characters and `\n`-separated lines. Pure, so reading, searching and editing agree. */
 
 export type SourceStats = { totalChars: number; totalLines: number };
@@ -53,28 +55,70 @@ export type SourceSearch = SourceStats & { count: number; matches: SourceMatch[]
 const CONTEXT = 60;
 const MAX_COUNT = 10_000;
 
-export function search(source: string, pattern: RegExp, limit: number): SourceSearch {
+/** Where `pattern` matches `source`, as [index, length] pairs, empty matches skipped, counted up to MAX_COUNT. */
+export function scan(source: string, pattern: RegExp): [number, number][] {
   const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
   const finder = new RegExp(pattern.source, flags);
+  const hits: [number, number][] = [];
+  for (let hit = finder.exec(source); hit && hits.length < MAX_COUNT; hit = finder.exec(source)) {
+    if (hit[0] === '') { finder.lastIndex += 1; continue; }
+    hits.push([hit.index, hit[0].length]);
+  }
+  return hits;
+}
+
+/** Line numbers and excerpts for the first `limit` hits. */
+function describe(source: string, hits: [number, number][], limit: number): SourceSearch {
   const matches: SourceMatch[] = [];
-  let count = 0;
   let line = 1;
   let lineStart = 0;
   let scanned = 0;
-  for (let hit = finder.exec(source); hit && count < MAX_COUNT; hit = finder.exec(source)) {
-    if (hit[0] === '') { finder.lastIndex += 1; continue; }
-    count += 1;
-    if (matches.length === limit) continue;
-    for (let at = source.indexOf('\n', scanned); at !== -1 && at < hit.index; at = source.indexOf('\n', scanned)) {
+  for (const [index, length] of hits.slice(0, limit)) {
+    for (let at = source.indexOf('\n', scanned); at !== -1 && at < index; at = source.indexOf('\n', scanned)) {
       line += 1; lineStart = at + 1; scanned = at + 1;
     }
-    const lineEnd = source.indexOf('\n', hit.index);
+    const lineEnd = source.indexOf('\n', index);
     const end = lineEnd === -1 ? source.length : lineEnd;
-    const from = Math.max(lineStart, hit.index - CONTEXT);
-    const to = Math.min(end, hit.index + Math.min(hit[0].length, 200) + CONTEXT);
-    matches.push({ line, column: hit.index - lineStart + 1, offset: hit.index, length: hit[0].length, text: source.slice(from, to).replace(/\r$/, '') });
+    const from = Math.max(lineStart, index - CONTEXT);
+    const to = Math.min(end, index + Math.min(length, 200) + CONTEXT);
+    matches.push({ line, column: index - lineStart + 1, offset: index, length, text: source.slice(from, to).replace(/\r$/, '') });
   }
-  return { ...sourceStats(source), count, matches, ...(count > matches.length ? { truncated: true as const } : {}) };
+  return { ...sourceStats(source), count: hits.length, matches, ...(hits.length > matches.length ? { truncated: true as const } : {}) };
+}
+
+export function search(source: string, pattern: RegExp, limit: number): SourceSearch {
+  return describe(source, scan(source, pattern), limit);
+}
+
+export const SEARCH_TIMEOUT_MS = 2000;
+export class SearchTimeout extends Error {
+  constructor(readonly timeoutMs: number) { super(`The search took longer than ${timeoutMs} ms and was stopped.`); }
+}
+
+// The same loop as `scan`, as plain JavaScript so the worker needs no file beside this module.
+const SCAN_WORKER = `
+const { parentPort, workerData: { source, pattern, flags, max } } = require('node:worker_threads');
+const finder = new RegExp(pattern, flags);
+const hits = [];
+for (let hit = finder.exec(source); hit && hits.length < max; hit = finder.exec(source)) {
+  if (hit[0] === '') { finder.lastIndex += 1; continue; }
+  hits.push([hit.index, hit[0].length]);
+}
+parentPort.postMessage(hits);
+`;
+
+/**
+ * Like `search`, but the pattern runs in a worker thread that is terminated after `timeoutMs`, so a pattern with
+ * catastrophic backtracking cannot hold up the host. Throws SearchTimeout. Use `search` for literal text.
+ */
+export function searchWithin(source: string, pattern: RegExp, limit: number, timeoutMs = SEARCH_TIMEOUT_MS): Promise<SourceSearch> {
+  return new Promise((resolve, reject) => {
+    const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
+    const worker = new Worker(SCAN_WORKER, { eval: true, workerData: { source, pattern: pattern.source, flags, max: MAX_COUNT } });
+    const timer = setTimeout(() => { void worker.terminate(); reject(new SearchTimeout(timeoutMs)); }, timeoutMs);
+    worker.once('message', (hits: [number, number][]) => { clearTimeout(timer); resolve(describe(source, hits, limit)); });
+    worker.once('error', error => { clearTimeout(timer); reject(error); });
+  });
 }
 
 export type Edit = { old: string; new: string };

@@ -81,7 +81,7 @@ export async function searchDocument(view: View, input: unknown): Promise<ViewRe
   let pattern: RegExp;
   try { pattern = new RegExp(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'g' : 'gi'); }
   catch { return invalidArgument('arguments/query', 'Send a valid JavaScript regular expression.'); }
-  return view.searchSource(id, { pattern, limit: (limit as number | undefined) ?? 20 });
+  return view.searchSource(id, { pattern, limit: (limit as number | undefined) ?? 20, regex: regex === true });
 }
 
 export function pageLimit(limit: unknown, maximum: number) {
