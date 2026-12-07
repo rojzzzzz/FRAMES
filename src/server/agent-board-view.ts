@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { READ_LIMITS, Paging, pageLimit, containerProblem } from './agent-read-arguments.ts';
 import { HTML_TYPE, isAssetObjectType, isDocumentType, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
+import * as text from './document-source.ts';
 import type { ProjectStore } from './store.ts';
 
 /** What an agent may read per call. `board_info` reports these; docs/agent-tools.md lists them. */
@@ -62,6 +63,18 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
     if (source === undefined) return { ...object, missingSource: true };
     const capped = capText(source, Math.min(options.sourceChars ?? READ_LIMITS.sourceChars, READ_LIMITS.sourceChars));
     return { ...item, asset: file, source: capped, ...(capped.length < source.length ? { truncated: true } : {}) };
+  }
+
+  async function documentSource(id: string): Promise<{ error: ToolError } | { file: NonNullable<ReturnType<typeof asset>>; source: string }> {
+    const object = objects.get(id);
+    if (!object) return missingIds(board, [id]);
+    const file = object.type === 'document' ? asset(object) : undefined;
+    if (!file || !isDocumentType(file.mediaType)) {
+      return { error: { code: 'invalid_arguments', message: 'Send the ID of a Markdown or HTML document.', details: { path: 'arguments/id' } } };
+    }
+    const source = await sources(file.id);
+    if (source === undefined) return { error: { code: 'file_not_found', message: `The source file for ${JSON.stringify(id)} is missing.`, details: { id, assetId: file.id } } };
+    return { file, source };
   }
 
   const paging = new Paging(board);
@@ -150,6 +163,32 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
         items.push(item);
       }
       return paging.page(scope, 'items', items);
+    },
+
+    /** A part of a document's source: from a line or an offset, up to `length` characters. */
+    async readSource(id: string, range: { offset?: number; startLine?: number; endLine?: number; length: number }): Promise<ViewResult<unknown>> {
+      const found = await documentSource(id);
+      if ('error' in found) return found;
+      const { file, source } = found;
+      const stats = text.sourceStats(source);
+      let offset = range.offset ?? 0;
+      let end = source.length;
+      if (range.startLine !== undefined) {
+        const start = text.lineOffset(source, range.startLine);
+        if (start === undefined) return { error: { code: 'invalid_arguments', message: `The document has ${stats.totalLines} lines.`, details: { path: 'arguments/startLine', ...stats } } };
+        offset = start;
+        if (range.endLine !== undefined) end = text.lineOffset(source, range.endLine + 1) ?? source.length;
+      } else if (offset > source.length) {
+        return { error: { code: 'invalid_arguments', message: `The document has ${stats.totalChars} characters.`, details: { path: 'arguments/offset', ...stats } } };
+      }
+      return { revision: board.revision, id, assetId: file.id, name: file.name, mediaType: file.mediaType, ...text.slice(source, offset, range.length, end) };
+    },
+
+    /** Matches of a literal or a regular expression in a document's source, with line numbers and excerpts. */
+    async searchSource(id: string, query: { pattern: RegExp; limit: number }): Promise<ViewResult<unknown>> {
+      const found = await documentSource(id);
+      if ('error' in found) return found;
+      return { revision: board.revision, id, assetId: found.file.id, ...text.search(found.source, query.pattern, query.limit) };
     },
 
     /** Literal, case-insensitive matches in object text, document names and sources, and connector labels, with excerpts of up to 200 characters. */

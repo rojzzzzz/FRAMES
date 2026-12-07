@@ -77,6 +77,8 @@ Unknown fields already on the board are kept when an agent updates an object.
 | Serialized JSON per `read_objects` page | 2 MB |
 | Document source returned per object | 100,000 characters |
 | Board commands per write call (including generated commands) | 500 |
+| Characters per `read_document` call | 20,000 by default; up to 100,000 |
+| Matches per `search_document` call | 100 |
 | Inline text for `attach_asset` | 1,000,000 characters |
 | File for `attach_asset` | 25 MB |
 
@@ -97,7 +99,7 @@ Write tools describe objects in a flat form:
 | `style` | Any [style field](board-format.md#object) (`fill`, `stroke`, `color`, `textSize`, …); omitted fields use the browser's defaults |
 | `parent` | ID or `ref` of a section or group |
 
-Images and documents are created with `attach_asset`; pen strokes and other content with `apply_changes`.
+Images and documents are created with `attach_asset` and changed in place with `edit_document`; pen strokes and other content with `apply_changes`.
 
 ## Reading
 
@@ -110,7 +112,7 @@ No input. Returns the board and the caller's identity. The hint includes up to f
   "boardId": "board-…", "title": "Launch plan", "revision": 418,
   "hint": "rev 418 · 112 objects · 6 sections: Roadmap, Risks, … +2 more",
   "you": { "participantId": "agent-…", "name": "Planner" },
-  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "readPageBytes": 2000000, "writeItems": 500 }
+  "limits": { "outlinePage": 200, "searchPage": 50, "readIds": 50, "sourceChars": 100000, "rangeChars": 20000, "searchMatches": 100, "readPageBytes": 2000000, "writeItems": 500 }
 }
 ```
 
@@ -162,6 +164,45 @@ Finds text on the board: object text, section titles, connector labels, document
 | `cursor`, `limit` | Paging; `limit` up to the search page size |
 
 Returns outline entries with a `match` excerpt of up to 200 characters around the first hit. Search skips missing document source files and still searches their board text and file names.
+
+### `read_document`
+
+Reads part of one Markdown or HTML document's source, so a large document never has to be read whole.
+
+| Input | Meaning |
+| --- | --- |
+| `id` | Document object ID |
+| `startLine`, `endLine` | 1-based lines, `endLine` inclusive and optional; to the end of the document when omitted |
+| `offset` | Instead of lines: character offset to start at, from 0 |
+| `length` | Most characters to return; defaults to `rangeChars`, at most `sourceChars` |
+
+A part stops at a line end when the cap falls inside a line and the part holds more than that line, so it can be shorter than `length`. Lines end at `
+`.
+
+```json
+{ "revision": 418, "id": "object-…", "assetId": "<sha256>", "name": "app.html", "mediaType": "text/html",
+  "totalChars": 276401, "totalLines": 4002, "offset": 0, "length": 19980, "startLine": 1, "endLine": 285, "source": "…", "nextOffset": 19980 }
+```
+
+`nextOffset` is present while source remains inside the requested range; pass it as `offset` to continue. `source` is the exact text `edit_document` matches. A line or offset past the end returns `invalid_arguments` with `totalChars` and `totalLines`; an ID that is not a document returns `invalid_arguments`; a missing source file returns `file_not_found`.
+
+### `search_document`
+
+Finds text inside one document's source and returns where it is.
+
+| Input | Meaning |
+| --- | --- |
+| `id` | Document object ID |
+| `query` | 1 to 500 characters; literal text, or a JavaScript regular expression with `regex: true` |
+| `caseSensitive` | Optional; matching ignores case by default |
+| `limit` | Matches to return, up to `searchMatches` (default 20) |
+
+```json
+{ "revision": 418, "id": "object-…", "assetId": "<sha256>", "totalChars": 276401, "totalLines": 4002, "count": 3,
+  "matches": [ { "line": 1001, "column": 13, "offset": 71873, "length": 4, "text": "<img class=\"logo\" src=\"logo.png\"> <!-- LOGO -->" } ], "truncated": true }
+```
+
+`text` is the match with up to 60 characters of its line on each side. `count` is the total number of matches (counted up to 10,000); `truncated` shows that `matches` holds fewer. A pattern that does not compile returns `invalid_arguments`.
 
 ## Writing
 
@@ -220,6 +261,25 @@ The media type follows the extension, with image types checked against their fil
 ```json
 { "revision": 420, "objectId": "object-…", "assetId": "<sha256>", "mediaType": "text/html" }
 ```
+
+### `edit_document`
+
+Changes the source of a Markdown or HTML document in place, by exact replacement. Use it instead of attaching the whole file again.
+
+| Input | Meaning |
+| --- | --- |
+| `id` | Document object ID |
+| `edits` | `{ "old", "new" }` pairs, applied in order, each to the result of the one before |
+
+Each `old` must be non-empty and occur exactly once in the source at that point; `new` may be empty to delete. The call is all-or-nothing: if any pair fails, nothing changes. It saves a new version of the document's file like `attach_asset` with `objectId`, keeps the card and its position, and an HTML card or app is shown again from the new source. The card's image map is unchanged.
+
+```json
+{ "revision": 421, "objectId": "object-…", "assetId": "<sha256>", "mediaType": "text/html", "edits": 2, "totalChars": 276431, "totalLines": 4002 }
+```
+
+Pass `revision` as `basedOn` of the next edit to chain edits without reading again. The edit applies to the document as it is now: if another change to the document is newer than `basedOn`, the call returns `stale` with a conflict on `assetId` and `images`, like a stale `attach_asset`, and nothing changes.
+
+A pair that cannot apply returns `422 edit_failed` with `details.edit` (the 0-based pair) and `details.found` (`0`, or how many times `old` occurs, with the first line numbers in `details.lines`). Search the document, copy the text exactly, add surrounding text until it is unique, and retry.
 
 ### `apply_changes`
 

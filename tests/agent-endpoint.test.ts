@@ -157,7 +157,7 @@ it('lists the tools an agent can call', async () => {
 
   expect(response.status).toBe(200);
   const { tools } = await response.json();
-  expect(tools.map((tool: any) => tool.name)).toEqual(['board_info', 'board_outline', 'read_objects', 'search_board', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'apply_changes']);
+  expect(tools.map((tool: any) => tool.name)).toEqual(['board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'edit_document', 'apply_changes']);
   expect(tools.find((tool: any) => tool.name === 'apply_changes').inputSchema).toMatchObject({ type: 'object', required: ['basedOn', 'commands'] });
 });
 
@@ -182,7 +182,7 @@ it('describes the current board and agent without changing the revision', async 
     body: {
       boardId: saved.id, title: saved.title, revision: 0, hint: 'rev 0 · 0 objects · 0 sections',
       you: { participantId: expect.stringMatching(/^agent-/), name: 'Planner' },
-      limits: { outlinePage: 200, searchPage: 50, readIds: 50, sourceChars: 100000, readPageBytes: 2000000, writeItems: 500 },
+      limits: { outlinePage: 200, searchPage: 50, readIds: 50, sourceChars: 100000, rangeChars: 20000, searchMatches: 100, readPageBytes: 2000000, writeItems: 500 },
     },
   });
   expect((await (await fetch(board.url + 'api/board')).json()).revision).toBe(0);
@@ -678,4 +678,127 @@ it('keeps read argument error precedence and exact wire messages', async () => {
       error: { code: 'invalid_arguments', message, details: { path: `arguments/${field}` } },
     } });
   }
+});
+
+/** A large HTML app, one element per line, with a unique marker on line 1,000. */
+const bigPage = () => {
+  const rows = Array.from({ length: 4000 }, (_, i) => i === 999
+    ? '<img class="logo" src="logo.png"> <!-- LOGO -->'
+    : `<p class="row-${i}">Row ${i} ${'x'.repeat(50)}</p>`);
+  return ['<!doctype html><html><body>', ...rows, '</body></html>'].join('\n');
+};
+async function boardWithPage(source = bigPage()) {
+  const board = await openBoard();
+  const attached = await writeTool(board, 'attach_asset', { basedOn: 0, name: 'app.html', text: source });
+  return { board, id: attached.body.objectId as string, source, revision: attached.body.revision as number };
+}
+
+it('reads a document larger than the source limit in parts that add up to the whole', async () => {
+  const { board, id, source } = await boardWithPage();
+  expect(source.length).toBeGreaterThan(200_000);
+  const whole = await readTool(board, 'read_objects', { ids: [id] });
+  expect(whole.body.items[0].truncated).toBe(true);
+
+  let text = '';
+  let offset: number | undefined = 0;
+  let calls = 0;
+  while (offset !== undefined) {
+    const part: any = await readTool(board, 'read_document', { id, offset, length: 100_000 });
+    expect(part.status).toBe(200);
+    expect(part.body).toMatchObject({ id, totalChars: source.length, totalLines: 4002, mediaType: 'text/html', name: 'app.html' });
+    text += part.body.source;
+    offset = part.body.nextOffset;
+    calls += 1;
+  }
+  expect(calls).toBeGreaterThanOrEqual(3);
+  expect(text).toBe(source);
+});
+
+it('reads a range of lines and reports where it ends', async () => {
+  const { board, id, source } = await boardWithPage();
+  const lines = source.split('\n');
+  const part = await readTool(board, 'read_document', { id, startLine: 999, endLine: 1001 });
+  expect(part.body).toMatchObject({ startLine: 999, endLine: 1001, totalLines: 4002, source: lines.slice(998, 1001).join('\n') + '\n' });
+  expect(part.body.nextOffset).toBeUndefined();
+  const open = await readTool(board, 'read_document', { id, startLine: 3990 });
+  expect(open.body.source).toBe(lines.slice(3989).join('\n'));
+  expect(open.body.endLine).toBe(4002);
+  const capped = await readTool(board, 'read_document', { id, startLine: 1 });
+  expect(capped.body.source.length).toBeLessThanOrEqual(20_000);
+  expect(capped.body.source.endsWith('\n')).toBe(true);
+  expect(capped.body.nextOffset).toBe(capped.body.source.length);
+  expect(capped.body.endLine).toBe(capped.body.source.split('\n').length - 1);
+});
+
+it('refuses source ranges it cannot serve, naming the document size', async () => {
+  const { board, id } = await boardWithPage();
+  for (const args of [{ id, offset: 1, startLine: 1 }, { id, endLine: 3 }, { id, startLine: 5, endLine: 4 }, { id, length: 0 }, { id, length: 100_001 }, { id, offset: -1 }, { id, extra: 1 }]) {
+    expect((await readTool(board, 'read_document', args)).body.error.code, JSON.stringify(args)).toBe('invalid_arguments');
+  }
+  expect(await readTool(board, 'read_document', { id, startLine: 9000 })).toMatchObject({ status: 400, body: { error: { code: 'invalid_arguments', details: { totalLines: 4002 } } } });
+  expect(await readTool(board, 'read_document', { id: 'missing' })).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } });
+  const note = await writeTool(board, 'add_objects', { basedOn: 1, objects: [{ type: 'note', text: 'hi', x: 0, y: 0 }] });
+  const noteId = note.body.created[0];
+  expect(await readTool(board, 'read_document', { id: noteId })).toMatchObject({ status: 400, body: { error: { code: 'invalid_arguments', details: { path: 'arguments/id' } } } });
+});
+
+it('finds text in a document with line numbers and short excerpts', async () => {
+  const { board, id } = await boardWithPage();
+  const found = await readTool(board, 'search_document', { id, query: 'logo' });
+  expect(found.status).toBe(200);
+  expect(found.body).toMatchObject({ id, count: 3, totalLines: 4002 });
+  expect(found.body.matches[0]).toMatchObject({ line: 1001, column: 13, text: '<img class="logo" src="logo.png"> <!-- LOGO -->' });
+  expect(JSON.stringify(found.body).length).toBeLessThan(1000);
+  expect((await readTool(board, 'search_document', { id, query: 'LOGO', caseSensitive: true })).body.count).toBe(1);
+  const pattern = await readTool(board, 'search_document', { id, query: 'row-39\\d\\b', regex: true, limit: 5 });
+  expect(pattern.body.count).toBe(10);
+  expect(pattern.body.matches).toHaveLength(5);
+  expect(pattern.body.truncated).toBe(true);
+  expect(pattern.body.matches[0].line).toBe(392);
+  expect((await readTool(board, 'search_document', { id, query: '(', regex: true })).body.error).toMatchObject({ code: 'invalid_arguments', details: { path: 'arguments/query' } });
+  expect((await readTool(board, 'search_document', { id, query: 'nothing here' })).body).toMatchObject({ count: 0, matches: [] });
+});
+
+it('changes one line of a large document and chains the next edit from the returned revision', async () => {
+  const { board, id, source, revision } = await boardWithPage();
+  const first = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '<img class="logo" src="logo.png">', new: '<img class="logo" src="logo.png" style="margin-bottom:24px">' }] });
+  expect(first).toMatchObject({ status: 200, body: { objectId: id, mediaType: 'text/html', revision: revision + 1, edits: 1 } });
+  expect(first.body.totalChars).toBe(source.length + ' style="margin-bottom:24px"'.length);
+  const second = await writeTool(board, 'edit_document', { basedOn: first.body.revision, id, edits: [{ old: 'Row 5 ', new: 'Line 5 ' }] });
+  expect(second.status).toBe(200);
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  const card = saved.objects.find((item: any) => item.id === id);
+  expect(card.incarnation).toBe(1);
+  const html = await (await fetch(board.url + 'api/assets/' + card.content.assetId)).text();
+  expect(html).toBe(source.replace('<img class="logo" src="logo.png">', '<img class="logo" src="logo.png" style="margin-bottom:24px">').replace('Row 5 ', 'Line 5 '));
+});
+
+it('rejects an edit whose old text is missing or ambiguous and changes nothing, naming the pair', async () => {
+  const { board, id, revision } = await boardWithPage();
+  const before = await (await fetch(board.url + 'api/board')).json();
+  const missing = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: 'Row 7 ', new: 'A ' }, { old: 'not in the page', new: 'B' }] });
+  expect(missing).toMatchObject({ status: 422, body: { error: { code: 'edit_failed', details: { edit: 1, found: 0 } } } });
+  const twice = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: 'Row 7 ', new: 'A ' }, { old: 'class="row-1', new: 'class="r1' }] });
+  expect(twice).toMatchObject({ status: 422, body: { error: { code: 'edit_failed', details: { edit: 1, found: 1111, lines: [3, 12, 13, 14, 15] } } } });
+  const empty = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '', new: 'A' }] });
+  expect(empty.body.error.code).toBe('invalid_arguments');
+  const same = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: 'Row 7 ', new: 'Row 7 ' }] });
+  expect(same.body.error.code).toBe('invalid_arguments');
+  expect(await (await fetch(board.url + 'api/board')).json()).toEqual(before);
+});
+
+it('applies pairs in order, so a later pair can match text an earlier one wrote', async () => {
+  const { board, id, revision } = await boardWithPage('<p>a</p>\n<p>b</p>');
+  const edited = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '<p>a</p>', new: '<h1>Title</h1>' }, { old: '<h1>Title</h1>', new: '<h1>Final</h1>' }] });
+  expect(edited.status).toBe(200);
+  expect((await readTool(board, 'read_document', { id })).body.source).toBe('<h1>Final</h1>\n<p>b</p>');
+});
+
+it('holds an edit based on an older revision as a conflict and leaves the document alone', async () => {
+  const { board, id, revision } = await boardWithPage('<p>a</p>');
+  const newer = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '<p>a</p>', new: '<p>b</p>' }] });
+  expect(newer.status).toBe(200);
+  const late = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '<p>b</p>', new: '<p>c</p>' }] });
+  expect(late).toMatchObject({ status: 409, body: { error: { code: 'stale', details: { outcome: 'conflicted', conflicts: [{ id, field: 'assetId', reason: 'changed' }, { id, field: 'images', reason: 'changed' }] } } } });
+  expect((await readTool(board, 'read_document', { id })).body.source).toBe('<p>b</p>');
 });

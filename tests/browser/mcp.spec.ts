@@ -95,3 +95,41 @@ test('a running MCP session reconnects after the project host restarts on a diff
     await cleanup(folder);
   }
 });
+
+test('an MCP agent finds, reads and edits one line of a 270 KB HTML app, and the board shows it', async ({ page }) => {
+  const folder = await project('MCP large document ');
+  const client = new Client({ name: 'MCP Editor', version: '1.0.0' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [join(repository, 'bin', 'frames.mjs'), 'mcp'], cwd: folder, stderr: 'pipe' });
+  let host: Awaited<ReturnType<typeof startHost>> | undefined;
+  const call = async (name: string, args: object) => {
+    const result = await client.callTool({ name, arguments: args });
+    expect(result.isError, JSON.stringify(result.structuredContent)).toBeFalsy();
+    return result.structuredContent as any;
+  };
+  try {
+    host = await startHost(folder);
+    await page.goto(host.url);
+    await client.connect(transport);
+    const rows = Array.from({ length: 3400 }, (_, i) => `<p class="row">Row ${i} ${'x'.repeat(60)}</p>`);
+    rows[1500] = '<h1 id="logo" style="margin:0">Acme Logo</h1>';
+    const html = `<!doctype html><title>Large</title>\n${rows.join('\n')}\n`;
+    expect(html.length).toBeGreaterThan(270_000);
+    const attached = await call('attach_asset', { basedOn: 0, name: 'large.html', text: html });
+    const id = attached.objectId as string;
+    await expect(node(page, id)).toBeVisible();
+
+    const found = await call('search_document', { id, query: 'id="logo"' });
+    expect(found).toMatchObject({ count: 1, matches: [{ line: 1502 }] });
+    const part = await call('read_document', { id, startLine: 1502, endLine: 1502 });
+    expect(part.source).toBe('<h1 id="logo" style="margin:0">Acme Logo</h1>\n');
+    console.log(`document ${part.totalChars} chars: search + range read returned ${JSON.stringify(found).length + JSON.stringify(part).length} chars`);
+    const edit = await call('edit_document', { basedOn: attached.revision, id, edits: [{ old: 'style="margin:0"', new: 'style="margin:0 0 32px"' }] });
+    expect(edit).toMatchObject({ objectId: id, revision: attached.revision + 1, edits: 1 });
+
+    await expect(node(page, id).frameLocator('iframe').locator('#logo')).toHaveAttribute('style', 'margin:0 0 32px');
+  } finally {
+    await transport.close();
+    await host?.stop();
+    await cleanup(folder);
+  }
+});

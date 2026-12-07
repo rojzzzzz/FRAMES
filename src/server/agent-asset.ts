@@ -6,6 +6,8 @@ import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from '
 import { ASSET_TYPES, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES, isImageType, versionOf, type Board, type Command, type NewAsset } from '../domain/board.ts';
 import { imagePaths } from '../domain/markdown-images.ts';
 import { invalid, missing, nextPosition, WriteError, writeLimit, type WritePlan } from './agent-write-common.ts';
+import { applyEdits, EditFailure, sourceStats, type Edit } from './document-source.ts';
+import { storeSources } from './agent-board-view.ts';
 import type { ProjectStore } from './store.ts';
 
 const extensionTypes = new Map(Object.entries(ASSET_TYPES).map(([type, extension]) => ['.' + extension, type]));
@@ -142,4 +144,36 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
     }
   }
   return { commands, result: { objectId: fresh?.id ?? objectId, assetId: asset.id, mediaType } };
+}
+
+/** Replaces text in a document's source: pairs apply in order and all must match once, or nothing changes. */
+export async function editDocument(store: ProjectStore, board: Board, args: Record<string, unknown>): Promise<WritePlan> {
+  const { id, edits } = args as { id: string; edits: Edit[] };
+  const existing = board.objects.find(item => item.id === id);
+  if (!existing) missing(board, id);
+  const file = existing.type === 'document' && typeof existing.content.assetId === 'string' && Object.hasOwn(board.assets, existing.content.assetId)
+    ? board.assets[existing.content.assetId] : undefined;
+  if (!file || (file.mediaType !== HTML_TYPE && file.mediaType !== MARKDOWN_TYPE)) invalid('arguments/id', 'Send the ID of a Markdown or HTML document.');
+  edits.forEach((edit, index) => {
+    if (edit.old === '') invalid(`arguments/edits/${index}/old`, 'Send the text to replace.');
+  });
+  const source = await storeSources(store)(file.id);
+  if (source === undefined) throw new WriteError(404, 'file_not_found', `The source file for ${JSON.stringify(id)} is missing.`, { id, assetId: file.id });
+  let changed: string;
+  try { changed = applyEdits(source, edits); }
+  catch (error) {
+    if (!(error instanceof EditFailure)) throw error;
+    throw new WriteError(422, 'edit_failed', error.message, { edit: error.index, found: error.found, ...(error.lines.length ? { lines: error.lines } : {}) });
+  }
+  if (changed === source) invalid('arguments/edits', 'The edits leave the document unchanged.');
+  const asset = await store.addAsset(Buffer.from(changed), file.mediaType, file.name);
+  const images = existing.content.images ?? {};
+  return {
+    commands: [
+      { type: 'asset', asset },
+      { type: 'set', objectId: id, field: 'assetId', value: asset.id, expected: versionOf(existing, 'assetId'), incarnation: existing.incarnation },
+      { type: 'set', objectId: id, field: 'images', value: images, expected: versionOf(existing, 'images'), incarnation: existing.incarnation },
+    ],
+    result: { objectId: id, assetId: asset.id, mediaType: file.mediaType, edits: edits.length, ...sourceStats(changed) },
+  };
 }
