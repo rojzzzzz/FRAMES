@@ -57,6 +57,39 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
   } finally { await first.close(); await guest.close(); await host.stop(); await cleanup(folder); }
 });
 
+test('a guest who clears cookies on a shared host meets the join menu again and joins as a new person', async ({ browser }) => {
+  const folder = await project('Join cleared cookies ');
+  const host = await launch(folder, { noOpen: true, share: true, funnel: async (local, sharing) => {
+    sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
+    return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
+  } });
+  const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
+  try {
+    const page = await context.newPage();
+    const identity = () => page.evaluate(async () => (await (await fetch('/api/me')).json()).id as string);
+    await page.goto(host.publicUrl!);
+    await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Luis');
+    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(page)).toBeHidden();
+    await saved(page);
+    const before = await identity();
+
+    await context.clearCookies();
+    await page.reload();
+    await expect(menu(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toHaveCount(0);
+    // The old name still belongs to the old identity, so the same person has to pick another.
+    await menu(page).getByRole('textbox', { name: 'Your name' }).fill('luis');
+    await expect(menu(page).getByText('Someone on this board already has that name.')).toBeVisible();
+    await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Luis B');
+    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await expect(menu(page)).toBeHidden();
+    await saved(page);
+    expect(await identity()).not.toBe(before);
+    await expect(page.getByRole('button', { name: 'Luis B: edit name and icon' })).toBeVisible();
+  } finally { await context.close(); await host.stop(); await cleanup(folder); }
+});
+
 test('a newcomer whose icon someone else takes first still joins, with a free one and no error', async ({ browser }) => {
   const folder = await project('Join race ');
   const host = await startHost(folder);
