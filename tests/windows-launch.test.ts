@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import type { Board, ChangeRequest } from '../src/domain/board';
+import { killWindowsTree } from './process-tree';
 import { cleanup, object, project, repository, waitForHost } from './helpers';
 
 const run = promisify(execFile);
@@ -127,7 +128,7 @@ function startWindowsHost(folder: string) {
   const child = spawn(shell, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
   return waitForHost(child, async () => {
     // This invocation uses --no-open, so its process tree belongs to this test.
-    await run('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5_000 });
+    await killWindowsTree(child);
   });
 }
 
