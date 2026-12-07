@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { nameKey } from '../domain/participants';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
@@ -255,7 +256,7 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
 }) {
   const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
-  const options = typed ? Object.values(participants).filter(p => p.name.toLowerCase().startsWith(typed.query.toLowerCase()) && p.name !== typed.query).slice(0, 8) : [];
+  const options = typed ? Object.values(participants).filter(p => nameKey(p.name).startsWith(nameKey(typed.query)) && p.name !== typed.query).slice(0, 8) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);

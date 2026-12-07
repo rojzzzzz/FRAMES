@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAX_NAME_LENGTH, nameProblem, type Board, type NewAsset } from '../domain/board';
+import type { Board, NewAsset } from '../domain/board';
+import { MAX_NAME_LENGTH, nameProblem } from '../domain/participants';
 import { ICON_PACKS, PARTICIPANT_IMAGE_TYPES, freeIcon, holderOf, iconAssetProblem, packOf, type IconPack } from '../domain/participant-icons';
 import { fileType, rememberPreview, uploadAsset } from './board-assets';
 import { Icon } from './icon';

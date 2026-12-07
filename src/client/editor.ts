@@ -1,5 +1,6 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
-import { OBJECT_SIZE_LIMITS, assetPath, nameProblem, withIcon, withName, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { nameProblem, withIcon, withName } from '../domain/participants';
+import { OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';

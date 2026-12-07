@@ -1,3 +1,4 @@
+import { namesOf } from '../src/domain/participants';
 import { describe, it, expect } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { ProjectStore } from '../src/server/store';
 import { ICONS } from '../src/domain/participant-icons';
 import { cleanup, object, project } from './helpers';
 import { Editor } from '../src/client/editor';
-import { applyRequest, clone, createBoard, parseBoard, serializeBoard, namesOf, type Board, type ChangeRequest } from '../src/domain/board';
+import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Board, type ChangeRequest } from '../src/domain/board';
 
 const setIcon = (board: Board, participantId: string, icon: unknown, actorId = participantId) =>
   applyRequest(board, { id: crypto.randomUUID(), commands: [{ type: 'icon', participantId, icon } as never] }, actorId, '2026-12-04T10:05:00.000Z');

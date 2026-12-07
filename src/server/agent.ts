@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { BoardError, nameFormatProblem, nameProblem, type Board } from '../domain/board.ts';
+import { BoardError, type Board } from '../domain/board.ts';
+import { agentName, nameFormatProblem, nameKey } from '../domain/participants.ts';
 import { agentBoardView, READ_LIMITS, storeSources, type ToolError, type ViewResult } from './agent-board-view.ts';
 import { boardOutline, readObjects, searchBoard, boardInfoProblem } from './agent-read-arguments.ts';
 import type { ProjectStore } from './store.ts';
@@ -45,12 +46,10 @@ export const AGENT_TOOLS = [{
 }, ...Object.entries(writeTools).map(([name, definition]) => ({ name, ...definition }))];
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
-export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${name.normalize('NFC').toLocaleLowerCase()}`).digest('hex').slice(0, 32)}`;
+export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${nameKey(name)}`).digest('hex').slice(0, 32)}`;
 
 export function agentProfile(board: Board, participantId: string, name: string) {
-  const known = board.participants[participantId];
-  const collision = nameProblem(board, participantId, name);
-  return { name: known?.name ?? (collision ? name.slice(0, 32) + ' (agent)' : name), kind: 'agent' as const };
+  return { name: agentName(board.participants, participantId, name), kind: 'agent' as const };
 }
 
 /**

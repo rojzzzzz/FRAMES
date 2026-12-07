@@ -1,0 +1,63 @@
+import type { Actor, Board } from './board.ts';
+import { freeIcon } from './participant-icons.ts';
+
+export const MAX_NAME_LENGTH = 40;
+
+/** What two names must share to be the same name: the same letters in any Unicode form and any letter case. */
+export const nameKey = (name: string): string => name.normalize('NFC').toLocaleLowerCase();
+export const sameName = (a: string, b: string): boolean => nameKey(a) === nameKey(b);
+
+const nameTaken = (participants: Record<string, Actor>, participantId: string, name: string): boolean =>
+  Object.values(participants).some(p => p.id !== participantId && sameName(p.name, name));
+
+/** Why `name` cannot be anyone's name, or undefined when it can. */
+export function nameFormatProblem(name: unknown): string | undefined {
+  if (typeof name !== 'string' || !name.trim()) return 'Enter a name.';
+  if (name !== name.trim()) return 'Names cannot start or end with a space.';
+  if (name.length > MAX_NAME_LENGTH || /[@\p{Cc}]/u.test(name)) return `Names have up to ${MAX_NAME_LENGTH} characters and no @ or line breaks.`;
+}
+
+/** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
+export function nameProblem(board: Pick<Board, 'participants'>, participantId: string, name: unknown): string | undefined {
+  const problem = nameFormatProblem(name);
+  if (problem || typeof name !== 'string') return problem;
+  return nameTaken(board.participants, participantId, name) ? 'Someone on this board already has that name.' : undefined;
+}
+
+/**
+ * What the agent `participantId` is called on this board. It keeps the name it joined with; otherwise `name`,
+ * marked "(agent)" and numbered when someone already has it, so an agent always joins.
+ */
+export function agentName(participants: Record<string, Actor>, participantId: string, name: string): string {
+  const known = participants[participantId]?.name;
+  if (known) return known;
+  if (!nameTaken(participants, participantId, name)) return name;
+  for (let number = 1; ; number++) {
+    const mark = number === 1 ? ' (agent)' : ` (agent ${number})`;
+    const candidate = name.slice(0, MAX_NAME_LENGTH - mark.length).trimEnd() + mark;
+    if (!nameTaken(participants, participantId, candidate)) return candidate;
+  }
+}
+
+/** A new participant: a person named after the next free Collaborator number unless given a profile, holding the first free icon. */
+export function admit(participants: Record<string, Actor>, participantId: string, profile?: Pick<Actor, 'name' | 'kind'>): Actor {
+  let number = Object.keys(participants).length;
+  while (nameTaken(participants, participantId, `Collaborator ${number}`)) number++;
+  const icon = freeIcon(participants);
+  return { id: participantId, ...(profile ?? { name: `Collaborator ${number}`, kind: 'human' as const }), ...(icon ? { icon } : {}) };
+}
+
+/** `participants` with `participantId` called `name`, adding them if they have not saved anything yet. */
+export const withName = (participants: Record<string, Actor>, participantId: string, name: string): Record<string, Actor> =>
+  ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, kind: 'human' }), name } });
+/** `participants` with `participantId` holding `icon`, adding them if they have not saved anything yet. */
+export const withIcon = (participants: Record<string, Actor>, participantId: string, icon: string): Record<string, Actor> =>
+  ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, name: '', kind: 'human' }), icon } });
+/** Every name a participant has had on this board, current first. */
+export function namesOf(board: Pick<Board, 'participants' | 'history'>, participantId: string): string[] {
+  const names = [board.participants[participantId]?.name ?? ''];
+  for (const entry of board.history) for (const e of entry.effects) {
+    if (e.target === 'participant' && e.field === undefined && e.participantId === participantId && typeof e.before.value === 'string' && !names.includes(e.before.value)) names.push(e.before.value);
+  }
+  return names.filter(Boolean);
+}

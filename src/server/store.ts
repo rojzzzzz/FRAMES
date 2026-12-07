@@ -2,7 +2,9 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { freeIcon, withIcons } from '../domain/participant-icons.ts';
+import { admit } from '../domain/participants.ts';
+import { freeIcon } from '../domain/participant-icons.ts';
+import { withIcons } from '../domain/participant-icons.ts';
 import { applyRequestWithResult, type ChangeResult, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
@@ -105,13 +107,7 @@ export class ProjectStore {
     const actorId = participantId ?? this.current.ownerId;
     let board = this.current;
     if (!Object.hasOwn(board.participants, actorId)) {
-      const names = new Set(Object.values(board.participants).map(actor => actor.name.toLocaleLowerCase()));
-      let number = Object.keys(board.participants).length;
-      while (names.has(`collaborator ${number}`)) number++;
-      const icon = freeIcon(board.participants);
-      board = { ...board, participants: {
-        ...board.participants, [actorId]: { ...(profile ? { id: actorId, ...profile } : { id: actorId, name: `Collaborator ${number}`, kind: 'human' as const }), ...(icon ? { icon } : {}) },
-      } };
+      board = { ...board, participants: { ...board.participants, [actorId]: admit(board.participants, actorId, profile) } };
     }
     const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {

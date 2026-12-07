@@ -1,5 +1,6 @@
 import { checkResolution, checkSavedResolution, needsTextReview } from './agent-review.ts';
 import { isId as id, isRecord } from './validation.ts';
+import { nameProblem, withIcon, withName } from './participants.ts';
 import { iconAssetId, iconAssetProblem, iconProblem, isTaken } from './participant-icons.ts';
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
@@ -208,34 +209,6 @@ export const MAX_BOARD_TITLE_LENGTH = 120;
 /** The last committed title write; older boards start at zero. */
 export function titleVersion(board: Board): number {
   return board.history.findLast(entry => entry.effects.some(effect => effect.target === 'title'))?.revision ?? 0;
-}
-export const MAX_NAME_LENGTH = 40;
-/** Why `name` cannot be anyone's name, or undefined when it can. */
-export function nameFormatProblem(name: unknown): string | undefined {
-  if (typeof name !== 'string' || !name.trim()) return 'Enter a name.';
-  if (name !== name.trim()) return 'Names cannot start or end with a space.';
-  if (name.length > MAX_NAME_LENGTH || /[@\p{Cc}]/u.test(name)) return `Names have up to ${MAX_NAME_LENGTH} characters and no @ or line breaks.`;
-}
-/** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
-export function nameProblem(board: Pick<Board, 'participants'>, participantId: string, name: unknown): string | undefined {
-  const problem = nameFormatProblem(name);
-  if (problem || typeof name !== 'string') return problem;
-  const taken = Object.values(board.participants).some(p => p.id !== participantId && p.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-  return taken ? 'Someone on this board already has that name.' : undefined;
-}
-/** `participants` with `participantId` called `name`, adding them if they have not saved anything yet. */
-export const withName = (participants: Record<string, Actor>, participantId: string, name: string): Record<string, Actor> =>
-  ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, kind: 'human' }), name } });
-/** `participants` with `participantId` holding `icon`, adding them if they have not saved anything yet. */
-export const withIcon = (participants: Record<string, Actor>, participantId: string, icon: string): Record<string, Actor> =>
-  ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, name: '', kind: 'human' }), icon } });
-/** Every name a participant has had on this board, current first. */
-export function namesOf(board: Pick<Board, 'participants' | 'history'>, participantId: string): string[] {
-  const names = [board.participants[participantId]?.name ?? ''];
-  for (const entry of board.history) for (const e of entry.effects) {
-    if (e.target === 'participant' && e.field === undefined && e.participantId === participantId && typeof e.before.value === 'string' && !names.includes(e.before.value)) names.push(e.before.value);
-  }
-  return names.filter(Boolean);
 }
 export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number; taskId?: string; resolve?: Resolution };
 const MAX_TEXT_LENGTH = 200_000;
