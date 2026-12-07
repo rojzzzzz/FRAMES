@@ -52,10 +52,15 @@ const integerFrom = (value: unknown, minimum: number, maximum = Number.MAX_SAFE_
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 
 export async function readDocument(view: View, input: unknown): Promise<ViewResult<unknown>> {
-  const problem = readArguments(input, ['id', 'offset', 'startLine', 'endLine', 'length']);
+  const problem = readArguments(input, ['id', 'offset', 'startLine', 'endLine', 'length', 'outline']);
   if (problem) return problem;
-  const { id, offset, startLine, endLine, length } = input as Record<string, unknown>;
+  const { id, offset, startLine, endLine, length, outline } = input as Record<string, unknown>;
   if (typeof id !== 'string' || !requestId.test(id)) return invalidArgument('arguments/id', 'Send a document ID.');
+  if (outline !== undefined && typeof outline !== 'boolean') return invalidArgument('arguments/outline', 'Send true or false.');
+  if (outline) {
+    if ([offset, startLine, endLine, length].some(value => value !== undefined)) return invalidArgument('arguments/outline', 'Send outline alone, or a range (startLine, endLine, offset, length) without outline.');
+    return view.outlineSource(id);
+  }
   if (offset !== undefined && !integerFrom(offset, 0)) return invalidArgument('arguments/offset', 'Send an offset of 0 or more characters.');
   if (startLine !== undefined && !integerFrom(startLine, 1)) return invalidArgument('arguments/startLine', 'Send a line number from 1.');
   if (endLine !== undefined && !integerFrom(endLine, startLine === undefined ? 1 : Number(startLine))) {

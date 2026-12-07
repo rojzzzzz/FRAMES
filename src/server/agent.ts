@@ -45,12 +45,12 @@ export const AGENT_TOOLS = [{
   },
 }, {
   name: 'read_document',
-  description: `Read part of a Markdown or HTML document's source: from startLine (to endLine) or from offset, up to length characters (default ${limits.rangeChars}). Returns totalChars and totalLines; follow nextOffset to continue. Prefer search_document to find the part you need.`,
+  description: `Read part of a Markdown or HTML document's source: from startLine (to endLine) or from offset, up to length characters (default ${limits.rangeChars}). Returns totalChars and totalLines; follow nextOffset to continue. With outline: true (alone) it returns the document's map instead: headings, landmarks, ids, scripts and styles with their line ranges. Navigate large documents by outline, then search_document, then read a range.`,
   inputSchema: {
     type: 'object',
     properties: {
       id: idSchema, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 },
-      offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1, maximum: limits.sourceChars },
+      offset: { type: 'integer', minimum: 0 }, outline: { type: 'boolean' }, length: { type: 'integer', minimum: 1, maximum: limits.sourceChars },
     },
     required: ['id'], additionalProperties: false,
   },

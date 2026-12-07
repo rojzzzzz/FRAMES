@@ -3,6 +3,7 @@ import { READ_LIMITS, Paging, pageLimit, containerProblem } from './agent-read-a
 import { HTML_TYPE, isAssetObjectType, isDocumentType, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import * as text from './document-source.ts';
+import { outline } from './document-outline.ts';
 import type { ProjectStore } from './store.ts';
 
 /** What an agent may read per call. `board_info` reports these; docs/agent-tools.md lists them. */
@@ -182,6 +183,15 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
         return { error: { code: 'invalid_arguments', message: `The document has ${stats.totalChars} characters.`, details: { path: 'arguments/offset', ...stats } } };
       }
       return { revision: board.revision, id, assetId: file.id, name: file.name, mediaType: file.mediaType, ...text.slice(source, offset, range.length, end) };
+    },
+
+    /** The map of a document: headings, landmarks, ids, scripts and styles with their line ranges, for `read_document` ranges. */
+    async outlineSource(id: string): Promise<ViewResult<unknown>> {
+      const found = await documentSource(id);
+      if ('error' in found) return found;
+      const { file, source } = found;
+      const { entries, ...rest } = outline(source, file.mediaType);
+      return { revision: board.revision, id, assetId: file.id, name: file.name, mediaType: file.mediaType, ...text.sourceStats(source), outline: entries, ...rest };
     },
 
     /** Matches of a literal or a regular expression in a document's source, with line numbers and excerpts. */
