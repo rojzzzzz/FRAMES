@@ -371,7 +371,7 @@ function fullDiscussion(v: unknown, b: Board): v is Discussion {
 export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
 const imageMessage = 'An image must use an image registered on this board.';
 const documentMessage = 'A document must use a Markdown or HTML file registered on this board. Markdown images must also be registered.';
-const MAX_DOCUMENT_IMAGES = 500;
+export const MAX_DOCUMENT_IMAGES = 500;
 const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (mediaType: string) => boolean) =>
   typeof assetId === 'string' && Object.hasOwn(board.assets, assetId) && accepts(board.assets[assetId].mediaType);
 /** Why an image or document does not use files registered on `board`, or undefined when it does or holds no files. */
@@ -379,10 +379,10 @@ export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObje
   if (o.type === 'image' && !registered(board, o.content.assetId, isImageType)) return imageMessage;
   if (o.type !== 'document') return;
   const images = o.content.images;
-  if (registered(board, o.content.assetId, t => t === HTML_TYPE)) {
-    return images === undefined || (record(images) && Object.keys(images).length === 0) ? undefined : documentMessage;
-  }
-  if (!registered(board, o.content.assetId, t => t === MARKDOWN_TYPE) || !record(images) || Object.keys(images).length > MAX_DOCUMENT_IMAGES ||
+  // An HTML document may omit the map; it names the pictures its markup shows like a Markdown document does.
+  const html = registered(board, o.content.assetId, t => t === HTML_TYPE);
+  if (html && images === undefined) return;
+  if (!(html || registered(board, o.content.assetId, t => t === MARKDOWN_TYPE)) || !record(images) || Object.keys(images).length > MAX_DOCUMENT_IMAGES ||
     Object.entries(images).some(([path, assetId]) => path.length > 1000 || !registered(board, assetId, isImageType))) return documentMessage;
 }
 const unregisteredFiles = (board: Board) => board.objects.map(o => unregisteredFile(board, o)).find(Boolean);

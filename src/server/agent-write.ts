@@ -48,8 +48,8 @@ export const writeTools = {
   update_objects: tool('Edit or remove existing objects and connectors in one change.', {
     objects: array(object({ id, ...fields }, ['id'])), connectors: array(object({ id, ...edgeFields, stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['id'])), remove: array(id),
   }, ['objects']),
-  attach_asset: tool('Attach an image, Markdown or HTML file from the project, or supply inline Markdown or HTML.', {
-    path: string(32_767), name: string(255), text: string(1_000_000), objectId: id, ...placement,
+  attach_asset: tool('Attach an image, Markdown or HTML file from the project or an image Codex generated, or supply inline Markdown or HTML. With objectId of a document and an image path, the image becomes available to the document under `as`.', {
+    path: string(32_767), name: string(255), text: string(1_000_000), objectId: id, as: string(200), ...placement,
   }),
   edit_document: tool('Replace text in the source of a Markdown or HTML document. Each old text must occur exactly once; pairs apply in order and all-or-nothing.', {
     id, edits: array(object({ old: string(1_000_000), new: string(1_000_000) }, ['old', 'new']), 1),

@@ -3,6 +3,7 @@ import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { moveAppStorage } from './html-app.ts';
 import { basename, join } from 'node:path';
+import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { adoptBrowser } from '../domain/host-identity.ts';
 import { admit } from '../domain/participants.ts';
@@ -64,6 +65,17 @@ export class ProjectStore {
   registeredAsset(assetId: string) {
     const asset = this.current.assets[assetId];
     return asset && { file: join(this.project, '.frames', asset.path), mediaType: asset.mediaType, name: asset.name };
+  }
+  /** The pictures a card attached for its HTML, by the `src` its markup uses, as files to read. */
+  async cardImages(objectId: string, assetId: string): Promise<Map<string, { mediaType: string; file: string }>> {
+    const card = this.current.objects.find(object => object.id === objectId);
+    const images = new Map<string, { mediaType: string; file: string }>();
+    if (card?.type !== 'document' || card.content.assetId !== assetId || !record(card.content.images)) return images;
+    for (const [reference, id] of Object.entries(card.content.images)) {
+      const asset = typeof id === 'string' ? this.registeredAsset(id) : undefined;
+      if (asset && /^image\/(?:png|jpeg|gif|webp)$/.test(asset.mediaType)) images.set(reference, { mediaType: asset.mediaType, file: asset.file });
+    }
+    return images;
   }
   htmlCardAsset(objectId: string, incarnation: string, assetId: string) {
     const card = this.current.objects.find(object => object.id === objectId);

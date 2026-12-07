@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { createObject } from '../domain/object-defaults.ts';
 import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { ASSET_TYPES, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES, isImageType, versionOf, type Board, type Command, type NewAsset } from '../domain/board.ts';
+import { homedir } from 'node:os';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { ASSET_TYPES, HTML_TYPE, MARKDOWN_TYPE, MAX_ASSET_BYTES, MAX_DOCUMENT_IMAGES, isImageType, versionOf, type Board, type Command, type NewAsset } from '../domain/board.ts';
 import { imagePaths } from '../domain/markdown-images.ts';
 import { invalid, missing, nextPosition, WriteError, writeLimit, type WritePlan } from './agent-write-common.ts';
 import { applyEdits, EditFailure, sourceStats, type Edit } from './document-source.ts';
@@ -41,6 +42,40 @@ async function projectFile(project: string, root: string, path: string) {
   return { requested, actual };
 }
 
+/** Where Codex saves the images it generates: `generated_images` in its home folder. */
+const generatedImagesFolder = () => join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'generated_images');
+const generatedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const within = (root: string, file: string) => {
+  const from = relative(root, file);
+  return Boolean(from) && from !== '..' && !from.startsWith('..' + sep) && !isAbsolute(from);
+};
+
+/** An absolute path to a PNG, JPEG, GIF or WebP file inside Codex's generated-images folder, once links are resolved. */
+async function generatedImage(path: string) {
+  const refused = () => new WriteError(403, 'path_refused', 'Use a file inside the project, outside .frames, or an image Codex generated.', { path });
+  if (!isAbsolute(path) || path.includes('\0') || (process.platform === 'win32' && resolve(path).slice(2).includes(':'))) throw refused();
+  if (!generatedTypes.has(extensionTypes.get(extname(path).toLowerCase()) ?? '')) throw refused();
+  const requested = resolve(path), configured = resolve(generatedImagesFolder());
+  const root = await realpath(configured).catch(() => undefined);
+  if (!root || !(within(configured, requested) || within(root, requested))) throw refused();
+  let actual: string;
+  try { actual = await realpath(requested); }
+  catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw new WriteError(404, 'file_not_found', 'There is no file at this path.', { path });
+    throw refused();
+  }
+  if (!within(root, actual)) throw refused();
+  return { requested, actual };
+}
+
+/** A name a document can use for an image: relative, without folders that climb, a scheme or a query. */
+function referenceName(name: string) {
+  if (!name || name.length > 200 || /[\\\0?#:]/.test(name) || name.startsWith('/') || name.split('/').some(part => part === '..' || part === '')) {
+    invalid('arguments/as', 'Use a relative file name such as hero.png.');
+  }
+  return name;
+}
+
 async function sourceBytes(actual: string, path: string): Promise<Buffer> {
   const file = await open(actual, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)).catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new WriteError(404, 'file_not_found', 'There is no file at this path.', { path });
@@ -76,8 +111,8 @@ function imageMatches(bytes: Buffer, type: string) {
 }
 
 export async function attachAsset(store: ProjectStore, board: Board, args: Record<string, unknown>): Promise<WritePlan> {
-  const { path, text, name, objectId, x, y, width, height, parent } = args as {
-    path?: string; text?: string; name?: string; objectId?: string;
+  const { path, text, name, objectId, x, y, width, height, parent, as } = args as {
+    path?: string; as?: string; text?: string; name?: string; objectId?: string;
     x?: number; y?: number; width?: number; height?: number; parent?: string | null;
   };
   if (path === undefined ? text === undefined || !name : !path || text !== undefined || name !== undefined) {
@@ -87,7 +122,12 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   if (objectId !== undefined && !existing) missing(board, objectId);
   if (parent && !board.objects.some(item => item.id === parent)) missing(board, parent);
   const root = path === undefined ? store.project : await realpath(store.project);
-  const file = path === undefined ? undefined : await projectFile(store.project, root, path);
+  const file = path === undefined ? undefined : await projectFile(store.project, root, path).catch(error => {
+    // Absolute paths into Codex's generated images are the one place outside the project an image may come from.
+    if (error instanceof WriteError && error.code === 'path_refused') return generatedImage(path);
+    throw error;
+  });
+  const reference = as === undefined ? undefined : referenceName(as);
   const filename = file ? basename(file.requested) : name!;
   if (/[\\/]/.test(filename)) invalid('arguments/name', 'Use a file name without a folder.');
   const mediaType = extensionTypes.get(extname(filename).toLowerCase());
@@ -96,6 +136,10 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   const bytes = file ? await sourceBytes(file.actual, path!) : Buffer.from(text!);
   if (!imageMatches(bytes, mediaType)) throw unsupported();
   const type = isImageType(mediaType) ? 'image' : 'document';
+  if (existing?.type === 'document' && type === 'image') {
+    return attachToDocument(store, existing, bytes, mediaType, filename, reference ?? filename, board, { x, y, width, height, parent });
+  }
+  if (reference !== undefined) invalid('arguments/as', 'Name an image for a document: send objectId of a Markdown or HTML document.');
   if (existing && existing.type !== type) throw new WriteError(422, 'invalid_change', 'Replace an image with an image or a document with a document.', { id: existing.id });
 
   const geometry = Object.fromEntries(Object.entries({ x, y, width, height }).filter(([, value]) => value !== undefined));
@@ -144,6 +188,29 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
     }
   }
   return { commands, result: { objectId: fresh?.id ?? objectId, assetId: asset.id, mediaType } };
+}
+
+/** Registers an image and lets the document name it by `reference`, without touching the document's source. */
+async function attachToDocument(store: ProjectStore, existing: Board['objects'][number], bytes: Buffer, mediaType: string, filename: string, reference: string, board: Board, placement: Record<string, unknown>): Promise<WritePlan> {
+  const source = typeof existing.content.assetId === 'string' ? board.assets[existing.content.assetId] : undefined;
+  if (!source || (source.mediaType !== HTML_TYPE && source.mediaType !== MARKDOWN_TYPE)) invalid('arguments/objectId', 'Send the ID of a Markdown or HTML document.');
+  if (Object.values(placement).some(value => value !== undefined)) invalid('arguments/objectId', 'Placement does not apply to an image attached to a document.');
+  if (source.mediaType === HTML_TYPE && !generatedTypes.has(mediaType)) {
+    throw new WriteError(415, 'unsupported_file', 'An HTML document shows PNG, JPEG, GIF or WebP images.', { mediaType });
+  }
+  const images = { ...(existing.content.images as Record<string, string> | undefined) };
+  if (!Object.hasOwn(images, reference) && Object.keys(images).length >= MAX_DOCUMENT_IMAGES) {
+    throw new WriteError(413, 'too_large', 'A document can show up to 500 images.', { limit: MAX_DOCUMENT_IMAGES });
+  }
+  const asset = await store.addAsset(bytes, mediaType, filename);
+  images[reference] = asset.id;
+  return {
+    commands: [
+      { type: 'asset', asset },
+      { type: 'set', objectId: existing.id, field: 'images', value: images, expected: versionOf(existing, 'images'), incarnation: existing.incarnation },
+    ],
+    result: { objectId: existing.id, assetId: asset.id, mediaType, reference },
+  };
 }
 
 /** Replaces text in a document's source: pairs apply in order and all must match once, or nothing changes. */

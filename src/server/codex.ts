@@ -28,7 +28,8 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
           const { model, effort, fast } = settings();
-          const tools = boardTools && { project_doc_max_bytes: 0, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } };
+          // Mention runs use Codex's own image generation, billed to the host's Codex sign-in, so it is switched on explicitly.
+          const tools = boardTools && { project_doc_max_bytes: 0, features: { image_generation: true }, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } };
           const options = { ...(model ? { model } : {}), ...(effort ? { model_reasoning_effort: effort } : {}), ...(fast ? { service_tier: 'priority' } : {}) };
           const config = tools || Object.keys(options).length ? { ...tools, ...options } : undefined;
           const result = await runCodexTurn({ executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, skillRoots: boardTools && guides ? [guides.skills] : undefined });

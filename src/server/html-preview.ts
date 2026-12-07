@@ -19,9 +19,39 @@ export function decodeHtml(bytes: Uint8Array): string {
   return new TextDecoder(encoding).decode(bytes);
 }
 
+/** The pictures a card attached for its markup, by the `src` the markup uses, as `data:` addresses. */
+export type InlineImages = Map<string, string>;
+export const dataAddress = (mediaType: string, bytes: Uint8Array) => `data:${mediaType};base64,${Buffer.from(bytes).toString('base64')}`;
+
+function inlineImages(document: DefaultTreeAdapterTypes.ParentNode, images: InlineImages) {
+  const pending: DefaultTreeAdapterTypes.ParentNode[] = [document];
+  while (pending.length) {
+    const parent = pending.pop()!;
+    for (const node of parent.childNodes) {
+      if (!defaultTreeAdapter.isElementNode(node)) continue;
+      if (node.tagName.toLowerCase() === 'img' && node.namespaceURI === html.NS.HTML) {
+        for (const attribute of node.attrs) {
+          if (attribute.name === 'src' && !attribute.namespace && images.has(attribute.value)) attribute.value = images.get(attribute.value)!;
+        }
+      }
+      pending.push(node);
+    }
+  }
+}
+
+/** The source with the card's attached pictures written in, for an app that runs the original markup. */
+export function htmlWithImages(bytes: Uint8Array, images: InlineImages): string {
+  const source = decodeHtml(bytes);
+  if (!images.size) return source;
+  const document = parse(source);
+  inlineImages(document, images);
+  return serialize(document);
+}
+
 /** Projects a document into static markup before it reaches the sandboxed preview. */
-export function htmlPreview(bytes: Uint8Array): string {
+export function htmlPreview(bytes: Uint8Array, images: InlineImages = new Map()): string {
   const document = parse(decodeHtml(bytes));
+  if (images.size) inlineImages(document, images);
   const pending: DefaultTreeAdapterTypes.ParentNode[] = [document];
   while (pending.length) {
     const parent = pending.pop()!;
