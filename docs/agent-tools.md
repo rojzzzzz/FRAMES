@@ -223,6 +223,21 @@ Finds text inside one document's source and returns where it is.
 
 `text` is the match with up to 60 characters of its line on each side. `count` is the total number of matches (counted up to 10,000); `truncated` shows that `matches` holds fewer. A pattern that does not compile returns `invalid_arguments`. A regular expression runs in a worker thread and is stopped after 2 seconds with `search_timeout`, so a pattern with catastrophic backtracking, such as `(a+)+$`, cannot stall the board; plain text search never times out.
 
+### `read_guide`
+
+Opens a guide: workflow advice for one kind of work, such as [large documents](../src/server/guides/large-documents/SKILL.md), kept out of the mention prompt until the work calls for it ([ADR 0006](adr/0006-agent-guides.md)).
+
+| Input | Meaning |
+| --- | --- |
+| `name` | Optional guide name. Without it, the call lists every guide. |
+
+```json
+{ "guides": [ { "name": "large-documents", "description": "Use when a board document or HTML app is too large to read whole, or you need to change part of one." } ] }
+{ "name": "large-documents", "description": "…", "content": "# Large documents …" }
+```
+
+An unknown name returns `not_found` with the guide names in `details.guides`.
+
 ## Writing
 
 Every write tool takes `basedOn` and an optional `taskId`, and returns at least `{ "revision" }`.
@@ -484,7 +499,10 @@ The adapter starts each run with `frames mcp --name <agent>` added for that
 run only: Claude Code receives `--mcp-config` and permission to use the
 `mcp__frames` board tools, and Codex receives a thread `config` with an
 `mcp_servers.frames` entry whose tools are approved
-(`default_tools_approval_mode: "approve"`). Neither agent's configuration
+(`default_tools_approval_mode: "approve"`). Both also get FRAMES's [guides](adr/0006-agent-guides.md): Claude Code receives `--plugin-dir .frames/guides`,
+and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills` before its thread starts,
+so each finds them as skills. The prompt lists them by name and one line, and `read_guide` opens the same text.
+Neither agent's configuration
 files, project tools or other permission rules change. Approval is not
 pre-granted for anything else, so a request that would need it fails with
 `permission_denied`, `permission_required` or `interaction_required`. Codex

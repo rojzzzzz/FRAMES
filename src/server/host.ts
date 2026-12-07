@@ -8,6 +8,7 @@ import { ProjectStore } from './store.ts';
 import { clientDirectory, createBoardServer } from './http.ts';
 import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
+import { guideLocations, installGuides } from './guides.ts';
 import { codexAgent } from './codex.ts';
 import { codexModels, codexSandboxProblem } from './codex-app-server.ts';
 import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
@@ -40,6 +41,9 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   let drain: (() => Promise<void>) | undefined;
   try {
     const store = await ProjectStore.open(project);
+    // FRAMES's own guides for agents, installed under .frames on every start; the project's own instruction files stay as they are.
+    await installGuides(store.project);
+    const guides = guideLocations(store.project);
     const sharing: { publicOrigin?: string } = {};
     // Each enabled agent reaches the board through `frames mcp`, started by the agent for its own runs.
     const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project] };
@@ -52,8 +56,8 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     };
     // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
-      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings) },
-      codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings),
+      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides) },
+      codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings, guides),
         // Run outside the project, so the check never holds the folder open.
         check: () => codexSandboxProblem({ cwd: tmpdir() }) },
     });

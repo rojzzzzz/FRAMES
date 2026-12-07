@@ -263,3 +263,56 @@ test('Codex runs its thread with the reasoning level and fast speed the host cho
     expect(config).toMatchObject({ model_reasoning_effort: 'xhigh', service_tier: 'priority' });
   } finally { await cleanup(folder); }
 });
+
+const guideFolders = { plugin: 'C:/project/.frames/guides', skills: 'C:/project/.frames/guides/skills' };
+
+test('Claude Code loads the installed guides as a plugin for a mention, lists them in the prompt, and adds nothing without them', async () => {
+  const folder = await project('Claude guides ');
+  try {
+    const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      let prompt = '';
+      for await (const chunk of process.stdin) prompt += chunk;
+      const args = process.argv.slice(2);
+      appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, prompt }) + String.fromCharCode(10));
+      console.log(JSON.stringify({ type: 'result', session_id: args[args.indexOf('--session-id') + 1], is_error: false, result: 'Done.', permission_denials: [] }));
+    `);
+    await mention(folder, 'Claude Code', claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => ({}), guideFolders));
+    const other = await project('Claude no guides ');
+    try { await mention(other, 'Claude Code', claudeCodeAgent(other, process.execPath, [mock], boardTools)); } finally { await cleanup(other); }
+    const [withGuides, without] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { args: string[]; prompt: string });
+    expect(withGuides.args[withGuides.args.indexOf('--plugin-dir') + 1]).toBe(guideFolders.plugin);
+    expect(withGuides.prompt).toContain('- large-documents: ');
+    expect(without.args).not.toContain('--plugin-dir');
+  } finally { await cleanup(folder); }
+});
+
+test('Codex is pointed at the installed guides before its thread starts, and lists them in the prompt', async () => {
+  const folder = await project('Codex guides ');
+  try {
+    const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method, params } = JSON.parse(line);
+        appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method, params }) + String.fromCharCode(10));
+        if (method === 'initialize' || method === 'skills/extraRoots/set') send({ id, result: {} });
+        if (method === 'thread/start') send({ id, result: { thread: { id: 'dedicated' } } });
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ method: 'item/completed', params: { threadId: 'dedicated', turnId: 'task', item: { type: 'agentMessage', text: 'Done.' } } });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    const { progress } = await mention(folder, 'Codex', codexAgent(folder, process.execPath, [mock], boardTools, () => ({}), guideFolders));
+    expect(progress).toMatchObject({ status: 'completed' });
+    const calls = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { method: string; params: any });
+    expect(calls.map(call => call.method)).toEqual(['initialize', 'initialized', 'skills/extraRoots/set', 'thread/start', 'turn/start']);
+    expect(calls[2].params).toEqual({ extraRoots: [guideFolders.skills] });
+    expect(calls[4].params.input[0].text).toContain('- large-documents: ');
+  } finally { await cleanup(folder); }
+});
