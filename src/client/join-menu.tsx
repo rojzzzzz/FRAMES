@@ -90,10 +90,17 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
         </div>
       </div>
       <div id="join-icons" className="join-drawer" data-open={open} inert={!open}><div><div className="join-drawer-inner">
-        <div className="join-tabs" role="tablist" aria-label="Icon pack">
-          {ICON_PACKS.map(p => <button key={p.id} type="button" role="tab" aria-selected={pack === p.id} onClick={() => setPack(p.id)}>{p.name}</button>)}
+        <div className="join-tabs" role="tablist" aria-label="Icon pack" onKeyDown={e => {
+          const last = ICON_PACKS.length - 1, at = ICON_PACKS.findIndex(p => p.id === pack);
+          const next = e.key === 'ArrowRight' ? (at + 1) % ICON_PACKS.length : e.key === 'ArrowLeft' ? (at + last) % ICON_PACKS.length : e.key === 'Home' ? 0 : e.key === 'End' ? last : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          setPack(ICON_PACKS[next].id);
+          document.getElementById(`join-tab-${ICON_PACKS[next].id}`)?.focus();
+        }}>
+          {ICON_PACKS.map(p => <button key={p.id} id={`join-tab-${p.id}`} type="button" role="tab" aria-selected={pack === p.id} aria-controls="join-picks" tabIndex={pack === p.id ? 0 : -1} onClick={() => setPack(p.id)}>{p.name}</button>)}
         </div>
-        <div className="join-picks" role="tabpanel">
+        <div id="join-picks" className="join-picks" role="tabpanel" aria-labelledby={`join-tab-${pack}`}>
           {ICON_PACKS.find(p => p.id === pack)!.icons.map(id => {
             const value = `${pack}/${id}`, holder = holderOf(board.participants, value, me);
             return <button key={value} type="button" className="join-pick" data-icon={value} disabled={busy || !!holder} title={holder?.name}
