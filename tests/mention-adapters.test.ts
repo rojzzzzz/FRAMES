@@ -8,6 +8,8 @@ import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
+const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
+const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
 
 /** Saves a guest's `@Name` message on the origin and waits for the agent's result. */
 async function mention(folder: string, name: string, adapter: AgentAdapter, text = 'what is missing?') {
@@ -143,5 +145,74 @@ test.each(['Claude Code', 'Codex'])('%s reports a session it cannot resume and s
     }
     await store.idle();
     expect(sessions.progress('origin').map(task => task.error?.code ?? task.status)).toEqual(['completed', 'session_unavailable', 'completed']);
+  } finally { await cleanup(folder); }
+});
+
+test('Claude Code runs each mention with the model the host chose at that moment, and none for the default', async () => {
+  const folder = await project('Claude model ');
+  try {
+    const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      for await (const chunk of process.stdin) void chunk;
+      const args = process.argv.slice(2);
+      appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + String.fromCharCode(10));
+      const session = args[args.indexOf(args.includes('--resume') ? '--resume' : '--session-id') + 1];
+      console.log(JSON.stringify({ type: 'result', session_id: session, is_error: false, result: 'Done.', permission_denials: [] }));
+    `);
+    let model: string | undefined = 'sonnet';
+    const adapter = claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => ({ model }));
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'seed', commands: [{ type: 'create', object: object('origin') }] });
+    const sessions = new AgentSessions(store, connectAgents({ 'Claude Code': adapter }));
+    await sessions.connect();
+    const agent = Object.values(store.read().participants).find(actor => actor.kind === 'agent')!;
+    for (const [i, id] of ['first', 'second'].entries()) {
+      const message = { id, text: '@Claude Code go on', mentions: [agent.id] };
+      const saved = await store.change({ id: `save-${id}`, commands: [i === 0
+        ? { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message } }
+        : { type: 'reply' as const, discussionId: 'thread', message }] }, 'browser-guest');
+      await sessions.dispatchMentions(saved.createdMessages);
+      await sessions.idle();
+      model = undefined;
+    }
+    await store.idle();
+    const [first, second] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]);
+    expect(first[first.indexOf('--model') + 1]).toBe('sonnet');
+    expect(second).not.toContain('--model');
+  } finally { await cleanup(folder); }
+});
+
+test('Codex starts and resumes its thread with the model the host chose at that moment, and none for the default', async () => {
+  const folder = await project('Codex model ');
+  try {
+    const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-threads.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method, params } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start' || method === 'thread/resume') {
+          appendFileSync(${JSON.stringify(log)}, JSON.stringify(params.config ?? {}) + String.fromCharCode(10));
+          send({ id, result: { thread: { id: 'dedicated' } } });
+        }
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ method: 'item/completed', params: { threadId: 'dedicated', turnId: 'task', item: { type: 'agentMessage', text: 'Done.' } } });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    let model: string | undefined = 'gpt-6.2-astra';
+    const adapter = codexAgent(folder, process.execPath, [mock], boardTools, () => ({ model }));
+    const session = await adapter.open(binding);
+    expect(await session.run({ scenario: 'discussion' }, context)).toMatchObject({ status: 'failed', code: 'unexpected_reply' });
+    model = undefined;
+    await session.run({ scenario: 'discussion' }, context);
+    const [first, second] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, unknown>);
+    expect(first.model).toBe('gpt-6.2-astra');
+    expect(second).not.toHaveProperty('model');
   } finally { await cleanup(folder); }
 });

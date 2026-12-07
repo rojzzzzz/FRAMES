@@ -56,7 +56,8 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     await expect(name).toHaveValue(before);
     await name.fill('host');
     await expect(card(page).getByText('Someone on this board already has that name.')).toBeVisible();
-    await expect(card(page).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    // The host's edit card continues to the agents step, so its submit button reads Next.
+    await expect(card(page).getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(card(page)).toBeHidden();
     await expect(avatar(page)).toHaveAccessibleName(`${before}: edit name and icon`);
@@ -72,6 +73,7 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     await card(page).getByRole('button', { name: 'Change icon' }).click();
     await card(page).getByRole('tab', { name: 'Faces' }).click();
     await card(page).getByRole('button', { name: 'Shy', exact: true }).click();
+    await card(page).getByRole('button', { name: 'Next', exact: true }).click();
     await card(page).getByRole('button', { name: 'Save', exact: true }).click();
     await expect(card(page)).toBeHidden();
     await saved(page);

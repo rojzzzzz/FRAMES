@@ -7,6 +7,7 @@ import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
 import type { FramesMcpCommand } from './mention-prompt.ts';
+import type { RunSettings } from './agent-settings.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
 const fixtureContent = '# FRAMES Claude Code smoke';
@@ -16,13 +17,16 @@ const fixture = {
   writePrompt: `For this explicit FRAMES smoke test, use the native Write tool to create ${fixtureName} in the current project with exactly "${fixtureContent}" followed by a newline. Only create it if absent. If Write is denied, stop without trying other tools. Report the result briefly.`,
 };
 
+/** The model aliases Claude Code's `--model` accepts; each follows the newest model of its family. */
+export const CLAUDE_MODELS = [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Haiku' }];
+
 const failure = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 
 /**
  * Runs Claude Code headless in the project. `prefix` precedes the CLI arguments (for a script runtime),
- * and `mcpCommand` starts `frames mcp` for mention tasks.
+ * `mcpCommand` starts `frames mcp` for mention tasks, and `settings` gives the host's current choices for each turn.
  */
-export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand): AgentAdapter {
+export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({})): AgentAdapter {
   return {
     async open({ name }) {
       let sessionId: string | undefined;
@@ -31,7 +35,11 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
         async turn(prompt, boardTools, timeout) {
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
-          const extra = boardTools && ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardTools } }), '--allowedTools', 'mcp__frames'];
+          const { model } = settings();
+          const extra = [
+            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardTools } }), '--allowedTools', 'mcp__frames'] : []),
+            ...(model ? ['--model', model] : []),
+          ];
           const command = executable ?? await findClaude();
           const resuming = sessionId !== undefined;
           const id = sessionId ?? randomUUID();

@@ -1,0 +1,114 @@
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { nameFormatProblem, nameKey } from '../domain/participants.ts';
+import { isRecord as record } from '../domain/validation.ts';
+import type { AgentAdapter } from './agent-sessions.ts';
+import { writeFileAtomic } from './replace-file.ts';
+
+/** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
+export type RunSettings = () => { model?: string };
+
+export type ModelChoice = { id: string; label: string };
+/** An agent the host can enable: its product, the name it starts with, the models it accepts and how it runs. */
+export type AgentKind = {
+  product: string;
+  name: string;
+  models: () => readonly ModelChoice[] | Promise<readonly ModelChoice[]>;
+  adapter: (settings: RunSettings) => AgentAdapter;
+};
+export type AgentCatalog = Record<string, AgentKind>;
+
+/** The host's choice for one agent. `default` leaves the agent's own configured model. */
+export type AgentChoice = { id: string; enabled: boolean; name: string; model: string };
+export type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[] })[] };
+export interface AgentSettingsControl {
+  read(): Promise<AgentSettingsView>;
+  update(input: unknown): Promise<AgentSettingsView | { problem: string }>;
+}
+
+const DEFAULT_MODEL: ModelChoice = { id: 'default', label: 'Default' };
+const settingsFile = (project: string) => join(project, '.frames', 'agents.json');
+
+/**
+ * The agents collaborators can mention on this project's board, as the host chose them in the browser.
+ * The choice lives in `.frames/agents.json` and takes effect at once: the returned adapter lists only enabled agents
+ * under their chosen names, and each run reads its agent's current model. `preset` enables agents, as the startup flags do.
+ */
+export async function openAgentSettings(project: string, catalog: AgentCatalog, preset: readonly string[] = []): Promise<AgentAdapter & { settings: AgentSettingsControl }> {
+  const saved = await readSaved(project);
+  let choices: AgentChoice[] = Object.entries(catalog).map(([id, kind]) => {
+    const entry = record(saved[id]) ? saved[id] : {};
+    const name = typeof entry.name === 'string' && !nameFormatProblem(entry.name) ? entry.name : kind.name;
+    return { id, enabled: entry.enabled === true || preset.includes(id), name, model: typeof entry.model === 'string' && entry.model ? entry.model : DEFAULT_MODEL.id };
+  });
+  if (preset.length) await save(project, choices);
+
+  const choice = (id: string) => choices.find(item => item.id === id)!;
+  const adapters = new Map(Object.entries(catalog).map(([id, kind]) => [id, kind.adapter(() => {
+    const { model } = choice(id);
+    return model === DEFAULT_MODEL.id ? {} : { model };
+  })]));
+  const models = async (id: string): Promise<ModelChoice[]> => {
+    const listed = await Promise.resolve().then(() => catalog[id].models()).catch(() => []);
+    const all = [DEFAULT_MODEL, ...listed.filter(model => model.id !== DEFAULT_MODEL.id)];
+    // A saved model the agent no longer lists stays selectable, so reading the settings never changes them.
+    const current = choice(id).model;
+    return all.some(model => model.id === current) ? all : [...all, { id: current, label: current }];
+  };
+  const read = async (): Promise<AgentSettingsView> => ({
+    agents: await Promise.all(choices.map(async item => ({ ...item, product: catalog[item.id].product, models: await models(item.id) }))),
+  });
+  let pending: Promise<unknown> = Promise.resolve();
+
+  return {
+    get agents() { return choices.filter(item => item.enabled).map(item => item.name); },
+    async open(binding) {
+      const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
+      if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);
+      return adapters.get(enabled.id)!.open(binding);
+    },
+    settings: {
+      read,
+      update(input) {
+        const next = pending.then(async () => {
+          if (!record(input) || !Array.isArray(input.agents)) return { problem: 'Send the agents to change.' };
+          const changed = choices.map(item => ({ ...item }));
+          for (const entry of input.agents as unknown[]) {
+            const target = record(entry) && typeof entry.id === 'string' && Object.hasOwn(catalog, entry.id) ? changed.find(item => item.id === entry.id) : undefined;
+            if (!record(entry) || !target) return { problem: 'Choose one of the listed agents.' };
+            if (typeof entry.enabled !== 'boolean') return { problem: 'Turn each agent on or off.' };
+            const problem = nameFormatProblem(entry.name);
+            if (problem || typeof entry.name !== 'string') return { problem: problem ?? 'Enter a name.' };
+            if (typeof entry.model !== 'string' || !(await models(target.id)).some(model => model.id === entry.model)) {
+              return { problem: `Choose one of the ${catalog[target.id].product} models.` };
+            }
+            Object.assign(target, { enabled: entry.enabled, name: entry.name, model: entry.model });
+          }
+          if (new Set(changed.map(item => nameKey(item.name))).size !== changed.length) return { problem: 'Give each agent a different name.' };
+          await save(project, changed);
+          choices = changed;
+          return read();
+        });
+        pending = next.catch(() => {});
+        return next;
+      },
+    },
+  };
+}
+
+async function readSaved(project: string): Promise<Record<string, unknown>> {
+  try {
+    const saved: unknown = JSON.parse(await readFile(settingsFile(project), 'utf8'));
+    return record(saved) && record(saved.agents) ? saved.agents : {};
+  } catch (error) {
+    // A missing or unreadable file starts with every agent off, the safe choice.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) return {};
+    throw error;
+  }
+}
+
+async function save(project: string, choices: AgentChoice[]) {
+  await mkdir(join(project, '.frames'), { recursive: true });
+  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model }) => [id, { enabled, name, model }]));
+  await writeFileAtomic(settingsFile(project), JSON.stringify({ version: 1, agents }, null, 2) + '\n');
+}

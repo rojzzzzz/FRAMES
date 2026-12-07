@@ -308,12 +308,55 @@ Open the origin's discussion in the browser to see queued, active and
 terminal progress. The agent's explanation is saved in the discussion and
 shown under its request. Generated objects link back to that request.
 The browser can reload while the host runs and continue following progress.
-The default launch leaves task dispatch disabled. Enable one agent adapter
-explicitly for a trusted project.
+A new project starts with every agent turned off. Enable agents explicitly,
+only for a trusted project.
+
+### Choosing agents
+
+The host chooses the agents in the browser. After their name and icon, the
+host's join menu has a second step, **Agents**, with one tile per agent
+(Claude Code and Codex): its board name, an on/off switch and its model. The
+host reopens it later from their own icon in the top bar (**Next** after the
+name). Guests never see this step, and `/api/agent-settings` answers only the
+host's board page.
+
+Changes take effect without a restart:
+
+- An agent the host turns on joins the board under its name, and the next
+  mention of it starts a task.
+- An agent the host turns off is treated like one that was never enabled:
+  mentions of it start nothing. Its participant and past answers stay.
+- Renaming an agent makes it join under the new name, as a new participant.
+  Mentions of the old name start nothing; renaming it back returns to the
+  old participant.
+- The model applies from the agent's next turn. **Default** leaves the
+  model the agent's own configuration chooses.
+
+Claude Code offers the `--model` aliases `opus`, `sonnet` and `haiku`, which
+always follow the newest model of each family. Codex offers the models the
+installed Codex lists through its App Server (`model/list`, hidden models
+left out), so the list follows Codex updates; FRAMES passes the choice as
+`model` in the thread's config. Without Codex, only **Default** is offered.
+
+The choice is saved per project in `.frames/agents.json`, which FRAMES keeps
+out of Git so that cloning a project never turns agents on:
+
+```json
+{
+  "version": 1,
+  "agents": {
+    "claude-code": { "enabled": true, "name": "Claude", "model": "sonnet" },
+    "codex": { "enabled": false, "name": "Codex", "model": "default" }
+  }
+}
+```
+
+`--claude-code` and `--codex` still work: each turns its agent on and saves
+that choice.
 
 ### Mentioning agents
 
-Start FRAMES with `--claude-code`, `--codex`, or both. Each enabled agent
+Each enabled agent
 joins the board as a participant, so anyone with the board link, local or
 through the public link, can type `@Claude Code` or `@Codex` in a discussion.
 There is no sign-in, approval or separate agent role
@@ -403,9 +446,9 @@ After `npm ci`, run `npm run build`, then
 ### Claude Code on Windows
 
 Install the native Claude Code executable on the host PATH and verify the
-existing login with `claude auth status`. Run `frames --local --claude-code`
-from the trusted project folder. Stop an existing FRAMES host for that folder
-before enabling the adapter. The integration uses Claude Code's
+existing login with `claude auth status`. Run `frames --local` from the
+trusted project folder and turn Claude Code on in the host's
+[Agents step](#choosing-agents), or start with `--claude-code`. The integration uses Claude Code's
 [programmatic CLI](https://code.claude.com/docs/en/headless) and requires a
 version with `--permission-prompts none` (verified with 2.1.334).
 
@@ -472,8 +515,8 @@ a denied write. The deterministic tests run with
 
 Install Codex on the host PATH and verify the existing login with
 `codex login status`. The native executable and the Windows npm installation
-are supported. From a trusted project, run `frames --local --codex`. Stop
-an existing FRAMES host for that folder before enabling the adapter.
+are supported. From a trusted project, run `frames --local` and turn Codex on
+in the host's [Agents step](#choosing-agents), or start with `--codex`.
 
 Use the same PowerShell request above with `X-Frames-Agent` set to `Codex`
 and a separate saved discussion message for each scenario.

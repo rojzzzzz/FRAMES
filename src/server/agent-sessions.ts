@@ -8,6 +8,7 @@ import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply } 
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
+import type { AgentSettingsControl } from './agent-settings.ts';
 
 export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
@@ -27,6 +28,8 @@ export interface AgentAdapter {
   /** Agents collaborators can address as `@Name`. A saved mention of one starts its task. */
   readonly agents?: readonly string[];
   open(binding: { boardId: string; agentId: string; name: string }): Promise<AgentSession>;
+  /** Which agents are enabled, under what names and models, when the host chooses them in the browser. */
+  readonly settings?: AgentSettingsControl;
 }
 
 /** One adapter that serves each named agent with its own adapter, so collaborators can mention any of them. */

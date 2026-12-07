@@ -7,7 +7,7 @@ import { keyCap, openShortcuts, SHORTCUTS } from './shortcuts';
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className="preference-row"><span>{label}</span>{children}</div>;
 }
-function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange?: (checked: boolean) => void }) {
+export function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange?: (checked: boolean) => void }) {
   return <button type="button" className="switch" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange?.(!checked)}/>;
 }
 function Segmented<T extends string>({ label, options, value, disabled, onChange }: { label: string; options: [T, string][]; value: T; disabled?: boolean; onChange?: (value: T) => void }) {
