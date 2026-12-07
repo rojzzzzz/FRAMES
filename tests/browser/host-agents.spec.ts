@@ -1,4 +1,6 @@
 // The host meets the join menu in two steps: their name and icon, then the agents collaborators can mention.
+import { copyFile, mkdir } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
 import { cleanup, project } from '../helpers';
@@ -69,4 +71,32 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
     await expect(edit).toBeHidden();
     expect(await settings(page)).toMatchObject([{ id: 'claude-code', enabled: false, name: 'Claude' }, { id: 'codex', enabled: false }]);
   } finally { await owner.close(); await guestContext.close(); await host.stop(); await cleanup(folder); }
+});
+
+test('turning on a Codex whose sandbox cannot start shows the cause and fix on its tile', async ({ page }) => {
+  test.skip(process.platform !== 'win32', 'The sandbox check runs on Windows.');
+  const folder = await project('Codex sandbox ');
+  // A Codex that starts but cannot run `sandbox`, as a stand-in for an install whose sandbox helper is out of reach.
+  const bin = join(folder, 'bin');
+  await mkdir(bin);
+  await copyFile(process.execPath, join(bin, 'codex.exe'));
+  const path = process.env.PATH;
+  process.env.PATH = bin + delimiter + path;
+  const host = await launch(folder, { noOpen: true });
+  try {
+    await page.goto(host.url);
+    await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
+    const edit = menu(page, 'Edit name and icon');
+    await edit.getByRole('button', { name: 'Next' }).click();
+    await expect(tile(page, 'Codex').getByRole('alert')).toHaveCount(0);
+    await tile(page, 'Claude Code').getByRole('switch', { name: 'Enable Claude Code' }).click();
+    await expect(tile(page, 'Claude Code').getByRole('alert')).toHaveCount(0);
+    await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
+    await expect(tile(page, 'Codex').getByRole('alert')).toHaveText('Codex’s sandbox cannot start. Reinstall Codex.');
+    await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
+    await expect(tile(page, 'Codex').getByRole('alert')).toHaveCount(0);
+    await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
+    await expect(tile(page, 'Codex').getByRole('alert')).toBeVisible();
+    if (process.env.FRAMES_SCREENSHOT) await edit.screenshot({ path: process.env.FRAMES_SCREENSHOT });
+  } finally { process.env.PATH = path; await host.stop(); await cleanup(folder); }
 });

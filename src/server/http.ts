@@ -109,6 +109,10 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         }
         return reply(200, tasks.progress(url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? ''));
       }
+      if (url.pathname === '/api/agent-settings/check') {
+        if (!host) return reply(403, { error: 'Only the host can manage agents.' });
+        return reply(200, await (adapter?.settings?.check(url.searchParams.get('agent') ?? '') ?? {}));
+      }
       if (url.pathname === '/api/agent-settings') {
         if (!host) return reply(403, { error: 'Only the host can manage agents.' });
         // Any page open in the host's browser can send to the local address, so changes must come from the board itself.

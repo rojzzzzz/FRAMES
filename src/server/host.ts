@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { access, realpath, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { clientDirectory, createBoardServer } from './http.ts';
 import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
 import { codexAgent } from './codex.ts';
-import { codexModels } from './codex-app-server.ts';
+import { codexModels, codexSandboxProblem } from './codex-app-server.ts';
 import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
 import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
@@ -52,7 +53,9 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
       'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings) },
-      codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings) },
+      codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings),
+        // Run outside the project, so the check never holds the folder open.
+        check: () => codexSandboxProblem({ cwd: tmpdir() }) },
     });
     const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');

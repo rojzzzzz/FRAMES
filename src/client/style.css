@@ -719,6 +719,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .agent-handle:focus-within { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 0; }
 .agent-handle span { padding-left: 12px; color: var(--muted); font-weight: 600; }
 .agent-handle input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 1px; font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; outline: none; }
+.agent-problem { margin: 0; padding: 10px 12px; font-size: 13px; line-height: 18px; color: var(--warning); background: var(--warning-surface); border-radius: var(--radius-control); overflow-wrap: anywhere; }
 .agent-option { display: grid; justify-items: start; gap: 6px; transition: opacity 160ms ease-out; }
 .agent-option > span { font-size: 12px; font-weight: 600; color: var(--muted); }
 .agent-option select { width: 220px; max-width: 100%; height: 40px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--boundary); border-radius: var(--radius-control); cursor: pointer; }
