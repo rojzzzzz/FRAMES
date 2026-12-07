@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentOutcome } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
+import type { ModelChoice } from './agent-settings.ts';
 
 export type CodexTurnResult = { threadId: string; reply: string } | AgentOutcome;
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
@@ -111,14 +112,14 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
 /** The models the installed Codex offers, as its App Server lists them, or none when Codex cannot answer in time. */
 export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15_000 }: {
   executable?: string; prefix?: string[]; cwd: string; timeoutMs?: number;
-}): Promise<{ id: string; label: string }[]> {
+}): Promise<ModelChoice[]> {
   const command = executable ?? await findCodex();
   if (!command) return [];
   return new Promise(resolve => {
     const child = spawn(command, [...prefix, 'app-server', '--listen', 'stdio://'], { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    const models: { id: string; label: string }[] = [];
+    const models: ModelChoice[] = [];
     let buffer = '', done = false;
-    const finish = (listed: { id: string; label: string }[]) => {
+    const finish = (listed: ModelChoice[]) => {
       if (done) return;
       done = true;
       clearTimeout(timeout);
@@ -147,7 +148,14 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
         if (!result || !Array.isArray(result.data)) return finish([]);
         for (const model of result.data) {
           if (record(model) && model.hidden !== true && typeof model.model === 'string') {
-            models.push({ id: model.model, label: typeof model.displayName === 'string' ? model.displayName : model.model });
+            const efforts = Array.isArray(model.supportedReasoningEfforts)
+              ? model.supportedReasoningEfforts.flatMap(item => record(item) && typeof item.reasoningEffort === 'string' ? [item.reasoningEffort] : []) : [];
+            // Codex calls its fast speed the `priority` service tier.
+            const fast = Array.isArray(model.serviceTiers) && model.serviceTiers.some(tier => record(tier) && tier.id === 'priority');
+            const choice: ModelChoice = { id: model.model, label: typeof model.displayName === 'string' ? model.displayName : model.model, ...(efforts.length ? { efforts } : {}), ...(fast ? { fast } : {}) };
+            // The model Codex picks when the host chooses none decides what the Default choice accepts.
+            if (model.isDefault === true) models.unshift({ ...choice, id: 'default', label: 'Default' });
+            models.push(choice);
           }
         }
         if (typeof result.nextCursor === 'string' && models.length < 100) list(result.nextCursor);

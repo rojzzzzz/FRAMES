@@ -7,7 +7,7 @@ import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
 import type { FramesMcpCommand } from './mention-prompt.ts';
-import type { RunSettings } from './agent-settings.ts';
+import type { ModelChoice, RunSettings } from './agent-settings.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
 const fixtureContent = '# FRAMES Claude Code smoke';
@@ -17,8 +17,16 @@ const fixture = {
   writePrompt: `For this explicit FRAMES smoke test, use the native Write tool to create ${fixtureName} in the current project with exactly "${fixtureContent}" followed by a newline. Only create it if absent. If Write is denied, stop without trying other tools. Report the result briefly.`,
 };
 
+/** The reasoning levels Claude Code's `--effort` accepts. */
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
 /** The model aliases Claude Code's `--model` accepts; each follows the newest model of its family. */
-export const CLAUDE_MODELS = [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Haiku' }];
+export const CLAUDE_MODELS: ModelChoice[] = [
+  { id: 'default', label: 'Default', efforts: CLAUDE_EFFORTS, fast: true },
+  { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS, fast: true },
+  { id: 'sonnet', label: 'Sonnet', efforts: CLAUDE_EFFORTS },
+  { id: 'haiku', label: 'Haiku' },
+];
 
 const failure = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 
@@ -35,10 +43,13 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
         async turn(prompt, boardTools, timeout) {
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
-          const { model } = settings();
+          const { model, effort, fast } = settings();
           const extra = [
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardTools } }), '--allowedTools', 'mcp__frames'] : []),
             ...(model ? ['--model', model] : []),
+            ...(effort ? ['--effort', effort] : []),
+            // Fast mode is a Claude Code setting, applied to this run only.
+            ...(fast ? ['--settings', JSON.stringify({ fastMode: true })] : []),
           ];
           const command = executable ?? await findClaude();
           const resuming = sessionId !== undefined;

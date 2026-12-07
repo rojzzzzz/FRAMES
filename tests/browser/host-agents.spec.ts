@@ -28,7 +28,15 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
     await expect(claude.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     await claude.getByRole('switch', { name: 'Enable Claude Code' }).click();
     await claude.getByRole('textbox', { name: 'Claude Code name' }).fill('Claude');
+    await claude.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Opus' });
+    await claude.getByRole('combobox', { name: 'Reasoning' }).selectOption({ label: 'High' });
+    await claude.getByRole('combobox', { name: 'Speed' }).selectOption({ label: 'Fast' });
+    await claude.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Haiku' });
+    await expect(claude.getByRole('combobox', { name: 'Reasoning' })).toHaveCount(0);
+    await expect(claude.getByRole('combobox', { name: 'Speed' })).toHaveCount(0);
     await claude.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Sonnet' });
+    await claude.getByRole('combobox', { name: 'Reasoning' }).selectOption({ label: 'Medium' });
+    await expect(claude.getByRole('combobox', { name: 'Speed' })).toHaveCount(0);
     await menu(page).getByRole('button', { name: 'Back' }).click();
     await expect(menu(page).getByRole('textbox', { name: 'Your name' })).toHaveValue('Roberto');
     await menu(page).getByRole('button', { name: 'Next' }).click();
@@ -37,7 +45,7 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
 
     await expect(menu(page)).toBeHidden();
     await saved(page);
-    expect(await settings(page)).toMatchObject([{ id: 'claude-code', enabled: true, name: 'Claude', model: 'sonnet' }, { id: 'codex', enabled: false }]);
+    expect(await settings(page)).toMatchObject([{ id: 'claude-code', enabled: true, name: 'Claude', model: 'sonnet', effort: 'medium', speed: 'default' }, { id: 'codex', enabled: false }]);
     const participants = await page.evaluate(async () => Object.values((await (await fetch('/api/board')).json()).participants) as { name: string; kind: string }[]);
     expect(participants).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Claude', kind: 'agent' }), expect.objectContaining({ name: 'Roberto', kind: 'human' })]));
 

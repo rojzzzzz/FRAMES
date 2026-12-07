@@ -27,8 +27,8 @@ test('a new project lists every agent turned off under its product name, using i
 
     expect(agents.agents).toEqual([]);
     expect(await agents.settings!.read()).toEqual({ agents: [
-      { id: 'claude-code', product: 'Claude Code', enabled: false, name: 'Claude Code', model: 'default', models: [{ id: 'default', label: 'Default' }, { id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
-      { id: 'codex', product: 'Codex', enabled: false, name: 'Codex', model: 'default', models: [{ id: 'default', label: 'Default' }, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }] },
+      { id: 'claude-code', product: 'Claude Code', enabled: false, name: 'Claude Code', model: 'default', effort: 'default', speed: 'default', models: [{ id: 'default', label: 'Default' }, { id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
+      { id: 'codex', product: 'Codex', enabled: false, name: 'Codex', model: 'default', effort: 'default', speed: 'default', models: [{ id: 'default', label: 'Default' }, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }] },
     ] });
   } finally { await cleanup(folder); }
 });
@@ -136,4 +136,55 @@ test('the host turns agents on, off and renames them from the board page, and me
   } finally {
     server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); await cleanup(folder);
   }
+});
+
+/** Models that differ in what they accept: reasoning levels and a fast speed. */
+function capable() {
+  const runs: Record<string, RunSettings> = {};
+  const adapter = (kind: string) => (settings: RunSettings): AgentAdapter => { runs[kind] = settings; return { async open() { throw new Error('unused'); } }; };
+  const agents: AgentCatalog = {
+    'claude-code': { product: 'Claude Code', name: 'Claude Code', adapter: adapter('claude-code'), models: () => [
+      { id: 'default', label: 'Default', efforts: ['low', 'medium', 'high'], fast: true },
+      { id: 'opus', label: 'Opus', efforts: ['low', 'medium', 'high', 'max'], fast: true },
+      { id: 'haiku', label: 'Haiku' },
+    ] },
+    codex: { product: 'Codex', name: 'Codex', adapter: adapter('codex'), models: () => [{ id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra', efforts: ['low', 'high'] }] },
+  };
+  return { agents, runs };
+}
+
+test('the host picks reasoning and speed for an agent whose model accepts them, and the agent runs with them after a restart', async () => {
+  const folder = await project();
+  try {
+    const { agents: kinds, runs } = capable();
+    const agents = await openAgentSettings(folder, kinds);
+
+    const saved = await agents.settings!.update({ agents: [{ id: 'claude-code', enabled: true, name: 'Claude Code', model: 'opus', effort: 'max', speed: 'fast' }] });
+
+    expect(saved).toMatchObject({ agents: [{ id: 'claude-code', model: 'opus', effort: 'max', speed: 'fast', models: [{ id: 'default', efforts: ['low', 'medium', 'high'] }, { id: 'opus', efforts: ['low', 'medium', 'high', 'max'], fast: true }, { id: 'haiku' }] }, { id: 'codex', effort: 'default', speed: 'default' }] });
+    expect(runs['claude-code']()).toEqual({ model: 'opus', effort: 'max', fast: true });
+    expect(runs.codex()).toEqual({});
+
+    const again = capable();
+    await openAgentSettings(folder, again.agents);
+    expect(again.runs['claude-code']()).toEqual({ model: 'opus', effort: 'max', fast: true });
+  } finally { await cleanup(folder); }
+});
+
+test('an option the chosen model does not accept is refused, and moving to a model without it resets it', async () => {
+  const folder = await project();
+  try {
+    const { agents: kinds, runs } = capable();
+    const agents = await openAgentSettings(folder, kinds);
+    const claude = { id: 'claude-code', enabled: true, name: 'Claude Code' };
+    await agents.settings!.update({ agents: [{ ...claude, model: 'opus', effort: 'max', speed: 'fast' }] });
+
+    expect(await agents.settings!.update({ agents: [{ ...claude, model: 'opus', effort: 'ultra', speed: 'fast' }] })).toEqual({ problem: 'Choose one of the Claude Code reasoning levels.' });
+    expect(await agents.settings!.update({ agents: [{ id: 'codex', enabled: true, name: 'Codex', model: 'gpt-6.2-astra', effort: 'low', speed: 'fast' }] })).toEqual({ problem: 'Codex does not offer a fast speed.' });
+    expect(runs['claude-code']()).toEqual({ model: 'opus', effort: 'max', fast: true });
+
+    await agents.settings!.update({ agents: [{ ...claude, model: 'haiku' }] });
+    expect(runs['claude-code']()).toEqual({ model: 'haiku' });
+    expect(await agents.settings!.read()).toMatchObject({ agents: [{ model: 'haiku', effort: 'default', speed: 'default' }, {}] });
+  } finally { await cleanup(folder); }
 });

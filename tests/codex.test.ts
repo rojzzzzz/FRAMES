@@ -56,14 +56,15 @@ test('lists the models the installed Codex offers, leaving out hidden ones, and 
         const { id, method } = JSON.parse(line);
         if (method === 'initialize') send({ id, result: {} });
         if (method === 'model/list') send({ id, result: { data: [
-          { id: 'gpt-6.2-sol', model: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol', hidden: false },
+          { id: 'gpt-6.2-sol', model: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol', hidden: false, isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }], serviceTiers: [{ id: 'priority', name: 'Fast' }] },
           { id: 'gpt-reserve', model: 'gpt-reserve', displayName: 'GPT-Reserve', hidden: true },
           { id: 'gpt-6-luna', model: 'gpt-6-luna', displayName: 'GPT-6-Luna', hidden: false },
         ], nextCursor: null } });
       }
     `);
     expect(await codexModels({ executable: process.execPath, prefix: [mock], cwd: folder })).toEqual([
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
+      { id: 'default', label: 'Default', efforts: ['low', 'high'], fast: true },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', efforts: ['low', 'high'], fast: true }, { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
     ]);
     expect(await codexModels({ executable: join(folder, 'missing-codex.exe'), cwd: folder })).toEqual([]);
   } finally { await cleanup(folder); }
