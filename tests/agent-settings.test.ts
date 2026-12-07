@@ -179,3 +179,22 @@ test('an option the chosen model does not accept is refused, and moving to a mod
     expect(await agents.settings!.read()).toMatchObject({ agents: [{ model: 'haiku', effort: 'default', speed: 'default' }, {}] });
   } finally { await cleanup(folder); }
 });
+
+test('an agent that cannot work reports why when checked, and an agent already on at startup is checked at once', async () => {
+  const folder = await project();
+  try {
+    const { agents: kinds } = catalog();
+    let checks = 0;
+    kinds.codex.check = async () => { checks++; return 'The Codex sandbox cannot start.'; };
+    const agents = await openAgentSettings(folder, kinds);
+    expect(checks).toBe(0);
+    expect(await agents.settings!.check('codex')).toEqual({ problem: 'The Codex sandbox cannot start.' });
+    expect(await agents.settings!.check('claude-code')).toEqual({});
+    expect(await agents.settings!.check('nobody')).toEqual({});
+
+    await agents.settings!.update({ agents: [{ id: 'codex', enabled: true, name: 'Codex', model: 'default' }] });
+    checks = 0;
+    await openAgentSettings(folder, kinds);
+    expect(checks).toBe(1);
+  } finally { await cleanup(folder); }
+});

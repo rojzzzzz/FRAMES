@@ -17,6 +17,8 @@ export type AgentKind = {
   name: string;
   models: () => readonly ModelChoice[] | Promise<readonly ModelChoice[]>;
   adapter: (settings: RunSettings) => AgentAdapter;
+  /** Why this agent cannot work once enabled, or undefined when it can. Slow; the host's menu never waits for it. */
+  check?: () => Promise<string | undefined>;
 };
 export type AgentCatalog = Record<string, AgentKind>;
 
@@ -26,6 +28,8 @@ export type AgentSettingsView = { agents: (AgentChoice & { product: string; mode
 export interface AgentSettingsControl {
   read(): Promise<AgentSettingsView>;
   update(input: unknown): Promise<AgentSettingsView | { problem: string }>;
+  /** What stops an agent from working, if anything. Checks only agents that are on, or that the host is turning on. */
+  check(id: string): Promise<{ problem?: string }>;
 }
 
 const DEFAULT_MODEL: ModelChoice = { id: 'default', label: 'Default' };
@@ -61,6 +65,12 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog):
     agents: await Promise.all(choices.map(async item => ({ ...item, product: catalog[item.id].product, models: await models(item.id) }))),
   });
   let pending: Promise<unknown> = Promise.resolve();
+  const check = async (id: string): Promise<{ problem?: string }> => {
+    const problem = await Promise.resolve().then(() => catalog[id]?.check?.()).catch(() => undefined);
+    return problem ? { problem } : {};
+  };
+  // An agent already on at startup is checked at once, so its answer is ready when the host opens the menu.
+  for (const item of choices) if (item.enabled) void check(item.id);
 
   return {
     get agents() { return choices.filter(item => item.enabled).map(item => item.name); },
@@ -72,6 +82,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog):
     },
     settings: {
       read,
+      check: id => check(id),
       update(input) {
         const next = pending.then(async () => {
           if (!record(input) || !Array.isArray(input.agents)) return { problem: 'Send the agents to change.' };

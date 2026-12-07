@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { codexAgent } from '../src/server/codex';
-import { codexModels } from '../src/server/codex-app-server';
+import { codexModels, codexSandboxProblem } from '../src/server/codex-app-server';
 import { cleanup, project } from './helpers';
 
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
@@ -42,6 +42,51 @@ test('a Codex approval request stops the smoke test, which runs without board to
     expect(await session.run({ scenario: 'write' }, context)).toEqual({
       status: 'failed', code: 'permission_required', explanation: 'Codex requested approval. The agent task stopped.',
     });
+  } finally { await cleanup(folder); }
+});
+
+test('a stopped approval names the command Codex tried to run', async () => {
+  const folder = await project();
+  try {
+    const mock = join(folder, 'app-server.mjs');
+    await writeFile(mock, `
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start') send({ id, result: { thread: { id: 'dedicated' } } });
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ id: 99, method: 'item/commandExecution/requestApproval', params: { command: 'git push origin main', cwd: '/work' } });
+        }
+      }
+    `);
+    const session = await codexAgent(folder, process.execPath, [mock]).open(binding);
+    expect(await session.run({ scenario: 'write' }, context)).toEqual({
+      status: 'failed', code: 'permission_required', explanation: 'Codex requested approval to run `git push origin main`. The agent task stopped.',
+    });
+  } finally { await cleanup(folder); }
+});
+
+test('the sandbox check passes when Codex runs a command in its sandbox, and names the cause and fix when it cannot', async () => {
+  const folder = await project();
+  try {
+    const mock = (name: string, body: string) => writeFile(join(folder, name), body).then(() => join(folder, name));
+    const ok = await mock('ok.mjs', `if (process.argv[2] !== 'sandbox') process.exit(2);`);
+    const longPath = await mock('long.mjs', `console.error('windows sandbox failed: orchestrator_helper_launch_failed: helper=C:\long\codex-windows-sandbox-setup.exe, error=The system cannot find the path specified. (os error 3)'); process.exit(1);`);
+    const other = await mock('other.mjs', `console.error('boom'); process.exit(1);`);
+    const hang = await mock('hang.mjs', `setInterval(() => {}, 1000);`);
+    const check = (script: string, extra = {}) => codexSandboxProblem({ executable: process.execPath, prefix: [script], cwd: folder, platform: 'win32', log: () => {}, ...extra });
+
+    expect(await check(ok)).toBeUndefined();
+    expect(await check(longPath)).toBe('Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm');
+    const logged: string[] = [];
+    expect(await check(other, { log: (text: string) => logged.push(text) })).toBe('Codex’s sandbox cannot start. Reinstall Codex.');
+    expect(logged.join()).toContain('boom');
+    expect(await check(hang, { timeoutMs: 300 })).toBe('Codex’s sandbox did not answer in time.');
+    expect(await codexSandboxProblem({ executable: join(folder, 'missing.exe'), cwd: folder, platform: 'win32', log: () => {} })).toBeUndefined();
+    expect(await check(longPath, { platform: 'linux' })).toBeUndefined();
   } finally { await cleanup(folder); }
 });
 

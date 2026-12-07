@@ -50,7 +50,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         // An unattended board task has no operator to answer native requests.
         const approval = method.endsWith('/requestApproval') || method === 'applyPatchApproval' || method === 'execCommandApproval';
         stop(approval
-          ? failed('permission_required', 'Codex requested approval. The agent task stopped.')
+          ? failed('permission_required', `Codex requested approval${attempt(params)}. The agent task stopped.`)
           : failed('interaction_required', 'Codex requested client interaction. The agent task stopped.'));
         return;
       }
@@ -164,6 +164,67 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
       if (buffer.length > 1024 * 1024) finish([]);
     });
     send({ id: rpc.initialize, method: 'initialize', params: { clientInfo: { name: 'frames', title: 'FRAMES', version: '0.1.0' } } });
+  });
+}
+
+/** What an approval request says Codex tried, as ` to run \`git push\``, or nothing when the request names no step. */
+function attempt(params: unknown): string {
+  if (!record(params)) return '';
+  const shorten = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 120 ? line.slice(0, 119) + '…' : line; };
+  const command = Array.isArray(params.command) ? params.command.filter(part => typeof part === 'string').join(' ') : params.command;
+  if (typeof command === 'string' && command.trim()) return ` to run \`${shorten(command)}\``;
+  if (record(params.fileChanges) && Object.keys(params.fileChanges).length) return ` to change ${shorten(Object.keys(params.fileChanges).join(', '))}`;
+  if (typeof params.grantRoot === 'string') return ` to change files in ${shorten(params.grantRoot)}`;
+  const tool = typeof params.tool === 'string' ? params.tool : typeof params.toolName === 'string' ? params.toolName : undefined;
+  if (tool) return ` to use ${shorten(tool)}`;
+  return typeof params.reason === 'string' && params.reason.trim() ? ` (${shorten(params.reason)})` : '';
+}
+
+/**
+ * Whether Codex can start its sandbox, as the host sees it: undefined when it can, otherwise the cause and the fix.
+ * Codex on Windows cannot launch its sandbox helper from an install path past 260 characters, so every command would
+ * ask to run outside the sandbox. The raw error goes to `log`. Other systems are not checked.
+ */
+export async function codexSandboxProblem({ executable, prefix = [], cwd, timeoutMs = 20_000, platform = process.platform, log = text => console.error(text) }: {
+  executable?: string; prefix?: string[]; cwd: string; timeoutMs?: number; platform?: string; log?: (text: string) => void;
+}): Promise<string | undefined> {
+  if (platform !== 'win32') return;
+  const command = executable ?? await findCodex();
+  if (!command) return;
+  // A sandbox that works is remembered for this executable; a problem is checked again, as the host may have fixed it.
+  const key = [command, ...prefix].join('|');
+  const known = sandboxChecks.get(key);
+  if (known) return known;
+  const check = runSandboxCheck(command, prefix, cwd, timeoutMs, log);
+  sandboxChecks.set(key, check);
+  void check.then(problem => { if (problem && sandboxChecks.get(key) === check) sandboxChecks.delete(key); });
+  return check;
+}
+
+const sandboxChecks = new Map<string, Promise<string | undefined>>();
+
+function runSandboxCheck(command: string, prefix: string[], cwd: string, timeoutMs: number, log: (text: string) => void): Promise<string | undefined> {
+  return new Promise(resolve => {
+    const child = spawn(command, [...prefix, 'sandbox', '--', 'cmd', '/c', 'exit 0'], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '', done = false;
+    const finish = (problem?: string) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      child.kill();
+      resolve(problem);
+    };
+    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('Codex’s sandbox did not answer in time.'); }, timeoutMs);
+    // A Codex that cannot run at all is reported where it is used, not as a sandbox problem.
+    child.once('error', () => finish());
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { if (output.length < 8192) output += chunk; });
+    child.once('close', code => {
+      if (code === 0) return finish();
+      log(`Codex sandbox check failed (${command}, exit ${code}): ${output.trim()}`);
+      finish(/os error 3|cannot find the path/i.test(output)
+        ? 'Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm'
+        : 'Codex’s sandbox cannot start. Reinstall Codex.');
+    });
   });
 }
 

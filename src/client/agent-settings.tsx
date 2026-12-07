@@ -43,8 +43,27 @@ export async function saveAgentSettings(boardId: string, agents: readonly AgentS
   return reply.agents;
 }
 
+/** Why each enabled agent cannot work, by agent id. An agent is checked when it is on and shown nothing while the check runs. */
+function useAgentProblems(agents: readonly AgentSetting[]) {
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const on = agents.filter(agent => agent.enabled).map(agent => agent.id).join();
+  useEffect(() => {
+    const controller = new AbortController();
+    setProblems(known => Object.fromEntries(Object.entries(known).filter(([id]) => on.split(',').includes(id))));
+    for (const id of on.split(',').filter(Boolean)) {
+      fetch('/api/agent-settings/check?agent=' + encodeURIComponent(id), { cache: 'no-store', signal: controller.signal })
+        .then(async response => (response.ok ? await response.json() : {}) as { problem?: string })
+        .then(({ problem }) => { if (problem) setProblems(known => ({ ...known, [id]: problem })); })
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, [on]);
+  return problems;
+}
+
 /** A tile per agent: its icon on the board, its @name, whether it is on, and how it runs. A disabled agent's settings rest. */
 export function AgentTiles({ board, agents, busy, onChange }: { board: Board; agents: readonly AgentSetting[]; busy: boolean; onChange: (agents: AgentSetting[]) => void }) {
+  const problems = useAgentProblems(agents);
   return <div className="agent-tiles">{agents.map(agent => {
     const update = (change: Partial<AgentSetting>) => onChange(agents.map(item => item.id === agent.id ? { ...item, ...change } : item));
     const chosen = agent.models.find(model => model.id === agent.model);
@@ -57,6 +76,7 @@ export function AgentTiles({ board, agents, busy, onChange }: { board: Board; ag
         </label>
         <Switch label={`Enable ${agent.product}`} checked={agent.enabled} disabled={busy} onChange={enabled => update({ enabled })}/>
       </div>
+      {agent.enabled && problems[agent.id] && <p className="agent-problem" role="alert">{problems[agent.id]}</p>}
       <Option label="Model" value={agent.model} disabled={!agent.enabled || busy} choices={agent.models}
         onChange={model => {
           // Reasoning and speed stay only where the new model accepts them.
