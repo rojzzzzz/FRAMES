@@ -187,6 +187,7 @@ test('a guest whose browser blocks cookies is asked to enable them, not shown th
     await expect(page.getByText('Host', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Note', exact: true })).toHaveCount(0);
   } finally { await guest.close(); await host.stop(); await cleanup(folder); }
+});
 
 const sharedHost = (folder: string) => launch(folder, { noOpen: true, share: true, funnel: async (local, sharing) => {
   sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
