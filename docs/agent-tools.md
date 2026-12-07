@@ -232,7 +232,7 @@ Opens a guide: workflow advice for one kind of work, such as [large documents](.
 | `name` | Optional guide name. Without it, the call lists every guide. |
 
 ```json
-{ "guides": [ { "name": "large-documents", "description": "Use when a board document or HTML app is too large to read whole, or you need to change part of one." } ] }
+{ "guides": [ { "name": "large-documents", "description": "Use when a document is too large to read whole, or you need to find or change part of one." } ] }
 { "name": "large-documents", "description": "…", "content": "# Large documents …" }
 ```
 

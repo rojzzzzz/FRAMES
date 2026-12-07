@@ -98,6 +98,7 @@ test('the mention prompt lists each guide by name and one line, and is shorter t
     expect(prompt.split('<frames-context>')[0].length).toBeLessThan(INSTRUCTIONS_BEFORE_GUIDES);
     // The workflow itself lives in the guide.
     expect(prompt).not.toContain('read_document to read just that range');
+    for (const word of ['search_document', 'read_document', 'nextOffset']) expect(prompt).not.toContain(word);
     expect(prompt).toContain('basedOn');
   } finally { await store.idle(); await cleanup(folder); }
 });
