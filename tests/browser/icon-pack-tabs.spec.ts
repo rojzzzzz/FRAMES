@@ -1,14 +1,16 @@
 // The icon packs follow the WAI-ARIA tabs pattern: one tab stop, arrow keys, and a panel named by its tab.
 import { expect, test, type Page } from '@playwright/test';
-import { cleanup, project, startHost } from '../helpers';
+import { cleanup, project } from '../helpers';
+import { guestPage, startSharedHost } from './shared-host';
 
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Join board' });
 
-test('the icon packs are tabs with roving focus, arrow, Home and End keys, and a panel named by its tab', async ({ page }) => {
+test('the icon packs are tabs with roving focus, arrow, Home and End keys, and a panel named by its tab', async ({ browser }) => {
   const folder = await project('Icon tabs ');
-  const host = await startHost(folder);
+  const host = await startSharedHost(folder);
+  const page = await guestPage(browser);
   try {
-    await page.goto(host.url);
+    await page.goto(host.publicUrl);
     await menu(page).getByRole('button', { name: 'Change icon' }).click();
     const stamps = menu(page).getByRole('tab', { name: 'Stamps' }), faces = menu(page).getByRole('tab', { name: 'Faces' });
     await expect(stamps).toHaveAttribute('tabindex', '0');
@@ -37,6 +39,7 @@ test('the icon packs are tabs with roving focus, arrow, Home and End keys, and a
     await expect(faces).toBeFocused();
     await expect(faces).toHaveAttribute('aria-selected', 'true');
   } finally {
+    await page.context().close();
     await host.stop();
     await cleanup(folder);
   }

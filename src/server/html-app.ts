@@ -1,5 +1,5 @@
 ﻿import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BoardError } from '../domain/board.ts';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app.ts';
@@ -118,5 +118,17 @@ export async function writeAppStorage(scope: StorageScope, revision: number, bod
     await operation;
   } finally {
     if (pendingWrites.get(file) === operation) pendingWrites.delete(file);
+  }
+}
+
+/** Gives `to` the card storage of `from`, keeping what `to` already has. */
+export async function moveAppStorage(project: string, from: string, to: string): Promise<void> {
+  const root = join(project, '.frames', 'app-storage');
+  const cards = await readdir(join(root, from)).catch(() => [] as string[]);
+  if (!cards.length) return;
+  await mkdir(join(root, to), { recursive: true });
+  for (const card of cards) {
+    if (await access(join(root, to, card)).then(() => true, () => false)) continue;
+    await rename(join(root, from, card), join(root, to, card));
   }
 }

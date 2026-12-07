@@ -18,16 +18,17 @@ async function board() {
   await mkdir(client, { recursive: true });
   await writeFile(join(client, 'index.html'), '<!doctype html><title>FRAMES</title>');
   const store = await ProjectStore.open(folder);
-  const server = createBoardServer(store, 'cookie-test', client);
+  const server = createBoardServer(store, 'cookie-test', client, undefined, undefined, { publicOrigin: 'https://board.example.ts.net' });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  const guest = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7' };
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   stops.push(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; await cleanup(folder); });
   const open = async (cookie?: string) => {
-    const response = await fetch(origin + '/', { headers: cookie ? { Cookie: cookie } : {} });
+    const response = await fetch(origin + '/', { headers: { ...guest, ...(cookie ? { Cookie: cookie } : {}) } });
     return { status: response.status, setCookie: response.headers.get('set-cookie')?.split(';')[0] };
   };
-  const me = async (cookie: string) => (await (await fetch(origin + '/api/me', { headers: { Cookie: cookie } })).json()).id as string;
+  const me = async (cookie: string) => (await (await fetch(origin + '/api/me', { headers: { ...guest, Cookie: cookie } })).json()).id as string;
   return { boardId: store.boardId, open, me };
 }
 

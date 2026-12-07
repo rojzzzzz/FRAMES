@@ -2,6 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, moveTo, node, saved } from './canvas';
+import { guestPage, startSharedHost } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const messages = (page: Page) => panel(page).getByRole('article');
@@ -12,8 +13,8 @@ async function send(page: Page, text: string) {
 
 test('collaborators discuss an object live, address each other, and keep the discussion after restart and removal', async ({ page: first, browser }) => {
   const folder = await project('Discussions ');
-  let host = await startHost(folder);
-  const second = await browser.newPage();
+  let host = await startSharedHost(folder);
+  const second = await guestPage(browser);
   try {
     await first.goto(host.url);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
@@ -24,16 +25,16 @@ test('collaborators discuss an object live, address each other, and keep the dis
 
     await menuItem(first, node(first, id), 'Discuss');
     await send(first, 'Who owns this?');
-    const firstName = Object.values((await board(first, host.url)).participants).find(p => p.name !== 'Host')!.name;
+    const firstName = Object.values((await board(first, host.url)).participants).find(p => p.name === 'Host')!.name;
     await expect(messages(first)).toHaveCount(1);
     await expect(messages(first).first()).toContainText(firstName);
 
-    await second.goto(host.url);
+    await second.goto(host.publicUrl);
     await node(second, id).getByRole('button', { name: 'Discussion, 1 message' }).click();
     await expect(messages(second).first()).toContainText('Who owns this?');
     await expect(messages(second).first()).toContainText(firstName);
     const field = panel(second).getByRole('combobox', { name: 'Message' });
-    await field.pressSequentially('@Coll');
+    await field.pressSequentially('@Hos');
     await panel(second).getByRole('option', { name: firstName }).click();
     await send(second, 'I do');
 
@@ -51,7 +52,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
 
     const beforeRestart = (await board(first, host.url)).discussions;
     await host.stop();
-    host = await startHost(folder);
+    host = await startSharedHost(folder);
     await first.goto(host.url);
     expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
     await moveTo(first, host.url, id, { x: 520 });
@@ -150,8 +151,8 @@ test('the discussion panel widens by its edge and keeps that width when it opens
 
 test('collaborators reply and react live in the board discussion and keep both after restart', async ({ page: first, browser }) => {
   const folder = await project('Board discussion ');
-  let host = await startHost(folder);
-  const second = await browser.newPage();
+  let host = await startSharedHost(folder);
+  const second = await guestPage(browser);
   const open = async (page: Page) => {
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await expect(panel(page).getByRole('heading', { name: 'Board discussion' })).toBeVisible();
@@ -159,7 +160,7 @@ test('collaborators reply and react live in the board discussion and keep both a
   };
   try {
     await first.goto(host.url);
-    await second.goto(host.url);
+    await second.goto(host.publicUrl);
     await open(first);
     await open(second);
     await Promise.all([send(first, 'Ready to launch?'), send(second, 'Checking now')]);
@@ -188,7 +189,7 @@ test('collaborators reply and react live in the board discussion and keep both a
     await count.click();
     const current = await board(first, host.url);
     expect(current.discussions).toHaveLength(1);
-    for (const name of ['Collaborator 1', 'Collaborator 2']) {
+    for (const name of ['Host', 'Collaborator 1']) {
       await expect(reply.getByRole('group', { name: 'People who reacted' })).toContainText(name);
     }
 
@@ -198,7 +199,7 @@ test('collaborators reply and react live in the board discussion and keep both a
     const beforeRestart = (await board(first, host.url)).discussions;
 
     await host.stop();
-    host = await startHost(folder);
+    host = await startSharedHost(folder);
     await first.goto(host.url);
     expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
     await open(first);

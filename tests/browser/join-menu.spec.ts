@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
 import { cleanup, project, startHost } from '../helpers';
 import { node, saved } from './canvas';
+import { guestContext, guestPage, startSharedHost } from './shared-host';
 
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Join board' });
 /** Joins through the menu. The host goes through the Agents step and leaves it as it is. */
@@ -20,10 +21,10 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
     return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
   } });
   // A Share-link guest reaches the host through the Funnel proxy, which adds forwarding headers.
-  const first = await browser.newContext(), guest = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
+  const first = await guestContext(browser), guest = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
   try {
     const ana = await first.newPage();
-    await ana.goto(host.url);
+    await ana.goto(host.publicUrl!);
     await menu(ana).getByRole('textbox', { name: 'Your name' }).fill('Ana');
     await enter(ana);
     await expect(menu(ana)).toBeHidden();
@@ -98,12 +99,12 @@ test('a guest who clears cookies on a shared host meets the join menu again and 
 
 test('a newcomer whose icon someone else takes first still joins, with a free one and no error', async ({ browser }) => {
   const folder = await project('Join race ');
-  const host = await startHost(folder);
-  const first = await browser.newContext(), second = await browser.newContext();
+  const host = await startSharedHost(folder);
+  const first = await guestContext(browser), second = await guestContext(browser);
   try {
     const ana = await first.newPage(), luis = await second.newPage();
-    await ana.goto(host.url);
-    await luis.goto(host.url);
+    await ana.goto(host.publicUrl);
+    await luis.goto(host.publicUrl);
     await expect(menu(luis)).toBeVisible();
     // Luis's browser has not heard about Ana when he joins, so both menus offer the same icon.
     const polls = /\/api\/board(\?.*)?$/;
@@ -124,12 +125,12 @@ test('a newcomer whose icon someone else takes first still joins, with a free on
   } finally { await first.close(); await second.close(); await host.stop(); await cleanup(folder); }
 });
 
-test('a guest image becomes a circular icon other collaborators can see after a restart', async ({ page, browser }) => {
+test('a guest image becomes a circular icon other collaborators can see after a restart', async ({ browser }) => {
   const folder = await project('Uploaded participant icon ');
-  let host = await startHost(folder);
-  const other = await browser.newPage();
+  let host = await startSharedHost(folder);
+  const page = await guestPage(browser), other = await guestPage(browser);
   try {
-    await page.goto(host.url);
+    await page.goto(host.publicUrl);
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Ana');
     await expect(menu(page).getByRole('button', { name: 'Change icon' })).toHaveAttribute('aria-expanded', 'false');
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVBcAAAAASUVORK5CYII=', 'base64');
@@ -150,7 +151,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await saved(page);
     const seeIcon = async (joinBoard = false) => {
-      await other.goto(host.url);
+      await other.goto(host.publicUrl);
       if (joinBoard) {
         await menu(other).getByRole('textbox', { name: 'Your name' }).fill('Luis');
         await enter(other);
@@ -166,7 +167,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
     };
     await seeIcon(true);
     await host.stop();
-    host = await startHost(folder);
+    host = await startSharedHost(folder);
     await seeIcon();
   } finally { await other.close(); await host.stop(); await cleanup(folder); }
 });
