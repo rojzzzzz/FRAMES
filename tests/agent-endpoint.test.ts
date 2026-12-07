@@ -759,6 +759,28 @@ it('finds text in a document with line numbers and short excerpts', async () => 
   expect((await readTool(board, 'search_document', { id, query: 'nothing here' })).body).toMatchObject({ count: 0, matches: [] });
 });
 
+it('stops a catastrophic regex search with search_timeout while the board keeps answering', async () => {
+  const board = await openBoard();
+  const attached = await writeTool(board, 'attach_asset', { basedOn: 0, name: 'a.html', text: 'a'.repeat(60) + '!' });
+  const id = attached.body.objectId as string;
+  const started = Date.now();
+  const slow = readTool(board, 'search_document', { id, query: '(a+)+$', regex: true });
+  const pings: number[] = [];
+  for (let at = Date.now(); Date.now() - at < 1000; ) {
+    const ping = Date.now();
+    expect((await fetch(board.url + 'api/board')).status).toBe(200);
+    pings.push(Date.now() - ping);
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  expect(Math.max(...pings)).toBeLessThan(500);
+  const result = await slow;
+  expect(result.status).toBe(422);
+  expect(result.body.error).toMatchObject({ code: 'search_timeout', details: { id, timeoutMs: 2000 } });
+  expect(result.body.error.message).toMatch(/simpl|plain/i);
+  expect(Date.now() - started).toBeLessThan(6000);
+  expect((await readTool(board, 'search_document', { id, query: 'a{3}!', regex: true })).body).toMatchObject({ count: 1 });
+}, 15_000);
+
 it('changes one line of a large document and chains the next edit from the returned revision', async () => {
   const { board, id, source, revision } = await boardWithPage();
   const first = await writeTool(board, 'edit_document', { basedOn: revision, id, edits: [{ old: '<img class="logo" src="logo.png">', new: '<img class="logo" src="logo.png" style="margin-bottom:24px">' }] });

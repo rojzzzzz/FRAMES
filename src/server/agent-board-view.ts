@@ -26,7 +26,7 @@ export function storeSources(store: Pick<ProjectStore, 'registeredAsset'>): Docu
 }
 
 /** The error object of docs/agent-tools.md. */
-export type ToolError = { code: 'invalid_arguments' | 'not_found' | 'file_not_found' | 'stale_cursor' | 'too_large'; message: string; details?: Record<string, unknown> };
+export type ToolError = { code: 'invalid_arguments' | 'not_found' | 'file_not_found' | 'stale_cursor' | 'too_large' | 'search_timeout'; message: string; details?: Record<string, unknown> };
 export type ViewResult<T> = T | { error: ToolError };
 /** Paging options as the agent sent them; the view checks them. */
 export type PageOptions = { cursor?: unknown; limit?: unknown };
@@ -185,10 +185,16 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
     },
 
     /** Matches of a literal or a regular expression in a document's source, with line numbers and excerpts. */
-    async searchSource(id: string, query: { pattern: RegExp; limit: number }): Promise<ViewResult<unknown>> {
+    async searchSource(id: string, query: { pattern: RegExp; limit: number; regex?: boolean }): Promise<ViewResult<unknown>> {
       const found = await documentSource(id);
       if ('error' in found) return found;
-      return { revision: board.revision, id, assetId: found.file.id, ...text.search(found.source, query.pattern, query.limit) };
+      try {
+        const result = query.regex ? await text.searchWithin(found.source, query.pattern, query.limit) : text.search(found.source, query.pattern, query.limit);
+        return { revision: board.revision, id, assetId: found.file.id, ...result };
+      } catch (error) {
+        if (!(error instanceof text.SearchTimeout)) throw error;
+        return { error: { code: 'search_timeout', message: `The regular expression took longer than ${error.timeoutMs} ms and was stopped. Simplify the pattern (avoid nested repeats such as (a+)+) or search plain text without regex.`, details: { id, timeoutMs: error.timeoutMs } } };
+      }
     },
 
     /** Literal, case-insensitive matches in object text, document names and sources, and connector labels, with excerpts of up to 200 characters. */

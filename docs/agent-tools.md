@@ -202,7 +202,7 @@ Finds text inside one document's source and returns where it is.
   "matches": [ { "line": 1001, "column": 13, "offset": 71873, "length": 4, "text": "<img class=\"logo\" src=\"logo.png\"> <!-- LOGO -->" } ], "truncated": true }
 ```
 
-`text` is the match with up to 60 characters of its line on each side. `count` is the total number of matches (counted up to 10,000); `truncated` shows that `matches` holds fewer. A pattern that does not compile returns `invalid_arguments`.
+`text` is the match with up to 60 characters of its line on each side. `count` is the total number of matches (counted up to 10,000); `truncated` shows that `matches` holds fewer. A pattern that does not compile returns `invalid_arguments`. A regular expression runs in a worker thread and is stopped after 2 seconds with `search_timeout`, so a pattern with catastrophic backtracking, such as `(a+)+$`, cannot stall the board; plain text search never times out.
 
 ## Writing
 
@@ -315,6 +315,7 @@ Every error has the same shape:
 | `file_not_found` | 404 | No file at the path | `path` |
 | `unsupported_file` | 415 | The file type is not accepted | `path`, `mediaType` |
 | `too_large` | 413 | A file, text or call exceeds its limit | `limit` |
+| `search_timeout` | 422 | A `search_document` regular expression ran longer than 2 seconds and was stopped. Simplify the pattern or search plain text | `id`, `timeoutMs` |
 | `request_conflict` | 409 | The `requestId` was already used for a different call | |
 
 Messages are written for people and may change; branch on `code`.
@@ -356,6 +357,7 @@ dispatch requests with a saved result or an earlier task write.
 | Code | HTTP | Meaning |
 | --- | --- | --- |
 | `request_missing` | 404 | `requestId` is not a saved collaborator message in that discussion |
+| `search_timeout` | 422 | A `search_document` regular expression ran longer than 2 seconds and was stopped. Simplify the pattern or search plain text | `id`, `timeoutMs` |
 | `request_conflict` | 409 | The request was already delivered with a different payload or agent |
 | `request_finished` | 409 | The request already has a saved result |
 | `request_incomplete` | 409 | The request already changed the board without saving a result |

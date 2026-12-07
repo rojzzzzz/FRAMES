@@ -123,7 +123,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
 
 const success = (body: unknown): AgentReply => ({ status: 200, body });
 
-const statuses: Record<ToolError['code'], number> = { invalid_arguments: 400, not_found: 404, file_not_found: 404, stale_cursor: 409, too_large: 413 };
+const statuses: Record<ToolError['code'], number> = { invalid_arguments: 400, not_found: 404, file_not_found: 404, stale_cursor: 409, too_large: 413, search_timeout: 422 };
 const reply = <T>(result: ViewResult<T>): AgentReply => {
   if (typeof result === 'object' && result !== null && 'error' in result) {
     const { code, message, details } = result.error;
