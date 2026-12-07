@@ -36,6 +36,8 @@ it('lets a public participant save and catch up, without exposing host files or 
   const headers = { ...publicHeaders, Cookie: cookie };
   try {
     await server.agentsConnected();
+    const me = (await (await fetch(url + '/api/me', { headers })).json()).id;
+    expect((await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'join', commands: [{ type: 'rename', participantId: me, name: 'Ana' }] }) })).status).toBe(200);
     const response = await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'remote', commands: [{ type: 'create', object: object('remote-note') }] }) });
     expect(response.status).toBe(200);
     expect((await (await fetch(url + '/api/board', { headers })).json()).objects[0].id).toBe('remote-note');
@@ -104,5 +106,46 @@ it('treats a Share-link browser without a cookie as nobody, and refuses every wr
     }
     expect((await (await fetch(url + '/api/board', { headers })).json()).objects).toEqual([]);
     expect(await readdir(join(folder, '.frames')).then(names => names.includes('assets') ? readdir(join(folder, '.frames', 'assets')) : [])).toEqual([]);
+  } finally { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); }
+});
+
+it('lets a guest with a cookie write only after joining, and lets the join itself through', async () => {
+  const folder = await project();
+  await writeFile(join(folder, 'index.html'), '<html></html>');
+  const store = await ProjectStore.open(folder);
+  const server = createBoardServer(store, 'unjoined-test', folder, undefined, undefined, { publicOrigin: 'https://board.example.ts.net' });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const guestHeaders = { Host: 'board.example.ts.net', Origin: 'https://board.example.ts.net', 'X-Frames-Board': store.boardId };
+  try {
+    // The cookie is issued with the page, before anyone has chosen a name.
+    const visit = await fetch(url + '/', { headers: guestHeaders });
+    const headers = { ...guestHeaders, Cookie: visit.cookie! };
+    const me = (await (await fetch(url + '/api/me', { headers })).json()).id as string;
+    expect(Object.keys(store.read().participants)).not.toContain(me);
+    const json = { 'Content-Type': 'application/json' };
+    const writes: [string, string, Record<string, string>, string][] = [
+      ['POST', '/api/commands', json, JSON.stringify({ id: 'w', commands: [{ type: 'create', object: object('n') }] })],
+      ['POST', '/api/commands', json, JSON.stringify({ id: 'w2', commands: [{ type: 'rename', participantId: me, name: 'Ana' }, { type: 'create', object: object('n') }] })],
+      ['POST', '/api/assets', { 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'a.md' }, 'x'],
+      ['POST', '/api/cleared', json, '[]'],
+      ['POST', '/api/read-mentions', json, '[]'],
+      ['PUT', `/api/html-apps/card/1/${'a'.repeat(64)}`, {}, '{}'],
+    ];
+    for (const [method, path, extra, body] of writes) {
+      const response = await fetch(url + path, { method, headers: { ...headers, ...extra }, body });
+      expect([method, path, response.status]).toEqual([method, path, 403]);
+    }
+    expect(store.read().objects).toEqual([]);
+    expect(Object.keys(store.read().participants)).not.toContain(me);
+    // Joining is the one write an unjoined guest can make: an image for the icon, then the name.
+    const png = await fetch(url + '/api/assets', { method: 'POST', headers: { ...headers, 'Content-Type': 'image/png', 'X-Frames-Asset-Name': 'a.png' }, body: 'x' });
+    expect(png.status).toBe(201);
+    const join = await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, ...json }, body: JSON.stringify({ id: 'join', commands: [{ type: 'rename', participantId: me, name: 'Ana' }] }) });
+    expect(join.status).toBe(200);
+    expect(store.read().participants[me].name).toBe('Ana');
+    const saved = await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, ...json }, body: JSON.stringify({ id: 'after', commands: [{ type: 'create', object: object('n') }] }) });
+    expect(saved.status).toBe(200);
+    expect((await fetch(url + '/api/cleared', { method: 'POST', headers: { ...headers, ...json }, body: '[]' })).status).toBe(200);
   } finally { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); }
 });
