@@ -173,3 +173,31 @@ it('keeps an object in front of the section it sits in when it is sent back or a
     expect(editor.getSnapshot().board.order).toEqual(['below', 'section', 'inside', 'above']);
   } finally { editor.dispose(); }
 });
+it('keeps a guest out of the board until the host accepts their name, then lets them retry', async () => {
+  let authority = initial(), taken = true;
+  const editor = new Editor(authority, async request => {
+    if (taken) throw new BoardError('Someone on this board already has that name.');
+    authority = applyRequest({ ...authority, participants: { ...authority.participants, guest: { id: 'guest', name: 'Collaborator 1', kind: 'human' } } }, request, 'guest'); return clone(authority);
+  });
+  try {
+    await expect(editor.join('guest', 'Host', undefined)).rejects.toThrow('Someone on this board already has that name.');
+    expect(editor.getSnapshot().board.participants.guest).toBeUndefined();
+    expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '', conflict: false });
+    expect(editor.hasUnsaved()).toBe(false);
+    taken = false;
+    await editor.join('guest', 'Luis');
+    expect(editor.getSnapshot().board.participants.guest.name).toBe('Luis');
+    expect(authority.participants.guest.name).toBe('Luis');
+    expect(editor.getSnapshot().status).toBe('saved');
+  } finally { editor.dispose(); }
+});
+it('keeps a guest out when the connection fails during joining, and never saves the name later', async () => {
+  let attempts = 0;
+  const editor = new Editor(initial(), async () => { attempts++; throw new Error('Connection lost'); });
+  try {
+    await expect(editor.join('guest', 'Luis')).rejects.toThrow('Connection lost');
+    expect(editor.getSnapshot().board.participants.guest).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve, 700));
+    expect(attempts).toBe(1);
+  } finally { editor.dispose(); }
+});

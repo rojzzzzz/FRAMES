@@ -315,15 +315,29 @@ export class Editor {
   setIcon(participantId: string, icon: string) {
     this.changed({ ...this.state.board, participants: withIcon(this.state.board.participants, participantId, icon) });
   }
-  /** Puts `participantId` on the board as `name`, holding `icon` when one is free, and saves both together at once. */
-  join(participantId: string, name: string, selection?: string | NewAsset): Promise<void> {
+  /**
+   * Puts `participantId` on the board as `name`, holding `icon` when one is free, saving both together.
+   * The board shows them only once the host accepts; otherwise it rejects with the host's reason and nothing changes here.
+   */
+  async join(participantId: string, name: string, selection?: string | NewAsset): Promise<void> {
+    while (this.running) await this.running;
+    if (this.reversing || this.deciding) throw new BoardError('Another change is still saving.', 409);
     const image = typeof selection === 'object' ? selection : undefined;
     const icon = typeof selection === 'string' ? selection : image && `asset/${image.id}`;
-    const participants = withName(this.state.board.participants, participantId, name);
-    const board = this.state.board;
-    this.changed({ ...board, assets: image ? registered(board, [image]) : board.assets,
-      participants: icon ? withIcon(participants, participantId, icon) : participants });
-    return this.save();
+    const base = this.base, participants = withName(base.participants, participantId, name);
+    const candidate = { ...base, assets: image ? registered(base, [image]) : base.assets, participants: icon ? withIcon(participants, participantId, icon) : participants };
+    const request = { id: crypto.randomUUID(), commands: diff(base, candidate) };
+    const work = async () => {
+      const confirmed = await this.transport(request);
+      const draft = diff(base, this.state.board);
+      this.undoRevisions = []; this.redoRevisions = [];
+      this.base = clone(confirmed);
+      this.publish({ ...this.state, board: overlay(confirmed, draft), status: draft.length ? 'unsaved' : 'saved', error: '', conflict: false });
+    };
+    const joining = work();
+    this.running = joining.then(() => undefined, () => undefined);
+    this.running.finally(() => { this.running = undefined; this.publish({ ...this.state }); this.schedule(); });
+    await joining;
   }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */
   arrange(ids: string[], to: 'front' | 'back') {
