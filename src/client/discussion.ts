@@ -1,4 +1,5 @@
-import { namesOf, PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
+import { namesOf } from '../domain/participants';
+import { PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task';
 import { pendingReviews } from './agent-conflicts';
 

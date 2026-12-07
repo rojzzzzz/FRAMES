@@ -52,7 +52,7 @@ Each run adds a Delivery diagram and a Markdown card to that board. The client u
 
 Request bodies are limited to 2 MB.
 
-The name in `X-Frames-Agent` is the agent's participant on the board: 1 to 40 characters, no `@` or line breaks. A name always maps to the same participant, ignoring letter case. When a person on the board already uses the name, the agent appears as `Name (agent)`.
+The name in `X-Frames-Agent` is the agent's participant on the board: 1 to 40 characters, no `@` or line breaks. A name always maps to the same participant, ignoring letter case and Unicode form. When someone on the board already uses the name, the agent appears as `Name (agent)`, or `Name (agent 2)` and so on if that is taken too.
 
 ## IDs and revisions
 

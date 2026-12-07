@@ -1,3 +1,4 @@
+import { nameKey } from '../domain/participants.ts';
 import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
@@ -30,12 +31,11 @@ export interface AgentAdapter {
 
 /** One adapter that serves each named agent with its own adapter, so collaborators can mention any of them. */
 export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdapter {
-  const key = (name: string) => name.normalize('NFC').toLocaleLowerCase();
-  const byName = new Map(Object.entries(adapters).map(([name, adapter]) => [key(name), adapter]));
+  const byName = new Map(Object.entries(adapters).map(([name, adapter]) => [nameKey(name), adapter]));
   return {
     agents: Object.keys(adapters),
     async open(binding) {
-      const adapter = byName.get(key(binding.name));
+      const adapter = byName.get(nameKey(binding.name));
       if (!adapter) throw new Error(`No agent named ${binding.name} is connected.`);
       return adapter.open(binding);
     },
