@@ -2,6 +2,7 @@ import { runCodexTurn } from './codex-app-server.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
 import type { FramesMcpCommand } from './mention-prompt.ts';
+import type { RunSettings } from './agent-settings.ts';
 
 const fixtureName = 'frames-codex-smoke.md';
 const fixtureContent = '# FRAMES Codex smoke';
@@ -11,8 +12,11 @@ const fixture = {
   writePrompt: `The FRAMES host verified that ${fixtureName} is absent. For this explicit smoke test, call the native apply_patch tool directly using an Add File patch for ${fixtureName} with the single line "${fixtureContent}". Use the current project. Do not run a separate filesystem check or use a shell. If the patch is denied, stop. Report the result briefly.`,
 };
 
-/** Runs Codex through its App Server in the project. `mcpCommand` starts `frames mcp` for mention tasks. */
-export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand): AgentAdapter {
+/**
+ * Runs Codex through its App Server in the project. `mcpCommand` starts `frames mcp` for mention tasks,
+ * and `settings` gives the host's current choices for each turn.
+ */
+export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({})): AgentAdapter {
   return {
     async open({ name }) {
       let threadId: string | undefined;
@@ -21,7 +25,9 @@ export function codexAgent(project: string, executable?: string, prefix: string[
         async turn(prompt, boardTools, timeoutMs) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
-          const config = boardTools && { project_doc_max_bytes: 0, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } };
+          const { model } = settings();
+          const tools = boardTools && { project_doc_max_bytes: 0, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } };
+          const config = tools || model ? { ...tools, ...(model ? { model } : {}) } : undefined;
           const result = await runCodexTurn({ executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs });
           if (!('threadId' in result)) {
             if (result.status === 'failed' && result.code === 'session_unavailable') threadId = undefined;

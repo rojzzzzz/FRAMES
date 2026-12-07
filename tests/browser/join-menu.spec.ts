@@ -5,6 +5,12 @@ import { cleanup, project, startHost } from '../helpers';
 import { node, saved } from './canvas';
 
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Join board' });
+/** Joins through the menu. The host goes through the Agents step and leaves it as it is. */
+async function enter(page: Page) {
+  const next = menu(page).getByRole('button', { name: 'Next' });
+  if (await next.count()) await next.click();
+  await menu(page).getByRole('button', { name: 'Join board' }).click();
+}
 
 test('a new guest joins through the menu with a free name and a chosen icon, and comes back straight in', async ({ browser }) => {
   const folder = await project('Join menu ');
@@ -19,7 +25,7 @@ test('a new guest joins through the menu with a free name and a chosen icon, and
     const ana = await first.newPage();
     await ana.goto(host.url);
     await menu(ana).getByRole('textbox', { name: 'Your name' }).fill('Ana');
-    await menu(ana).getByRole('button', { name: 'Join board' }).click();
+    await enter(ana);
     await expect(menu(ana)).toBeHidden();
     await saved(ana);
     const anaIcon = await ana.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; return (await (await fetch('/api/board')).json()).participants[me].icon as string; });
@@ -69,7 +75,7 @@ test('a guest who clears cookies on a shared host meets the join menu again and 
     const identity = () => page.evaluate(async () => (await (await fetch('/api/me')).json()).id as string);
     await page.goto(host.publicUrl!);
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Luis');
-    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await enter(page);
     await expect(menu(page)).toBeHidden();
     await saved(page);
     const before = await identity();
@@ -82,7 +88,7 @@ test('a guest who clears cookies on a shared host meets the join menu again and 
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('luis');
     await expect(menu(page).getByText('Someone on this board already has that name.')).toBeVisible();
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Luis B');
-    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await enter(page);
     await expect(menu(page)).toBeHidden();
     await saved(page);
     expect(await identity()).not.toBe(before);
@@ -104,7 +110,7 @@ test('a newcomer whose icon someone else takes first still joins, with a free on
     await luis.route(polls, route => route.fulfill({ status: 204 }));
     for (const [page, name] of [[ana, 'Ana'], [luis, 'Luis']] as const) {
       await menu(page).getByRole('textbox', { name: 'Your name' }).fill(name);
-      await menu(page).getByRole('button', { name: 'Join board' }).click();
+      await enter(page);
       await expect(menu(page)).toBeHidden();
       await saved(page);
     }
@@ -136,7 +142,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
     await (await chooseImage()).setFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: png });
     await expect(menu(page).getByRole('alert')).toBeHidden();
     await expect(menu(page).getByRole('button', { name: 'Change icon' }).locator('.participant-icon')).toHaveCSS('background-size', /^cover/);
-    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await enter(page);
     await expect(menu(page)).toBeHidden();
     await saved(page);
 
@@ -147,7 +153,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
       await other.goto(host.url);
       if (joinBoard) {
         await menu(other).getByRole('textbox', { name: 'Your name' }).fill('Luis');
-        await menu(other).getByRole('button', { name: 'Join board' }).click();
+        await enter(other);
       }
       await node(other, id).click({ button: 'right' });
       const icon = other.locator('.object-attribution .participant-icon');
@@ -207,9 +213,9 @@ test('the join menu stays open with the host reason when another guest takes the
     const held = new Promise<void>(resolve => { release = resolve; });
     await luis.route('**/api/commands', async route => { await held; await route.continue(); });
     await menu(luis).getByRole('textbox', { name: 'Your name' }).fill('Sam');
-    await menu(luis).getByRole('button', { name: 'Join board' }).click();
+    await enter(luis);
     await menu(ana).getByRole('textbox', { name: 'Your name' }).fill('sam');
-    await menu(ana).getByRole('button', { name: 'Join board' }).click();
+    await enter(ana);
     await expect(menu(ana)).toBeHidden();
     await saved(ana);
     release();
@@ -219,7 +225,7 @@ test('the join menu stays open with the host reason when another guest takes the
     const me = await luis.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; return (await (await fetch('/api/board')).json()).participants[me]?.name as string | undefined; });
     expect(me).not.toBe('Sam');
     await menu(luis).getByRole('textbox', { name: 'Your name' }).fill('Luis');
-    await menu(luis).getByRole('button', { name: 'Join board' }).click();
+    await enter(luis);
     await expect(menu(luis)).toBeHidden();
     await expect(luis.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
   } finally { await early.close(); await late.close(); await host.stop(); await cleanup(folder); }
@@ -238,11 +244,11 @@ test('the join menu stays open when the save is rejected, and joining works on r
       else await route.continue();
     });
     await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Luis');
-    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await enter(page);
     await expect(menu(page).getByText('The host is not accepting guests.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toHaveCount(0);
     reject = false;
-    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await enter(page);
     await expect(menu(page)).toBeHidden();
     await expect(page.getByRole('button', { name: 'Luis: edit name and icon' })).toBeVisible();
   } finally { await context.close(); await host.stop(); await cleanup(folder); }

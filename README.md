@@ -50,7 +50,7 @@ FRAMES chooses an unused Funnel port (443, 8443, then 10000) and leaves other se
 
 The link grants access to the board and attached files, with no project directory browser. Only share boards whose content may be public.
 
-With `--claude-code` or `--codex`, a guest with the link can also start agent runs on your PC:
+With an agent enabled, a guest with the link can also start agent runs on your PC:
 
 - **A guest can** mention an enabled agent in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools and whatever its own settings already allow without asking. That can include reading your project files, which it may quote or attach where guests see them, and, if your settings allow it, editing files or running commands.
 - **A guest cannot** call the agent tools or connect `frames mcp` through the link, start an agent you did not enable, or approve a permission request. A step that needs approval fails.
@@ -78,7 +78,7 @@ Starting after a stop reads the same project file and preserves content, object 
 
 The board listens on localhost and is shared through Tailscale Funnel while FRAMES runs. Anyone with its public link can participate, including [mentioning enabled agents](#share-the-board). Calling the agent tools directly works only on the local address. The project folder determines board storage. With the board open, start `frames mcp` from that folder to connect an MCP client under its existing runtime permissions. See the [agent tool reference](docs/agent-tools.md) for configuration.
 
-Run `frames --claude-code`, `frames --codex`, or both, in a trusted project. Collaborators then type `@Claude Code` or `@Codex` in a discussion, and the agent answers there and puts its work on the board, using the host's existing login. See [mentioning agents](docs/agent-tools.md#mentioning-agents) and the Windows setup for [Claude Code](docs/agent-tools.md#claude-code-on-windows) and [Codex](docs/agent-tools.md#codex-on-windows).
+In a trusted project, run `frames` and turn agents on in the **Agents** step of your join menu, where you also choose their names and models. Reopen it any time from your icon in the top bar; changes apply without a restart. Collaborators then type `@Claude Code` or `@Codex` (or the names you chose) in a discussion, and the agent answers there and puts its work on the board, using the host's existing login. See [mentioning agents](docs/agent-tools.md#mentioning-agents) and the Windows setup for [Claude Code](docs/agent-tools.md#claude-code-on-windows) and [Codex](docs/agent-tools.md#codex-on-windows).
 
 ## Storage and decisions
 

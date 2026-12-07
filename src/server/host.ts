@@ -8,8 +8,9 @@ import { clientDirectory, createBoardServer } from './http.ts';
 import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
 import { codexAgent } from './codex.ts';
-import { claudeCodeAgent } from './claude-code.ts';
-import { connectAgents, type AgentAdapter } from './agent-sessions.ts';
+import { codexModels } from './codex-app-server.ts';
+import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
+import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
 
 export async function openBrowser(url: string): Promise<void> {
@@ -41,10 +42,18 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     const sharing: { publicOrigin?: string } = {};
     // Each enabled agent reaches the board through `frames mcp`, started by the agent for its own runs.
     const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project] };
-    const agents: Record<string, AgentAdapter> = {};
-    if (options.claudeCode) agents['Claude Code'] = claudeCodeAgent(store.project, undefined, [], boardTools);
-    if (options.codex) agents.Codex = codexAgent(store.project, undefined, [], boardTools);
-    const adapter = Object.keys(agents).length ? connectAgents(agents) : undefined;
+    // Codex lists its models itself; ask once it answers, and again while it does not.
+    let codexList: Promise<ModelChoice[]> | undefined;
+    const listCodexModels = () => {
+      const listed = codexList ??= codexModels({ cwd: store.project });
+      void listed.then(models => { if (!models.length && codexList === listed) codexList = undefined; });
+      return listed;
+    };
+    // The host enables agents in the browser; the startup flags enable theirs too.
+    const adapter = await openAgentSettings(store.project, {
+      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings) },
+      codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings) },
+    }, [...options.claudeCode ? ['claude-code'] : [], ...options.codex ? ['codex'] : []]);
     const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     await server.agentsConnected();

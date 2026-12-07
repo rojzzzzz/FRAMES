@@ -42,6 +42,8 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     await avatar(first).click();
     const field = card(first).getByRole('textbox', { name: 'Your name' });
     await field.fill('Ana Ruiz'); await field.press('Enter');
+    // The host passes the Agents step unchanged.
+    await card(first).getByRole('button', { name: 'Save' }).click();
     await expect(avatar(first)).toHaveAccessibleName('Ana Ruiz: edit name and icon');
     await saved(first);
 

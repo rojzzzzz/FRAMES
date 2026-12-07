@@ -656,7 +656,8 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
   animation: join-rise 420ms cubic-bezier(.16, 1, .3, 1) both; }
 .join-menu::backdrop { background: color-mix(in srgb, var(--canvas) 72%, transparent); }
 @keyframes join-rise { from { opacity: 0; translate: 0 12px; } }
-.join-logo { display: flex; align-items: center; gap: 12px; padding: 32px 48px 0; }
+.join-header { display: flex; align-items: center; gap: 16px; padding: 32px 48px 0; }
+.join-logo { display: flex; align-items: center; gap: 12px; }
 .join-logo img { width: 40px; height: 40px; }
 .join-logo span { font: 400 30px/1 "Archivo Black", "Segoe UI", sans-serif; letter-spacing: .01em; }
 .join-body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "avatar fields" "upload ."; gap: 24px 48px; align-items: center; padding: 40px 48px 24px; }
@@ -698,8 +699,39 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .join-pick[aria-pressed="true"] { border-color: var(--ink); }
 .join-pick:disabled { cursor: not-allowed; border: 1.5px dashed var(--line); }
 .join-pick:disabled img { opacity: .3; filter: grayscale(1); }
+/* The host's second step: one tile per agent collaborators can mention. */
+.join-steps { display: inline-flex; gap: 6px; margin-left: auto; }
+.join-steps i { width: 28px; height: 6px; border-radius: 3px; background: var(--line); transition: background 200ms cubic-bezier(.16, 1, .3, 1); }
+.join-steps i[data-on="true"] { background: var(--ink); }
+.join-agents { display: grid; gap: 20px; padding: 32px 48px 40px; animation: join-step 320ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes join-step { from { opacity: 0; translate: 24px 0; } }
+.join-agents h2 { margin: 0; font: 400 18px/24px "Archivo Black", "Segoe UI", sans-serif; letter-spacing: .01em; }
+.join-agents .join-actions { justify-content: space-between; margin-top: 0; }
+.join-agents .join-actions .join-submit { flex: 0 1 220px; }
+.join-agents .join-cancel { border: 1px solid var(--boundary); }
+.agent-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.agent-tile { display: grid; align-content: start; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-section); transition: border-color 160ms ease-out; }
+.agent-tile[data-enabled="true"] { border-color: var(--ink); }
+.agent-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.agent-top .participant-icon { --icon-size: 56px; border-width: 2px; }
+.agent-handle { display: flex; align-items: center; min-width: 0; height: 40px; background: var(--surface); border: 1px solid var(--boundary); border-radius: var(--radius-control); transition: border-color var(--feedback); }
+.agent-handle:hover { border-color: var(--ink); }
+.agent-handle:focus-within { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 0; }
+.agent-handle span { padding-left: 12px; color: var(--muted); font-weight: 600; }
+.agent-handle input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 1px; font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; outline: none; }
+.agent-option { display: grid; justify-items: start; gap: 6px; transition: opacity 160ms ease-out; }
+.agent-option > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.agent-option select { width: 220px; max-width: 100%; height: 40px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--boundary); border-radius: var(--radius-control); cursor: pointer; }
+.agent-option select:hover:not(:disabled) { border-color: var(--ink); }
+.agent-option select:focus-visible { outline-offset: 0; border-color: var(--focus); }
+/* A disabled agent keeps its place, but its settings rest. */
+.agent-tile[data-enabled="false"] .agent-option { opacity: .38; }
+.agent-option select:disabled { cursor: not-allowed; }
 @media (max-width: 640px) {
-  .join-logo { padding: 24px 20px 0; }
+  .join-header { padding: 24px 20px 0; }
+  .join-agents { padding: 24px 20px 28px; }
+  .agent-tiles { grid-template-columns: minmax(0, 1fr); }
+  .join-agents .join-actions .join-submit { flex: 1; }
   .join-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "avatar" "upload" "fields"; justify-items: center; padding: 28px 20px 32px; }
   .join-avatar .participant-icon.large { --icon-size: 152px; }
   .join-fields { width: 100%; }
@@ -707,7 +739,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
   .join-picks { grid-template-columns: repeat(auto-fill, 56px); }
   .join-pick { width: 56px; height: 56px; }
 }
-@media (prefers-reduced-motion: reduce) { .join-menu { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .join-menu, .join-agents { animation: none; } }
 /* The shortcuts list: a card over the dimmed board, one column of groups on a phone and two side by side where they fit. */
 .shortcuts { width: min(720px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-toolbar); box-shadow: var(--shadow-float); overflow: auto; overscroll-behavior: contain; }

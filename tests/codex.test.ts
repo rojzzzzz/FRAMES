@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { codexAgent } from '../src/server/codex';
+import { codexModels } from '../src/server/codex-app-server';
 import { cleanup, project } from './helpers';
 
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
@@ -41,5 +42,29 @@ test('a Codex approval request stops the smoke test, which runs without board to
     expect(await session.run({ scenario: 'write' }, context)).toEqual({
       status: 'failed', code: 'permission_required', explanation: 'Codex requested approval. The agent task stopped.',
     });
+  } finally { await cleanup(folder); }
+});
+
+test('lists the models the installed Codex offers, leaving out hidden ones, and none when Codex is missing', async () => {
+  const folder = await project();
+  try {
+    const mock = join(folder, 'app-server.mjs');
+    await writeFile(mock, `
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'model/list') send({ id, result: { data: [
+          { id: 'gpt-6.2-sol', model: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol', hidden: false },
+          { id: 'gpt-reserve', model: 'gpt-reserve', displayName: 'GPT-Reserve', hidden: true },
+          { id: 'gpt-6-luna', model: 'gpt-6-luna', displayName: 'GPT-6-Luna', hidden: false },
+        ], nextCursor: null } });
+      }
+    `);
+    expect(await codexModels({ executable: process.execPath, prefix: [mock], cwd: folder })).toEqual([
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
+    ]);
+    expect(await codexModels({ executable: join(folder, 'missing-codex.exe'), cwd: folder })).toEqual([]);
   } finally { await cleanup(folder); }
 });

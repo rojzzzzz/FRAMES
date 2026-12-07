@@ -135,6 +135,20 @@ it('keeps one owner-only, git-ignored agent secret across restarts', async () =>
   }
 });
 
+it('offers Claude Code and Codex to the host of a plain launch, enabling only those named by a startup flag', async () => {
+  const folder = await project('Agent settings ');
+  folders.push(folder);
+  const first = await launch(folder, { noOpen: true, codex: true });
+  const listed = async (url: string) => (await (await fetch(url + 'api/agent-settings')).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
+  expect(await listed(first.url)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
+  await first.stop();
+
+  const plain = await launch(folder, { noOpen: true });
+  hosts.push(plain);
+  expect(await listed(plain.url)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
+  expect((await readFile(join(folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toContain('agents.json');
+});
+
 it('lists the tools an agent can call', async () => {
   const board = await openBoard();
 

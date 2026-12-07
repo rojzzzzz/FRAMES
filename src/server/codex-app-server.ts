@@ -108,6 +108,57 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
   });
 }
 
+/** The models the installed Codex offers, as its App Server lists them, or none when Codex cannot answer in time. */
+export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15_000 }: {
+  executable?: string; prefix?: string[]; cwd: string; timeoutMs?: number;
+}): Promise<{ id: string; label: string }[]> {
+  const command = executable ?? await findCodex();
+  if (!command) return [];
+  return new Promise(resolve => {
+    const child = spawn(command, [...prefix, 'app-server', '--listen', 'stdio://'], { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const models: { id: string; label: string }[] = [];
+    let buffer = '', done = false;
+    const finish = (listed: { id: string; label: string }[]) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      child.kill();
+      resolve(listed);
+    };
+    const timeout = setTimeout(() => finish([]), timeoutMs);
+    child.once('error', () => finish([]));
+    child.once('close', () => finish([]));
+    child.stdin.on('error', () => finish([]));
+    const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
+    const list = (cursor?: string) => send({ id: rpc.thread, method: 'model/list', params: cursor ? { cursor } : {} });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      buffer += chunk;
+      let newline: number;
+      while (!done && (newline = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        let message: unknown;
+        try { message = JSON.parse(line); } catch { continue; }
+        if (!record(message)) continue;
+        if (message.id === rpc.initialize) { send({ method: 'initialized' }); list(); }
+        if (message.id !== rpc.thread) continue;
+        const result = record(message.result) ? message.result : undefined;
+        if (!result || !Array.isArray(result.data)) return finish([]);
+        for (const model of result.data) {
+          if (record(model) && model.hidden !== true && typeof model.model === 'string') {
+            models.push({ id: model.model, label: typeof model.displayName === 'string' ? model.displayName : model.model });
+          }
+        }
+        if (typeof result.nextCursor === 'string' && models.length < 100) list(result.nextCursor);
+        else finish(models);
+      }
+      if (buffer.length > 1024 * 1024) finish([]);
+    });
+    send({ id: rpc.initialize, method: 'initialize', params: { clientInfo: { name: 'frames', title: 'FRAMES', version: '0.1.0' } } });
+  });
+}
+
 async function findCodex() {
   const windows = process.platform === 'win32';
   const target = process.arch === 'x64' ? 'x86_64-pc-windows-msvc' : process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : undefined;

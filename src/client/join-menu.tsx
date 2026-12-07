@@ -5,6 +5,7 @@ import { ICON_PACKS, PARTICIPANT_IMAGE_TYPES, freeIcon, holderOf, iconAssetProbl
 import { fileType, rememberPreview, uploadAsset } from './board-assets';
 import { Icon } from './icon';
 import { ParticipantIcon, iconUrl } from './participant-icon';
+import { AgentTiles, agentsProblem, saveAgentSettings, useAgentSettings } from './agent-settings';
 
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
 const iconLabel = (icon: string) => { const name = icon.split('/')[1]; return name[0].toUpperCase() + name.slice(1); };
@@ -12,8 +13,9 @@ const iconLabel = (icon: string) => { const name = icon.split('/')[1]; return na
 /**
  * What a browser new to the board sees first: it enters once it picks a name nobody uses, with a free pack icon or an uploaded image.
  * Given `onCancel`, the same card edits a participant already on the board, starting from their name and icon.
+ * The host continues to a second step, the agents collaborators can mention.
  */
-export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: string; onJoin: (name: string, icon?: string | NewAsset) => Promise<void>; onCancel?: () => void }) {
+export function JoinMenu({ board, me, host = false, onJoin, onCancel }: { board: Board; me: string; host?: boolean; onJoin: (name: string, icon?: string | NewAsset) => Promise<void>; onCancel?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), current = onCancel ? board.participants[me] : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>(), [preview, setPreview] = useState<string>();
@@ -24,6 +26,9 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+  const [agents, setAgents] = useAgentSettings(host), [step, setStep] = useState<1 | 2>(1), [agentError, setAgentError] = useState('');
+  // Agent settings the host cannot read leave the one-step card, rather than a step that cannot save.
+  const steps = host && agents !== null, agentProblem = agents ? agentsProblem(agents) : undefined;
   const [name, setName] = useState(current?.name ?? ''), [chosen, choose] = useState<string | undefined>(), [open, setOpen] = useState(false);
   // The first free icon (or their own) until they pick one; a pick someone else takes meanwhile falls back to it.
   const icon = chosen && !holderOf(board.participants, chosen, me) ? chosen : current ? current.icon : freeIcon(board.participants);
@@ -31,6 +36,12 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
   const trimmed = name.trim(), problem = trimmed ? nameProblem(board, me, trimmed) : undefined;
   // Opening the dialog focuses its first control, so the name field takes focus after it opens.
   useEffect(() => { dialog.current?.showModal(); dialog.current?.querySelector<HTMLInputElement>('.join-name')?.focus(); }, []);
+  const go = (next: 1 | 2) => {
+    setStep(next);
+    setAgentError('');
+    // Each step opens on its first field once it is shown.
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLInputElement>(next === 1 ? '.join-name' : '.agent-handle input')?.focus());
+  };
   async function pickImage(image: File) {
     const problem = iconAssetProblem({ mediaType: fileType(image), size: image.size });
     setImageError(problem ?? '');
@@ -52,6 +63,8 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
 
   async function submit() {
     if (!trimmed || problem || busy) return;
+    if (steps && step === 1) { go(2); return; }
+    if (steps && (!agents || agentProblem)) return;
     setBusy(true);
     setImageError('');
     setRefused('');
@@ -67,6 +80,12 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
           return;
         }
       }
+      if (steps && agents) {
+        try { setAgents(await saveAgentSettings(board.id, agents)); } catch (error) {
+          setAgentError(error instanceof Error ? error.message : 'Could not save the agents. Try again.');
+          return;
+        }
+      }
       try { await onJoin(trimmed, selection); } catch (error) { setRefused(error instanceof Error && error.message ? error.message : 'Could not join. Try again.'); }
     } finally {
       setBusy(false);
@@ -75,7 +94,19 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
 
   return <dialog ref={dialog} className="join-menu" aria-label={onCancel ? 'Edit name and icon' : 'Join board'} onCancel={e => { e.preventDefault(); if (!busy) onCancel?.(); }}>
     <form className="join-card" autoComplete="off" onSubmit={e => { e.preventDefault(); void submit(); }}>
-      {!onCancel && <header className="join-logo"><img src={brandMark} width="40" height="40" alt=""/><span>FRAMES</span></header>}
+      {(!onCancel || steps) && <header className="join-header">
+        {!onCancel && <span className="join-logo"><img src={brandMark} width="40" height="40" alt=""/><span>FRAMES</span></span>}
+        {steps && <span className="join-steps" role="img" aria-label={`Step ${step} of 2`}><i data-on={step === 1}/><i data-on={step === 2}/></span>}
+      </header>}
+      {step === 2 ? <section className="join-agents" aria-labelledby="join-agents-title" aria-busy={!agents}>
+        <h2 id="join-agents-title">Agents</h2>
+        <AgentTiles board={board} agents={agents ?? []} busy={busy} onChange={next => { setAgents(next); setAgentError(''); }}/>
+        <p className="join-problem" aria-live="polite">{agentProblem ?? agentError}</p>
+        <div className="join-actions">
+          <button type="button" className="join-cancel" disabled={busy} onClick={() => go(1)}>Back</button>
+          <button type="submit" className="join-submit" disabled={!agents || !!agentProblem || busy}>{onCancel ? 'Save' : 'Join board'}</button>
+        </div>
+      </section> : <>
       <div className="join-body">
         <button type="button" className="join-avatar" aria-label="Change icon" aria-expanded={open} aria-controls="join-icons" onClick={() => setOpen(!open)}>
           <ParticipantIcon actor={{ id: me, name: trimmed, kind: 'human', ...(icon ? { icon } : {}) }} size="large" preview={preview}/>
@@ -93,8 +124,8 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
           <p id="join-problem" className="join-problem" aria-live="polite">{problem ?? refused}</p>
           {imageError && <p className="join-problem" role="alert">{imageError}</p>}
           {onCancel ? <div className="join-actions"><button type="button" className="join-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
-            <button type="submit" className="join-submit" disabled={!trimmed || !!problem || busy}>Save</button></div>
-            : <button type="submit" className="join-submit" disabled={!trimmed || !!problem || busy}>Join board</button>}
+            <button type="submit" className="join-submit" disabled={!trimmed || !!problem || busy}>{steps ? 'Next' : 'Save'}</button></div>
+            : <button type="submit" className="join-submit" disabled={!trimmed || !!problem || busy}>{steps ? 'Next' : 'Join board'}</button>}
         </div>
       </div>
       <div id="join-icons" className="join-drawer" data-open={open} inert={!open}><div><div className="join-drawer-inner">
@@ -118,6 +149,7 @@ export function JoinMenu({ board, me, onJoin, onCancel }: { board: Board; me: st
           })}
         </div>
       </div></div></div>
+      </>}
     </form>
   </dialog>;
 }

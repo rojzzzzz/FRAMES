@@ -111,8 +111,18 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (request.method !== 'GET' && (request.headers.origin !== origin || request.headers['x-frames-board'] !== store.boardId)) {
           return reply(403, { error: 'Changes must come from this board.' });
         }
-        if (request.method !== 'GET') return reply(405,{ error: 'Agent settings cannot be changed yet.' });
-        return reply(200, { agents: (adapter?.agents ?? []).map(name => ({ name })) });
+        const settings = adapter?.settings;
+        if (request.method === 'GET') return reply(200, settings ? await settings.read() : { agents: (adapter?.agents ?? []).map(name => ({ name })) });
+        if (request.method !== 'PUT' || !settings) return reply(405, { error: 'Agent settings cannot be changed here.' });
+        const body = await readRequestBody(request, 64_000);
+        if (!body) return reply(413, { error: 'Send fewer agent settings.' });
+        let input: unknown;
+        try { input = JSON.parse(body.toString('utf8')); } catch { input = undefined; }
+        const saved = await settings.update(input);
+        if ('problem' in saved) return reply(400, { error: saved.problem });
+        // An agent enabled or renamed just now joins the board, so collaborators can mention it.
+        await tasks?.connect();
+        return reply(200, saved);
       }
       // One rule for guests: a Share-link browser without its cookie has no identity, so it can read but never write.
       if (remote && !participantId && request.method !== 'GET' && request.method !== 'HEAD') {
