@@ -180,7 +180,10 @@ function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: stri
     // Editable fields keep the browser's own copy and paste.
     const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
     const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
+    // Until the guest has joined, the Join board menu owns the keyboard and the clipboard: no shortcut or paste may reach the board.
+    const joining = !myself;
     const copy = (e: ClipboardEvent) => {
+      if (joining) return;
       // Text highlighted on the page keeps the browser's copy.
       if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
       const clip = copyObjects(board, live); e.preventDefault(); pastes.current = 0; lastClip.current = clip;
@@ -188,13 +191,14 @@ function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: stri
       e.clipboardData.setData('text/plain', clip.objects.map(o => o.content.text).filter(Boolean).join('\n'));
     };
     const paste = (e: ClipboardEvent) => {
-      if (typing(e.target)) return;
+      if (joining || typing(e.target)) return;
       const clip = readClip(e.clipboardData?.getData(CLIP_TYPE) ?? '');
       if (clip) { e.preventDefault(); place(clip, ++pastes.current); return; }
       const files = [...e.clipboardData?.files ?? []].filter(isBoardFile);
       if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
     };
     const removeSelection = (e: KeyboardEvent) => {
+      if (joining) return;
       // A key pressed while in a dialog or reading a discussion is not about the board's selection.
       if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog, .discussion-panel') || boardPointers.current.size) return;
       if (!live.length && !edge) return;
@@ -204,6 +208,7 @@ function App({ editor, me, savedCleared, savedRead }: { editor: Editor; me: stri
       else if (edge) { editor.disconnect(edge); selectEdge(null); }
     };
     const keys = (e: KeyboardEvent) => {
+      if (joining) return;
       if (pressed(SHORTCUTS.save, e)) {
         e.preventDefault();
         const { status, connected, conflict } = editor.getSnapshot();
