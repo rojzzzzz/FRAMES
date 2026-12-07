@@ -351,8 +351,9 @@ out of Git so that cloning a project never turns agents on:
 }
 ```
 
-`--claude-code` and `--codex` still work: each turns its agent on and saves
-that choice.
+`--claude-code` and `--codex` are deprecated. They still turn their agent on
+and save that choice, but print a warning and will be removed in the next
+version. Turn agents on in the Agents step instead.
 
 ### Mentioning agents
 
@@ -448,7 +449,7 @@ After `npm ci`, run `npm run build`, then
 Install the native Claude Code executable on the host PATH and verify the
 existing login with `claude auth status`. Run `frames --local` from the
 trusted project folder and turn Claude Code on in the host's
-[Agents step](#choosing-agents), or start with `--claude-code`. The integration uses Claude Code's
+[Agents step](#choosing-agents). The integration uses Claude Code's
 [programmatic CLI](https://code.claude.com/docs/en/headless) and requires a
 version with `--permission-prompts none` (verified with 2.1.334).
 
@@ -516,7 +517,7 @@ a denied write. The deterministic tests run with
 Install Codex on the host PATH and verify the existing login with
 `codex login status`. The native executable and the Windows npm installation
 are supported. From a trusted project, run `frames --local` and turn Codex on
-in the host's [Agents step](#choosing-agents), or start with `--codex`.
+in the host's [Agents step](#choosing-agents).
 
 Use the same PowerShell request above with `X-Frames-Agent` set to `Codex`
 and a separate saved discussion message for each scenario.
