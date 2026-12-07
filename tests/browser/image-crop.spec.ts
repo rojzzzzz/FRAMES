@@ -66,5 +66,5 @@ test('crop handles commit, cancel, undo and restore the original image across br
     await other.keyboard.press('Enter'); await saved(other);
     await expect.poll(async () => ((await board(page, host.url)).objects[0].content.crop as { height: number }).height).toBeLessThan(1);
     await expect(image.locator('.cropped-image')).toHaveAttribute('data-crop', await node(other, id).locator('.cropped-image').getAttribute('data-crop') ?? '');
-  } finally { await other.close(); await host.stop(); await cleanup(folder); }
+  } finally { await other.unrouteAll({ behavior: 'ignoreErrors' }); await other.close(); await host.stop(); await cleanup(folder); }
 });
