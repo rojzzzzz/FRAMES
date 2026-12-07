@@ -85,7 +85,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     target?.scrollIntoView({ block: 'nearest' });
     target?.focus({ preventScroll: true });
   }
-  const quote = (message: Message) => <ReplyQuote message={message} who={who} onJump={jumpTo}/>;
+  const quote = (message: Message) => <ReplyQuote message={message} who={who} actor={board.participants[message.authorId === PENDING_AUTHOR ? me : message.authorId]} onJump={jumpTo}/>;
   const controls = (message: Message) => <MessageActions
     onReply={() => selectReply(message.id)} onReact={emoji => onReact(message.id, emoji, !hasReaction(message, emoji, me))}/>;
   const reactions = (message: Message) => <MessageReactions message={message} me={me} who={who}
@@ -148,8 +148,8 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
       </>}
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
     </header>
-    {!removal && archived && <p className="discussion-archived">Archived by {who(archived.by)} · <time dateTime={archived.at}>{when(archived.at)}</time></p>}
-    {removal && <p className="discussion-removed">{removal.by ? <>Removed by {who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
+    {!removal && archived && <p className="discussion-archived">Archived by <ParticipantIcon actor={board.participants[archived.by]}/>{who(archived.by)} · <time dateTime={archived.at}>{when(archived.at)}</time></p>}
+    {removal && <p className="discussion-removed">{removal.by ? <>Removed by <ParticipantIcon actor={board.participants[removal.by]}/>{who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
       {roots.map(renderMessage)}
@@ -184,9 +184,9 @@ function Confirm({ question, action, onConfirm, onClose }: { question: string; a
   </dialog>;
 }
 
-function ReplyQuote({ message, who, onJump }: { message: Message; who: (id: string) => string; onJump: (id: string) => void }) {
+function ReplyQuote({ message, who, actor, onJump }: { message: Message; who: (id: string) => string; actor: Actor | undefined; onJump: (id: string) => void }) {
   return <button type="button" className="message-quote" onClick={() => onJump(message.id)}>
-    <strong>{who(message.authorId)}</strong>
+    <strong><ParticipantIcon actor={actor}/>{who(message.authorId)}</strong>
     <span>{message.text}</span>
   </button>;
 }
@@ -286,7 +286,7 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
   return <form className="discussion-composer" onSubmit={e => { e.preventDefault(); send(); }}>
     {reply && <div className="composer-reply">{reply}</div>}
     {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
-      {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}>{actor.name}</li>)}
+      {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}><ParticipantIcon actor={actor}/>{actor.name}</li>)}
     </ul>}
     <textarea ref={field} aria-label="Message" rows={2} maxLength={10_000} value={value}
       role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
