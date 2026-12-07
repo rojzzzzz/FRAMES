@@ -1,0 +1,53 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { AGENT_TOOLS } from '../src/server/agent';
+import { guidesSource, listGuides, readGuide } from '../src/server/guides';
+import { repository } from './helpers';
+
+const toolNames = new Set(AGENT_TOOLS.map(tool => tool.name));
+
+/** Every error code the server can answer with, found in its source, so a guide cannot name one that does not exist. */
+async function serverErrorCodes() {
+  const folder = join(repository, 'src', 'server');
+  const codes = new Set<string>();
+  for (const file of await readdir(folder)) {
+    if (!file.endsWith('.ts')) continue;
+    for (const match of (await readFile(join(folder, file), 'utf8')).matchAll(/'([a-z]+(?:_[a-z]+)+)'/g)) codes.add(match[1]);
+  }
+  return codes;
+}
+
+test('every guide has valid frontmatter and a short description that says when to open it', async () => {
+  const guides = await listGuides();
+  expect(guides.length).toBeGreaterThan(0);
+  for (const guide of guides) {
+    expect(guide.description, guide.name).toMatch(/^Use when /);
+    expect(guide.description.length, guide.name).toBeLessThanOrEqual(300);
+    expect(await readFile(join(guidesSource, guide.name, 'SKILL.md'), 'utf8'), guide.name).toMatch(/^---\r?\nname: [a-z0-9-]+\r?\ndescription: [^\n]+\r?\n---\r?\n/);
+  }
+});
+
+test('every snake_case name a guide puts in backticks is a real tool or a real server error code', async () => {
+  const codes = await serverErrorCodes();
+  for (const guide of await listGuides()) {
+    const content = (await readGuide(guide.name))!.content;
+    for (const [, name] of content.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)) expect(toolNames.has(name) || codes.has(name), `${guide.name} names ${name}`).toBe(true);
+  }
+});
+
+test('the large-documents guide names the whole loop, every recovery and stays short', async () => {
+  const guide = (await readGuide('large-documents'))!;
+  for (const tool of ['read_document', 'search_document', 'edit_document']) expect(guide.content).toContain('`' + tool + '`');
+  for (const word of ['outline', 'basedOn', 'revision', 'edit_failed', 'stale', 'search_timeout', 'invalid_arguments', 'all-or-nothing', 'attach_asset', 'images']) expect(guide.content, word).toContain(word);
+  expect(guide.content).toMatch(/Markdown/);
+  expect(guide.content).toMatch(/HTML/);
+  expect(guide.content).toMatch(/logo/);
+  expect(guide.content.length).toBeLessThan(4200);
+});
+
+test('the guides that need each other name each other', async () => {
+  const names = (await listGuides()).map(guide => guide.name);
+  expect(names).toEqual(expect.arrayContaining(['images', 'large-documents']));
+  expect((await readGuide('large-documents'))!.content).toContain('`images` guide');
+});
