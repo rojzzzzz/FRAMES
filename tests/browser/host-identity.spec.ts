@@ -26,7 +26,9 @@ test('the browser that opens the local address is Host with a cookie, without on
 
     await avatar(page).click();
     const field = page.getByRole('textbox', { name: 'Your name' });
-    await field.fill('Roberto'); await field.press('Enter');
+    await field.fill('Roberto');
+    await page.getByRole('dialog', { name: 'Edit name and icon' }).getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('dialog', { name: 'Edit name and icon' }).getByRole('button', { name: 'Save' }).click();
     await expect(avatar(page)).toHaveAccessibleName('Roberto: edit name and icon');
     await saved(page);
 
