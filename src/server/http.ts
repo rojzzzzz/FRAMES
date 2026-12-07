@@ -72,7 +72,11 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       const cookies = request.headers.cookie?.split(';').map(cookie => cookie.trim()) ?? [];
       const cookie = (name: string) => cookies.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
       const token = [cookie(boardCookie), cookie(BROWSER_COOKIE)].find(value => value && browserToken.test(value));
-      const participantId = token && `browser-${digest(token)}`;
+      const browserId = token && `browser-${digest(token)}`;
+      // Whoever opens the local address is the host and saves as the Host participant, with or without a cookie. A browser that
+      // saved under its own identity before is folded into Host once. A guest is only ever the participant its cookie names.
+      if (host && browserId) await store.adoptHostBrowser(browserId);
+      const participantId = host ? store.ownerId : browserId !== store.ownerId ? browserId : undefined;
       if (url.pathname.startsWith('/api/agent/')) {
         if (remote) return reply(403, { error: 'Agent tools are available only on the local address.' });
         if (!authorizedAgent(request.headers.authorization, agentSecret)) {
@@ -136,7 +140,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       if (unaccepted && !joinWrite) return reply(403, { error: 'Join the board before making changes.' });
       if (url.pathname === '/api/host' && request.method === 'GET') return reply(200, { app: 'frames', instanceId, boardId: store.boardId, publicUrl: sharing.publicOrigin && sharing.publicOrigin + '/' });
       // The participant this browser saves as; it appears on the board after its first save.
-      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? (host ? store.ownerId : null), host });
+      if (url.pathname === '/api/me' && request.method === 'GET') return reply(200, { id: participantId ?? null, host });
       const marks = Object.hasOwn(MESSAGE_MARKS, url.pathname) ? MESSAGE_MARKS[url.pathname as keyof typeof MESSAGE_MARKS] : undefined;
       if (marks && request.method === 'GET') {
         return reply(200, participantId ? await readMarks({ project: store.project, boardId: store.boardId, participantId, mark: marks.mark }) : []);
@@ -240,7 +244,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       if (!(await stat(actual)).isFile()) return reply(404, { error: 'Not found.' });
       const data = await readFile(actual);
       const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
-      if (pathname === '/index.html' && !participantId) {
+      if (pathname === '/index.html' && !token) {
         response.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${randomUUID()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`);
       }
       response.writeHead(200, { 'Content-Type': `${types[extname(actual)] ?? 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'" });

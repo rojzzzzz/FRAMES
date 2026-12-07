@@ -1,7 +1,10 @@
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
+import { addMarks, readMarks } from './message-marks.ts';
+import { moveAppStorage } from './html-app.ts';
 import { basename, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { adoptBrowser } from '../domain/host-identity.ts';
 import { admit } from '../domain/participants.ts';
 import { freeIcon } from '../domain/participant-icons.ts';
 import { withIcons } from '../domain/participant-icons.ts';
@@ -77,6 +80,25 @@ export class ProjectStore {
     }
   }
   idle(): Promise<void> { return this.chain; }
+  /**
+   * Folds the participant a browser saved as before the local address meant Host into the Host participant, keeping what they did,
+   * and carries their private state (cleared and read messages, card storage) along. A participant that is not on the board changes nothing.
+   */
+  adoptHostBrowser(browserId: string): Promise<void> {
+    return this.serialize(async () => {
+      const next = adoptBrowser(this.current, browserId);
+      if (next === this.current) return;
+      try { await this.writer(this.file, next); }
+      catch (error) { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause: error }); }
+      this.current = next;
+      const scope = { project: this.project, boardId: next.id };
+      for (const mark of ['cleared-messages', 'read-mentions'] as const) {
+        await addMarks({ ...scope, participantId: next.ownerId, mark }, await readMarks({ ...scope, participantId: browserId, mark }));
+      }
+      await moveAppStorage(this.project, browserId, next.ownerId);
+    });
+  }
+
   /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N", holding the first free icon. */
   change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind'>): Promise<ChangeResult> {
     return this.serialize(() => this.commit(request, participantId, profile));

@@ -8,6 +8,7 @@ import { connectAgents, type AgentAdapter } from '../../src/server/agent-session
 import type { MentionPayload } from '../../src/server/mention-context';
 import { cleanup, object, project } from '../helpers';
 import { menuItem, node } from './canvas';
+import { joinGuest } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const request = (page: Page, text: string) => panel(page).getByRole('article').filter({ has: page.locator(':scope > p').filter({ hasText: text }) });
@@ -189,7 +190,7 @@ test('a Share-link guest downloads the Markdown document made for their mention'
     if (!address || typeof address === 'string') throw new Error('No fixture host address');
     // A separate hostname exercises the host's public Share-link routing locally.
     sharing.publicOrigin = `http://localhost:${address.port}`;
-    await page.goto(sharing.publicOrigin);
+    await joinGuest(page, sharing.publicOrigin);
     await menuItem(page, node(page, 'plan'), 'Discuss');
     await send(page, ' write the launch checklist', 'Codex');
     const mention = request(page, 'write the launch checklist');

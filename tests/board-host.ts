@@ -5,26 +5,34 @@ import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 
-/** A board host in this process, with browsers that can join it. */
+/** A board host in this process, with Share-link guests that can join it: the local address always saves as Host. */
 export async function host(folder: string) {
   const client = join(folder, 'client');
   await mkdir(client, { recursive: true });
   await writeFile(join(client, 'index.html'), '<!doctype html><title>FRAMES</title>');
   const store = await ProjectStore.open(folder);
-  const server = createBoardServer(store, 'test-host', client);
+  const publicOrigin = 'https://board.example.ts.net';
+  const server = createBoardServer(store, 'test-host', client, undefined, undefined, { publicOrigin });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const guestHeaders = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7' };
   const stop = async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; };
   /** A browser that has opened the board, keeping its cookie across restarts. */
   const join_ = async (cookie?: string) => {
-    cookie ??= (await fetch(origin + '/')).headers.get('set-cookie')!.split(';')[0];
-    const headers = { Cookie: cookie, Origin: origin, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
+    const fresh = cookie === undefined;
+    cookie ??= (await fetch(local + '/', { headers: guestHeaders })).headers.get('set-cookie')!.split(';')[0];
+    const headers = { ...guestHeaders, Cookie: cookie, Origin: publicOrigin, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
+    // A guest must name themselves before saving anything else.
+    if (fresh) {
+      const { id } = await (await fetch(local + '/api/me', { headers })).json();
+      await fetch(local + '/api/commands', { method: 'POST', headers, body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name: 'Guest ' + id.slice(-6) }] }) });
+    }
     return {
       cookie,
-      get: async (path: string) => (await fetch(origin + path, { headers })).json(),
-      post: (path: string, body: unknown, extra: Record<string, string> = {}) => fetch(origin + path, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) }),
-      postText: (path: string, text: string) => fetch(origin + path, { method: 'POST', headers, body: text }),
+      get: async (path: string) => (await fetch(local + path, { headers })).json(),
+      post: (path: string, body: unknown, extra: Record<string, string> = {}) => fetch(local + path, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) }),
+      postText: (path: string, text: string) => fetch(local + path, { method: 'POST', headers, body: text }),
     };
   };
   return { join: join_, stop };

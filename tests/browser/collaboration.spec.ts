@@ -3,6 +3,7 @@ import { type Page } from '@playwright/test';
 import type { Board, ChangeRequest } from '../../src/domain/board';
 import { cleanup, project, startHost } from '../helpers';
 import { moveTo } from './canvas';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const status = (page: Page) => page.locator('.board-status');
 const note = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -27,10 +28,10 @@ async function readBoard(page: Page, url: string): Promise<Board> {
 
 test('two browsers edit immediately and converge with distinct attribution that survives restart', async ({ page: first, browser }) => {
   const folder = await project('Collaboration ');
-  let host = await startHost(folder);
-  const second = await browser.newPage();
+  let host = await startSharedHost(folder);
+  const second = await guestPage(browser);
   try {
-    await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    await Promise.all([first.goto(host.url), joinGuest(second, host.publicUrl)]);
     await Promise.all([expect(status(first)).toHaveAttribute('data-state', 'saved'), expect(status(second)).toHaveAttribute('data-state', 'saved')]);
     // One after the other: both notes start in the middle of the view, and each browser moves its own note out of the way.
     const firstId = await addNote(first, host.url, 'First browser', 130), secondId = await addNote(second, host.url, 'Second browser', 470);
@@ -45,8 +46,8 @@ test('two browsers edit immediately and converge with distinct attribution that 
     expect(firstActor.name).not.toBe(secondActor.name);
 
     await host.stop();
-    host = await startHost(folder);
-    await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    host = await startSharedHost(folder);
+    await Promise.all([first.goto(host.url), joinGuest(second, host.publicUrl)]);
     expect(await readBoard(first, host.url)).toEqual(created);
     await write(second, firstId, 'Edited after restart');
     await save(second);

@@ -1,11 +1,12 @@
 import { expect, test } from './fixtures';
 import { cleanup, project, startHost } from '../helpers';
 import { node, saved } from './canvas';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 test('each participant shows their own icon next to their name on objects and messages, also after restart', async ({ page: first, browser }) => {
   const folder = await project('Participant icons ');
-  let host = await startHost(folder);
-  const second = await browser.newPage();
+  let host = await startSharedHost(folder);
+  const second = await guestPage(browser);
   try {
     await first.goto(host.url);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
@@ -16,7 +17,7 @@ test('each participant shows their own icon next to their name on objects and me
     const field = panel(first).getByRole('combobox', { name: 'Message' });
     await field.pressSequentially('Mine'); await field.press('Enter'); await saved(first);
 
-    await second.goto(host.url);
+    await joinGuest(second, host.publicUrl);
     await node(second, id).getByRole('button', { name: 'Discussion, 1 message' }).click();
     const reply = panel(second).getByRole('combobox', { name: 'Message' });
     await reply.pressSequentially('Yours'); await reply.press('Enter'); await saved(second);
@@ -34,8 +35,8 @@ test('each participant shows their own icon next to their name on objects and me
     await second.keyboard.press('Escape');
 
     await host.stop();
-    host = await startHost(folder);
-    await second.goto(host.url);
+    host = await startSharedHost(folder);
+    await joinGuest(second, host.publicUrl);
     await node(second, id).getByRole('button', { name: 'Discussion, 2 messages' }).click();
     await expect(panel(second).locator('.discussion-message header .participant-icon').nth(1)).toHaveAttribute('data-icon', yours!);
   } finally {

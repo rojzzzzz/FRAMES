@@ -2,6 +2,7 @@ import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { expect, test } from './fixtures';
 import { cleanup, project } from '../helpers';
+import { joinGuest } from './shared-host';
 import { board, drag, node, resizeTo, saved } from './canvas';
 
 test('crop handles commit, cancel, undo and restore the original image across browsers', async ({ page, browser }) => {
@@ -26,7 +27,7 @@ test('crop handles commit, cancel, undo and restore the original image across br
     await resizeTo(page, host.url, id, 400, 500);
     const rendered = (await node(page, id).locator('.cropped-image').boundingBox())!;
     expect(rendered.width / rendered.height).toBeCloseTo(4 / 3, 1);
-    await other.goto(publicOrigin); await saved(other);
+    await joinGuest(other, publicOrigin); await saved(other);
     const image = node(page, id);
     await image.dblclick();
     const handle = page.getByRole('button', { name: 'Crop right', exact: true });

@@ -17,12 +17,15 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
   const owner = await browser.newContext(), guestContext = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } });
   try {
     const page = await owner.newPage();
+    const edit = menu(page, 'Edit name and icon');
     await page.goto(host.url);
-    await expect(menu(page).getByRole('button', { name: 'Join board' })).toHaveCount(0);
-    await menu(page).getByRole('textbox', { name: 'Your name' }).fill('Roberto');
-    await menu(page).getByRole('button', { name: 'Next' }).click();
+    // The host is already on the board as Host, and opens the same menu from their avatar.
+    await expect(menu(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
+    await edit.getByRole('textbox', { name: 'Your name' }).fill('Roberto');
+    await edit.getByRole('button', { name: 'Next' }).click();
 
-    await expect(menu(page).getByRole('heading', { name: 'Agents' })).toBeVisible();
+    await expect(edit.getByRole('heading', { name: 'Agents' })).toBeVisible();
     const claude = tile(page, 'Claude Code');
     await expect(claude.getByRole('switch', { name: 'Enable Claude Code' })).toHaveAttribute('aria-checked', 'false');
     await expect(claude.getByRole('combobox', { name: 'Model' })).toBeDisabled();
@@ -37,13 +40,13 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
     await claude.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Sonnet' });
     await claude.getByRole('combobox', { name: 'Reasoning' }).selectOption({ label: 'Medium' });
     await expect(claude.getByRole('combobox', { name: 'Speed' })).toHaveCount(0);
-    await menu(page).getByRole('button', { name: 'Back' }).click();
-    await expect(menu(page).getByRole('textbox', { name: 'Your name' })).toHaveValue('Roberto');
-    await menu(page).getByRole('button', { name: 'Next' }).click();
+    await edit.getByRole('button', { name: 'Back' }).click();
+    await expect(edit.getByRole('textbox', { name: 'Your name' })).toHaveValue('Roberto');
+    await edit.getByRole('button', { name: 'Next' }).click();
     await expect(claude.getByRole('textbox', { name: 'Claude Code name' })).toHaveValue('Claude');
-    await menu(page).getByRole('button', { name: 'Join board' }).click();
+    await edit.getByRole('button', { name: 'Save' }).click();
 
-    await expect(menu(page)).toBeHidden();
+    await expect(edit).toBeHidden();
     await saved(page);
     expect(await settings(page)).toMatchObject([{ id: 'claude-code', enabled: true, name: 'Claude', model: 'sonnet', effort: 'medium', speed: 'default' }, { id: 'codex', enabled: false }]);
     const participants = await page.evaluate(async () => Object.values((await (await fetch('/api/board')).json()).participants) as { name: string; kind: string }[]);
@@ -55,7 +58,6 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
     await expect(menu(guest).getByRole('button', { name: 'Next' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Roberto: edit name and icon' }).click();
-    const edit = menu(page, 'Edit name and icon');
     await edit.getByRole('button', { name: 'Next' }).click();
     await expect(tile(page, 'Claude Code').getByRole('switch', { name: 'Enable Claude Code' })).toHaveAttribute('aria-checked', 'true');
     await tile(page, 'Claude Code').getByRole('textbox', { name: 'Claude Code name' }).fill('');

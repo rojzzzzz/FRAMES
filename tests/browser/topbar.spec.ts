@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
+import { guestPage, startSharedHost } from './shared-host';
 import { board, saved } from './canvas';
 
 const avatar = (page: Page) => page.getByRole('banner').getByRole('button', { name: /: edit name and icon$/ });
@@ -31,12 +32,16 @@ test('the board reaches the top edge under the islands, which show a save only w
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('your avatar edits your name and icon in one save and refuses a name someone has', async ({ page }) => {
-  const folder = await project('Top bar avatar '), host = await startHost(folder);
+test('your avatar edits your name and icon in one save and refuses a name someone has', async ({ page, browser }) => {
+  const folder = await project('Top bar avatar '), host = await startSharedHost(folder);
+  const guest = await guestPage(browser);
   try {
+    // Luis is another person, so his name is not free.
+    await guest.goto(host.publicUrl);
+    await guest.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'luis', commands: [{ type: 'rename', participantId: me, name: 'Luis' }] }) }); });
     await page.goto(host.url); await saved(page);
     const before = (await avatar(page).getAttribute('aria-label'))!.replace(/: edit name and icon$/, '');
-    expect(before).toMatch(/^Collaborator \d+$/);
+    expect(before).toBe('Host');
 
     await avatar(page).click();
     const upload = card(page).getByRole('button', { name: 'Upload image' });
@@ -54,7 +59,7 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     })).toEqual({ centerOffset: 0, above: 24, below: 24 });
     const name = card(page).getByRole('textbox', { name: 'Your name' });
     await expect(name).toHaveValue(before);
-    await name.fill('host');
+    await name.fill('luis');
     await expect(card(page).getByText('Someone on this board already has that name.')).toBeVisible();
     // The host's edit card continues to the agents step, so its submit button reads Next.
     await expect(card(page).getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
@@ -81,5 +86,5 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     const me = await page.evaluate(async () => (await (await fetch('/api/me')).json()).id as string);
     expect((await board(page, host.url)).participants[me]).toMatchObject({ name: 'Ana', icon: 'faces/shy' });
     expect(requests).toBe(1);
-  } finally { await host.stop(); await cleanup(folder); }
+  } finally { await guest.context().close(); await host.stop(); await cleanup(folder); }
 });

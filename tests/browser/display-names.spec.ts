@@ -2,6 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { node, saved } from './canvas';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const messages = (page: Page) => panel(page).getByRole('article');
@@ -20,8 +21,8 @@ async function attribution(page: Page, id: string) {
 
 test('a collaborator renames themselves and everyone sees the new name on their objects, messages and mentions, also after restart', async ({ page: first, browser }) => {
   const folder = await project('Display names ');
-  let host = await startHost(folder);
-  const second = await browser.newPage();
+  let host = await startSharedHost(folder);
+  const second = await guestPage(browser);
   try {
     await first.goto(host.url);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
@@ -30,11 +31,11 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     await first.getByRole('menuitem', { name: 'Discuss' }).click();
     await send(first, 'Who owns this?');
     const oldName = (await avatar(first).getAttribute('aria-label'))!.replace(/: edit name and icon$/, '');
-    expect(oldName).toMatch(/^Collaborator \d+$/);
+    expect(oldName).toBe('Host');
 
-    await second.goto(host.url);
+    await joinGuest(second, host.publicUrl);
     await node(second, id).getByRole('button', { name: 'Discussion, 1 message' }).click();
-    await panel(second).getByRole('combobox', { name: 'Message' }).pressSequentially('@Coll');
+    await panel(second).getByRole('combobox', { name: 'Message' }).pressSequentially('@Hos');
     await panel(second).getByRole('option', { name: oldName }).click();
     await send(second, 'you do');
     await expect(messages(first)).toHaveCount(2);
@@ -56,8 +57,8 @@ test('a collaborator renames themselves and everyone sees the new name on their 
     await composer.fill('');
 
     await host.stop();
-    host = await startHost(folder);
-    await first.goto(host.url); await second.goto(host.url);
+    host = await startSharedHost(folder);
+    await first.goto(host.url); await joinGuest(second, host.publicUrl);
     await expect(avatar(first)).toHaveAccessibleName('Ana Ruiz: edit name and icon');
     await node(second, id).getByRole('button', { name: 'Discussion, 2 messages' }).click();
     await expect(messages(second).first()).toContainText('Ana Ruiz');
@@ -69,20 +70,24 @@ test('a collaborator renames themselves and everyone sees the new name on their 
   }
 });
 
-test('a name someone else already has is refused without losing the current name', async ({ page }) => {
+test('a name someone else already has is refused without losing the current name', async ({ page, browser }) => {
   const folder = await project('Display names taken ');
-  const host = await startHost(folder);
+  const host = await startSharedHost(folder);
+  const guest = await guestPage(browser);
   try {
+    await guest.goto(host.publicUrl);
+    await guest.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'luis', commands: [{ type: 'rename', participantId: me, name: 'Luis' }] }) }); });
     await page.goto(host.url);
     await avatar(page).click();
     const field = card(page).getByRole('textbox', { name: 'Your name' });
-    await field.fill('host'); await field.press('Enter');
+    await field.fill('luis'); await field.press('Enter');
     await expect(card(page)).toContainText('already has that name');
     await expect(field).toBeVisible();
     await field.press('Escape');
     await expect(card(page)).toBeHidden();
-    await expect(avatar(page)).not.toHaveAccessibleName('host: edit name and icon');
+    await expect(avatar(page)).toHaveAccessibleName('Host: edit name and icon');
   } finally {
+    await guest.context().close();
     await host.stop();
     await cleanup(folder);
   }

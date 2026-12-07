@@ -1,13 +1,14 @@
 // A new guest is still choosing who they are: the canvas behind the Join board menu must not react to keys or paste.
 import { expect, test } from '@playwright/test';
-import { cleanup, project, startHost } from '../helpers';
+import { cleanup, project } from '../helpers';
+import { guestContext, startSharedHost } from './shared-host';
 import { board } from './canvas';
 
 test('shortcut keys and paste create no objects and no participants before Join board', async ({ browser }) => {
-  const folder = await project('Join blocks canvas '), host = await startHost(folder);
-  const context = await browser.newContext(), page = await context.newPage();
+  const folder = await project('Join blocks canvas '), host = await startSharedHost(folder);
+  const context = await guestContext(browser), page = await context.newPage();
   try {
-    await page.goto(host.url);
+    await page.goto(host.publicUrl);
     const menu = page.getByRole('dialog', { name: 'Join board' });
     await expect(menu).toBeVisible();
     const before = await board(page, host.url);

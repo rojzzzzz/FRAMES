@@ -2,6 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
+import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const bell = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Notifications/ });
 const notifications = (page: Page) => page.getByRole('dialog', { name: 'Notifications' });
@@ -14,21 +15,21 @@ async function send(page: Page, text: string) {
 }
 
 test('the bell counts new mentions without a reload, lists them and opens each at its message', async ({ page: ana, browser }) => {
-  const folder = await project('Notifications '), host = await startHost(folder);
-  const luis = await browser.newPage();
+  const folder = await project('Notifications '), host = await startSharedHost(folder);
+  const luis = await guestPage(browser);
   try {
     await ana.goto(host.url);
     await ana.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await ana.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await saved(ana);
-    const anaName = Object.values((await board(ana, host.url)).participants).find(p => p.name !== 'Host')!.name;
+    const anaName = Object.values((await board(ana, host.url)).participants).find(p => p.name === 'Host')!.name;
     await expect(bell(ana)).toHaveAccessibleName('Notifications');
     await bell(ana).click();
     await expect(notifications(ana)).toContainText('No mentions yet');
     await ana.keyboard.press('Escape');
     await expect(bell(ana)).toBeFocused();
 
-    await luis.goto(host.url);
+    await joinGuest(luis, host.publicUrl);
     await menuItem(luis, node(luis, id), 'Discuss');
     await send(luis, `@${anaName} check this note`);
     await send(luis, 'and a message without a mention');
