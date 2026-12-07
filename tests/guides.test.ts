@@ -101,3 +101,10 @@ test('the mention prompt lists each guide by name and one line, and is shorter t
     expect(prompt).toContain('basedOn');
   } finally { await store.idle(); await cleanup(folder); }
 });
+
+test('FRAMES ships an images guide that says how to attach a picture to a document', async () => {
+  expect((await listGuides()).map(guide => guide.name)).toContain('images');
+  const guide = await readGuide('images');
+  expect(guide?.content).toMatch(/attach_asset[\s\S]*objectId[\s\S]*edit_document/);
+  expect(guide?.content).toContain('Only Codex can generate images');
+});

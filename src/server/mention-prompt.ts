@@ -14,10 +14,10 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload.request) && typeof payload.request.taskId === 'string' && typeof payload.request.text === 'string';
 }
 
-/** Only Codex can create pictures (with its own image generation); every other agent places pictures that already exist. */
+/** Only Codex can create pictures (with its own image generation); every other agent places pictures that already exist. The workflow is the `images` guide. */
 const imageInstruction = (agent: string) => agent === 'Codex'
-  ? 'To add a new picture, generate the image with your image generation tool, then call attach_asset with the path of the file it saved: without objectId it becomes an image card; with objectId of the document and as set to the name the document will use (such as "hero.png"), the image joins that document. Then use edit_document to write the reference into the source (an img tag with src "hero.png" in HTML, or ![alt](hero.png) in Markdown). Never put image bytes or base64 in text.'
-  : 'You cannot generate images. To place a picture that already exists (a project file), call attach_asset with its path: without objectId it becomes an image card; with objectId of the document and as set to the name the document will use (such as "hero.png"), the image joins that document, and edit_document then writes the reference into the source (an img tag with src "hero.png" in HTML, or ![alt](hero.png) in Markdown). When a request needs a new picture, say so and ask them to mention @Codex, which can generate images. Never put image bytes or base64 in text.';
+  ? 'You can generate images; attach them by file path, never as text.'
+  : 'You cannot generate images: for a new picture, ask them to mention @Codex.';
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
 export function mentionPrompt(payload: MentionPayload, guides: Guide[] = []): string {
