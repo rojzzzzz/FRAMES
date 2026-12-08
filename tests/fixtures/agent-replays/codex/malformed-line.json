@@ -1,0 +1,8 @@
+{
+  "source": "Hand-built: a server line cut off mid-object after the thread starts.",
+  "script": [
+    { "on": "initialize", "send": [{"id":1,"result":{"userAgent":"codex-replay"}}] },
+    { "on": "thread", "send": [{"id":2,"result":{"thread":{"id":"01a2536f-3156-7133-9aa3-796767f9d05f"}}}] },
+    { "on": "turn", "send": ["{\"id\":3,\"result\":{\"turn\":{\"id\":\"01a2536f-3a"] }
+  ]
+}

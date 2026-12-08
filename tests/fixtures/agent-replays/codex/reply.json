@@ -1,0 +1,14 @@
+{
+  "source": "Shaped after the App Server messages RS-01 captured (docs/reviews/rs-01/runs/codex-probe): a commentary message, then the final agentMessage, then turn/completed. Hand-assembled, not one recorded run.",
+  "script": [
+    { "on": "initialize", "send": [{"id":1,"result":{"userAgent":"codex-replay"}}] },
+    { "on": "thread", "send": [{"id":2,"result":{"thread":{"id":"01a2536f-3156-7133-9aa3-796767f9d05f"}}}] },
+    { "on": "turn", "send": [
+      {"id":3,"result":{"turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","status":"inProgress","items":[]}}},
+      {"method":"turn/started","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","status":"inProgress"}}},
+      {"method":"item/completed","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turnId":"01a2536f-3a6a-7551-84ec-f4d43d309590","item":{"type":"agentMessage","id":"m1","phase":"commentary","text":"Reading the board."}}},
+      {"method":"item/completed","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turnId":"01a2536f-3a6a-7551-84ec-f4d43d309590","item":{"type":"agentMessage","id":"m2","phase":"final_answer","text":"The launch ships on 14 March.\n"}}},
+      {"method":"turn/completed","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","status":"completed","error":null}}}
+    ] }
+  ]
+}

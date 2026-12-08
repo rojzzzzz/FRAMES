@@ -1,0 +1,13 @@
+{
+  "source": "Captured by RS-01 (docs/reviews/rs-01/runs/codex-probe/turn-errors.jsonl) from a real Codex App Server whose credits ran out: rate limits, an error notification, then turn/completed with status failed.",
+  "script": [
+    { "on": "initialize", "send": [{"id":1,"result":{"userAgent":"codex-replay"}}] },
+    { "on": "thread", "send": [{"id":2,"result":{"thread":{"id":"01a2536f-3156-7133-9aa3-796767f9d05f"}}}] },
+    { "on": "turn", "send": [
+      {"id":3,"result":{"turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","status":"inProgress","items":[]}}},
+      {"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"premium","limitName":null,"primary":null,"secondary":null,"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"planType":null,"rateLimitReachedType":null}}},
+      {"method":"error","params":{"error":{"message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 10th, 2026 8:50 AM.","codexErrorInfo":"usageLimitExceeded","additionalDetails":null},"willRetry":false,"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turnId":"01a2536f-3a6a-7551-84ec-f4d43d309590"}},
+      {"method":"turn/completed","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","items":[],"status":"failed","error":{"message":"You’ve hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}}}}
+    ] }
+  ]
+}
