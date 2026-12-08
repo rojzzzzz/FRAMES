@@ -14,6 +14,7 @@ import { codexModels, codexSandboxProblem } from './codex-app-server.ts';
 import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
 import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
+import { fileSink, HostLog } from './host-log.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
 export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<void> {
@@ -29,12 +30,14 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
+  const log = new HostLog(fileSink(project));
   const secret = await agentSecret(project);
-  const owned = await acquireHostLock(project);
+  log.hide(secret);
+  const owned = await acquireHostLock(project, { log });
   const browser = async (url: string) => {
     if (options.noOpen) return;
     try { await (options.opener ?? openBrowser)(url); }
-    catch { (options.warn ?? console.error)(`Could not open your browser. Open ${url}`); }
+    catch (error) { log.error('opening the browser', error); (options.warn ?? console.error)(`Could not open your browser. Open ${url}`); }
   };
   if (owned.reused) {
     const info = await (await fetch(owned.url + 'api/host', { signal: AbortSignal.timeout(2000) })).json() as { publicUrl?: string };
@@ -42,7 +45,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   }
   let drain: (() => Promise<void>) | undefined;
   try {
-    const store = await ProjectStore.open(project);
+    const store = await ProjectStore.open(project, undefined, log);
     // FRAMES's own guides for agents, installed under .frames on every start; the project's own instruction files stay as they are.
     await installGuides(store.project);
     const guides = guideLocations(store.project);
@@ -58,12 +61,12 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     };
     // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
-      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides) },
+      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides, log) },
       codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings, guides),
         // Run outside the project, so the check never holds the folder open.
         check: () => codexSandboxProblem({ cwd: tmpdir() }) },
-    });
-    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
+    }, log);
+    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing, log);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     await server.agentsConnected();
     const drainServer = async () => {
@@ -96,6 +99,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
           retry = setTimeout(() => { connecting = connect(); }, 3000);
         });
       } catch (error) {
+        log.error('sharing the board publicly', error);
         (options.warn ?? console.error)(`Public sharing unavailable. ${(error as Error).message}`);
         if (!stopping) retry = setTimeout(() => { connecting = connect(); }, 10000);
       }
@@ -112,6 +116,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     })();
     await browser(url); return { url, publicUrl: funnel?.publicUrl, reused: false, stop };
   } catch (error) {
+    log.error('starting the host', error);
     await drain?.();
     await owned.release();
     throw error;

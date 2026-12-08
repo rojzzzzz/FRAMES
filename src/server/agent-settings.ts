@@ -5,6 +5,7 @@ import { nameFormatProblem, nameKey } from '../domain/participants.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { writeFileAtomic } from './replace-file.ts';
+import { HostLog } from './host-log.ts';
 
 /** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
 export type RunSettings = () => { model?: string; effort?: string; fast?: boolean };
@@ -40,7 +41,7 @@ const settingsFile = (project: string) => join(project, '.frames', 'agents.json'
  * The choice lives in `.frames/agents.json` and takes effect at once: the returned adapter lists only enabled agents
  * under their chosen names, and each run reads its agent's current model.
  */
-export async function openAgentSettings(project: string, catalog: AgentCatalog): Promise<AgentAdapter & { settings: AgentSettingsControl }> {
+export async function openAgentSettings(project: string, catalog: AgentCatalog, log = new HostLog()): Promise<AgentAdapter & { settings: AgentSettingsControl }> {
   const saved = await readSaved(project);
   let choices: AgentChoice[] = Object.entries(catalog).map(([id, kind]) => {
     const entry = record(saved[id]) ? saved[id] : {};
@@ -55,7 +56,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog):
     return { ...(model === DEFAULT_MODEL.id ? {} : { model }), ...(effort === 'default' ? {} : { effort }), ...(speed === 'fast' ? { fast: true } : {}) };
   })]));
   const models = async (id: string): Promise<ModelChoice[]> => {
-    const listed = await Promise.resolve().then(() => catalog[id].models()).catch(() => []);
+    const listed = await Promise.resolve().then(() => catalog[id].models()).catch((error: unknown) => { log.error(`listing the models of ${catalog[id].name}`, error, { opaque: true }); return []; });
     const all = [listed.find(model => model.id === DEFAULT_MODEL.id) ?? DEFAULT_MODEL, ...listed.filter(model => model.id !== DEFAULT_MODEL.id)];
     // A saved model the agent no longer lists stays selectable, so reading the settings never changes them.
     const current = choice(id).model;
@@ -66,7 +67,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog):
   });
   let pending: Promise<unknown> = Promise.resolve();
   const check = async (id: string): Promise<{ problem?: string }> => {
-    const problem = await Promise.resolve().then(() => catalog[id]?.check?.()).catch(() => undefined);
+    const problem = await Promise.resolve().then(() => catalog[id]?.check?.()).catch((error: unknown) => { log.error(`checking ${catalog[id].name}`, error, { opaque: true }); return undefined; });
     return problem ? { problem } : {};
   };
   // An agent already on at startup is checked at once, so its answer is ready when the host opens the menu.

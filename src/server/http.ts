@@ -11,6 +11,7 @@ import { dataAddress, htmlPreview, htmlPreviewPolicy, type InlineImages } from '
 import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
+import { HostLog } from './host-log.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
 async function readRequestBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
@@ -38,11 +39,14 @@ const MESSAGE_MARKS = {
   '/api/read-mentions': { mark: 'read-mentions', tooMany: 'Too many mentions to mark as read at once.', unreadable: 'List the mentions you read.' },
 } as const;
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-export function createBoardServer(store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter, sharing: { publicOrigin?: string } = {}) {
+export function createBoardServer(
+  store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter,
+  sharing: { publicOrigin?: string } = {}, log = new HostLog(),
+) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
   // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.
   const boardCookie = `frames_${digest(store.boardId)}`;
-  const tasks = adapter && new AgentSessions(store, adapter);
+  const tasks = adapter && new AgentSessions(store, adapter, log);
   /** The pictures a card attached for its HTML, read as `data:` addresses for the page that shows it. */
   const cardImages = async (objectId: string, assetId: string): Promise<InlineImages> => {
     const images: InlineImages = new Map();
@@ -51,13 +55,15 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
   };
   // Connected agents join the board as participants so collaborators can mention them.
   const connected = tasks?.connect() ?? Promise.resolve();
-  connected.catch(() => { /* A failed agent connection must not stop the host from starting. */ });
+  // A failed agent connection must not stop the host from starting; it is logged instead.
+  connected.catch((error: unknown) => { log.error('connecting the agents to the board', error); });
   // Browsers still carry the old board-specific cookies, so accept far more than Node's default 16 KB of headers.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the handler catches its own errors and answers 500.
   const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, async (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
     };
+    let routeId = 'a request';
     try {
       const address = server.address();
       const localOrigin = address && typeof address === 'object' ? `http://127.0.0.1:${address.port}` : '';
@@ -84,7 +90,9 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       );
       if ('status' in decision) return reply(decision.status, decision.body);
       const { route, match } = decision;
+      routeId = route.id;
       switch (route.id) {
+        case 'health': return reply(200, { lastError: log.lastError ?? null, failedSaves: log.failedSaves, agentQueue: tasks?.queue() ?? { queued: 0, active: 0 } });
         case 'agent-tools': return reply(200, { tools: AGENT_TOOLS });
         case 'agent-call':
         case 'agent-tasks': {
@@ -100,7 +108,8 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           try {
             const result = dispatch ? dispatch.dispatch(name, call) : await callAgentTool(store, name, call);
             return reply(result.status, result.body);
-          } catch {
+          } catch (error) {
+            log.error('answering an agent call', error);
             return reply(503, { error: { code: 'host_error', message: 'The FRAMES host could not complete the request.' } });
           }
         }
@@ -166,7 +175,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
           if (notJoining) return reply(notJoining.status, notJoining.body);
           const saved = await store.change(change, participantId);
           // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
-          await tasks?.dispatchMentions(saved.createdMessages).catch(() => { /* Dispatch problems never fail the save, as the comment above says. */ });
+          await tasks?.dispatchMentions(saved.createdMessages).catch((error: unknown) => { log.error('starting agents for the saved mentions', error, { opaque: true }); });
           return reply(200, saved.board);
         }
         case 'assets-add': {
@@ -241,8 +250,13 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       return reply(404, route.who === 'agent' ? { error: { code: 'unknown_endpoint', message: 'No agent endpoint at this address for this method.' } } : { error: 'Not found.' });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') return reply(404, { error: 'Not found.' });
+      const writing = request.method !== 'GET' && request.method !== 'HEAD';
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+        if (writing && !log.isLogged(error)) log.error(`answering ${request.method} ${routeId}`, error);
+        return reply(404, { error: 'Not found.' });
+      }
       if (error instanceof SyntaxError) return reply(400, { error: 'The board change is not valid JSON.' });
+      if (!(error instanceof BoardError) && !log.isLogged(error)) log.error(`answering ${request.method ?? 'GET'} ${routeId}`, error);
       reply(error instanceof BoardError ? error.status : 503, { error: (error as Error).message });
     }
   });
