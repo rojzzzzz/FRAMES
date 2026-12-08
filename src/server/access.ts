@@ -1,0 +1,185 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { MAX_ASSET_BYTES } from '../domain/board.ts';
+import { maxAppStorageBytes } from '../domain/html-app.ts';
+
+/**
+ * Who may call each address of the host. Every route is one line of ROUTES and `decide` is the only place that enforces it:
+ * the handler in http.ts runs only for a call `decide` allowed. A call that matches no line is refused with 404.
+ *
+ * Callers:
+ *  - the host: whoever opens the local address; a script on this PC is the host too (it just is not the board page).
+ *  - a guest: a Share-link browser. It may read. It may write only with its cookie, and only once the host accepted it,
+ *    except the writes that join (see `unjoined`).
+ *  - an agent: the local address with the agent secret.
+ *  - any other page in the host's browser: it reaches the local address but never sends our `X-Frames-Board` header.
+ *  - a forwarded request: it came through the Share-link proxy, so it is a guest, whatever Host it names.
+ */
+export type RouteId =
+  | 'static' | 'host' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save'
+  | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other'
+  | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
+
+export interface Route {
+  id: RouteId;
+  /** An HTTP method, or '*' for any other method on the path. */
+  method: string;
+  /** An exact path, or a pattern whose groups the handler reads. */
+  path: string | RegExp;
+  /**
+   * anyone: host and guests alike, with or without joining, for reads; writes also pass the guest rules.
+   * member: needs a browser identity (the cookie), else the route does not exist for the caller.
+   * host: the local address only.
+   * agent: the local address with the agent secret.
+   */
+  who: 'anyone' | 'member' | 'host' | 'agent';
+  /**
+   * Which calls count as coming from the board page; the rest are refused with `refusal`.
+   * 'origin+header': Origin and X-Frames-Board must both be ours.
+   * 'origin?+header': X-Frames-Board must be ours; Origin must be ours when sent (a same-origin GET sends none).
+   * 'origin?': Origin must be ours when sent.
+   * Left out: any page or script may call.
+   */
+  fromBoard?: 'origin+header' | 'origin?+header' | 'origin?';
+  refusal?: string;
+  /** The most bytes of request body the handler reads; a larger one answers 413. */
+  body?: number;
+  /** A guest the host has not accepted yet may still call this: 'any' send, or only 'images' (the join menu's icon). */
+  unjoined?: 'any' | 'images';
+}
+
+const CHANGES = 'Changes must come from this board.';
+const CHECKS = 'Checks must come from this board.';
+const FILES = 'Files must come from this board.';
+const MB = 1_000_000;
+
+/** First match wins, so an exact method comes before its '*' line. A route not listed here does not exist. */
+export const ROUTES: readonly Route[] = [
+  // The board page and its files.
+  { id: 'static',         method: 'GET',  path: /^\/(?!api\/)/,                                   who: 'anyone' },
+  { id: 'host',           method: 'GET',  path: '/api/host',                                      who: 'anyone' },
+  { id: 'me',             method: 'GET',  path: '/api/me',                                        who: 'anyone' },
+  { id: 'board',          method: 'GET',  path: '/api/board',                                     who: 'anyone' },
+  { id: 'task-progress',  method: 'GET',  path: '/api/agent-task-progress',                       who: 'anyone' },
+  // Saving. Joining is a save: a guest names themselves with a command and may attach an icon image first.
+  { id: 'commands',       method: 'POST', path: '/api/commands',                                  who: 'anyone', fromBoard: 'origin?', refusal: CHANGES, body: 4 * MB, unjoined: 'any' },
+  { id: 'assets-add',     method: 'POST', path: '/api/assets',                                    who: 'anyone', fromBoard: 'origin?', refusal: FILES, body: MAX_ASSET_BYTES, unjoined: 'images' },
+  { id: 'asset',          method: 'GET',  path: /^\/api\/assets\/([0-9a-f]{64})(\/preview)?$/,    who: 'anyone' },
+  // What each browser marks for itself: the messages it cleared and the mentions it read.
+  { id: 'marks-read',     method: 'GET',  path: /^\/api\/(?:cleared|read-mentions)$/,             who: 'anyone' },
+  { id: 'marks-add',      method: 'POST', path: /^\/api\/(?:cleared|read-mentions)$/,             who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 4 * MB },
+  // An HTML card's page and its saved state belong to the browser that opens it.
+  { id: 'html-app',       method: 'GET',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})$/, who: 'member' },
+  { id: 'html-app-save',  method: 'PUT',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})$/, who: 'member', fromBoard: 'origin+header', refusal: CHANGES, body: maxAppStorageBytes },
+  // Managing agents starts processes and changes what runs, so only the host's board page may.
+  { id: 'settings',       method: 'GET',  path: '/api/agent-settings',                            who: 'host' },
+  { id: 'settings-save',  method: 'PUT',  path: '/api/agent-settings',                            who: 'host', fromBoard: 'origin+header', refusal: CHANGES, body: 64_000 },
+  { id: 'settings-other', method: '*',    path: '/api/agent-settings',                            who: 'host', fromBoard: 'origin+header', refusal: CHANGES },
+  { id: 'check',          method: 'GET',  path: '/api/agent-settings/check',                      who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
+  { id: 'check-other',    method: '*',    path: '/api/agent-settings/check',                      who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
+  // Agent tools: the local address and the agent secret, nothing else.
+  { id: 'agent-tools',    method: 'GET',  path: '/api/agent/tools',                               who: 'agent' },
+  { id: 'agent-call',     method: 'POST', path: '/api/agent/call',                                who: 'agent', body: 2 * MB },
+  { id: 'agent-tasks',    method: 'POST', path: '/api/agent/tasks',                               who: 'agent', body: 2 * MB },
+  { id: 'agent-other',    method: '*',    path: /^\/api\/agent\//,                                who: 'agent' },
+];
+
+export interface Refusal { status: number; body: unknown }
+export interface Allowed { route: Route; match: RegExpMatchArray | null }
+
+/** What the request says about itself. */
+export interface Call {
+  method: string;
+  pathname: string;
+  /** The Origin and X-Frames-Board headers, and the content type, as sent. */
+  origin?: string;
+  boardHeader?: string;
+  contentType?: string;
+  /** The address of this host that the caller used, and the board it serves. */
+  ownOrigin: string;
+  boardId: string;
+}
+
+/** What the host knows about whoever sends the request. */
+export interface Caller {
+  /** It came through the Share link, so it is a guest. */
+  remote: boolean;
+  /** It opened the local address. */
+  host: boolean;
+  /** The participant its cookie names; none without a valid cookie. */
+  participantId?: string;
+  /** The host accepted this participant (the host always is). */
+  joined: boolean;
+  /** It sent the agent secret. */
+  agent: boolean;
+}
+
+/** Whether an `Authorization` header carries the agent secret. Without a secret, no agent call is accepted. */
+export function authorizedAgent(header: string | undefined, secret: string | undefined) {
+  if (!secret || !header?.startsWith('Bearer ')) return false;
+  return timingSafeEqual(createHash('sha256').update(header.slice(7)).digest(), createHash('sha256').update(secret).digest());
+}
+
+/**
+ * Whether a request is the host's or a guest's, and the address it used. Share-link guests arrive through the Funnel proxy,
+ * which always adds forwarding headers and passes their Host through, so a guest who rewrites Host to the local address is
+ * still remote. The host is whoever opens the local address directly.
+ */
+export function whereFrom(headers: { host?: string; 'x-forwarded-for'?: string | string[]; forwarded?: string }, localOrigin: string, publicOrigin?: string): { remote: boolean; origin: string } | Refusal {
+  const forwarded = headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined;
+  const remote = forwarded || Boolean(publicOrigin && headers.host === new URL(publicOrigin).host);
+  if (remote && !publicOrigin) return { status: 403, body: { error: 'This board is not shared.' } };
+  if (!remote && `http://${headers.host}` !== localOrigin) return { status: 403, body: { error: 'Use the FRAMES address shown in your terminal.' } };
+  return { remote, origin: remote ? publicOrigin! : localOrigin };
+}
+
+/** The route a call is for, with what its path pattern captured. */
+function find({ method, pathname }: Pick<Call, 'method' | 'pathname'>): Allowed | undefined {
+  for (const route of ROUTES) {
+    if (route.method !== '*' && route.method !== method) continue;
+    if (typeof route.path === 'string') { if (route.path === pathname) return { route, match: null }; continue; }
+    const match = pathname.match(route.path);
+    if (match) return { route, match };
+  }
+}
+
+/** Whether a command a guest not yet on the board sends only sets their own name, icon or file. */
+const isJoining = (command: { type?: string; participantId?: string } | null, participantId: string | undefined) =>
+  command?.type === 'asset' || ((command?.type === 'rename' || command?.type === 'icon') && command.participantId === participantId);
+
+/** The save that joins: a guest not yet on the board may send nothing else, and must name themselves. */
+export function joinRefusal(commands: ({ type?: string; participantId?: string } | null)[], participantId: string | undefined): Refusal | undefined {
+  if (commands.some(command => command?.type === 'rename') && commands.every(command => isJoining(command, participantId))) return undefined;
+  return { status: 403, body: { error: 'Join the board before making changes.' } };
+}
+
+/**
+ * The one place a call is allowed or refused: the route it is for, who may call it, the guest rules, and where it came from.
+ * It answers a Refusal, or the Allowed route for the handler to run.
+ */
+export function decide(call: Call, caller: Caller): Refusal | Allowed {
+  const found = find(call);
+  const route = found?.route;
+  const refuse = (status: number, error: unknown): Refusal => ({ status, body: { error } });
+  if (route?.who === 'agent') {
+    if (caller.remote) return refuse(403, 'Agent tools are available only on the local address.');
+    if (!caller.agent) return refuse(401, { code: 'unauthorized', message: 'Use the agent secret in .frames/agent-secret.' });
+  }
+  if (route?.who === 'host' && !caller.host) return refuse(403, 'Only the host can manage agents.');
+  // One rule for guests: a Share-link browser without its cookie has no identity, so it can read but never write.
+  const writes = call.method !== 'GET' && call.method !== 'HEAD';
+  if (caller.remote && !caller.participantId && writes) return refuse(403, 'Enable cookies in your browser to join this board.');
+  // The cookie comes with the page, before a guest has chosen a name. Until the host accepts them, the only writes allowed are the join itself.
+  if (!caller.joined && writes) {
+    const joining = route?.unjoined === 'any' || (route?.unjoined === 'images' && String(call.contentType).startsWith('image/'));
+    if (!joining) return refuse(403, 'Join the board before making changes.');
+  }
+  if (!found) return refuse(404, 'Not found.');
+  if (route!.who === 'member' && !caller.participantId) return refuse(404, 'Not found.');
+  const sent = route!.fromBoard;
+  const strangerOrigin = sent === 'origin?' ? Boolean(call.origin) && call.origin !== call.ownOrigin
+    : sent === 'origin?+header' ? call.origin !== undefined && call.origin !== call.ownOrigin
+    : call.origin !== call.ownOrigin;
+  const strangerBoard = sent === 'origin+header' || sent === 'origin?+header' ? call.boardHeader !== call.boardId : false;
+  if (sent && (strangerOrigin || strangerBoard)) return refuse(403, route!.refusal);
+  return found;
+}
