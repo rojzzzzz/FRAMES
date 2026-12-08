@@ -1,0 +1,135 @@
+{
+  "source": "Captured by RS-01 (docs/reviews/rs-01/runs/codex-probe/turn-errors.jsonl) from a real Codex App Server whose credits ran out: the rate limits, error and turn/completed messages are the recorded lines verbatim. Only the three request answers (initialize, thread/start, turn/start) are hand-built, as the capture holds none.",
+  "script": [
+    {
+      "expect": {
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "clientInfo": {
+            "name": "frames"
+          }
+        }
+      },
+      "send": [
+        {
+          "id": 1,
+          "result": {
+            "userAgent": "codex-replay"
+          }
+        }
+      ]
+    },
+    {
+      "expect": {
+        "method": "initialized"
+      }
+    },
+    {
+      "expect": {
+        "id": 2,
+        "method": "thread/start",
+        "params": {
+          "cwd": "$any"
+        }
+      },
+      "send": [
+        {
+          "id": 2,
+          "result": {
+            "thread": {
+              "id": "01a2536f-3156-7133-9aa3-796767f9d05f"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "expect": {
+        "id": 3,
+        "method": "turn/start",
+        "params": {
+          "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+          "input": [
+            {
+              "type": "text",
+              "text": "$any"
+            }
+          ]
+        }
+      },
+      "send": [
+        {
+          "id": 3,
+          "result": {
+            "turn": {
+              "id": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+              "status": "inProgress",
+              "items": []
+            }
+          }
+        },
+        {
+          "method": "account/rateLimits/updated",
+          "params": {
+            "rateLimits": {
+              "limitId": "premium",
+              "limitName": null,
+              "normalModelSlug": null,
+              "primary": null,
+              "secondary": null,
+              "credits": {
+                "hasCredits": false,
+                "unlimited": false,
+                "balance": "0"
+              },
+              "individualLimit": null,
+              "spendControlReached": null,
+              "planType": null,
+              "rateLimitReachedType": null
+            }
+          },
+          "emittedAtMs": 1796696133648
+        },
+        {
+          "method": "error",
+          "params": {
+            "error": {
+              "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 10th, 2026 8:50 AM.",
+              "codexErrorInfo": "usageLimitExceeded",
+              "additionalDetails": null,
+              "misalignment": null
+            },
+            "willRetry": false,
+            "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+            "turnId": "01a2536f-3a6a-7551-84ec-f4d43d309590"
+          },
+          "emittedAtMs": 1796696133659
+        },
+        {
+          "method": "turn/completed",
+          "params": {
+            "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+            "turn": {
+              "id": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+              "rootTurnId": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+              "items": [],
+              "itemsView": "notLoaded",
+              "status": "failed",
+              "error": {
+                "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 10th, 2026 8:50 AM.",
+                "codexErrorInfo": "usageLimitExceeded",
+                "additionalDetails": null,
+                "misalignment": null
+              },
+              "startedAt": 1796696129,
+              "completedAt": 1796696133,
+              "durationMs": 3878
+            }
+          },
+          "emittedAtMs": 1796696133721
+        }
+      ]
+    }
+  ]
+}

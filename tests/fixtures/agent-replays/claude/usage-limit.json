@@ -1,0 +1,5 @@
+{
+  "source": "NOT CHECKED AGAINST THE CLI: Hand-built from the captured result shape and the message Claude Code prints when the plan's usage limit is reached. Not captured from a real limit.",
+  "exitCode": 1,
+  "stdout": {"type":"result","subtype":"success","is_error":true,"api_error_status":429,"session_id":"00000000-0000-4000-8000-000000000002","num_turns":1,"result":"You've hit your limit · resets 3pm","permission_denials":[]}
+}

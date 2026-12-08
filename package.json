@@ -15,6 +15,7 @@
     "check:dead": "knip",
     "start": "node bin/frames.mjs",
     "test": "npm run build && vitest run",
+    "test:live": "node scripts/test-live.mjs",
     "test:isolation": "node scripts/verify-test-isolation.mjs",
     "test:browser": "npm run build && playwright test",
     "test:all": "npm run build && vitest run && playwright test",

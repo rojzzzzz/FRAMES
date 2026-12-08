@@ -1,0 +1,5 @@
+{
+  "source": "NOT CHECKED AGAINST THE CLI: Hand-built: output cut off mid-line, as when the CLI dies while writing its result.",
+  "exitCode": 0,
+  "stdout": "{\"type\":\"result\",\"subtype\":\"succ"
+}

@@ -1,0 +1,5 @@
+{
+  "source": "NOT CHECKED AGAINST THE CLI: Hand-built from the captured result shape: a completed run whose Write request was refused (permission_denials lists it).",
+  "exitCode": 0,
+  "stdout": {"type":"result","subtype":"success","is_error":false,"session_id":"00000000-0000-4000-8000-000000000001","num_turns":2,"result":"I could not create the file.","permission_denials":[{"tool_name":"Write","tool_use_id":"toolu_01","tool_input":{"file_path":"notes.md","content":"x"}}]}
+}

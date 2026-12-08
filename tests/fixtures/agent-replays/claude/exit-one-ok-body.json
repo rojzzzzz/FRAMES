@@ -1,0 +1,5 @@
+{
+  "source": "NOT CHECKED AGAINST THE CLI: hand-built. A result that reads as success but a non-zero exit: the exit code alone fails the run.",
+  "exitCode": 1,
+  "stdout": {"type":"result","subtype":"success","is_error":false,"session_id":"00000000-0000-4000-8000-000000000005","num_turns":1,"result":"pong","permission_denials":[]}
+}

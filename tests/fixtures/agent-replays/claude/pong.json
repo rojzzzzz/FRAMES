@@ -1,0 +1,5 @@
+{
+  "source": "Captured from a real `claude --print --output-format json` run (Claude Code, haiku, one turn, no tools), prompt: reply with only the word pong.",
+  "exitCode": 0,
+  "stdout": {"duration_api_ms":1543,"stop_reason":"end_turn","session_id":"35dc8e7b-c189-413b-a371-66164956d999","total_cost_usd":0.0075,"usage":{"input_tokens":2,"cache_creation_input_tokens":35931,"cache_read_input_tokens":28106,"output_tokens":4},"modelUsage":{"claude-haiku-5-5":{"inputTokens":1183,"outputTokens":17}},"permission_denials":[],"terminal_reason":"completed","fast_mode_state":"off","is_error":false,"num_turns":1,"subtype":"success","api_error_status":null,"result":"pong","type":"result","duration_ms":4060,"uuid":"4e4dfed0-e764-418d-85e5-5eb580ea8604"}
+}

@@ -1,0 +1,61 @@
+name: Agents nightly
+
+# Real Claude Code and Codex, signed in on the runner, answer smoke turns and real board mentions (`npm run test:live`).
+# A change in either CLI's output fails here before it fails a mention. A usage limit is reported as skipped, not as a failure.
+# The runner is self-hosted and holds real sign-ins: it must never serve pull_request workflows.
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: agents-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  live:
+    name: Live agents
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, frames-agents]
+    timeout-minutes: 45
+    env:
+      LIVE_LOG: ${{ github.workspace }}/live-test.log
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: true
+      - run: git clean -ffdx
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-test-log
+          path: live-test.log
+          if-no-files-found: warn
+      - name: Report the failure in an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          $title = 'Nightly live agents failing'
+          $lines = if (Test-Path live-test.log) { (Select-String -Path live-test.log -Pattern '^RESULT fail' | ForEach-Object Line) -join "`n" } else { 'No log was written.' }
+          $body = "The nightly live agent check failed: $env:RUN_URL`n`n$lines"
+          $open = gh issue list --repo $env:GITHUB_REPOSITORY --state open --search "$title in:title" --json number --jq '.[0].number'
+          if ($open) { gh issue comment $open --repo $env:GITHUB_REPOSITORY --body $body }
+          else { gh issue create --repo $env:GITHUB_REPOSITORY --title $title --body $body }
