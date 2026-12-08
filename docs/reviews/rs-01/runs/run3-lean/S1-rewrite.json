@@ -1,0 +1,62 @@
+{
+ "scenario": "S1-rewrite",
+ "what": "Small edit in place: shorten a note",
+ "ok": true,
+ "detail": "The beta starts Friday with a small group, and the team will review feedback Monday before opening access to the rest of the waiting list.",
+ "status": "completed",
+ "ms": 12488,
+ "agentMs": 5455,
+ "turns": 3,
+ "costUsd": 0.11344289999999999,
+ "model": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "effortRecorded": "medium",
+ "fastMode": "off (sdk_opt_in_required)",
+ "argvSettings": [],
+ "tokens": {
+  "input": 8,
+  "cacheRead": 109896,
+  "cacheWrite": 10687,
+  "output": 282
+ },
+ "promptChars": 3509,
+ "boardCalls": 1,
+ "boardCallErrors": 0,
+ "charsRead": 0,
+ "toolDescriptionChars": 13241,
+ "sequence": [
+  "ToolSearch",
+  "update_objects"
+ ],
+ "guideOpened": [],
+ "toolSearches": 1,
+ "nativeTools": [],
+ "toolErrors": [],
+ "permissionDenials": [],
+ "isError": false,
+ "projectFilesAfter": [
+  "AGENTS.md"
+ ],
+ "reply": "I shortened the note to one sentence: \"The beta starts Friday with a small group, and the team will review feedback Monday before opening access to the rest of the waiting list.\" The change is on the board for your review.",
+ "boardCallLog": [
+  {
+   "tool": "update_objects",
+   "args": {
+    "taskId": "ask",
+    "basedOn": 3,
+    "objects": [
+     {
+      "id": "plan",
+      "text": "The beta starts Friday with a small group, and the team will review feedback Monday before opening access to the rest of the waiting list."
+     }
+    ]
+   },
+   "ms": 5575,
+   "chars": 14,
+   "error": false,
+   "took": 53
+  }
+ ]
+}

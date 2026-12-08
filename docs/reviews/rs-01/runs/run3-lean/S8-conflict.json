@@ -1,0 +1,83 @@
+{
+ "scenario": "S8-conflict",
+ "what": "A person edits the same note while the agent works",
+ "ok": true,
+ "detail": "La reunión se movió al viernes a las 11. Trae el borrador del presupuesto.",
+ "status": "completed",
+ "ms": 15425,
+ "agentMs": 8379,
+ "turns": 4,
+ "costUsd": 0.13010460000000001,
+ "model": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "effortRecorded": "medium",
+ "fastMode": "off (sdk_opt_in_required)",
+ "argvSettings": [],
+ "tokens": {
+  "input": 10,
+  "cacheRead": 151056,
+  "cacheWrite": 11136,
+  "output": 517
+ },
+ "promptChars": 3419,
+ "boardCalls": 2,
+ "boardCallErrors": 1,
+ "charsRead": 0,
+ "toolDescriptionChars": 13241,
+ "sequence": [
+  "ToolSearch",
+  "update_objects",
+  "update_objects"
+ ],
+ "guideOpened": [],
+ "toolSearches": 1,
+ "nativeTools": [],
+ "toolErrors": [
+  "\"{\\\"error\\\":{\\\"code\\\":\\\"stale\\\",\\\"message\\\":\\\"The board has newer changes. Read it again before retrying.\\\",\\\"details\\\":{\\\"revision\\\":5,\\\"outcome\\\":\\\"conflicted\\\",\\\"conflicts\\\":[{\\\"id\\\":\\\"memo\\\",\\\"field\\\":\\\"text\\\",\\\"basedOn\\\":3,\\\"changedAt\\\":4,\\\"current\\\":\\\"Meeting moved to Friday at 11. Bring the b"
+ ],
+ "permissionDenials": [],
+ "isError": false,
+ "projectFilesAfter": [
+  "AGENTS.md"
+ ],
+ "reply": "I translated the note to Spanish: \"La reunión se movió al viernes a las 11. Trae el borrador del presupuesto.\"\n\nSomeone changed the note while I was working on it, so this translation is of the newer text. It now says Friday at 11 instead of Thursday at 10, and it no longer mentions the hiring plan.",
+ "boardCallLog": [
+  {
+   "tool": "update_objects",
+   "args": {
+    "taskId": "ask",
+    "basedOn": 3,
+    "objects": [
+     {
+      "id": "memo",
+      "text": "La reunión se movió al jueves a las 10. Trae el borrador del presupuesto y el plan de contratación."
+     }
+    ]
+   },
+   "ms": 5956,
+   "chars": 414,
+   "error": true,
+   "errorText": "{\"error\":{\"code\":\"stale\",\"message\":\"The board has newer changes. Read it again before retrying.\",\"details\":{\"revision\":5,\"outcome\":\"conflicted\",\"conflicts\":[{\"id\":\"memo\",\"field\":\"text\",\"basedOn\":3,\"changedAt\":4,\"current\":\"Meeting moved to Friday at 11. Bring the budget draft.\",\"proposed\":\"La reunión",
+   "took": 32
+  },
+  {
+   "tool": "update_objects",
+   "args": {
+    "taskId": "ask",
+    "basedOn": 5,
+    "objects": [
+     {
+      "id": "memo",
+      "text": "La reunión se movió al viernes a las 11. Trae el borrador del presupuesto."
+     }
+    ]
+   },
+   "ms": 8110,
+   "chars": 14,
+   "error": false,
+   "took": 28
+  }
+ ]
+}

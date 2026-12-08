@@ -1,0 +1,85 @@
+{
+ "scenario": "S6-image",
+ "what": "Put an existing project image into an HTML page",
+ "ok": true,
+ "detail": "images [\"hero.png\"]",
+ "status": "completed",
+ "ms": 13374,
+ "agentMs": 8448,
+ "turns": 7,
+ "costUsd": 0.14106259999999998,
+ "model": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "effortRecorded": "medium",
+ "fastMode": "off (sdk_opt_in_required)",
+ "argvSettings": [],
+ "tokens": {
+  "input": 14,
+  "cacheRead": 191311,
+  "cacheWrite": 11326,
+  "output": 593
+ },
+ "promptChars": 3958,
+ "boardCalls": 2,
+ "boardCallErrors": 0,
+ "charsRead": 0,
+ "toolDescriptionChars": 13241,
+ "sequence": [
+  "Skill",
+  "Glob",
+  "ToolSearch",
+  "attach_asset",
+  "edit_document"
+ ],
+ "guideOpened": [
+  "{\"skill\":\"frames-guides:images\"}"
+ ],
+ "toolSearches": 1,
+ "nativeTools": [
+  "Glob {\"pattern\":\"**/hero.png\"}"
+ ],
+ "toolErrors": [],
+ "permissionDenials": [],
+ "isError": false,
+ "projectFilesAfter": [
+  "AGENTS.md",
+  "hero.png"
+ ],
+ "reply": "I added hero.png from the project folder to the top of sale.html as a full-width hero image, placed above the \"Spring sale\" heading.",
+ "boardCallLog": [
+  {
+   "tool": "attach_asset",
+   "args": {
+    "taskId": "ask",
+    "basedOn": 3,
+    "path": "hero.png",
+    "objectId": "sale",
+    "as": "hero.png"
+   },
+   "ms": 6182,
+   "chars": 156,
+   "error": false,
+   "took": 61
+  },
+  {
+   "tool": "edit_document",
+   "args": {
+    "taskId": "ask",
+    "basedOn": 4,
+    "id": "sale",
+    "edits": [
+     {
+      "old": "<body>\n<h1>",
+      "new": "<body>\n<img src=\"hero.png\" alt=\"Spring sale hero image\" style=\"display:block;width:100%;height:auto\">\n<h1>"
+     }
+    ]
+   },
+   "ms": 8137,
+   "chars": 175,
+   "error": false,
+   "took": 60
+  }
+ ]
+}

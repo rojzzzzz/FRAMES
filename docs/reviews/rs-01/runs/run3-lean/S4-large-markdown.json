@@ -1,0 +1,75 @@
+{
+ "scenario": "S4-large-markdown",
+ "what": "Fix a typo deep in a 150 KB Markdown document",
+ "ok": true,
+ "detail": "fixed",
+ "status": "completed",
+ "ms": 12333,
+ "agentMs": 7584,
+ "turns": 4,
+ "costUsd": 0.22083309999999998,
+ "model": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "effortRecorded": "medium",
+ "fastMode": "off (sdk_opt_in_required)",
+ "argvSettings": [],
+ "tokens": {
+  "input": 10,
+  "cacheRead": 176403,
+  "cacheWrite": 22019,
+  "output": 418
+ },
+ "promptChars": 24189,
+ "boardCalls": 2,
+ "boardCallErrors": 0,
+ "charsRead": 7834,
+ "toolDescriptionChars": 13241,
+ "sequence": [
+  "ToolSearch",
+  "read_document",
+  "edit_document"
+ ],
+ "guideOpened": [],
+ "toolSearches": 1,
+ "nativeTools": [],
+ "toolErrors": [],
+ "permissionDenials": [],
+ "isError": false,
+ "projectFilesAfter": [
+  "AGENTS.md"
+ ],
+ "reply": "I fixed the misspelled heading: section 87 \"Recieving deliveries\" is now \"Receiving deliveries\". That was the only section heading that wasn't a generic \"Section N\" title, and it's the only change I made.",
+ "boardCallLog": [
+  {
+   "tool": "read_document",
+   "args": {
+    "id": "handbook",
+    "outline": true
+   },
+   "ms": 4261,
+   "chars": 7834,
+   "error": false,
+   "took": 40
+  },
+  {
+   "tool": "edit_document",
+   "args": {
+    "id": "handbook",
+    "basedOn": 3,
+    "taskId": "ask",
+    "edits": [
+     {
+      "old": "## 87. Recieving deliveries",
+      "new": "## 87. Receiving deliveries"
+     }
+    ]
+   },
+   "ms": 6352,
+   "chars": 188,
+   "error": false,
+   "took": 68
+  }
+ ]
+}
