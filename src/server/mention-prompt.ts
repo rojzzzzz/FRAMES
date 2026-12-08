@@ -14,10 +14,10 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload.request) && typeof payload.request.taskId === 'string' && typeof payload.request.text === 'string';
 }
 
-/** Only Codex can create pictures (with its own image generation); every other agent places pictures that already exist. The workflow is the `images` guide. */
+/** Codex generates pictures with its own image generation; every other agent draws diagrams and charts as code and leaves photos and illustrations to Codex. The workflow is the `images` guide. */
 const imageInstruction = (agent: string) => agent === 'Codex'
   ? 'You can generate images; attach them by file path, never as text.'
-  : 'You cannot generate images: for a new picture, ask them to mention @Codex.';
+  : 'You can draw diagrams and charts yourself, as SVG written into the document or as a rendered image (see the images guide); for a photo or an illustration, ask them to mention @Codex.';
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
 export function mentionPrompt(payload: MentionPayload, guides: Guide[] = []): string {

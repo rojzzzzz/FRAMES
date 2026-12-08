@@ -99,6 +99,18 @@ Accepted by the user on 2026-12-07.
 
 Agents never send image bytes through a tool: the model would have to carry the whole picture as text, and a typical generated PNG is about 1 MB. They save the image as a file and attach it by path. Besides the project folder, `attach_asset` accepts a PNG, JPEG, GIF or WebP file inside Codex's `generated_images` folder (`$CODEX_HOME/generated_images`, by default `~/.codex/generated_images`), where Codex writes the images it generates. The host resolves links and refuses anything that ends up elsewhere. This adds one read-only location, for image files only, to what the host reads on an agent's behalf; the host reads only the path the agent names, and the board keeps a copy.
 
-Codex's image generation (the `image_generation` feature, stable in Codex 0.174) is paid by the host's own Codex sign-in, like the rest of a Codex run. FRAMES turns the feature on in the thread config of a mention run, which only happens when the host enabled Codex. Claude Code has no image generation: its prompt says so and tells it to ask for @Codex when a request needs a new picture, and it can still attach existing image files.
+Codex's image generation (the `image_generation` feature, stable in Codex 0.174) is paid by the host's own Codex sign-in, like the rest of a Codex run. FRAMES turns the feature on in the thread config of a mention run, which only happens when the host enabled Codex. Claude Code has no image generation, so its prompt tells it to ask for @Codex for photos and illustrations (AG-26 below).
 
 An image joins a Markdown or HTML document through the document's `images` map (`attach_asset` with `objectId` and `as`), and the agent then writes the name into the source with `edit_document`. For HTML, the board writes the mapped images into the preview and the running app as `data:` addresses when it serves them, so the stored source stays small and an agent can read and search it.
+
+### Diagrams and charts are code, drawn by any agent (AG-26)
+
+A diagram or chart does not need image generation: an agent can write it as SVG, Mermaid or a plotting script. The prompt now tells Claude Code so, and keeps photos and illustrations with Codex. The images guide orders the ways by what a typical host has, not by what looks best. A host cannot be assumed to have Python plotting libraries or mermaid-cli, and an unattended run must not install any (an install is an approval stop), so the first way needs nothing:
+
+1. **Inline SVG written into an HTML document with `edit_document`.** The preview already keeps SVG shapes and text and drops scripts, links, `image` and `use`, and a running app shows it natively. No file, no approval, no project folder change.
+2. **SVG as inline text of `attach_asset`** (`name` ending `.svg`): a new image card without writing a file. SVG is text, so it is the one image type text may carry. Other image types still arrive as files.
+3. **A PNG rendered by a tool the host already has**, saved under `.frames/renders/` and attached by path.
+
+`.frames/renders/` is the scratch folder for rendered files, so the project folder stays clean. `attach_asset` accepts an image there (PNG, JPEG, GIF, WebP, SVG) and nothing else in `.frames`: the folder must really lie inside `.frames`, the file inside the folder once links are resolved, and the type must be an image whose bytes match. `agent-secret`, `board.json` and every other `.frames` path stay `path_refused`.
+
+Considered and left out: rasterizing SVG to PNG on the host. Node has no built-in rasterizer, and a library (resvg and similar) adds a native binary per platform and needs bundled fonts for chart labels. An SVG in a card or an HTML document is already a picture, so the conversion buys nothing for the board. SVG stays out of `<img src>` in an HTML document: inline SVG goes through the preview's allowlist, a separate SVG file would need its own sanitizing, and the 415 now tells the agent to write it inline.

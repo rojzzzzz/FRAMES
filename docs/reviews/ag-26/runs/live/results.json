@@ -1,0 +1,48 @@
+[
+  {
+    "scenario": "chart",
+    "what": "Add a bar chart of given numbers to an HTML page",
+    "ok": true,
+    "detail": "4 rect(s) in the page source, images []",
+    "status": "completed",
+    "ms": 22649,
+    "agentMs": 14898,
+    "turns": 4,
+    "costUsd": 0.40390889999999996,
+    "model": [
+      "claude-haiku-5-5",
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": "medium",
+    "fastMode": "off (sdk_opt_in_required)",
+    "argvSettings": [],
+    "tokens": {
+      "input": 10,
+      "cacheRead": 230179,
+      "cacheWrite": 41261,
+      "output": 1373
+    },
+    "promptChars": 4099,
+    "boardCalls": 2,
+    "boardCallErrors": 0,
+    "charsRead": 2048,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "ToolSearch",
+      "read_guide",
+      "edit_document"
+    ],
+    "guideOpened": [
+      "{\"name\":\"images\"}"
+    ],
+    "toolSearches": 1,
+    "nativeTools": [],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "isError": false,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I added a bar chart of Q1 12, Q2 19, Q3 8 and Q4 24 to sales.html, below \"Revenue grew in most quarters.\" Each bar has its value above it and its quarter below."
+  }
+]

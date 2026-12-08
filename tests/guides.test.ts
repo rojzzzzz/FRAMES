@@ -107,5 +107,5 @@ test('FRAMES ships an images guide that says how to attach a picture to a docume
   expect((await listGuides()).map(guide => guide.name)).toContain('images');
   const guide = await readGuide('images');
   expect(guide?.content).toMatch(/attach_asset[\s\S]*objectId[\s\S]*edit_document/);
-  expect(guide?.content).toContain('Only Codex can generate images');
+  expect(guide?.content).toContain('Photos and illustrations are not code: ask the person to mention @Codex');
 });

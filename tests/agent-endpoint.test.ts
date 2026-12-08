@@ -125,7 +125,7 @@ it('keeps one owner-only, git-ignored agent secret across restarts', async () =>
 
   const file = join(board.folder, '.frames', 'agent-secret');
   expect((await readFile(file, 'utf8')).trim()).toBe(board.secret);
-  expect((await readFile(join(board.folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toEqual(expect.arrayContaining(['agent-secret', 'server.lock', '*.tmp']));
+  expect((await readFile(join(board.folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toEqual(expect.arrayContaining(['agent-secret', 'server.lock', 'renders/', '*.tmp']));
   if (process.platform === 'win32') {
     const { stdout } = await promisify(execFile)('icacls', [file]);
     const entries = stdout.split(/\r?\n/).map(line => line.replace(file, '').trim()).filter(line => line.includes(':('));

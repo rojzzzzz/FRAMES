@@ -51,3 +51,21 @@ test('the guides that need each other name each other', async () => {
   expect(names).toEqual(expect.arrayContaining(['images', 'large-documents']));
   expect((await readGuide('large-documents'))!.content).toContain('`images` guide');
 });
+
+test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {
+  const guide = (await readGuide('images'))!;
+  expect(guide.description).toBe('Use when adding a picture, chart or diagram to the board or a document.');
+  for (const phrase of [
+    'Diagrams and charts',
+    '<svg',
+    'edit_document',
+    '.frames/renders/',
+    'matplotlib',
+    'Mermaid',
+    'Never install',
+    'Photos and illustrations',
+    '@Codex',
+  ]) expect(guide.content, phrase).toContain(phrase);
+  expect(guide.content).not.toContain('Only Codex can generate images');
+  expect(guide.content.length).toBeLessThan(3600);
+});
