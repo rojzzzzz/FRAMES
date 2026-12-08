@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { acquireHostLock } from '../src/server/host-lock';
+import { acquireHostLock, ProcessStartTimeout } from '../src/server/host-lock';
 import { cleanup, project } from './helpers';
 
 // Antivirus and file indexers can open a file without sharing delete access,
@@ -111,3 +111,36 @@ it('waits for a launcher that is still writing server.lock', async () => {
     await cleanup(folder);
   }
 }, 15000);
+
+async function legacyLock(folder: string) {
+  await mkdir(join(folder, '.frames'), { recursive: true });
+  const file = join(folder, '.frames', 'server.lock');
+  await writeFile(file, JSON.stringify({ pid: process.pid, instanceId: crypto.randomUUID() }));
+  const written = new Date(Date.now() - 60_000);
+  await utimes(file, written, written);
+  return written.getTime();
+}
+
+it('takes over a legacy lock whose PID now belongs to a process that started after the lock was written', async () => {
+  const folder = await project();
+  const written = await legacyLock(folder);
+  const owned = await acquireHostLock(folder, { processStartedAt: async () => written + 1000 });
+  try {
+    expect(owned.reused).toBe(false);
+  } finally {
+    if (!owned.reused) await owned.release();
+    await cleanup(folder);
+  }
+});
+
+it('says the process start time took too long instead of reporting a running host', async () => {
+  const folder = await project();
+  await legacyLock(folder);
+  try {
+    await expect(acquireHostLock(folder, {
+      processStartedAt: async () => { throw new ProcessStartTimeout(process.pid, 2000); },
+    })).rejects.toThrow(/did not say when process \d+ started within 2 seconds.*Start FRAMES again/is);
+  } finally {
+    await cleanup(folder);
+  }
+});
