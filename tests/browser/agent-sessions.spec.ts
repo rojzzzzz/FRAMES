@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { expect, test } from './fixtures';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
-import { deterministicAgent } from '../../src/server/deterministic-agent';
+import { deterministicAgent } from '../deterministic-agent';
 import { cleanup, object, project } from '../helpers';
 import { node } from './canvas';
 
