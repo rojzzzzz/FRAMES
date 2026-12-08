@@ -92,7 +92,7 @@ test('turning on a Codex whose sandbox cannot start shows the cause and fix on i
     await tile(page, 'Claude Code').getByRole('switch', { name: 'Enable Claude Code' }).click();
     await expect(tile(page, 'Claude Code').getByRole('alert')).toHaveCount(0);
     await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
-    await expect(tile(page, 'Codex').getByRole('alert')).toHaveText('Codex’s sandbox cannot start. Reinstall Codex.');
+    await expect(tile(page, 'Codex').getByRole('alert')).toHaveText('Codexâ€™s sandbox cannot start. Reinstall Codex.');
     await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
     await expect(tile(page, 'Codex').getByRole('alert')).toHaveCount(0);
     await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
