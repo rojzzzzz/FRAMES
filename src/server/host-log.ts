@@ -13,7 +13,7 @@ export interface HostLogLine {
 export type HostLogSink = (line: HostLogLine) => void;
 
 const MAX_MESSAGE = 200;
-export const MAX_DOING = 80;
+const MAX_DOING = 80;
 
 /** The first line of an error's message with secrets hidden. A parse error quotes the text it choked on, so it is not shown. */
 function describe(error: unknown, hidden: ReadonlySet<string>) {
