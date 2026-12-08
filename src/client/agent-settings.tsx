@@ -44,26 +44,26 @@ export async function saveAgentSettings(boardId: string, agents: readonly AgentS
 }
 
 /** Why each enabled agent cannot work, by agent id. An agent is checked when it is on and shown nothing while the check runs. */
-function useAgentProblems(agents: readonly AgentSetting[]) {
+function useAgentProblems(boardId: string, agents: readonly AgentSetting[]) {
   const [problems, setProblems] = useState<Record<string, string>>({});
   const on = agents.filter(agent => agent.enabled).map(agent => agent.id).join();
   useEffect(() => {
     const controller = new AbortController();
     setProblems(known => Object.fromEntries(Object.entries(known).filter(([id]) => on.split(',').includes(id))));
     for (const id of on.split(',').filter(Boolean)) {
-      fetch('/api/agent-settings/check?agent=' + encodeURIComponent(id), { cache: 'no-store', signal: controller.signal })
+      fetch('/api/agent-settings/check?agent=' + encodeURIComponent(id), { cache: 'no-store', headers: { 'X-Frames-Board': boardId }, signal: controller.signal })
         .then(async response => (response.ok ? await response.json() : {}) as { problem?: string })
         .then(({ problem }) => { if (problem) setProblems(known => ({ ...known, [id]: problem })); })
         .catch(() => {});
     }
     return () => controller.abort();
-  }, [on]);
+  }, [boardId, on]);
   return problems;
 }
 
 /** A tile per agent: its icon on the board, its @name, whether it is on, and how it runs. A disabled agent's settings rest. */
 export function AgentTiles({ board, agents, busy, onChange }: { board: Board; agents: readonly AgentSetting[]; busy: boolean; onChange: (agents: AgentSetting[]) => void }) {
-  const problems = useAgentProblems(agents);
+  const problems = useAgentProblems(board.id, agents);
   return <div className="agent-tiles">{agents.map(agent => {
     const update = (change: Partial<AgentSetting>) => onChange(agents.map(item => item.id === agent.id ? { ...item, ...change } : item));
     const chosen = agent.models.find(model => model.id === agent.model);
