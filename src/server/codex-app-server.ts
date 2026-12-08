@@ -177,7 +177,7 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
 /** What an approval request says Codex tried, as ` to run \`git push\``, or nothing when the request names no step. */
 function attempt(params: unknown): string {
   if (!record(params)) return '';
-  const shorten = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 120 ? line.slice(0, 119) + '�' : line; };
+  const shorten = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 120 ? line.slice(0, 119) + '…' : line; };
   const command = Array.isArray(params.command) ? params.command.filter(part => typeof part === 'string').join(' ') : params.command;
   if (typeof command === 'string' && command.trim()) return ` to run \`${shorten(command)}\``;
   if (record(params.fileChanges) && Object.keys(params.fileChanges).length) return ` to change ${shorten(Object.keys(params.fileChanges).join(', '))}`;
@@ -221,7 +221,7 @@ function runSandboxCheck(command: string, prefix: string[], cwd: string, timeout
       child.kill();
       resolve(problem);
     };
-    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('Codex�s sandbox did not answer in time.'); }, timeoutMs);
+    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('Codex’s sandbox did not answer in time.'); }, timeoutMs);
     // A Codex that cannot run at all is reported where it is used, not as a sandbox problem.
     child.once('error', () => finish());
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { if (output.length < 8192) output += chunk; });
@@ -229,8 +229,8 @@ function runSandboxCheck(command: string, prefix: string[], cwd: string, timeout
       if (code === 0) return finish();
       log(`Codex sandbox check failed (${command}, exit ${code}): ${output.trim()}`);
       finish(/os error 3|cannot find the path/i.test(output)
-        ? 'Codex�s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm'
-        : 'Codex�s sandbox cannot start. Reinstall Codex.');
+        ? 'Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm'
+        : 'Codex’s sandbox cannot start. Reinstall Codex.');
     });
   });
 }
