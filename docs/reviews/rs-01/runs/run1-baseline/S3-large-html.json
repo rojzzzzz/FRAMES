@@ -1,0 +1,63 @@
+{
+ "scenario": "S3-large-html",
+ "what": "One-line change in a 270 KB HTML app",
+ "ok": true,
+ "detail": "1 line(s) changed",
+ "status": "completed",
+ "ms": 15432,
+ "agentMs": 6943,
+ "turns": 3,
+ "costUsd": 0.4221577,
+ "model": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "effortRecorded": "medium",
+ "fastMode": "off (sdk_opt_in_required)",
+ "argvSettings": [],
+ "tokens": {
+  "input": 8,
+  "cacheRead": 183271,
+  "cacheWrite": 46945,
+  "output": 430
+ },
+ "promptChars": 24458,
+ "boardCalls": 1,
+ "boardCallErrors": 0,
+ "charsRead": 0,
+ "toolDescriptionChars": 13241,
+ "sequence": [
+  "ToolSearch",
+  "edit_document"
+ ],
+ "guideOpened": [],
+ "toolSearches": 1,
+ "nativeTools": [],
+ "toolErrors": [],
+ "permissionDenials": [],
+ "isError": false,
+ "projectFilesAfter": [
+  "AGENTS.md"
+ ],
+ "reply": "I added 24px of space under the logo in app.html (`margin-bottom: 24px` on `.logo`). The change is waiting for your review on the board.",
+ "boardCallLog": [
+  {
+   "tool": "edit_document",
+   "args": {
+    "id": "app",
+    "taskId": "ask",
+    "basedOn": 3,
+    "edits": [
+     {
+      "old": ".logo { height: 40px; }",
+      "new": ".logo { height: 40px; margin-bottom: 24px; }"
+     }
+    ]
+   },
+   "ms": 9138,
+   "chars": 180,
+   "error": false,
+   "took": 166
+  }
+ ]
+}

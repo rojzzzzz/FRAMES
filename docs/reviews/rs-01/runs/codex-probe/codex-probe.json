@@ -1,0 +1,44 @@
+{
+  "extraRootsAnswer": {},
+  "skillsListed": [
+    {
+      "name": "frames-guides:images",
+      "path": "C:\\Users\\user\\Downloads\\FRAMES-rs01\\.scratch\\rs01\\codex-probe\\project\\.frames\\guides\\skills\\images\\SKILL.md",
+      "enabled": true
+    },
+    {
+      "name": "frames-guides:large-documents",
+      "path": "C:\\Users\\user\\Downloads\\FRAMES-rs01\\.scratch\\rs01\\codex-probe\\project\\.frames\\guides\\skills\\large-documents\\SKILL.md",
+      "enabled": true
+    }
+  ],
+  "thread_default": {
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite"
+  },
+  "thread_lowFast": {
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "low",
+    "serviceTier": "priority",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite"
+  },
+  "thread_xhigh": {
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "xhigh",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite"
+  },
+  "turn": {
+    "ms": 8476,
+    "outcome": {
+      "status": "failed",
+      "code": "runtime_error",
+      "explanation": "Codex could not complete the request. Check the host CLI and sign-in."
+    }
+  }
+}

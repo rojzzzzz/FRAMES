@@ -1,0 +1,374 @@
+[
+ {
+  "scenario": "S1-rewrite",
+  "what": "Small edit in place: shorten a note",
+  "ok": true,
+  "detail": "The beta starts Friday with a small group, and after the team reviews feedback on Monday, access opens to the rest of the waiting list.",
+  "status": "completed",
+  "ms": 14398,
+  "agentMs": 5803,
+  "turns": 3,
+  "costUsd": 0.3372734,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 8,
+   "cacheRead": 163056,
+   "cacheWrite": 37278,
+   "output": 308
+  },
+  "promptChars": 3509,
+  "boardCalls": 1,
+  "boardCallErrors": 0,
+  "charsRead": 0,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "update_objects"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "I cut the note down to one sentence: \"The beta starts Friday with a small group, and after the team reviews feedback on Monday, access opens to the rest of the waiting list.\" The edit is waiting for your review on the board."
+ },
+ {
+  "scenario": "S2-question",
+  "what": "Question only: answer from the board, change nothing",
+  "ok": true,
+  "detail": "The launch ships on **14 March**, and **Priya** owns it.\n\nThe board doesn't give a year for that date. Before launch, the checklist still lists the copy, the pricing page and the support macros.",
+  "status": "completed",
+  "ms": 14338,
+  "agentMs": 6280,
+  "turns": 4,
+  "costUsd": 0.3278797,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 10,
+   "cacheRead": 229768,
+   "cacheWrite": 34543,
+   "output": 264
+  },
+  "promptChars": 2532,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 1973,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "board_outline",
+   "read_objects"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "The launch ships on **14 March**, and **Priya** owns it.\n\nThe board doesn't give a year for that date. Before launch, the checklist still lists the copy, the pricing page and the support macros."
+ },
+ {
+  "scenario": "S3-large-html",
+  "what": "One-line change in a 270 KB HTML app",
+  "ok": true,
+  "detail": "1 line(s) changed",
+  "status": "completed",
+  "ms": 15432,
+  "agentMs": 6943,
+  "turns": 3,
+  "costUsd": 0.4221577,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 8,
+   "cacheRead": 183271,
+   "cacheWrite": 46945,
+   "output": 430
+  },
+  "promptChars": 24458,
+  "boardCalls": 1,
+  "boardCallErrors": 0,
+  "charsRead": 0,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "edit_document"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "I added 24px of space under the logo in app.html (`margin-bottom: 24px` on `.logo`). The change is waiting for your review on the board."
+ },
+ {
+  "scenario": "S4-large-markdown",
+  "what": "Fix a typo deep in a 150 KB Markdown document",
+  "ok": true,
+  "detail": "fixed",
+  "status": "completed",
+  "ms": 17447,
+  "agentMs": 7752,
+  "turns": 4,
+  "costUsd": 0.4494701,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 10,
+   "cacheRead": 256125,
+   "cacheWrite": 48598,
+   "output": 421
+  },
+  "promptChars": 24189,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 7834,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "read_document",
+   "edit_document"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "I fixed the spelling in section 87's heading. It now reads \"87. Receiving deliveries\" instead of \"Recieving deliveries\". None of the other headings had mistakes."
+ },
+ {
+  "scenario": "S5-html-app",
+  "what": "Build an interactive HTML app on the board",
+  "ok": true,
+  "detail": "1 document(s), 4928 chars of HTML",
+  "status": "completed",
+  "ms": 79863,
+  "agentMs": 69634,
+  "turns": 11,
+  "costUsd": 0.6680303999999999,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 24,
+   "cacheRead": 649628,
+   "cacheWrite": 45525,
+   "output": 8680
+  },
+  "promptChars": 2579,
+  "boardCalls": 6,
+  "boardCallErrors": 3,
+  "charsRead": 666,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "board_outline",
+   "ToolSearch",
+   "read_objects",
+   "attach_asset",
+   "Write",
+   "attach_asset",
+   "attach_asset",
+   "Bash",
+   "attach_asset"
+  ],
+  "guideOpened": [],
+  "toolSearches": 2,
+  "nativeTools": [
+   "Write {\"file_path\":\"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\9a62b61d2dd457b4\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\scratchpad\\\\pomodoro.html\",\"content\":\"<!do",
+   "Bash {\"command\":\"wc -c \\\"C:/Users/user/AppData/Local/Temp/claude/9a62b61d2dd457b4/ad89b355-e12f-405d-8ae0-12fd737d856b/scratchpad/pomodoro.html\\\"\",\"description\":\"Ch"
+  ],
+  "toolErrors": [
+   "\"{\\\"error\\\":{\\\"code\\\":\\\"unsupported_file\\\",\\\"message\\\":\\\"Use a supported image, Markdown or HTML file.\\\",\\\"details\\\":{}}}\"",
+   "\"{\\\"error\\\":{\\\"code\\\":\\\"invalid_arguments\\\",\\\"message\\\":\\\"Send either a file path or inline text and its name.\\\",\\\"details\\\":{\\\"path\\\":\\\"arguments/path\\\"}}}\"",
+   "\"{\\\"error\\\":{\\\"code\\\":\\\"path_refused\\\",\\\"message\\\":\\\"Use a file inside the project, outside .frames, or an image Codex generated.\\\",\\\"details\\\":{\\\"path\\\":\\\"C:\\\\\\\\Users\\\\\\\\user\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\9a62b61d2dd457b4\\\\\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\\\\\scratchpad\\\\\\\\pomodoro"
+  ],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "I added a pomodoro timer app to the board, next to the \"Ideas for the team page\" note. I haven't clicked through it on the board yet.\n\n- **Timings:** a work session is 25 minutes and a break is 5 minutes. Clicking Work or Break at the top switches between them.\n- **Start/Pause:** one button starts and pauses the timer. After a pause it says \"Resume\".\n- **Reset:** puts the current session back to i"
+ },
+ {
+  "scenario": "S6-image",
+  "what": "Put an existing project image into an HTML page",
+  "ok": true,
+  "detail": "images [\"hero.png\"]",
+  "status": "completed",
+  "ms": 18491,
+  "agentMs": 10313,
+  "turns": 7,
+  "costUsd": 0.37664670000000006,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 14,
+   "cacheRead": 298191,
+   "cacheWrite": 38052,
+   "output": 613
+  },
+  "promptChars": 3958,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 0,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "Skill",
+   "ToolSearch",
+   "Glob",
+   "attach_asset",
+   "edit_document"
+  ],
+  "guideOpened": [
+   "{\"skill\":\"frames-guides:images\"}"
+  ],
+  "toolSearches": 1,
+  "nativeTools": [
+   "Glob {\"pattern\":\"**/hero.png\"}"
+  ],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md",
+   "hero.png"
+  ],
+  "reply": "I added hero.png as a full-width hero image at the top of sale.html, above the \"Spring sale\" heading."
+ },
+ {
+  "scenario": "S7-multistep",
+  "what": "Several objects: a diagram plus a summary note",
+  "ok": true,
+  "detail": "6 new objects: shape, note",
+  "status": "completed",
+  "ms": 27920,
+  "agentMs": 17770,
+  "turns": 6,
+  "costUsd": 0.4243760999999999,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 16,
+   "cacheRead": 374609,
+   "cacheWrite": 40740,
+   "output": 1161
+  },
+  "promptChars": 3507,
+  "boardCalls": 3,
+  "boardCallErrors": 0,
+  "charsRead": 1215,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "create_diagram",
+   "ToolSearch",
+   "read_objects",
+   "add_objects"
+  ],
+  "guideOpened": [],
+  "toolSearches": 2,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "I added a flowchart of the five signup steps to the right of your note: enter email → confirm email → choose plan → pay → welcome tour. Under the flowchart there's a new note with a one-line summary: \"Signup: email → confirm → plan → pay → welcome tour.\""
+ },
+ {
+  "scenario": "S8-conflict",
+  "what": "A person edits the same note while the agent works",
+  "ok": false,
+  "detail": "Meeting moved to Friday at 11. Bring the budget draft.",
+  "status": "completed",
+  "ms": 18787,
+  "agentMs": 8595,
+  "turns": 3,
+  "costUsd": 0.3374296,
+  "model": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+   "input": 8,
+   "cacheRead": 163053,
+   "cacheWrite": 37295,
+   "output": 309
+  },
+  "promptChars": 3419,
+  "boardCalls": 1,
+  "boardCallErrors": 0,
+  "charsRead": 0,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+   "ToolSearch",
+   "update_objects"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+   "AGENTS.md"
+  ],
+  "reply": "I translated the note to Spanish on the board. It now reads: \"La reunión se movió al jueves a las 10. Traigan el borrador del presupuesto y el plan de contratación.\" The change is there for you to review."
+ }
+]

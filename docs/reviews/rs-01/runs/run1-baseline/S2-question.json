@@ -1,0 +1,68 @@
+{
+ "scenario": "S2-question",
+ "what": "Question only: answer from the board, change nothing",
+ "ok": true,
+ "detail": "The launch ships on **14 March**, and **Priya** owns it.\n\nThe board doesn't give a year for that date. Before launch, the checklist still lists the copy, the pricing page and the support macros.",
+ "status": "completed",
+ "ms": 14338,
+ "agentMs": 6280,
+ "turns": 4,
+ "costUsd": 0.3278797,
+ "model": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "effortRecorded": "medium",
+ "fastMode": "off (sdk_opt_in_required)",
+ "argvSettings": [],
+ "tokens": {
+  "input": 10,
+  "cacheRead": 229768,
+  "cacheWrite": 34543,
+  "output": 264
+ },
+ "promptChars": 2532,
+ "boardCalls": 2,
+ "boardCallErrors": 0,
+ "charsRead": 1973,
+ "toolDescriptionChars": 13241,
+ "sequence": [
+  "ToolSearch",
+  "board_outline",
+  "read_objects"
+ ],
+ "guideOpened": [],
+ "toolSearches": 1,
+ "nativeTools": [],
+ "toolErrors": [],
+ "permissionDenials": [],
+ "isError": false,
+ "projectFilesAfter": [
+  "AGENTS.md"
+ ],
+ "reply": "The launch ships on **14 March**, and **Priya** owns it.\n\nThe board doesn't give a year for that date. Before launch, the checklist still lists the copy, the pricing page and the support macros.",
+ "boardCallLog": [
+  {
+   "tool": "board_outline",
+   "args": {},
+   "ms": 8002,
+   "chars": 266,
+   "error": false,
+   "took": 37
+  },
+  {
+   "tool": "read_objects",
+   "args": {
+    "ids": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   "ms": 9203,
+   "chars": 1707,
+   "error": false,
+   "took": 42
+  }
+ ]
+}
