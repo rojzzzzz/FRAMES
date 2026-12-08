@@ -1,6 +1,5 @@
 import { vi } from 'vitest';
-import { Editor } from '../src/client/editor';
-import { newObject } from '../src/client/editor';
+import { Editor, newObject } from '../src/client/editor';
 import { BoardError, CONTAINER_TYPES, clone, diff, parseBoard, serializeBoard, type Board, type ChangeRequest } from '../src/domain/board';
 import { ICONS } from '../src/domain/participant-icons';
 import { nameKey } from '../src/domain/participants';
@@ -55,14 +54,20 @@ type Delivery =
 /** What the network does to a request in flight. */
 type Fate = 'deliver' | 'lose-request' | 'lose-response' | 'duplicate';
 
+/** Each browser draws from its own names, so a name is rarely refused; the host decides what the same name means (the domain's `nameKey`). */
 const NAMES = ['Ada', 'Bo', 'Cy', 'Di'];
 /** Few icons, so people reach for the same one. */
 const SOME_ICONS = ICONS.slice(0, 3);
 const AGENT = { id: 'agent-1', profile: { name: 'Claude Code', kind: 'agent' as const, icon: 'agents/claude-code' } };
 
-/** Things the simulation has found and the team has not decided on yet: they are skipped unless `strict`. */
-export type Options = { peers?: number; strict?: boolean };
-export type Outcome = { seed: number; steps: number; trace: string[]; digest: string; diskFailures: number; reloads: number; knownOrphans: number };
+/**
+ * `orphans` is what to do when a browser shows an object inside a section that is gone (open question, see the known test):
+ * 'fail' stops with the broken rule; 'tag' ends the run there and marks it `knownOrphan`, so it is counted and never hidden.
+ */
+export type Options = { peers?: number; orphans?: 'fail' | 'tag' };
+/** Why a browser was reloaded: the person's own choice mid-run, or after the network and disk recovered because of a conflict or a refusal that resending cannot fix. */
+type Reloads = { action: number; conflict: number; rejected: number };
+export type Outcome = { seed: number; steps: number; trace: string[]; digest: string; diskFailures: number; reloads: Reloads; knownOrphan: boolean };
 
 /** Checks the rules every board must keep, whatever happened to get it there. Throws on the first broken one. */
 export function checkBoardRules(board: Board, disk?: string): void {
@@ -102,6 +107,9 @@ function checkShownBoard(board: Board): void {
   for (const c of board.connections) for (const end of [c.ends.source.objectId, c.ends.target.objectId]) if (!ids.has(end)) throw new Error(`Board rule broken: connector ${c.id} ends at ${end}, which is missing.`);
 }
 
+/** A browser shows an object inside a missing section: the open question the known test pins. */
+class OrphanShown extends Error {}
+
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 const compact = (board: Board) => JSON.stringify(board);
 
@@ -118,11 +126,12 @@ class Simulation {
   store!: ProjectStore;
   folder = '';
   loss = 0;
-  reloads = 0;
-  knownOrphans = 0;
+  reloads: Reloads = { action: 0, conflict: 0, rejected: 0 };
+  /** The status of the last answer each browser got: 4xx means the host refused the content. */
+  readonly lastStatus: (number | undefined)[] = [];
   counter = 0;
   private readonly peers: number;
-  constructor(readonly seed: number, peers: number, private readonly strict: boolean) {
+  constructor(readonly seed: number, peers: number) {
     this.dice = random(seed); this.disk = new FlakyDisk(random(seed ^ 0x9E3779B9)); this.peers = peers;
   }
   pid = (editor: number) => editor === 0 ? this.store.ownerId : `guest-${editor}`;
@@ -136,11 +145,11 @@ class Simulation {
     this.loss = this.dice.pick([0.05, 0.2, 0.4]);
     // A board with something on it, so the first edits can already collide.
     const base = this.store.read(), seed = new Editor(base, async () => base);
-    for (let n = 0; n < 4; n++) seed.add(newObject(base, `seed-${n}`, n === 3 ? 'section' : 'note', { x: n * 300, y: 0, text: `seed ${n}` }));
+    for (let n = 0; n < 10; n++) seed.add(newObject(base, `seed-${n}`, n >= 8 ? 'section' : 'note', { x: n * 300, y: 0, text: `seed ${n}` }));
     const commands = diff(base, seed.getSnapshot().board); seed.dispose();
     await this.store.change({ id: 'seed', commands }, this.store.ownerId);
     this.disk.rate = this.dice.pick([0, 0.1, 0.3]);
-    for (let i = 0; i < this.peers; i++) { this.editors.push(this.newEditor(i)); this.joined.push(i === 0); this.joinsInFlight.push(false); }
+    for (let i = 0; i < this.peers; i++) { this.editors.push(this.newEditor(i)); this.joined.push(i === 0); this.joinsInFlight.push(false); this.lastStatus.push(undefined); }
     this.check('start');
   }
   newEditor(index: number) {
@@ -178,12 +187,13 @@ class Simulation {
     const { editor, request, resolve, reject } = message;
     this.log(`${fate}: ${this.label(editor)} sends ${request.commands.map(c => c.type).join(',') || 'nothing'}`);
     const lost = new Error('Connection lost');
-    if (fate === 'lose-request') { this.late.push({ editor, request }); reject(lost); return; }
+    if (fate === 'lose-request') { this.late.push({ editor, request }); this.lastStatus[editor] = undefined; reject(lost); return; }
     let result: Board;
     try {
       result = await this.serve(editor, request);
       if (fate === 'duplicate') await this.serve(editor, request);
-    } catch (cause) { reject(cause); return; }
+    } catch (cause) { this.lastStatus[editor] = cause instanceof BoardError ? cause.status : undefined; reject(cause); return; }
+    this.lastStatus[editor] = undefined;
     this.joined[editor] ||= Object.hasOwn(result.participants, this.pid(editor));
     this.announce();
     if (fate === 'lose-response') reject(lost); else resolve(result);
@@ -195,7 +205,7 @@ class Simulation {
     const who = `editor ${i}`;
     if (!this.joined[i]) {
       if (this.joinsInFlight[i]) return this.log(`${who} waits for the join menu`);
-      const name = this.dice.pick(NAMES), icon = this.dice.chance(0.7) ? this.dice.pick(SOME_ICONS) : undefined;
+      const name = this.nameFor(i), icon = this.dice.chance(0.7) ? this.dice.pick(SOME_ICONS) : undefined;
       this.joinsInFlight[i] = true;
       this.log(`${who} joins as ${name} with ${icon ?? 'no icon'}`);
       editor.join(pid, name, icon).then(() => { this.joined[i] = true; }, () => undefined).finally(() => { this.joinsInFlight[i] = false; });
@@ -204,43 +214,45 @@ class Simulation {
     const objects = board.objects, any = () => objects.length ? this.dice.pick(objects) : undefined;
     const containers = objects.filter(o => CONTAINER_TYPES.includes(o.type));
     const uid = () => `${this.seed}-${++this.counter}`;
-    const kind = this.dice.pick(['edit', 'edit', 'edit', 'add', 'remove', 'move', 'reparent', 'reparent', 'group', 'connect', 'unconnect', 'label', 'rename', 'icon', 'icon', 'undo', 'save', 'offline', 'reload', 'wait'] as const);
     const target = any();
-    switch (kind) {
-      case 'edit': if (target) { const text = `text ${uid()}`; this.log(`${who} types "${text}" in ${target.id}`); editor.update(target.id, 'text', text); } return;
-      case 'add': {
+    const actions: [weight: number, run: () => void][] = [
+      [2, () => { if (target) { const text = `text ${uid()}`; this.log(`${who} types "${text}" in ${target.id}`); editor.update(target.id, 'text', text); } }],
+      [2, () => {
         const parent = containers.length && this.dice.chance(0.5) ? this.dice.pick(containers) : undefined, id = `n-${uid()}`;
         this.log(`${who} adds ${id}${parent ? ` inside ${parent.id}` : ''}`);
-        editor.add(newObject(board, id, 'note', { x: this.dice.int(500), y: this.dice.int(500), text: id, parent: parent?.id ?? null })); return;
-      }
-      case 'remove': if (target) { this.log(`${who} removes ${target.id}`); editor.remove(target.id); } return;
-      case 'move': if (target) { const x = this.dice.int(800); this.log(`${who} moves ${target.id} to x=${x}`); editor.update(target.id, 'geometry', { ...target.geometry, x }); } return;
-      case 'reparent': if (target) { const parent = containers.length && this.dice.chance(0.8) ? this.dice.pick(containers) : undefined; this.log(`${who} puts ${target.id} in ${parent?.id ?? 'the canvas'}`); editor.reparent(target.id, parent?.id ?? null); } return;
-      case 'group': { const a = any(), b = any(); if (a && b) { this.log(`${who} groups ${a.id} and ${b.id}`); editor.group(a.id === b.id ? [a.id] : [a.id, b.id]); } return; }
-      case 'connect': { const a = any(), b = any(); if (a && b && a.id !== b.id) { this.log(`${who} connects ${a.id} to ${b.id}`); editor.connect(a.id, b.id); } return; }
-      case 'unconnect': if (board.connections.length) { const c = this.dice.pick(board.connections); this.log(`${who} removes connector ${c.id}`); editor.disconnect(c.id); } return;
-      case 'label': if (board.connections.length) { const c = this.dice.pick(board.connections), label = `label ${uid()}`; this.log(`${who} labels connector ${c.id}`); editor.updateConnection(c.id, 'label', label); } return;
-      case 'rename': { const name = this.dice.pick(NAMES); this.log(`${who} renames to ${name}`); editor.rename(pid, name); return; }
-      case 'icon': { const icon = this.dice.pick(SOME_ICONS); this.log(`${who} picks ${icon}`); editor.setIcon(pid, icon); return; }
-      case 'undo': if (editor.canUndo) { this.log(`${who} undoes`); void editor.reverse('undo'); } return;
-      case 'save': this.log(`${who} saves`); void editor.save(); return;
-      case 'offline': { const up = !snap.connected; this.log(`${who} goes ${up ? 'online' : 'offline'}`); editor.setConnected(up); return; }
-      case 'reload': if (snap.status === 'error' || snap.conflict) this.reload(i, who); return;
-      case 'wait': this.log(`${who} waits`); return;
-    }
+        editor.add(newObject(board, id, 'note', { x: this.dice.int(500), y: this.dice.int(500), text: id, parent: parent?.id ?? null }));
+      }],
+      [2, () => { if (target) { this.log(`${who} removes ${target.id}`); editor.remove(target.id); } }],
+      [2, () => { if (target) { const x = this.dice.int(800); this.log(`${who} moves ${target.id} to x=${x}`); editor.update(target.id, 'geometry', { ...target.geometry, x }); } }],
+      [1, () => { if (target) { const parent = containers.length && this.dice.chance(0.8) ? this.dice.pick(containers) : undefined; this.log(`${who} puts ${target.id} in ${parent?.id ?? 'the canvas'}`); editor.reparent(target.id, parent?.id ?? null); } }],
+      [1, () => { const a = any(), b = any(); if (a && b) { this.log(`${who} groups ${a.id} and ${b.id}`); editor.group(a.id === b.id ? [a.id] : [a.id, b.id]); } }],
+      [2, () => { const a = any(), b = any(); if (a && b && a.id !== b.id) { this.log(`${who} connects ${a.id} to ${b.id}`); editor.connect(a.id, b.id); } }],
+      [2, () => { if (board.connections.length) { const c = this.dice.pick(board.connections); this.log(`${who} removes connector ${c.id}`); editor.disconnect(c.id); } }],
+      [2, () => { if (board.connections.length) { const c = this.dice.pick(board.connections); this.log(`${who} labels connector ${c.id}`); editor.updateConnection(c.id, 'label', `label ${uid()}`); } }],
+      [2, () => { const name = this.nameFor(i); this.log(`${who} renames to ${name}`); editor.rename(pid, name); }],
+      [4, () => { const icon = this.dice.pick(SOME_ICONS); this.log(`${who} picks ${icon}`); editor.setIcon(pid, icon); }],
+      [2, () => { if (editor.canUndo) { this.log(`${who} undoes`); void editor.reverse('undo'); } }],
+      [2, () => { this.log(`${who} saves`); void editor.save(); }],
+      [2, () => { const up = !snap.connected; this.log(`${who} goes ${up ? 'online' : 'offline'}`); editor.setConnected(up); }],
+      [2, () => { if (snap.status === 'error' || snap.conflict) this.reload(i, 'action'); }],
+      [2, () => this.log(`${who} waits`)],
+    ];
+    let roll = this.dice.int(actions.reduce((sum, [weight]) => sum + weight, 0));
+    for (const [weight, run] of actions) { if (roll < weight) return run(); roll -= weight; }
   }
+  nameFor = (i: number) => `${this.dice.pick(NAMES)} ${i}`;
   /** The person gives up their draft and opens the board again. */
-  reload(i: number, who = `editor ${i}`) {
-    this.log(`${who} reloads the board and loses its draft`);
-    this.editors[i].dispose(); this.editors[i] = this.newEditor(i); this.reloads++;
+  reload(i: number, why: keyof Reloads) {
+    this.log(`editor ${i} reloads the board and loses its draft (${why})`);
+    this.editors[i].dispose(); this.editors[i] = this.newEditor(i); this.lastStatus[i] = undefined; this.reloads[why]++;
   }
 
   /** The agent reads the board and writes one change, or loses it to the disk. */
   async agent() {
     const kind = this.dice.pick(['create', 'edit', 'delete', 'reparent', 'connect'] as const), id = `agent-${++this.counter}`;
-    this.log(`agent ${kind}`);
     const pick = <T,>(items: T[]) => items.length ? this.dice.pick(items) : undefined;
     try {
+      const result = { wrote: false };
       await this.store.changeAgent(AGENT.id, async board => {
         const builder = new Editor(board, async () => board), now = builder.getSnapshot().board;
         const object = pick(now.objects), container = pick(now.objects.filter(o => CONTAINER_TYPES.includes(o.type)));
@@ -250,31 +262,29 @@ class Simulation {
         else if (kind === 'reparent' && object) builder.reparent(object.id, container?.id ?? null);
         else if (kind === 'connect') { const other = pick(now.objects); if (object && other && other !== object) builder.connect(object.id, other.id); }
         const commands = diff(board, builder.getSnapshot().board); builder.dispose();
+        result.wrote = commands.length > 0;
         return { result: undefined, ...(commands.length ? { request: { id: `agent-request-${id}`, commands }, profile: AGENT.profile } : {}) };
       });
-      this.announce();
-    } catch (cause) { this.log(`agent write failed: ${(cause as Error).message.split(':')[0]}`); }
+      this.log(result.wrote ? `agent ${kind}` : `agent ${kind} has nothing to change`);
+      if (result.wrote) this.announce();
+    } catch (cause) { this.log(`agent ${kind} failed: ${(cause as Error).message.split(':')[0]}`); }
   }
 
   check(after: string) {
     try {
       checkBoardRules(this.store.read(), this.disk.text);
       this.editors.forEach((e, i) => {
-        try { checkShownBoard(e.getSnapshot().board); } catch (cause) {
-          if (this.strict) throw new Error(`editor ${i} shows a broken board. ${(cause as Error).message}`);
-          // Known (see the test): the person would see a broken board, so they reload.
-          this.knownOrphans++; this.reload(i, `editor ${i} (shows an object in a missing container)`);
-        }
+        try { checkShownBoard(e.getSnapshot().board); } catch (cause) { throw new OrphanShown(`editor ${i} shows a broken board. ${(cause as Error).message}`); }
       });
     }
-    catch (cause) { throw new Error(`after ${after}: ${(cause as Error).message}`, { cause }); }
+    catch (cause) { throw new (cause instanceof OrphanShown ? OrphanShown : Error)(`after ${after}: ${(cause as Error).message}`, { cause }); }
   }
 
   async step() {
     const roll = this.dice.next();
-    if (roll < 0.4) await this.deliver();
-    else if (roll < 0.9) this.act(this.dice.int(this.editors.length));
-    else if (roll < 0.95) await this.agent();
+    if (roll < 0.35) await this.deliver();
+    else if (roll < 0.75) this.act(this.dice.int(this.editors.length));
+    else if (roll < 0.8) await this.agent();
     else { this.log('time passes'); await vi.advanceTimersByTimeAsync(600); }
     await settle();
   }
@@ -296,7 +306,10 @@ class Simulation {
         const e = this.editors[i];
         e.setConnected(true); e.receive(this.store.read());
         const snap = e.getSnapshot();
-        if (snap.status === 'error' || snap.conflict) { this.reload(i); continue; }
+        // A conflict, or a refusal of the content itself, cannot be fixed by resending: the person reloads. Anything else must save on its own.
+        const status = this.lastStatus[i];
+        if (snap.conflict) { this.reload(i, 'conflict'); continue; }
+        if (snap.status === 'error' && status !== undefined && status >= 400 && status < 500) { this.reload(i, 'rejected'); continue; }
         void e.save(); await settle();
         if (this.queue.length) progressed = true;
       }
@@ -308,27 +321,28 @@ class Simulation {
     throw new Error(`The editors did not settle on the host's board:\n${stuck.join('\n')}`);
   }
 
+  /** The saved board with its random ids named, so two runs of one seed can be compared byte for byte. */
   digest(): string {
     const board = this.store.read();
-    return JSON.stringify({ revision: board.revision, participants: Object.values(board.participants).map(p => [p.id === board.ownerId ? 'host' : p.id, p.name, p.icon]).sort(),
-      objects: board.objects.map(o => [o.id, o.type, o.content.text, o.parent ?? null]), order: board.order, connections: board.connections.map(c => [c.id, c.label]) });
+    return serializeBoard(board).split(board.id).join('BOARD').split(board.ownerId).join('HOST').split(board.title).join('TITLE');
   }
   async finish() { for (const e of this.editors) e.dispose(); await cleanup(this.folder); }
 }
 
 /** Runs one seeded simulation. Fails with the seed, how to replay it, and the steps taken. */
-export async function simulate(seed: number, steps: number, { peers = 3, strict = false }: Options = {}): Promise<Outcome> {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+export async function simulate(seed: number, steps: number, { peers = 3, orphans = 'fail' }: Options = {}): Promise<Outcome> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
   let n = 0; const ids = random(seed ^ 0x51ED270B);
   const uuid = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation((() => `00000000-0000-4000-8000-${(++n).toString(16).padStart(4, '0')}${ids.int(65536).toString(16).padStart(4, '0')}0000`.slice(0, 36)) as typeof crypto.randomUUID);
-  const sim = new Simulation(seed, peers, strict);
+  const sim = new Simulation(seed, peers);
   let done = 0;
   try {
     await sim.start();
     for (; done < steps; done++) { await sim.step(); sim.check(`step ${done + 1}`); }
     await sim.settleDown();
-    return { seed, steps, trace: sim.trace, digest: sim.digest(), diskFailures: sim.disk.failures, reloads: sim.reloads, knownOrphans: sim.knownOrphans };
+    return { seed, steps, trace: sim.trace, digest: sim.digest(), diskFailures: sim.disk.failures, reloads: sim.reloads, knownOrphan: false };
   } catch (cause) {
+    if (cause instanceof OrphanShown && orphans === 'tag') return { seed, steps, trace: sim.trace, digest: sim.digest(), diskFailures: sim.disk.failures, reloads: sim.reloads, knownOrphan: true };
     const tail = sim.trace.slice(-30).map(line => `  ${line}`).join('\n');
     throw new Error(`Simulation failed.\nReplay: FRAMES_SIM_SEED=${seed} FRAMES_SIM_STEPS=${steps} npx vitest run tests/simulation.test.ts\n${(cause as Error).message}\nLast steps (of ${sim.trace.length}):\n${tail}`, { cause });
   } finally { uuid.mockRestore(); await sim.finish(); vi.useRealTimers(); }
