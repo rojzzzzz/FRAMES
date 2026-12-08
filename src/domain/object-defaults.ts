@@ -20,7 +20,7 @@ export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text
   section: { text: 'Section', style: { fill: BOARD_PALETTE.paper, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } }
 };
 
-export type ObjectPlacement = Partial<Geometry> & { parent?: string | null; center?: { x: number; y: number } };
+type ObjectPlacement = Partial<Geometry> & { parent?: string | null; center?: { x: number; y: number } };
 export type ObjectOptions = ObjectPlacement & { name?: string; text?: string; shape?: ShapeKind; style?: Partial<ObjectStyle> };
 
 /** Shared initial geometry; explicit dimensions always win. */

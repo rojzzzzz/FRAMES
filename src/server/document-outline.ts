@@ -2,10 +2,10 @@ import { parse } from 'parse5';
 import { sourceStats } from './document-source.ts';
 
 /** One place in a document an agent can jump to: `line` to `endLine` (1-based, inclusive) is what `read_document` takes as a range. */
-export type OutlineItem = { tag: string; line: number; endLine: number; id?: string; text?: string; src?: string; chars?: number };
+type OutlineItem = { tag: string; line: number; endLine: number; id?: string; text?: string; src?: string; chars?: number };
 export type DocumentOutline = { entries: OutlineItem[]; total: number; truncated?: true };
 
-export const OUTLINE_MAX_ENTRIES = 150;
+const OUTLINE_MAX_ENTRIES = 150;
 const LANDMARKS = new Set(['header', 'nav', 'main', 'aside', 'footer', 'section', 'article', 'form', 'dialog']);
 const HEADING = /^h[1-6]$/;
 const TEXT_CHARS = 80;

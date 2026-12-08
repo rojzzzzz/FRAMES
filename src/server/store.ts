@@ -132,7 +132,7 @@ export class ProjectStore {
 
   private serialize<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
-    this.chain = operation.then(() => {}, () => {});
+    this.chain = operation.then(() => {}, () => { /* The caller awaits `operation` and sees its error; this chain only orders the next run. */ });
     return operation;
   }
 

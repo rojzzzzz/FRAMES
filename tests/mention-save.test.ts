@@ -33,7 +33,7 @@ test('saving a mention returns and exposes its task while document context is st
     const agent = Object.values(board.participants).find((p: any) => p.name === 'Codex') as { id: string };
     const save = fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Codex read', mentions: [agent.id], selection: [doc] } } }] }) });
     let saved = false;
-    void save.then(() => { saved = true; }).catch(() => {});
+    void save.then(() => { saved = true; }).catch(() => { /* A failing save is asserted elsewhere; here only whether it finished matters. */ });
     await expect.poll(() => saved, { timeout: 1000 }).toBe(true);
     expect((await save).status).toBe(200);
     const progress = await (await fetch(url + `api/agent-task-progress?board=${store.boardId}&scope=board`)).json();

@@ -1,0 +1,8 @@
+{
+  "name": "@frames-app/lint",
+  "private": true,
+  "scripts": { "lint": "eslint --config ../../eslint.config.mjs ../.." },
+  "type": "module",
+  "description": "ESLint with type-aware rules. typescript-eslint needs the TypeScript JS API, which TypeScript 7 (tsgo) does not ship, so it gets its own TypeScript 6 here; the app still builds with TypeScript 7.",
+  "devDependencies": { "eslint": "10.16.0", "typescript": "6.0.3", "typescript-eslint": "8.75.0" }
+}

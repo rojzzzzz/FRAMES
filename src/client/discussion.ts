@@ -55,7 +55,7 @@ export function hiddenMessages(board: Board, cleared: ReadonlySet<string>, reque
 }
 
 /** Every message about an object in the order they were written; unsaved ones come last. */
-export const messagesOf = (board: Board, objectId: string | null): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
+const messagesOf = (board: Board, objectId: string | null): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
   .map((message, index) => ({ message, index }))
   .sort((a, b) => Number(a.message.authorId === PENDING_AUTHOR) - Number(b.message.authorId === PENDING_AUTHOR) || a.message.createdAt.localeCompare(b.message.createdAt) || a.index - b.index)
   .map(({ message }) => message);

@@ -157,7 +157,7 @@ test('reloading during a burst of app writes restores the latest state', async (
     await expect(app.getByRole('button', { name: 'Count: 0' })).toBeVisible();
     await page.route('**/api/html-apps/**', async route => {
       await release;
-      await route.continue().catch(() => {});
+      await route.continue().catch(() => { /* The page may already be closed when the held request is released. */ });
     }, { times: 1 });
     const firstWrite = page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/api/html-apps/'));
     await app.getByRole('button', { name: 'Count: 0' }).click({ clickCount: 2 });

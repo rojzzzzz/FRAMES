@@ -212,6 +212,8 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
     at = 'arguments/commands/' + index;
     const previous = conflicts.length;
     const key = group(command);
+    // Known gap (GR-08): only the commands an agent can write are checked; the other Command types are deliberately not listed.
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (command.type) {
       case 'set':
         if (!OBJECT_FIELDS.includes(command.field) || command.value === undefined) invalid(at, 'Send a supported object field and value.');

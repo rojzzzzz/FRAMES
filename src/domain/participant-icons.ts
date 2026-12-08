@@ -6,7 +6,7 @@ export const ICON_PACKS = [
   { id: 'faces', name: 'Faces', icons: ['wink', 'tongue', 'surprise', 'shy'] },
 ] as const;
 export type IconPack = typeof ICON_PACKS[number]['id'];
-export const MAX_PARTICIPANT_IMAGE_BYTES = 2_000_000;
+const MAX_PARTICIPANT_IMAGE_BYTES = 2_000_000;
 export const PARTICIPANT_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
 
 export function iconAssetId(icon: unknown): string | undefined {
@@ -25,7 +25,7 @@ export const ICONS: readonly string[] = ICON_PACKS.flatMap(pack => pack.icons.ma
 export const AGENT_ICONS: Record<string, string> = { 'claude-code': 'agents/claude-code', codex: 'agents/codex' };
 export const isAgentIcon = (icon: unknown): icon is string => typeof icon === 'string' && Object.values(AGENT_ICONS).includes(icon);
 
-export const isIcon = (icon: unknown): icon is string => typeof icon === 'string' && ICONS.includes(icon);
+const isIcon = (icon: unknown): icon is string => typeof icon === 'string' && ICONS.includes(icon);
 export const packOf = (icon: string): IconPack | undefined => ICON_PACKS.find(pack => icon.startsWith(`${pack.id}/`))?.id;
 
 /** Who holds `icon` other than `participantId`, if anyone. */

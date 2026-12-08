@@ -100,7 +100,7 @@ export async function writeAppStorage(scope: StorageScope, revision: number, bod
   }
   const file = storageFile(scope);
   const previous = pendingWrites.get(file);
-  const operation = (previous?.catch(() => {}) ?? Promise.resolve()).then(async () => {
+  const operation = (previous?.catch(() => { /* The previous write reported its own error to its caller; this chain only orders writes. */ }) ?? Promise.resolve()).then(async () => {
     const saved = await readSnapshot(file);
     if (saved && saved.revision >= revision) return;
     const folder = join(file, '..'), temporary = join(folder, randomUUID() + '.tmp');
@@ -109,7 +109,7 @@ export async function writeAppStorage(scope: StorageScope, revision: number, bod
       await writeFile(temporary, JSON.stringify({ revision, entries }), { flag: 'wx', flush: true });
       await rename(temporary, file);
     } catch (error) {
-      await unlink(temporary).catch(() => {});
+      await unlink(temporary).catch(() => { /* Best-effort cleanup; the original error is rethrown below. */ });
       throw error;
     }
   });

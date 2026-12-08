@@ -141,10 +141,10 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {
         editor.setConnected(reachable);
-        timer = setTimeout(sync, 750);
+        timer = setTimeout(() => { void sync(); }, 750);
       }
     }
-    timer = setTimeout(sync, 750);
+    timer = setTimeout(() => { void sync(); }, 750);
     window.addEventListener('beforeunload', before);
     return () => {
       controller.abort();

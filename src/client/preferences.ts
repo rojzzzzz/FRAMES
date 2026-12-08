@@ -11,7 +11,7 @@ export type Preferences = {
   mentionSound: boolean;
 };
 
-export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({ theme: 'system', commentCounts: true, wheel: 'zoom', mentionSound: true });
+const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({ theme: 'system', commentCounts: true, wheel: 'zoom', mentionSound: true });
 const checks: { [K in keyof Preferences]: (value: unknown) => value is Preferences[K] } = {
   theme: (v): v is Preferences['theme'] => v === 'light' || v === 'dark' || v === 'system',
   commentCounts: (v): v is boolean => typeof v === 'boolean',

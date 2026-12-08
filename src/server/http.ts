@@ -56,8 +56,9 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
   };
   // Connected agents join the board as participants so collaborators can mention them.
   const connected = tasks?.connect() ?? Promise.resolve();
-  connected.catch(() => {});
+  connected.catch(() => { /* A failed agent connection must not stop the host from starting. */ });
   // Browsers still carry the old board-specific cookies, so accept far more than Node's default 16 KB of headers.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the handler catches its own errors and answers 500.
   const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, async (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
@@ -192,7 +193,7 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
         if (unaccepted && !(commands.some(c => c?.type === 'rename') && commands.every(joins))) return reply(403, { error: 'Join the board before making changes.' });
         const saved = await store.change(change, participantId);
         // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
-        await tasks?.dispatchMentions(saved.createdMessages).catch(() => {});
+        await tasks?.dispatchMentions(saved.createdMessages).catch(() => { /* Dispatch problems never fail the save, as the comment above says. */ });
         return reply(200, saved.board);
       }
       if (url.pathname === '/api/assets' && request.method === 'POST') {

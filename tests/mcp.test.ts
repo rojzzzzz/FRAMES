@@ -17,6 +17,7 @@ const body = async (request: IncomingMessage) => {
 /** A host that drops the connection on chosen agent calls, as a lost response would. */
 async function flakyHost(folder: string, dropCalls: number) {
   const requestIds: string[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- test server; a throwing handler fails the test by timing out.
   const server = createServer(async (request, response) => {
     if (request.url === '/api/host') {
       response.end(JSON.stringify({ app: 'frames', instanceId: 'host-1', boardId: 'board-1' }));

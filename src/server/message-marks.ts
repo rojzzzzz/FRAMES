@@ -20,7 +20,7 @@ const pending = new Map<string, Promise<unknown>>();
 /** Adds to the marked messages, one write at a time so two tabs can't drop each other's. */
 export function addMarks(scope: Scope, ids: string[]): Promise<string[]> {
   const file = markFile(scope);
-  const next = (pending.get(file)?.catch(() => {}) ?? Promise.resolve()).then(async () => {
+  const next = (pending.get(file)?.catch(() => { /* The previous write reported its own error to its caller; this chain only orders writes. */ }) ?? Promise.resolve()).then(async () => {
     const marked = [...new Set([...await readMarks(scope), ...ids])];
     await mkdir(dirname(file), { recursive: true });
     await writeFileAtomic(file, JSON.stringify(marked));

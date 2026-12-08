@@ -336,7 +336,7 @@ export class Editor {
     };
     const joining = work();
     this.running = joining.then(() => undefined, () => undefined);
-    this.running.finally(() => { this.running = undefined; this.publish({ ...this.state }); this.schedule(); });
+    void this.running.finally(() => { this.running = undefined; this.publish({ ...this.state }); this.schedule(); });
     await joining;
   }
   /** Brings objects, with everything inside them, in front of all others, or sends them behind all others, keeping their own stacking. */

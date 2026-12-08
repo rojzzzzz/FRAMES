@@ -23,8 +23,8 @@ export type AgentKind = {
 export type AgentCatalog = Record<string, AgentKind>;
 
 /** The host's choice for one agent. `default` leaves the agent's own model, reasoning level or speed. */
-export type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string };
-export type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[] })[] };
+type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string };
+type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[] })[] };
 export interface AgentSettingsControl {
   read(): Promise<AgentSettingsView>;
   update(input: unknown): Promise<AgentSettingsView | { problem: string }>;
@@ -110,7 +110,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog):
           choices = changed;
           return read();
         });
-        pending = next.catch(() => {});
+        pending = next.catch(() => { /* The caller awaits `next` and sees its error; this chain only orders the next write. */ });
         return next;
       },
     },
