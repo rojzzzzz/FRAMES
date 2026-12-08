@@ -6,6 +6,7 @@ import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ROUTES, type RouteId } from '../src/server/access';
 import { cleanup, object, project } from './helpers';
 
 /**
@@ -79,39 +80,39 @@ async function callers(url: string, boardId: string): Promise<Caller[]> {
   ];
 }
 
-interface Probe { method: string; path: string; body?: (me: string) => unknown; type?: string; bytes?: Buffer; noOrigin?: boolean; extra?: Record<string, string> }
+interface Probe { route?: RouteId; method: string; path: string; body?: (me: string) => unknown; type?: string; bytes?: Buffer; noOrigin?: boolean; extra?: Record<string, string> }
 const unique = () => crypto.randomUUID();
 const probes = (boardId: string, page: { asset: string; app: string }): Record<string, Probe> => ({
-  'GET /': { method: 'GET', path: '/' },
-  'GET /missing.js': { method: 'GET', path: '/missing.js' },
-  'GET /api/host': { method: 'GET', path: '/api/host' },
-  'GET /api/me': { method: 'GET', path: '/api/me' },
-  'GET /api/board': { method: 'GET', path: '/api/board' },
-  'GET /api/agent-task-progress': { method: 'GET', path: `/api/agent-task-progress?board=${boardId}` },
-  'GET /api/agent-settings': { method: 'GET', path: '/api/agent-settings' },
-  'PUT /api/agent-settings': { method: 'PUT', path: '/api/agent-settings', type: json, body: () => ({ agents: [] }) },
-  'POST /api/agent-settings': { method: 'POST', path: '/api/agent-settings', type: json, body: () => ({ agents: [] }) },
-  'GET /api/agent-settings/check': { method: 'GET', path: '/api/agent-settings/check?agent=codex', extra: { 'X-Frames-Board': boardId } },
-  'POST /api/agent-settings/check': { method: 'POST', path: '/api/agent-settings/check?agent=codex' },
-  'GET /api/cleared': { method: 'GET', path: '/api/cleared' },
-  'POST /api/cleared': { method: 'POST', path: '/api/cleared', type: json, body: () => [] },
-  'GET /api/read-mentions': { method: 'GET', path: '/api/read-mentions' },
-  'POST /api/read-mentions': { method: 'POST', path: '/api/read-mentions', type: json, body: () => [] },
-  'POST /api/commands (create)': { method: 'POST', path: '/api/commands', type: json, body: () => ({ id: unique(), commands: [{ type: 'create', object: object() }] }) },
-  'POST /api/commands (rename self)': { method: 'POST', path: '/api/commands', type: json, body: me => ({ id: unique(), commands: [{ type: 'rename', participantId: me, name: 'Probe ' + unique().slice(0, 8) }] }) },
-  'POST /api/commands (text)': { method: 'POST', path: '/api/commands', type: 'text/plain', body: () => 'x' },
-  'POST /api/assets (markdown)': { method: 'POST', path: '/api/assets', type: 'text/markdown', bytes: Buffer.from('# Note'), extra: { 'X-Frames-Asset-Name': 'note.md' } },
-  'POST /api/assets (image)': { method: 'POST', path: '/api/assets', type: 'image/png', bytes: png, extra: { 'X-Frames-Asset-Name': 'dot.png' } },
-  'GET /api/assets/:id': { method: 'GET', path: '/api/assets/' + page.asset },
-  'GET /api/assets/:id/preview': { method: 'GET', path: `/api/assets/${page.asset}/preview?card=page-card` },
-  'GET /api/assets/:unknown': { method: 'GET', path: '/api/assets/' + '0'.repeat(64) },
-  'GET /api/html-apps/:card/:n/:id': { method: 'GET', path: page.app },
-  'PUT /api/html-apps/:card/:n/:id': { method: 'PUT', path: page.app, type: 'application/octet-stream', bytes: Buffer.from('{}'), extra: { 'X-Frames-App-Revision': '0' } },
-  'GET /api/html-apps/:unknown': { method: 'GET', path: '/api/html-apps/page-card/1/' + '0'.repeat(64) },
-  'GET /api/agent/tools': { method: 'GET', path: '/api/agent/tools', noOrigin: true },
-  'POST /api/agent/call': { method: 'POST', path: '/api/agent/call', type: json, body: () => ({}), noOrigin: true, extra: { 'X-Frames-Agent': 'nothing' } },
-  'POST /api/agent/tasks': { method: 'POST', path: '/api/agent/tasks', type: json, body: () => ({}), noOrigin: true, extra: { 'X-Frames-Agent': 'nothing' } },
-  'GET /api/agent/other': { method: 'GET', path: '/api/agent/other', noOrigin: true },
+  'GET /': { route: 'static', method: 'GET', path: '/' },
+  'GET /missing.js': { route: 'static', method: 'GET', path: '/missing.js' },
+  'GET /api/host': { route: 'host', method: 'GET', path: '/api/host' },
+  'GET /api/me': { route: 'me', method: 'GET', path: '/api/me' },
+  'GET /api/board': { route: 'board', method: 'GET', path: '/api/board' },
+  'GET /api/agent-task-progress': { route: 'task-progress', method: 'GET', path: `/api/agent-task-progress?board=${boardId}` },
+  'GET /api/agent-settings': { route: 'settings', method: 'GET', path: '/api/agent-settings' },
+  'PUT /api/agent-settings': { route: 'settings-save', method: 'PUT', path: '/api/agent-settings', type: json, body: () => ({ agents: [] }) },
+  'POST /api/agent-settings': { route: 'settings-other', method: 'POST', path: '/api/agent-settings', type: json, body: () => ({ agents: [] }) },
+  'GET /api/agent-settings/check': { route: 'check', method: 'GET', path: '/api/agent-settings/check?agent=codex', extra: { 'X-Frames-Board': boardId } },
+  'POST /api/agent-settings/check': { route: 'check-other', method: 'POST', path: '/api/agent-settings/check?agent=codex' },
+  'GET /api/cleared': { route: 'marks-read', method: 'GET', path: '/api/cleared' },
+  'POST /api/cleared': { route: 'marks-add', method: 'POST', path: '/api/cleared', type: json, body: () => [] },
+  'GET /api/read-mentions': { route: 'marks-read', method: 'GET', path: '/api/read-mentions' },
+  'POST /api/read-mentions': { route: 'marks-add', method: 'POST', path: '/api/read-mentions', type: json, body: () => [] },
+  'POST /api/commands (create)': { route: 'commands', method: 'POST', path: '/api/commands', type: json, body: () => ({ id: unique(), commands: [{ type: 'create', object: object() }] }) },
+  'POST /api/commands (rename self)': { route: 'commands', method: 'POST', path: '/api/commands', type: json, body: me => ({ id: unique(), commands: [{ type: 'rename', participantId: me, name: 'Probe ' + unique().slice(0, 8) }] }) },
+  'POST /api/commands (text)': { route: 'commands', method: 'POST', path: '/api/commands', type: 'text/plain', body: () => 'x' },
+  'POST /api/assets (markdown)': { route: 'assets-add', method: 'POST', path: '/api/assets', type: 'text/markdown', bytes: Buffer.from('# Note'), extra: { 'X-Frames-Asset-Name': 'note.md' } },
+  'POST /api/assets (image)': { route: 'assets-add', method: 'POST', path: '/api/assets', type: 'image/png', bytes: png, extra: { 'X-Frames-Asset-Name': 'dot.png' } },
+  'GET /api/assets/:id': { route: 'asset', method: 'GET', path: '/api/assets/' + page.asset },
+  'GET /api/assets/:id/preview': { route: 'asset', method: 'GET', path: `/api/assets/${page.asset}/preview?card=page-card` },
+  'GET /api/assets/:unknown': { route: 'asset', method: 'GET', path: '/api/assets/' + '0'.repeat(64) },
+  'GET /api/html-apps/:card/:n/:id': { route: 'html-app', method: 'GET', path: page.app },
+  'PUT /api/html-apps/:card/:n/:id': { route: 'html-app-save', method: 'PUT', path: page.app, type: 'application/octet-stream', bytes: Buffer.from('{}'), extra: { 'X-Frames-App-Revision': '0' } },
+  'GET /api/html-apps/:unknown': { route: 'html-app', method: 'GET', path: '/api/html-apps/page-card/1/' + '0'.repeat(64) },
+  'GET /api/agent/tools': { route: 'agent-tools', method: 'GET', path: '/api/agent/tools', noOrigin: true },
+  'POST /api/agent/call': { route: 'agent-call', method: 'POST', path: '/api/agent/call', type: json, body: () => ({}), noOrigin: true, extra: { 'X-Frames-Agent': 'nothing' } },
+  'POST /api/agent/tasks': { route: 'agent-tasks', method: 'POST', path: '/api/agent/tasks', type: json, body: () => ({}), noOrigin: true, extra: { 'X-Frames-Agent': 'nothing' } },
+  'GET /api/agent/other': { route: 'agent-other', method: 'GET', path: '/api/agent/other', noOrigin: true },
   'GET /api/nothing': { method: 'GET', path: '/api/nothing' },
   'POST /api/nothing': { method: 'POST', path: '/api/nothing', type: json, body: () => ({}) },
   'DELETE /api/board': { method: 'DELETE', path: '/api/board' },
@@ -186,7 +187,7 @@ it('answers every route for every kind of caller as it does today', async () => 
 it('refuses every route to a forwarded request when the board is not shared', async () => {
   const { url, boardId, page } = await serve({});
   const local = { Host: new URL(url).host };
-  for (const forwarding of [{ 'X-Forwarded-For': '203.0.113.7' }, { Forwarded: 'for=203.0.113.7' }]) {
+  for (const forwarding of [{ 'X-Forwarded-For': '203.0.113.7' }, { Forwarded: 'for=203.0.113.7' }] as Record<string, string>[]) {
     for (const [name, probe] of Object.entries(probes(boardId, page))) {
       const headers = { ...local, ...forwarding, ...pagesOwn(url, boardId), Authorization: 'Bearer ' + secret, ...(probe.type ? { 'Content-Type': probe.type } : {}), ...probe.extra };
       const body = probe.bytes ?? (probe.body ? JSON.stringify(probe.body('')) : undefined);
@@ -201,4 +202,38 @@ it('treats a forwarded request that names the local address as a guest, never as
   expect((await send(url + '/api/me', { headers })).body).toEqual({ id: null, host: false });
   expect((await send(url + '/api/agent/tools', { headers })).status).toBe(403);
   expect((await send(url + '/api/agent-settings', { headers })).status).toBe(403);
+});
+
+it('has a probe for every route in the table, and for calls that match none', async () => {
+  const { boardId, page } = await serve({ publicOrigin });
+  const probed = new Set(Object.values(probes(boardId, page)).map(probe => probe.route));
+  expect(ROUTES.map(route => route.id).filter(id => !probed.has(id))).toEqual([]);
+  expect(Object.entries(probes(boardId, page)).filter(([, probe]) => !probe.route).map(([name]) => name)).toEqual(['GET /api/nothing', 'POST /api/nothing', 'DELETE /api/board', 'HEAD /api/board']);
+});
+
+it('stops reading a body at the limit its route declares', async () => {
+  const { url, boardId, page } = await serve({ publicOrigin });
+  const host = { Host: new URL(url).host, ...pagesOwn(url, boardId), Authorization: 'Bearer ' + secret };
+  for (const route of ROUTES.filter(route => route.body)) {
+    const [name, probe] = Object.entries(probes(boardId, page)).find(([, probe]) => probe.route === route.id)!;
+    const headers = { ...host, ...(probe.type ? { 'Content-Type': probe.type } : {}), ...probe.extra };
+    const tooBig = await send(url + probe.path, { method: probe.method, headers, body: Buffer.alloc(route.body! + 1, 32) });
+    expect([name, tooBig.status]).toEqual([name, 413]);
+  }
+});
+
+it('lets a guest who is not on the board send only the save that names them', async () => {
+  const { url, boardId } = await serve({ publicOrigin });
+  const guest = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7', ...pagesOwn(publicOrigin, boardId), 'Content-Type': json };
+  const save = async (cookie: string, commands: (me: string) => unknown[]) => {
+    const headers = { ...guest, Cookie: cookie };
+    const me = ((await send(url + '/api/me', { headers })).body as { id: string }).id;
+    return (await send(url + '/api/commands', { method: 'POST', headers, body: JSON.stringify({ id: unique(), commands: commands(me) }) })).status;
+  };
+  const cookie = async () => (await send(url + '/', { headers: guest })).setCookie!;
+  const rename = (me: string) => ({ type: 'rename', participantId: me, name: 'Guest ' + unique().slice(0, 8) });
+  expect(await save(await cookie(), me => [{ type: 'create', object: object() }])).toBe(403);
+  expect(await save(await cookie(), me => [rename(me), { type: 'create', object: object() }])).toBe(403);
+  expect(await save(await cookie(), me => [{ type: 'rename', participantId: 'someone-else', name: 'Not me' }, rename(me)])).toBe(403);
+  expect(await save(await cookie(), me => [rename(me)])).toBe(200);
 });
