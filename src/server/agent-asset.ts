@@ -52,7 +52,7 @@ const within = (root: string, file: string) => {
 
 /** An absolute path to a PNG, JPEG, GIF or WebP file inside Codex's generated-images folder, once links are resolved. */
 async function generatedImage(path: string) {
-  const refused = () => new WriteError(403, 'path_refused', 'Use a file inside the project, outside .frames, or an image Codex generated.', { path });
+  const refused = () => pathRefused(path);
   if (!isAbsolute(path) || path.includes('\0') || (process.platform === 'win32' && resolve(path).slice(2).includes(':'))) throw refused();
   if (!generatedTypes.has(extensionTypes.get(extname(path).toLowerCase()) ?? '')) throw refused();
   const requested = resolve(path), configured = resolve(generatedImagesFolder());
@@ -65,6 +65,34 @@ async function generatedImage(path: string) {
     throw refused();
   }
   if (!within(root, actual)) throw refused();
+  return { requested, actual };
+}
+
+const SVG_TYPE = 'image/svg+xml';
+const rendersTypes = new Set([...generatedTypes, SVG_TYPE]);
+const pathRefused = (path: string) => new WriteError(403, 'path_refused', 'Use a file inside the project, outside .frames, an image in .frames/renders, or an image Codex generated.', { path });
+
+/**
+ * An image in `.frames/renders`, the scratch folder for charts and diagrams an agent renders, so the project folder stays clean.
+ * Nothing else in `.frames` is reachable: the folder itself must really sit in `.frames`, and the file in the folder, once links are resolved.
+ */
+async function rendersImage(project: string, root: string, path: string) {
+  if (path.includes('\0') || (process.platform === 'win32' && resolve(project, path).slice(2).includes(':'))) throw pathRefused(path);
+  const requested = resolve(project, path);
+  if (!rendersTypes.has(extensionTypes.get(extname(requested).toLowerCase()) ?? '')) throw pathRefused(path);
+  if (!within(join(project, '.frames', 'renders'), requested) && !within(join(root, '.frames', 'renders'), requested)) throw pathRefused(path);
+  const notFound = () => new WriteError(404, 'file_not_found', 'There is no file at this path.', { path });
+  const state = await realpath(join(root, '.frames')).catch(() => undefined);
+  const renders = state && await realpath(join(state, 'renders')).catch(() => undefined);
+  if (!state || !renders) throw notFound();
+  if (!within(root, state) || !within(state, renders)) throw pathRefused(path);
+  let actual: string;
+  try { actual = await realpath(requested); }
+  catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw notFound();
+    throw pathRefused(path);
+  }
+  if (!within(renders, actual)) throw pathRefused(path);
   return { requested, actual };
 }
 
@@ -105,7 +133,7 @@ function imageMatches(bytes: Buffer, type: string) {
     case 'image/jpeg': return bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'));
     case 'image/gif': return /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6));
     case 'image/webp': return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-    case 'image/svg+xml': return /<svg(?:\s|>)/i.test(bytes.toString('utf8'));
+    case 'image/svg+xml': return /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*|<!--[^]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg(?:\s|>)/i.test(bytes.toString('utf8'));
     default: return true;
   }
 }
@@ -123,8 +151,11 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   if (parent && !board.objects.some(item => item.id === parent)) missing(board, parent);
   const root = path === undefined ? store.project : await realpath(store.project);
   const file = path === undefined ? undefined : await projectFile(store.project, root, path).catch(error => {
-    // Absolute paths into Codex's generated images are the one place outside the project an image may come from.
-    if (error instanceof WriteError && error.code === 'path_refused') return generatedImage(path);
+    // Images may also come from the renders folder in .frames, or by absolute path from Codex's generated images.
+    if (error instanceof WriteError && error.code === 'path_refused') return rendersImage(store.project, root, path).catch(second => {
+      if (second instanceof WriteError && second.code === 'path_refused') return generatedImage(path);
+      throw second;
+    });
     throw error;
   });
   const reference = as === undefined ? undefined : referenceName(as);
@@ -132,7 +163,8 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   if (/[\\/]/.test(filename)) invalid('arguments/name', 'Use a file name without a folder.');
   const mediaType = extensionTypes.get(extname(filename).toLowerCase());
   const unsupported = () => new WriteError(415, 'unsupported_file', 'Use a supported image, Markdown or HTML file.', { path, mediaType });
-  if (!mediaType || (!file && isImageType(mediaType))) throw unsupported();
+  // Text can carry an SVG, which is text, but no other image.
+  if (!mediaType || (!file && isImageType(mediaType) && mediaType !== SVG_TYPE)) throw unsupported();
   const bytes = file ? await sourceBytes(file.actual, path!) : Buffer.from(text!);
   if (!imageMatches(bytes, mediaType)) throw unsupported();
   const type = isImageType(mediaType) ? 'image' : 'document';
@@ -196,7 +228,7 @@ async function attachToDocument(store: ProjectStore, existing: Board['objects'][
   if (!source || (source.mediaType !== HTML_TYPE && source.mediaType !== MARKDOWN_TYPE)) invalid('arguments/objectId', 'Send the ID of a Markdown or HTML document.');
   if (Object.values(placement).some(value => value !== undefined)) invalid('arguments/objectId', 'Placement does not apply to an image attached to a document.');
   if (source.mediaType === HTML_TYPE && !generatedTypes.has(mediaType)) {
-    throw new WriteError(415, 'unsupported_file', 'An HTML document shows PNG, JPEG, GIF or WebP images.', { mediaType });
+    throw new WriteError(415, 'unsupported_file', 'An HTML document shows PNG, JPEG, GIF or WebP images. Write an SVG straight into its source with edit_document.', { mediaType });
   }
   const images = { ...(existing.content.images as Record<string, string> | undefined) };
   if (!Object.hasOwn(images, reference) && Object.keys(images).length >= MAX_DOCUMENT_IMAGES) {

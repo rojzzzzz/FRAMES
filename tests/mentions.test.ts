@@ -137,7 +137,7 @@ test('a mention whose sources escape to more than the payload limit sheds attach
   expect(payload.origin).toMatchObject({ id: origin, truncated: true });
 }));
 
-test('only Codex is told it can generate images, and the others are pointed to Codex', async () => withBoard(async store => {
+test('Codex is told it can generate images; the others are told they can draw diagrams and charts and to ask @Codex for photos', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [
     { type: 'create', object: note('origin', 'Landing page') },
     { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Add a hero image', mentions: [] } } },
@@ -145,8 +145,9 @@ test('only Codex is told it can generate images, and the others are pointed to C
   const prompt = (agentName: string) => mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName }).then(payload => mentionPrompt(payload));
   const codex = await prompt('Codex'), claude = await prompt('Claude Code');
   expect(codex).toContain('You can generate images');
-  expect(codex).not.toContain('You cannot generate images');
-  expect(claude).toContain('You cannot generate images');
-  expect(claude).toContain('ask them to mention @Codex');
+  expect(codex).not.toContain('draw diagrams and charts');
+  expect(claude).toContain('You can draw diagrams and charts yourself');
+  expect(claude).toContain('for a photo or an illustration, ask them to mention @Codex');
+  expect(claude).not.toContain('cannot generate images');
   expect(claude).not.toContain('You can generate images');
 }));
