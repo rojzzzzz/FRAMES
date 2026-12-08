@@ -18,7 +18,7 @@ export function ShareButton({ onError }: { onError: (message: string) => void })
       } catch { /* Sharing stays disabled until the host is reachable again. */ }
       if (controller.signal.aborted) return;
       setUrl(next);
-      timer = setTimeout(refresh, 1500);
+      timer = setTimeout(() => { void refresh(); }, 1500);
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };

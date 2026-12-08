@@ -21,7 +21,7 @@ export function lineOffset(source: string, line: number): number | undefined {
 }
 
 /** The 1-based line holding `offset`. */
-export function lineAt(source: string, offset: number): number {
+function lineAt(source: string, offset: number): number {
   let line = 1;
   for (let at = source.indexOf('\n'); at !== -1 && at < offset; at = source.indexOf('\n', at + 1)) line += 1;
   return line;
@@ -50,13 +50,13 @@ export function slice(source: string, offset: number, length: number, endOffset 
   };
 }
 
-export type SourceMatch = { line: number; column: number; offset: number; length: number; text: string };
+type SourceMatch = { line: number; column: number; offset: number; length: number; text: string };
 export type SourceSearch = SourceStats & { count: number; matches: SourceMatch[]; truncated?: true };
 const CONTEXT = 60;
 const MAX_COUNT = 10_000;
 
 /** Where `pattern` matches `source`, as [index, length] pairs, empty matches skipped, counted up to MAX_COUNT. */
-export function scan(source: string, pattern: RegExp): [number, number][] {
+function scan(source: string, pattern: RegExp): [number, number][] {
   const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
   const finder = new RegExp(pattern.source, flags);
   const hits: [number, number][] = [];
@@ -90,7 +90,7 @@ export function search(source: string, pattern: RegExp, limit: number): SourceSe
   return describe(source, scan(source, pattern), limit);
 }
 
-export const SEARCH_TIMEOUT_MS = 2000;
+const SEARCH_TIMEOUT_MS = 2000;
 export class SearchTimeout extends Error {
   constructor(readonly timeoutMs: number) { super(`The search took longer than ${timeoutMs} ms and was stopped.`); }
 }

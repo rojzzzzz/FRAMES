@@ -40,7 +40,7 @@ function useAgentProgress(boardId: string, objectId: string | null) {
         }
         if (response.ok) setProgress(await response.json());
       } catch { /* The next poll reconnects. */ }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 500);
+      if (!controller.signal.aborted) timer = setTimeout(() => { void poll(); }, 500);
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };

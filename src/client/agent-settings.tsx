@@ -54,7 +54,7 @@ function useAgentProblems(boardId: string, agents: readonly AgentSetting[]) {
       fetch('/api/agent-settings/check?agent=' + encodeURIComponent(id), { cache: 'no-store', headers: { 'X-Frames-Board': boardId }, signal: controller.signal })
         .then(async response => (response.ok ? await response.json() : {}) as { problem?: string })
         .then(({ problem }) => { if (problem) setProblems(known => ({ ...known, [id]: problem })); })
-        .catch(() => {});
+        .catch(() => { /* A failed or aborted check leaves the problem unset. */ });
     }
     return () => controller.abort();
   }, [boardId, on]);

@@ -5,7 +5,7 @@ import { iconAssetId, iconAssetProblem, iconProblem, isTaken } from './participa
 
 export type ImageCrop = { x: number; y: number; width: number; height: number };
 export const FULL_IMAGE: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
-export function isImageCrop(value: unknown): value is ImageCrop | null {
+function isImageCrop(value: unknown): value is ImageCrop | null {
   if (value === null) return true;
   if (!record(value)) return false;
   const { x, y, width, height } = value;
@@ -53,12 +53,12 @@ export const COMMAND_TYPES = ['set-title', 'create', 'set', 'delete', 'order', '
 export type CommandType = (typeof COMMAND_TYPES)[number];
 /** Every kind of thing a history effect can change. */
 export const EFFECT_TARGETS = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'] as const;
-export type EffectTarget = (typeof EFFECT_TARGETS)[number];
-export const GEOMETRY_KEYS = ['x', 'y', 'width', 'height', 'rotation'] as const;
+type EffectTarget = (typeof EFFECT_TARGETS)[number];
+const GEOMETRY_KEYS = ['x', 'y', 'width', 'height', 'rotation'] as const;
 /** Assets are named by the SHA-256 of their bytes. */
 export const ASSET_ID_PATTERN = /^[0-9a-f]{64}$/;
 /** Ends a branch over a closed list: adding a member without handling it here fails to compile. */
-export function assertNever(value: never): never { throw new Error(`Unhandled case: ${JSON.stringify(value)}`); }
+function assertNever(value: never): never { throw new Error(`Unhandled case: ${JSON.stringify(value)}`); }
 export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape', 'crop'] as const;
 /** Board objects that can hold a registered artifact. */
 export const isAssetObjectType = (type: string) => type === 'document' || type === 'image';
@@ -66,7 +66,7 @@ export type Field = (typeof OBJECT_FIELDS)[number];
 /** Fields stored in an object's content. */
 const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape', 'crop'] as const;
 /** The fields an object of `type` has. */
-export const fieldsOf = (type: string): readonly Field[] => OBJECT_FIELDS.filter(field => {
+const fieldsOf = (type: string): readonly Field[] => OBJECT_FIELDS.filter(field => {
   if (field === 'assetId') return isAssetObjectType(type);
   if (field === 'crop') return type === 'image';
   if (field === 'images') return type === 'document';
@@ -94,7 +94,7 @@ export type BoardObject = {
   [key: string]: unknown;
 };
 /** Custom names may be cleared to restore the automatic name. */
-export const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
+const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
 const objectTypes: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
 /** The singular label for a board object type, shared by references and the canvas. */
 export const objectTypeName = (type: string): string => objectTypes[type] ?? 'Object';
@@ -122,9 +122,9 @@ export function objectName(board: Board, object: BoardObject): string {
   return `${kind[0].toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
 }
 export type Handle = 'top' | 'right' | 'bottom' | 'left';
-export type Endpoint = { objectId: string; handle: Handle; [key: string]: unknown };
-export type ConnectionEnds = { source: Endpoint; target: Endpoint; [key: string]: unknown };
-export type ConnectionStyle = { stroke: string; arrow: 'none' | 'end' | 'both'; [key: string]: unknown };
+type Endpoint = { objectId: string; handle: Handle; [key: string]: unknown };
+type ConnectionEnds = { source: Endpoint; target: Endpoint; [key: string]: unknown };
+type ConnectionStyle = { stroke: string; arrow: 'none' | 'end' | 'both'; [key: string]: unknown };
 export type ConnectionField = 'ends' | 'label' | 'style';
 export const CONNECTION_FIELDS = ['ends', 'label', 'style'] as const;
 export type Connection = {
@@ -158,7 +158,7 @@ type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
 /** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
 export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string; reactions?: Reaction[]; authorId: string; createdAt: string; [key: string]: unknown };
 export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo'> & Record<string, unknown>;
-export const MAX_MESSAGE_SELECTION = 100;
+const MAX_MESSAGE_SELECTION = 100;
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
 export type Discussion = {
@@ -168,9 +168,9 @@ export type Discussion = {
   archived?: { by: string; at: string };
   [key: string]: unknown;
 };
-export type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
+type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
-export type Cell = { exists: boolean; value?: unknown };
+type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
   target: EffectTarget; objectId?: string; connectionId?: string; assetId?: string;
   discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField | 'icon';
@@ -276,7 +276,7 @@ export function canvasGeometry(board: Board, id: string): Geometry {
   return { ...object.geometry, x, y };
 }
 export const clone = <T,>(v: T): T => structuredClone(v);
-export function equal(a: unknown, b: unknown): boolean {
+function equal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
   const ak = Object.keys(a), bk = Object.keys(b);

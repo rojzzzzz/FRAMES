@@ -52,7 +52,7 @@ export async function agentSecret(project: string): Promise<string> {
     // A link never replaces a secret another launch created first.
     await link(temporary, file).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
   } finally {
-    await unlink(temporary).catch(() => {});
+    await unlink(temporary).catch(() => { /* Best-effort cleanup of the temporary file; nothing depends on it. */ });
   }
   return (await readFile(file, 'utf8')).trim();
 }

@@ -21,7 +21,7 @@ export type Edit =
   | { kind: 'reorder'; shift: number } | { kind: 'discuss'; pick: number; board: boolean; text: string }
   | { kind: 'reply'; pick: number; text: string } | { kind: 'react'; pick: number; emoji: number } | { kind: 'archive'; pick: number }
   | { kind: 'drop-discussion'; pick: number } | { kind: 'rename'; name: string };
-export const edit: fc.Arbitrary<Edit> = fc.oneof(
+const edit: fc.Arbitrary<Edit> = fc.oneof(
   fc.record({ kind: fc.constant('title' as const), title }),
   fc.record({ kind: fc.constant('text' as const), pick, text: word }),
   fc.record({ kind: fc.constant('move' as const), pick, x: fc.integer({ min: -5000, max: 5000 }), y: fc.integer({ min: -5000, max: 5000 }) }),
@@ -128,10 +128,10 @@ export function shown(board: Board) {
 }
 
 /** Known gap 1: a discussion started on a new object that is deleted before the save. `diff` leaves it out, so the save keeps none of it. */
-export const startedOnRemovedNewObject = (base: Board, local: Board) => local.discussions.some(d =>
+const startedOnRemovedNewObject = (base: Board, local: Board) => local.discussions.some(d =>
   d.origin.objectId !== null && !base.discussions.some(b => b.id === d.id) && !base.objects.some(o => o.id === d.origin.objectId) && !local.objects.some(o => o.id === d.origin.objectId));
 /** Known gap 2: a new discussion archived before the save. `diff` only sends `archive` for saved discussions, so it is saved active. */
-export const startedAndArchived = (base: Board, local: Board) => local.discussions.some(d => d.archived && !base.discussions.some(b => b.id === d.id));
+const startedAndArchived = (base: Board, local: Board) => local.discussions.some(d => d.archived && !base.discussions.some(b => b.id === d.id));
 /** Drafts that hit a known gap; the properties exclude them, and each has its own test pinning today's behaviour. */
 export const hitsKnownGap = (base: Board, local: Board) => startedOnRemovedNewObject(base, local) || startedAndArchived(base, local);
 
@@ -157,7 +157,7 @@ function wreck(value: unknown, path: number[], replacement: unknown): unknown {
   if (path.length === 1 || typeof copy[key] !== 'object') copy[key] = replacement; else copy[key] = wreck(copy[key], path.slice(1), replacement);
   return copy;
 }
-export const wreckedCommand: fc.Arbitrary<unknown> = fc.tuple(fc.nat(validCommands.length - 1), fc.array(fc.nat(9), { minLength: 1, maxLength: 3 }), junk)
+const wreckedCommand: fc.Arbitrary<unknown> = fc.tuple(fc.nat(validCommands.length - 1), fc.array(fc.nat(9), { minLength: 1, maxLength: 3 }), junk)
   .map(([n, path, replacement]) => wreck(clone(validCommands[n]), path, replacement));
 export const malformedRequest: fc.Arbitrary<unknown> = fc.oneof(
   fc.jsonValue(),
@@ -165,4 +165,3 @@ export const malformedRequest: fc.Arbitrary<unknown> = fc.oneof(
   fc.record({ id: fc.constant('bad-1'), commands: fc.array(fc.oneof(wreckedCommand, junk), { minLength: 1, maxLength: 4 }) }),
   fc.record({ id: fc.constant('bad-2'), commands: fc.array(wreckedCommand, { minLength: 1, maxLength: 3 }), revert: junk, expectedRevision: junk, resolve: junk }),
 );
-export type { ChangeRequest };

@@ -34,6 +34,6 @@ export async function writeFileAtomic(target: string, data: string | Buffer): Pr
     await handle.writeFile(data); await handle.sync(); await handle.close(); handle = undefined;
     await replaceFile(temporary, target);
   } catch (error) {
-    await handle?.close().catch(() => {}); await unlink(temporary).catch(() => {}); throw error;
+    await handle?.close().catch(() => { /* Best-effort cleanup; the original error is rethrown below. */ }); await unlink(temporary).catch(() => { /* Best-effort cleanup; the original error is rethrown below. */ }); throw error;
   }
 }
