@@ -67,5 +67,7 @@ test('the images guide sends diagrams and charts to code, photos to Codex, and n
     '@Codex',
   ]) expect(guide.content, phrase).toContain(phrase);
   expect(guide.content).not.toContain('Only Codex can generate images');
-  expect(guide.content.length).toBeLessThan(3600);
+  // The guide is read in full for every image task: about 2,000 characters now, so 3,600 leaves room for a fix but not for sprawl.
+  const GUIDE_BUDGET = 3600;
+  expect(guide.content.length).toBeLessThan(GUIDE_BUDGET);
 });

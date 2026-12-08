@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { closeScenarioBoards, openScenarioBoard, projectFiles, scenarioAgent } from './guide-scenario';
 import { cleanup, project } from './helpers';
@@ -71,6 +71,7 @@ it('refuses a renders folder that is itself a link out of .frames', async () => 
   const other = await project('Elsewhere ');
   elsewhere.push(other);
   await writeFile(join(other, 'stolen.png'), png);
+  await rm(join(board.folder, '.frames', 'renders'), { recursive: true });
   await symlink(other, join(board.folder, '.frames', 'renders'), 'junction');
   const result = await scenarioAgent(board).call('attach_asset', { basedOn: 0, path: '.frames/renders/stolen.png' });
   expect(result).toMatchObject({ status: 403, body: { error: { code: 'path_refused' } } });
@@ -101,4 +102,45 @@ it('tells an agent that an HTML document takes its SVG written inline', async ()
   const page = await agent.call('attach_asset', { basedOn: 0, name: 'page.html', text: '<p>x</p>' });
   const result = await agent.call('attach_asset', { basedOn: page.body.revision, objectId: page.body.objectId, path: '.frames/renders/chart.svg', as: 'chart.svg' });
   expect(result).toMatchObject({ status: 415, body: { error: { code: 'unsupported_file', message: 'An HTML document shows PNG, JPEG, GIF or WebP images. Write an SVG straight into its source with edit_document.' } } });
+});
+
+it('has the renders folder ready on a fresh project, so a tool can save into it', async () => {
+  const board = await openScenarioBoard();
+  expect((await stat(join(board.folder, '.frames', 'renders'))).isDirectory()).toBe(true);
+});
+
+it('refuses a symbolic link in renders that points at .frames/agent-secret', async () => {
+  const { board, agent, renders } = await setup();
+  try { await symlink(join(board.folder, '.frames', 'agent-secret'), join(renders, 'secret.png'), 'file'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'EPERM') return; throw error; }
+  const result = await agent.call('attach_asset', { basedOn: 0, path: '.frames/renders/secret.png' });
+  expect([403, 404, 415]).toContain(result.status);
+  expect(result.body.error.code).toMatch(/path_refused|file_not_found|unsupported_file/);
+});
+
+it.skipIf(process.platform !== 'win32')('treats a path in another letter case as the same folder, still inside renders only', async () => {
+  const { agent, renders } = await setup();
+  await writeFile(join(renders, 'x.png'), png);
+  expect(await agent.call('attach_asset', { basedOn: 0, path: '.FRAMES/Renders/x.png' })).toMatchObject({ status: 200 });
+  const refused = await agent.call('attach_asset', { basedOn: 1, path: '.FRAMES/Agent-Secret' });
+  expect([403, 404, 415]).toContain(refused.status);
+});
+
+it('refuses renders when .frames itself is a link out of the project', async () => {
+  const board = await openScenarioBoard();
+  const other = await project('Elsewhere ');
+  elsewhere.push(other);
+  await mkdir(join(other, 'renders'), { recursive: true });
+  await writeFile(join(other, 'renders', 'stolen.png'), png);
+  await rename(join(board.folder, '.frames'), join(other, 'moved'));
+  await symlink(other, join(board.folder, '.frames'), 'junction');
+  const result = await scenarioAgent(board).call('attach_asset', { basedOn: 0, path: '.frames/renders/stolen.png' });
+  expect(result).toMatchObject({ status: 403, body: { error: { code: 'path_refused' } } });
+});
+
+it('accepts an SVG that starts with an XML declaration, a doctype or a comment, and refuses one that only mentions <svg later', async () => {
+  const { agent } = await setup();
+  const framed = '<?xml version="1.0"?>\n<!-- chart -->\n<!DOCTYPE svg>\n' + svg;
+  expect(await agent.call('attach_asset', { basedOn: 0, name: 'a.svg', text: framed })).toMatchObject({ status: 200 });
+  expect(await agent.call('attach_asset', { basedOn: 1, name: 'b.svg', text: '<html><body><svg></svg></body></html>' })).toMatchObject({ status: 415 });
 });

@@ -67,3 +67,13 @@ it('shows a PNG chart rendered into .frames/renders in the page, leaving the pro
   expect(await preview(board, id)).toContain('src="data:image/png;base64,' + png.toString('base64') + '"');
   expect(await projectFiles(board.folder)).toEqual(before);
 });
+
+it('serves a page with an SVG style that names an outside address under a policy that loads nothing from outside', async () => {
+  const { board, agent, id, revision } = await setup();
+  const style = '<svg viewBox="0 0 10 10"><style>@import url(https://example.test/a.css); rect { fill: url(https://example.test/p.svg#x); }</style><rect width="5" height="5"/></svg>';
+  await agent.call('edit_document', { id, basedOn: revision, edits: [{ old: '<h1>Quarterly sales</h1>', new: '<h1>Quarterly sales</h1>' + style }] });
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  const card = saved.objects.find((item: { id: string }) => item.id === id);
+  const response = await fetch(`${board.url}api/assets/${card.content.assetId}/preview?card=${id}`);
+  expect(response.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+});

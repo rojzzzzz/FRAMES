@@ -151,4 +151,3 @@ test('Codex is told it can generate images; the others are told they can draw di
   expect(claude).not.toContain('cannot generate images');
   expect(claude).not.toContain('You can generate images');
 }));
-

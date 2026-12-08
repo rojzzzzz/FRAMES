@@ -38,6 +38,8 @@ export async function agentSecret(project: string): Promise<string> {
   const folder = join(project, '.frames');
   const file = join(folder, 'agent-secret');
   await mkdir(folder, { recursive: true });
+  // Scratch folder for charts and diagrams agents render, so a tool can save into it on a fresh project.
+  await mkdir(join(folder, 'renders'), { recursive: true });
   await ignoreInFrames(folder, IGNORED);
   const existing = (await readIfPresent(file))?.trim();
   if (existing) return existing;
