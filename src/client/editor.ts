@@ -6,6 +6,7 @@ import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { decide, type ReviewKey } from '../domain/agent-review';
 import { mentionsIn } from './discussion';
+import { heldOf, inConflict, initialSync, isBusy, isQuiet, rejectedStatuses, transition, type Sync, type SyncEvent } from './editor-sync';
 
 import { createObject, CONNECTOR_STYLE, type ObjectOptions } from '../domain/object-defaults';
 
@@ -26,7 +27,6 @@ export function newObject(board: Board, id: string, type: string, input: ObjectO
 export type EditorState = { board: Board; status: 'saved' | 'unsaved' | 'saving' | 'error'; connected: boolean; error: string; conflict: boolean };
 type DocumentDraftStatus = 'editing' | 'unsaved' | 'saving' | 'error';
 export type Transport = (request: ChangeRequest) => Promise<Board>;
-const rejectedStatuses = new Set([400, 413, 415]);
 const retryMessage = 'The board could not be saved. Retry to save your changes.';
 
 /** Objects a draft command needs to still exist: a connector's ends, or an object's new container. */
@@ -65,18 +65,14 @@ function hasNewerChanges(commands: Command[], confirmed: Board, revision: number
 
 export class Editor {
   private base: Board;
-  private reversing = false;
-  private deciding = false;
-  private staleReverse = false;
   private undoRevisions: number[] = [];
   private redoRevisions: number[] = [];
-  private reverseRetry: { request: ChangeRequest; direction: 'undo' | 'redo'; sent: Board; previousRevision: number } | undefined;
+  private sync: Sync = initialSync;
   private state: EditorState;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Settles when the save or join in flight does; what is in flight is `sync`. */
   private running: Promise<void> | undefined;
-  private resumeSaveAfterReconnect = false;
-  private retry: { request: ChangeRequest; sent: Board } | undefined;
   private gestures = 0;
   private documentDrafts = new Map<string, DocumentDraftStatus>();
   private savedDocumentVersions = new Map<string, number>();
@@ -101,16 +97,19 @@ export class Editor {
   }
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
-  private publish(state: EditorState) { this.state = state; for (const listener of this.listeners) listener(); }
+  private dispatch(event: SyncEvent) { this.sync = transition(this.sync, event); }
+  private get held() { return heldOf(this.sync); }
+  private publish(state: EditorState) { this.state = { ...state, conflict: inConflict(this.sync) }; for (const listener of this.listeners) listener(); }
   private changed(board: Board) {
-    const error = this.retry || this.state.conflict ? this.state.error : '';
-    const status = this.running ? 'saving' : error ? 'error' : diff(this.base, board).length ? 'unsaved' : 'saved';
+    this.dispatch({ type: 'edited' });
+    const error = this.held || inConflict(this.sync) ? this.state.error : '';
+    const status = isBusy(this.sync) ? 'saving' : error ? 'error' : diff(this.base, board).length ? 'unsaved' : 'saved';
     this.publish({ ...this.state, board, status, error });
     this.schedule();
   }
   private schedule() {
     clearTimeout(this.timer);
-    if (this.state.connected && !this.gestures && !this.state.conflict && (!this.state.error || this.retry || this.reverseRetry)) {
+    if (this.state.connected && !this.gestures && !inConflict(this.sync) && (!this.state.error || this.held)) {
       this.timer = setTimeout(() => { void this.save(); }, 500);
     }
   }
@@ -321,18 +320,21 @@ export class Editor {
    */
   async join(participantId: string, name: string, selection?: string | NewAsset): Promise<void> {
     while (this.running) await this.running;
-    if (this.reversing || this.deciding) throw new BoardError('Another change is still saving.', 409);
+    if (!(this.sync.kind === 'idle' || this.sync.kind === 'conflict' || this.sync.kind === 'stale')) throw new BoardError('Another change is still saving.', 409);
     const image = typeof selection === 'object' ? selection : undefined;
     const icon = typeof selection === 'string' ? selection : image && `asset/${image.id}`;
     const base = this.base, participants = withName(base.participants, participantId, name);
     const candidate = { ...base, assets: image ? registered(base, [image]) : base.assets, participants: icon ? withIcon(participants, participantId, icon) : participants };
     const request = { id: crypto.randomUUID(), commands: diff(base, candidate) };
+    this.dispatch({ type: 'join-begin' });
     const work = async () => {
-      const confirmed = await this.transport(request);
+      let confirmed: Board;
+      try { confirmed = await this.transport(request); } catch (cause) { this.dispatch({ type: 'join-failed' }); throw cause; }
       const draft = diff(base, this.state.board);
       this.undoRevisions = []; this.redoRevisions = [];
       this.base = clone(confirmed);
-      this.publish({ ...this.state, board: overlay(confirmed, draft), status: draft.length ? 'unsaved' : 'saved', error: '', conflict: false });
+      this.dispatch({ type: 'join-done' });
+      this.publish({ ...this.state, board: overlay(confirmed, draft), status: draft.length ? 'unsaved' : 'saved', error: '' });
     };
     const joining = work();
     this.running = joining.then(() => undefined, () => undefined);
@@ -351,64 +353,70 @@ export class Editor {
     [order[index], order[destination]] = [order[destination], order[index]];
     this.changed({ ...this.state.board, order: containersBehind(this.state.board, order) });
   }
-  get canUndo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.undoRevisions.length > 0 && !this.hasUnsaved(); }
-  get canRedo() { return !this.reversing && !this.running && !this.retry && !this.reverseRetry && this.state.connected && !this.state.conflict && this.redoRevisions.length > 0 && !this.hasUnsaved(); }
+  get canUndo() { return this.canReverse && this.undoRevisions.length > 0; }
+  get canRedo() { return this.canReverse && this.redoRevisions.length > 0; }
+  private get canReverse() { return isQuiet(this.sync) && !this.held && this.state.connected && !this.hasUnsaved(); }
   async reverse(direction: 'undo' | 'redo') {
     if (direction === 'undo' ? !this.canUndo : !this.canRedo) return;
     const target = (direction === 'undo' ? this.undoRevisions : this.redoRevisions).at(-1)!;
-    this.reverseRetry = { request: { id: crypto.randomUUID(), commands: [], revert: target, expectedRevision: this.base.revision }, direction, sent: clone(this.state.board), previousRevision: this.base.revision };
+    this.dispatch({ type: 'hold-reverse', held: { kind: 'reverse', request: { id: crypto.randomUUID(), commands: [], revert: target, expectedRevision: this.base.revision }, direction, sent: clone(this.state.board), previousRevision: this.base.revision } });
     await this.retryReverse();
   }
   private async retryReverse() {
-    const pending = this.reverseRetry;
-    if (!pending || this.reversing || !this.state.connected) return;
-    this.reversing = true;
+    const pending = this.held;
+    if (pending?.kind !== 'reverse' || this.sync.kind !== 'idle' || !this.state.connected) return;
+    this.dispatch({ type: 'reverse-begin' });
     this.publish({ ...this.state, status: 'saving', error: '' });
     try {
       const confirmed = await this.transport(pending.request);
       const later = diff(pending.sent, this.state.board);
       if (hasNewerChanges(later, confirmed, pending.previousRevision)) {
-        this.reverseRetry = undefined; this.undoRevisions = []; this.redoRevisions = [];
-        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
+        this.undoRevisions = []; this.redoRevisions = [];
+        this.dispatch({ type: 'reverse-conflict' });
+        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.' });
         return;
       }
       const receipt = confirmed.history.find(entry => entry.id === pending.request.id);
       if (!receipt) throw new Error(retryMessage);
-      this.reverseRetry = undefined;
       this.base = clone(confirmed);
       if (pending.direction === 'undo') { this.undoRevisions.pop(); this.redoRevisions.push(receipt.revision); }
       else { this.redoRevisions.pop(); this.undoRevisions.push(receipt.revision); }
       if (confirmed.revision !== receipt.revision) { this.undoRevisions = []; this.redoRevisions = []; }
-      this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'unsaved' : 'saved', error: '', conflict: false });
+      this.dispatch({ type: 'reverse-done' });
+      this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'unsaved' : 'saved', error: '' });
     } catch (cause) {
-      const rejected = cause instanceof BoardError && cause.status !== undefined && cause.status >= 400 && cause.status < 500;
-      this.staleReverse = cause instanceof BoardError && cause.status === 409;
-      if (rejected) { this.reverseRetry = undefined; this.undoRevisions = []; this.redoRevisions = []; }
-      this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage, conflict: false });
-    } finally { this.reversing = false; this.publish({ ...this.state }); this.schedule(); }
+      const status = cause instanceof BoardError ? cause.status : undefined;
+      const rejected = status !== undefined && status >= 400 && status < 500;
+      this.dispatch({ type: 'reverse-failed', status });
+      if (rejected) { this.undoRevisions = []; this.redoRevisions = []; }
+      this.publish({ ...this.state, status: 'error', error: cause instanceof Error ? cause.message : retryMessage });
+    } finally { this.publish({ ...this.state }); this.schedule(); }
   }
   /** Saves a decision on an agent change. Rejects with the host's reason, such as the field changing again. */
   async resolve(key: ReviewKey, choice: NonNullable<ChangeRequest['resolve']>['choice']): Promise<void> {
-    if (this.running) await this.running;
-    if (this.deciding) throw new BoardError('Another decision is still saving.', 409);
+    while (this.running) await this.running;
+    if (this.sync.kind === 'deciding' || this.sync.kind === 'reversing') throw new BoardError('Another decision is still saving.', 409);
     const request = decide(this.base, key, choice, crypto.randomUUID());
-    this.deciding = true;
+    this.dispatch({ type: 'decide-begin' });
+    let end: SyncEvent = { type: 'decide-done' };
     try {
       const confirmed = await this.transport(request);
       const draft = diff(this.base, this.state.board);
       this.undoRevisions = []; this.redoRevisions = [];
       if (hasNewerChanges(draft, confirmed, this.base.revision)) {
-        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
+        end = { type: 'decide-conflict' }; this.dispatch(end);
+        this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.' });
         return;
       }
       this.base = clone(confirmed);
       this.publish({ ...this.state, board: overlay(confirmed, draft) });
-    } finally { this.deciding = false; this.schedule(); }
+    } catch (cause) { end = { type: 'decide-failed' }; throw cause;
+    } finally { this.dispatch(end); this.schedule(); }
   }
-  hasUnsaved(): boolean { return !!this.retry || !!this.reverseRetry || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
+  hasUnsaved(): boolean { return !!this.held || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
-    if (board.revision <= this.base.revision || this.gestures || this.running || this.reversing || this.deciding || this.retry || this.reverseRetry || this.state.conflict) return true;
+    if (board.revision <= this.base.revision || this.gestures || !isQuiet(this.sync) || this.held) return true;
     // Keep the editor mounted if a collaborator deletes its document while a draft is open.
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name or icon someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
@@ -419,7 +427,7 @@ export class Editor {
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
     this.undoRevisions = []; this.redoRevisions = [];
     this.base = board;
-    const staleReverse = this.staleReverse; this.staleReverse = false;
+    const staleReverse = this.sync.kind === 'stale'; this.dispatch({ type: 'received' });
     this.publish({ ...this.state, board: draft.length ? overlay(board, draft) : board, ...(staleReverse ? { status: draft.length ? 'unsaved' as const : 'saved' as const, error: '' } : {}) });
     if (staleReverse && draft.length) this.schedule();
     return true;
@@ -427,20 +435,22 @@ export class Editor {
   setConnected(connected: boolean): void {
     if (connected === this.state.connected) return;
     this.publish({ ...this.state, connected });
-    if (connected && this.running) this.resumeSaveAfterReconnect = true;
+    if (connected && isBusy(this.sync)) this.dispatch({ type: 'reconnected' });
     else this.schedule();
   }
   save(): Promise<void> {
     clearTimeout(this.timer);
     if (this.running) return this.running;
-    if (this.reversing || this.deciding) return Promise.resolve();
-    if (this.reverseRetry) return this.retryReverse();
-    if (!this.state.connected || this.state.conflict) return Promise.resolve();
+    if (this.sync.kind === 'reversing' || this.sync.kind === 'deciding') return Promise.resolve();
+    if (this.held?.kind === 'reverse') return this.retryReverse();
+    if (!this.state.connected || inConflict(this.sync)) return Promise.resolve();
+    this.dispatch({ type: 'save-begin' });
     const work = async () => {
-      while (this.state.connected && (this.retry || diff(this.base, this.state.board).length)) {
-        const batch = this.retry ?? { request: { id: crypto.randomUUID(), commands: diff(this.base, this.state.board) }, sent: clone(this.state.board) };
-        this.retry = batch;
-        this.publish({ ...this.state, status: 'saving', error: '', conflict: false });
+      while (this.state.connected && (this.held || diff(this.base, this.state.board).length)) {
+        const held = this.held;
+        const batch = held?.kind === 'save' ? held : { kind: 'save' as const, request: { id: crypto.randomUUID(), commands: diff(this.base, this.state.board) }, sent: clone(this.state.board) };
+        this.dispatch({ type: 'save-send', held: batch });
+        this.publish({ ...this.state, status: 'saving', error: '' });
         try {
           const confirmed = await this.transport(batch.request);
           const later = diff(batch.sent, this.state.board);
@@ -450,45 +460,44 @@ export class Editor {
               if (effect.target === 'field' && effect.field === 'assetId' && effect.objectId) this.savedDocumentVersions.set(effect.objectId, receipt.revision);
             }
           }
-          this.retry = undefined;
           if (hasNewerChanges(later, confirmed, this.base.revision, batch.request.id)) {
-            this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.', conflict: true });
+            this.dispatch({ type: 'save-conflict' });
+            this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.' });
             return;
           }
+          this.dispatch({ type: 'save-confirmed' });
           const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
           if (receipt && receipt.revision === confirmed.revision && receipt.effects.length && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
           else this.undoRevisions = [];
           this.redoRevisions = [];
           this.base = clone(confirmed);
-          this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'saving' : 'saved', error: '', conflict: false });
+          this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'saving' : 'saved', error: '' });
         } catch (cause) {
           const status = cause instanceof BoardError ? cause.status : undefined;
-          if (status === 409) this.retry = undefined;
+          this.dispatch({ type: 'save-failed', status });
           if (status !== undefined && rejectedStatuses.has(status)) {
             // Confirmed rejections can be rebuilt from the latest local edits.
-            // An uncertain outcome must keep the original request and its receipt ID.
-            this.retry = undefined;
+            // An uncertain outcome keeps the original request and its receipt ID.
             if (diff(batch.sent, this.state.board).length) continue;
             clearTimeout(this.timer);
           }
           const error = cause instanceof Error && cause.message ? cause.message : retryMessage;
-          this.publish({ ...this.state, status: 'error', error, conflict: status === 409 });
+          this.publish({ ...this.state, status: 'error', error });
           return;
         }
       }
       if (this.state.status !== 'saved') {
-        this.publish({ ...this.state, status: diff(this.base, this.state.board).length ? 'unsaved' : 'saved', error: '', conflict: false });
+        this.publish({ ...this.state, status: diff(this.base, this.state.board).length ? 'unsaved' : 'saved', error: '' });
       }
     };
     this.running = work().finally(() => {
       this.running = undefined;
+      const resume = this.sync.kind === 'saving' && this.sync.resume;
+      this.dispatch({ type: 'save-end' });
       this.publish({ ...this.state });
-      if (this.resumeSaveAfterReconnect) {
-        this.resumeSaveAfterReconnect = false;
-        if (this.hasUnsaved()) this.schedule();
-      }
+      if (resume && this.hasUnsaved()) this.schedule();
     });
     return this.running;
   }
-  dispose() { this.resumeSaveAfterReconnect = false; clearTimeout(this.timer); this.listeners.clear(); }
+  dispose() { clearTimeout(this.timer); this.listeners.clear(); }
 }
