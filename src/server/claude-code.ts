@@ -1,3 +1,4 @@
+import { HostLog } from './host-log.ts';
 import { execFile, type ExecException } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -36,7 +37,10 @@ const failure = (code: string, explanation: string): AgentOutcome => ({ status: 
  * `mcpCommand` starts `frames mcp` for mention tasks, `settings` gives the host's current choices for each turn,
  * and `guides` is where FRAMES installed its guides, loaded as a plugin for mentions.
  */
-export function claudeCodeAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders): AgentAdapter {
+export function claudeCodeAgent(
+  project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}),
+  guides?: GuideFolders, log = new HostLog(),
+): AgentAdapter {
   return {
     async open({ name }) {
       let sessionId: string | undefined;
@@ -55,7 +59,7 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
             // Fast mode is a Claude Code setting, applied to this run only.
             ...(fast ? ['--settings', JSON.stringify({ fastMode: true })] : []),
           ];
-          const command = executable ?? await findClaude();
+          const command = executable ?? await findClaude(log);
           const resuming = sessionId !== undefined;
           const id = sessionId ?? randomUUID();
           const run = command && await runClaude(command, prefix, project, resuming ? '--resume' : '--session-id', id, prompt, extra, timeout);
@@ -64,7 +68,7 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
           }
           if (run.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
           let result: unknown;
-          try { result = JSON.parse(run.output); } catch { /* Startup errors may have no JSON result. */ }
+          try { result = JSON.parse(run.output); } catch (error) { log.error('reading the answer of Claude Code', error); }
           if (!record(result) || result.type !== 'result' || result.session_id !== id) {
             if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
             sessionId = undefined;
@@ -83,7 +87,7 @@ export function claudeCodeAgent(project: string, executable?: string, prefix: st
   };
 }
 
-async function findClaude() {
+async function findClaude(log: HostLog) {
   const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
   // Resolve against the host PATH before switching to the project directory.
   for (const directory of (process.env.PATH ?? '').split(delimiter)) {
@@ -93,7 +97,11 @@ async function findClaude() {
       if (!(await stat(candidate)).isFile()) continue;
       await access(candidate, constants.X_OK);
       return candidate;
-    } catch { /* Try the next host PATH entry. */ }
+    } catch (error) {
+      // Most PATH entries lack the program; only an unexpected failure is worth a line.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') log.error('looking for Claude Code on the PATH', error);
+    }
   }
 }
 

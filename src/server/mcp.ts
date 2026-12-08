@@ -5,8 +5,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { findRunningHost } from './host-lock.ts';
+import { fileSink, HostLog } from './host-log.ts';
 
 export async function serveMcp(project: string, agentName?: string) {
+  const log = new HostLog(fileSink(project));
   const server = new Server({ name: 'frames', version: '0.1.0' }, { capabilities: { tools: {} } });
   const unavailable = {
     error: { code: 'host_unavailable', message: 'Open this project board with frames and try again.', details: { project } },
@@ -44,11 +46,12 @@ export async function serveMcp(project: string, agentName?: string) {
     };
     try {
       return await send(host.url);
-    } catch {
+    } catch (error) {
+      log.error('sending an agent call to the host', error);
       // The request ID makes a retry safe, on this host or a verified replacement serving the same board.
       const next = await findRunningHost(project);
       if (!next || typeof host.boardId !== 'string' || next.boardId !== host.boardId) return;
-      return send(next.url).catch(() => ({ ok: false, payload: noReply }));
+      return send(next.url).catch((error: unknown) => { log.error('retrying an agent call on the new host', error); return { ok: false, payload: noReply }; });
     }
   }
 

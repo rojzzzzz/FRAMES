@@ -162,7 +162,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature };
     this.requests.set(requestId, task);
     // Capture the saved board now, without waiting for its document reads.
-    const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error); return unreadableContext; }) : Promise.resolve(payload);
+    const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true }); return unreadableContext; }) : Promise.resolve(payload);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     queue.tail = queue.tail.then(() => {
@@ -194,7 +194,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
         },
       });
     } catch (error) {
-      this.log.error(`running the ${name} agent`, error);
+      this.log.error(`running the ${name} agent`, error, { opaque: true });
       outcome = runtimeFailure;
     } finally {
       running = false;

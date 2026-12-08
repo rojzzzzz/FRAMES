@@ -63,6 +63,7 @@ export function createBoardServer(
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
     };
+    let routeId = 'a request';
     try {
       const address = server.address();
       const localOrigin = address && typeof address === 'object' ? `http://127.0.0.1:${address.port}` : '';
@@ -89,6 +90,7 @@ export function createBoardServer(
       );
       if ('status' in decision) return reply(decision.status, decision.body);
       const { route, match } = decision;
+      routeId = route.id;
       switch (route.id) {
         case 'health': return reply(200, { lastError: log.lastError ?? null, failedSaves: log.failedSaves, agentQueue: tasks?.queue() ?? { queued: 0, active: 0 } });
         case 'agent-tools': return reply(200, { tools: AGENT_TOOLS });
@@ -173,7 +175,7 @@ export function createBoardServer(
           if (notJoining) return reply(notJoining.status, notJoining.body);
           const saved = await store.change(change, participantId);
           // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
-          await tasks?.dispatchMentions(saved.createdMessages).catch(() => { /* Dispatch problems never fail the save, as the comment above says. */ });
+          await tasks?.dispatchMentions(saved.createdMessages).catch((error: unknown) => { log.error('starting agents for the saved mentions', error, { opaque: true }); });
           return reply(200, saved.board);
         }
         case 'assets-add': {
@@ -248,9 +250,13 @@ export function createBoardServer(
       return reply(404, route.who === 'agent' ? { error: { code: 'unknown_endpoint', message: 'No agent endpoint at this address for this method.' } } : { error: 'Not found.' });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') return reply(404, { error: 'Not found.' });
+      const writing = request.method !== 'GET' && request.method !== 'HEAD';
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+        if (writing && !log.isLogged(error)) log.error(`answering ${request.method} ${routeId}`, error);
+        return reply(404, { error: 'Not found.' });
+      }
       if (error instanceof SyntaxError) return reply(400, { error: 'The board change is not valid JSON.' });
-      if (!(error instanceof BoardError) && !log.isLogged(error)) log.error(`answering ${request.method ?? 'GET'} ${new URL(request.url ?? '/', 'http://x').pathname}`, error);
+      if (!(error instanceof BoardError) && !log.isLogged(error)) log.error(`answering ${request.method ?? 'GET'} ${routeId}`, error);
       reply(error instanceof BoardError ? error.status : 503, { error: (error as Error).message });
     }
   });
