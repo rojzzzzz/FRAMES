@@ -8,3 +8,4 @@ playwright-report/
 kanvas.json.lock
 *.tmp
 .claude/settings.local.json
+__pycache__/
