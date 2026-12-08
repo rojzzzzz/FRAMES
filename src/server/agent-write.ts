@@ -10,7 +10,7 @@ import type { ProjectStore } from './store.ts';
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
 const object = (properties: Record<string, Schema>, required: string[] = []): Schema => objectSchema(properties, required);
-const array = (items: Schema, minItems = 0): Schema => arraySchema(items, minItems, writeLimit);
+const writeArray = (items: Schema, minItems = 0): Schema => arraySchema(items, minItems, writeLimit);
 const coordinate = { ...number, minimum: -MAX_COORDINATE, maximum: MAX_COORDINATE };
 const paint = { type: 'string', pattern: PAINT_PATTERN.source };
 const size = ({ min, max }: { min: number; max: number }): Schema => ({ ...number, minimum: min, maximum: max });
@@ -29,23 +29,23 @@ const tool = (description: string, properties: Record<string, Schema>, required:
 
 export const writeTools = {
   create_diagram: tool('Create a diagram with connected nodes and optional section in one change.', {
-    nodes: array(object({ ref: id, ...fields }, ['ref']), 1), edges: array(edge), section: string(200_000),
+    nodes: writeArray(object({ ref: id, ...fields }, ['ref']), 1), edges: writeArray(edge), section: string(200_000),
     at: object({ x: coordinate, y: coordinate }, ['x', 'y']), direction: choice(['right', 'down']),
   }, ['nodes']),
   add_objects: tool('Add positioned board objects and connectors in one change.', {
-    objects: array(object({ ref: id, ...fields }, ['type', 'x', 'y'])), connectors: array(edge),
+    objects: writeArray(object({ ref: id, ...fields }, ['type', 'x', 'y'])), connectors: writeArray(edge),
   }, ['objects']),
   update_objects: tool('Edit or remove existing objects and connectors in one change.', {
-    objects: array(object({ id, ...fields }, ['id'])), connectors: array(object({ id, ...edgeFields, stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['id'])), remove: array(id),
+    objects: writeArray(object({ id, ...fields }, ['id'])), connectors: writeArray(object({ id, ...edgeFields, stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['id'])), remove: writeArray(id),
   }, ['objects']),
   attach_asset: tool('Attach an image, Markdown or HTML file from the project or an image Codex generated, or supply inline Markdown or HTML. With objectId of a document and an image path, the image becomes available to the document under `as`.', {
     path: string(32_767), name: string(255), text: string(1_000_000), objectId: id, as: string(200), ...placement,
   }),
   edit_document: tool('Replace text in the source of a Markdown or HTML document. Each old text must occur exactly once; pairs apply in order and all-or-nothing.', {
-    id, edits: array(object({ old: string(1_000_000), new: string(1_000_000) }, ['old', 'new']), 1),
+    id, edits: writeArray(object({ old: string(1_000_000), new: string(1_000_000) }, ['old', 'new']), 1),
   }, ['id', 'edits']),
   apply_changes: tool('Apply raw board commands with their expected revisions in one change.', {
-    commands: array({ type: 'object', properties: { type: choice(commandTypes) }, required: ['type'] }, 1),
+    commands: writeArray({ type: 'object', properties: { type: choice(commandTypes) }, required: ['type'] }, 1),
   }, ['commands']),
 };
 

@@ -1,5 +1,8 @@
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 
+// To add a tool, describe its arguments with these builders in a `readTools` or `writeTools` entry, adding `say` where an agent needs exact words.
+// That one definition is published by `publish` and checks calls with `findProblem`; the tool then needs a section in docs/agent-tools.md.
+
 /**
  * The one definition of a tool's arguments. It is published as JSON Schema and it checks calls.
  * The keywords from `say` on are ours: they are not published and only shape the check.
@@ -33,12 +36,16 @@ export const id: Schema = { type: 'string', pattern: idPattern.source };
 export const say = (message: string, schema: Schema): Schema => ({ ...schema, say: message });
 
 const OURS = ['say', 'unknownSay', 'codePoints', 'advisoryLength', 'checkPattern'];
-/** The JSON Schema agents see. */
+/** The JSON Schema agents see: `schema` without our own keywords, at any depth. */
 export function publish(schema: Schema): Schema {
-  const published = (value: unknown): unknown => Array.isArray(value) ? value.map(published)
-    : record(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !OURS.includes(key)).map(([key, item]) => [key, key === 'properties' ? mapped(item) : published(item)])) : value;
-  const mapped = (properties: unknown) => Object.fromEntries(Object.entries(properties as Record<string, unknown>).map(([key, item]) => [key, published(item)]));
-  return published(schema) as Schema;
+  return copy(schema) as Schema;
+}
+function copy(value: unknown, insideProperties = false): unknown {
+  if (Array.isArray(value)) return value.map(item => copy(item));
+  if (!record(value)) return value;
+  // The keys of a `properties` map are argument names, so none of them is one of ours.
+  const entries = Object.entries(value).filter(([key]) => insideProperties || !OURS.includes(key));
+  return Object.fromEntries(entries.map(([key, item]) => [key, copy(item, !insideProperties && key === 'properties')]));
 }
 
 export type Problem = { path: string; say?: string; tooLarge?: 'items' | 'text'; limit?: number };

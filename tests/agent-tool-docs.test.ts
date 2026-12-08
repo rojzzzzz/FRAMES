@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { MAX_ASSET_BYTES, MAX_DOCUMENT_IMAGES } from '../src/domain/board';
 import { AGENT_TOOLS, callAgentTool } from '../src/server/agent';
+import type { Schema } from '../src/server/agent-schema';
 import { READ_LIMITS } from '../src/server/agent-board-view';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, project, repository } from './helpers';
@@ -51,11 +52,15 @@ it('documents the limits the code enforces', () => {
   expect(Object.fromEntries(rows)).toEqual(expected);
 });
 
+const tool = (name: string) => AGENT_TOOLS.find(item => item.name === name)!;
+const row = (name: string, input: string) => section(name)!.split('\n').find(line => line.startsWith(`| \`${input}\` |`)) ?? '';
+
 it('documents the limits in the tool sections and the board_info example', async () => {
-  expect(section('read_objects')).toContain(`| \`ids\` | 1 to ${READ_LIMITS.readIds} object or connector IDs`);
-  expect(section('search_board')).toContain('1 to 200 characters');
-  expect(section('search_document')).toContain('1 to 500 characters');
-  expect(section('apply_changes')).toContain('Up to 500 of');
+  const query = (name: string) => properties(tool(name)).query.maxLength!;
+  expect(row('read_objects', 'ids')).toContain(`1 to ${properties(tool('read_objects')).ids.maxItems} object or connector IDs`);
+  expect(row('search_board', 'query')).toContain(`1 to ${query('search_board')} characters`);
+  expect(row('search_document', 'query')).toContain(`1 to ${query('search_document')} characters`);
+  expect(row('apply_changes', 'commands')).toContain(`Up to ${properties(tool('apply_changes')).commands.maxItems} of`);
   expect(docs).toContain(`up to ${MAX_DOCUMENT_IMAGES} images`);
   const folder = await project('Tool docs ');
   try {
@@ -64,6 +69,29 @@ it('documents the limits in the tool sections and the board_info example', async
     const example = JSON.parse(section('board_info')!.match(/```json\n([\s\S]*?)```/)![1].replace(/…/g, 'x'));
     expect(example.limits).toEqual((info.body as { limits: unknown }).limits);
   } finally { await cleanup(folder); }
+});
+
+/** Every maxLength and maxItems a tool publishes, with where it applies. */
+const publishedLimits = (schema: Schema, at = ''): [string, number][] => [
+  ...(schema.maxLength === undefined ? [] : [[at, schema.maxLength] as [string, number]]),
+  ...(schema.maxItems === undefined ? [] : [[at, schema.maxItems] as [string, number]]),
+  ...Object.entries(schema.properties ?? {}).flatMap(([key, item]) => publishedLimits(item, key)),
+  ...(schema.items ? publishedLimits(schema.items, at) : []),
+];
+
+it('names every maxLength and maxItems a tool publishes in its own section', () => {
+  const missing = AGENT_TOOLS.flatMap(item => publishedLimits(item.inputSchema)
+    .filter(([, limit]) => ![String(limit), count(limit)].some(form => new RegExp(`(?<![\\d,])${form}(?!,?\\d)`).test(section(item.name)!)))
+    .map(([at, limit]) => `${item.name} ${at} ${limit}`));
+  expect(missing).toEqual([]);
+});
+
+it('says how the limits that are not enforced, or are counted differently, behave', () => {
+  expect(row('read_guide', 'name')).toContain('longer than 64 characters');
+  expect(row('read_guide', 'name')).toContain('`not_found`');
+  expect(row('search_board', 'query')).toContain('counted as characters');
+  expect(row('search_document', 'query')).toContain('counted as UTF-16 units');
+  expect(docs).toContain('Lines end at `\\n`.');
 });
 
 it('links in CONTEXT.md all point at files that exist', () => {

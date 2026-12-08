@@ -123,7 +123,7 @@ Lists what is on the board, without bodies.
 | Input | Meaning |
 | --- | --- |
 | `within` | Optional section or group ID; lists descendants at any depth and connectors with both ends inside |
-| `cursor`, `limit` | Paging; `limit` up to the outline page size |
+| `cursor`, `limit` | Paging; `cursor` up to 80 characters; `limit` up to the outline page size |
 
 ```json
 {
@@ -146,7 +146,7 @@ Returns the full current content of objects or connectors.
 | Input | Meaning |
 | --- | --- |
 | `ids` | 1 to 50 object or connector IDs, in the order to return them |
-| `cursor` | Optional continuation with the same IDs in the same order |
+| `cursor` | Optional continuation with the same IDs in the same order, up to 80 characters |
 
 ```json
 { "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
@@ -160,8 +160,8 @@ Finds text on the board: object text, section titles, connector labels, document
 
 | Input | Meaning |
 | --- | --- |
-| `query` | Text to find, 1 to 200 characters, case-insensitive |
-| `cursor`, `limit` | Paging; `limit` up to the search page size |
+| `query` | Text to find, 1 to 200 characters (counted as characters), case-insensitive |
+| `cursor`, `limit` | Paging; `cursor` up to 80 characters; `limit` up to the search page size |
 
 Returns outline entries with a `match` excerpt of up to 200 characters around the first hit. Search skips missing document source files and still searches their board text and file names.
 
@@ -177,8 +177,7 @@ Reads part of one Markdown or HTML document's source, or its outline, so a large
 | `length` | Most characters to return; defaults to `rangeChars`, at most `sourceChars` |
 | `outline` | `true` returns the document's map instead of source; send it alone, without the range fields (`invalid_arguments` at `arguments/outline` otherwise) |
 
-A part stops at a line end when the cap falls inside a line and the part holds more than that line, so it can be shorter than `length`. Lines end at `
-`.
+A part stops at a line end when the cap falls inside a line and the part holds more than that line, so it can be shorter than `length`. Lines end at `\n`.
 
 ```json
 { "revision": 418, "id": "object-…", "assetId": "<sha256>", "name": "app.html", "mediaType": "text/html",
@@ -212,7 +211,7 @@ Finds text inside one document's source and returns where it is.
 | Input | Meaning |
 | --- | --- |
 | `id` | Document object ID |
-| `query` | 1 to 500 characters; literal text, or a JavaScript regular expression with `regex: true` |
+| `query` | 1 to 500 characters (counted as UTF-16 units); literal text, or a JavaScript regular expression with `regex: true` |
 | `regex` | Optional; `true` reads `query` as a regular expression |
 | `caseSensitive` | Optional; matching ignores case by default |
 | `limit` | Matches to return, up to `searchMatches` (default 20) |
@@ -230,7 +229,7 @@ Opens a guide: workflow advice for one kind of work, such as [large documents](.
 
 | Input | Meaning |
 | --- | --- |
-| `name` | Optional guide name. Without it, the call lists every guide. |
+| `name` | Optional guide name, up to 64 characters. A name longer than 64 characters is not rejected: it returns `not_found` with the guide names. Without it, the call lists every guide. |
 
 ```json
 { "guides": [ { "name": "large-documents", "description": "Use when a document is too large to read whole, or you need to find or change part of one." } ] }
@@ -255,6 +254,8 @@ Creates shapes and the arrows between them in one step.
 | `at` | Optional `{ x, y }` for the diagram's top-left corner |
 | `direction` | `right` (default) or `down`, for the automatic layout |
 
+Limits: up to 500 `nodes` and 500 `edges`; `name` up to 120 characters, `text` and `section` up to 200,000, an edge `label` up to 1,000.
+
 A section must fit within the board size limits. Nodes in a new section can use another node ref as their parent. The frame expands around negative positions while keeping the nodes in place on the canvas. When nodes omit `x` and `y`, the host lays them out in layers following the edges, in `direction`. Without `at`, the diagram goes to the right of the existing content. Explicit `x` and `y` are relative to `at`, or to the node's parent if given. Edge sides default to the sides facing each other.
 
 ```json
@@ -268,6 +269,8 @@ A section must fit within the board size limits. Nodes in a new section can use 
 | `objects` | Objects in the [flat form](#objects-in-tool-input), with `x` and `y`; an optional `ref` per object |
 | `connectors` | Optional, as `edges` in `create_diagram` |
 
+Limits: up to 500 `objects` and 500 `connectors`; `name` up to 120 characters, `text` up to 200,000, a connector `label` up to 1,000.
+
 Returns `created` (ref to ID, or a list of IDs in input order when no refs are given) and `connectors`.
 
 ### `update_objects`
@@ -277,6 +280,8 @@ Returns `created` (ref to ID, or a list of IDs in input order when no refs are g
 | `objects` | `{ "id", …fields to change }` using the [flat form](#objects-in-tool-input); `style` fields merge into the current style |
 | `connectors` | Optional `{ "id", "label"?, "arrow"?, "stroke"?, "from"?, "to"?, "fromSide"?, "toSide"? }` |
 | `remove` | Optional object and connector IDs to delete; connectors of a removed object go with it |
+
+Limits: up to 500 each of `objects`, `connectors` and `remove`; `name` up to 120 characters, `text` up to 200,000, a connector `label` up to 1,000.
 
 Changing any of `x`, `y`, `width`, `height` or `rotation` writes the object's geometry field; the others keep their current values. A removed section or group must be empty or be removed with its contents in the same call. An existing object keeps its type.
 
@@ -291,6 +296,8 @@ Puts an image, Markdown or HTML file on the board, or attaches an image to a doc
 | `x`, `y`, `width`, `height`, `parent` | Placement in the [flat form](#objects-in-tool-input); without a position, the object goes to the right of the existing content |
 | `objectId` | Optional existing image or document to show the new file in instead of creating an object. An image `path` with the `objectId` of a Markdown or HTML document attaches the image to that document |
 | `as` | With an image and a document `objectId`: the name the document uses for the image, such as `hero.png`; default is the file name |
+
+Limits: `path` up to 32,767 characters, `name` 255, `as` 200, inline `text` 1,000,000.
 
 The media type follows the extension, with image types checked against their file signatures; the [board format](board-format.md#images-documents-and-assets) lists accepted types. A Markdown file's relative image paths that point to images inside the project folder are attached with it. The board keeps its own copy, so later edits to the file show only after attaching it again with `objectId`.
 
@@ -326,6 +333,8 @@ Changes the source of a Markdown or HTML document in place, by exact replacement
 | --- | --- |
 | `id` | Document object ID |
 | `edits` | `{ "old", "new" }` pairs, applied in order, each to the result of the one before |
+
+Limits: up to 500 `edits`; `old` and `new` up to 1,000,000 characters each.
 
 Each `old` must be non-empty and occur exactly once in the source at that point; `new` may be empty to delete. The call is all-or-nothing: if any pair fails, nothing changes. It saves a new version of the document's file like `attach_asset` with `objectId`, keeps the card and its position, and an HTML card or app is shown again from the new source. The card's image map is unchanged: attach images first with `attach_asset`, then write their names with `edit_document`.
 
