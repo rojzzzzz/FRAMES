@@ -12,7 +12,7 @@ test('flags text that is not UTF-8, with its line', () => {
 });
 
 test('flags the replacement character left by a lossy conversion', () => {
-  expect(findEncodingDamage([{ path: 'b.md', bytes: new TextEncoder().encode('ok\nCodex�s sandbox') }]))
+  expect(findEncodingDamage([{ path: 'b.md', bytes: new TextEncoder().encode(`ok\nCodex${String.fromCharCode(0xfffd)}s sandbox`) }]))
     .toEqual([{ path: 'b.md', line: 2, problem: 'contains U+FFFD' }]);
 });
 
@@ -26,7 +26,7 @@ test('checks source, test and doc files, not images or kept-as-is fixtures', () 
 });
 
 test('every source, test and doc file in the repository is UTF-8 without U+FFFD', () => {
-  const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(isCheckedForEncoding);
+  const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\0').filter(isCheckedForEncoding);
   expect(tracked.length).toBeGreaterThan(100);
   expect(findEncodingDamage(tracked.map(path => ({ path, bytes: readFileSync(path) })))).toEqual([]);
 });
