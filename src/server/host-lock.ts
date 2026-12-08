@@ -64,24 +64,42 @@ export async function findRunningHost(project: string) {
   if (entry) return liveHost(entry.lock);
 }
 
-async function legacyProcessEnded(pid: number, lockWrittenAt: number) {
+/** Windows did not say in time when a process started, so its host cannot be judged running or gone. */
+export class ProcessStartTimeout extends Error {
+  constructor(pid: number, limitMs: number) {
+    super(`Windows did not say when process ${pid} started within ${limitMs / 1000} seconds, so FRAMES cannot tell whether an older host is still running. Start FRAMES again.`);
+    this.name = 'ProcessStartTimeout';
+  }
+}
+
+const START_TIME_LIMIT_MS = 10_000;
+
+/** Milliseconds since the epoch at which the process started, or undefined when it cannot be told. */
+async function windowsProcessStartedAt(pid: number) {
+  if (process.platform !== 'win32') return;
+  const powershell = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  try {
+    const { stdout } = await run(powershell, [
+      '-NoProfile', '-NonInteractive', '-Command',
+      `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`,
+    ], { windowsHide: true, timeout: START_TIME_LIMIT_MS });
+    return /^\d+$/.test(stdout.trim()) ? Number(stdout) : undefined;
+  } catch (error) {
+    if ((error as { killed?: boolean }).killed) throw new ProcessStartTimeout(pid, START_TIME_LIMIT_MS);
+  }
+}
+
+type HostLockOptions = { processStartedAt?: (pid: number) => Promise<number | undefined> };
+
+async function legacyProcessEnded(pid: number, lockWrittenAt: number, processStartedAt: NonNullable<HostLockOptions['processStartedAt']>) {
   try {
     process.kill(pid, 0);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ESRCH';
   }
-  if (process.platform !== 'win32') return false;
-  try {
-    const powershell = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const { stdout } = await run(powershell, [
-      '-NoProfile', '-NonInteractive', '-Command',
-      `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`,
-    ], { windowsHide: true, timeout: 2000 });
-    // A legacy host must have started by the time it wrote the lock.
-    return /^\d+$/.test(stdout.trim()) && Number(stdout) > lockWrittenAt;
-  } catch {
-    return false;
-  }
+  // A legacy host must have started by the time it wrote the lock.
+  const startedAt = await processStartedAt(pid);
+  return startedAt !== undefined && startedAt > lockWrittenAt;
 }
 
 function tryGuard(file: string) {
@@ -106,7 +124,7 @@ async function publishReadyLock(pending: string, file: string, lock: Lock) {
   }
 }
 
-export async function acquireHostLock(project: string): Promise<HostLock> {
+export async function acquireHostLock(project: string, { processStartedAt = windowsProcessStartedAt }: HostLockOptions = {}): Promise<HostLock> {
   const folder = join(project, '.frames');
   await mkdir(folder, { recursive: true });
   const file = join(folder, 'server.lock');
@@ -129,7 +147,7 @@ export async function acquireHostLock(project: string): Promise<HostLock> {
         if (host) return { reused: true, url: host.url };
       }
       if (guard && existing !== undefined &&
-          (!existing || existing.lock.guarded || await legacyProcessEnded(existing.lock.pid, existing.mtimeMs))) {
+          (!existing || existing.lock.guarded || await legacyProcessEnded(existing.lock.pid, existing.mtimeMs, processStartedAt))) {
         // Keep the legacy exclusive-create protocol for older launchers.
         if (existing) {
           const current = await readLock(file);
