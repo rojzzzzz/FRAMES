@@ -117,6 +117,11 @@ export function createBoardServer(store: ProjectStore, instanceId: string, direc
       }
       if (url.pathname === '/api/agent-settings/check') {
         if (!host) return reply(403, { error: 'Only the host can manage agents.' });
+        // A check starts a process, so only the board may ask. A same-origin GET carries no Origin, so one that is sent must be ours.
+        if ((request.headers.origin !== undefined && request.headers.origin !== origin) || request.headers['x-frames-board'] !== store.boardId) {
+          return reply(403, { error: 'Checks must come from this board.' });
+        }
+        if (request.method !== 'GET') return reply(405, { error: 'Agents are checked with GET.' });
         return reply(200, await (adapter?.settings?.check(url.searchParams.get('agent') ?? '') ?? {}));
       }
       if (url.pathname === '/api/agent-settings') {

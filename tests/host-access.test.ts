@@ -106,3 +106,26 @@ it('refuses agent setting changes that another page in the host browser sends to
   }
   expect((await change({ Origin: url, 'X-Frames-Board': boardId })).status).toBe(405);
 });
+
+it('starts no sandbox check for another page in the host browser, and only for a GET from the board', async () => {
+  const folder = await project();
+  const checked: string[] = [];
+  const settings = { read: async () => ({ agents: [] }), update: async () => ({ agents: [] }), check: async (id: string) => { checked.push(id); return {}; } };
+  const adapter = { ...connectAgents({ Codex: { async open() { return { async run() { return { status: 'completed', explanation: 'Done.' }; } }; } } }), settings };
+  const server = createBoardServer(await ProjectStore.open(folder), 'check-test', folder, 'secret', adapter as never, { publicOrigin });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  stop = async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); };
+  const local = { Host: new URL(url).host };
+  const boardId = (await send(url + '/api/board', { headers: local })).body.id;
+  const check = (headers: Record<string, string>, method = 'GET') => send(url + '/api/agent-settings/check?agent=codex', { method, headers: { ...local, ...headers } });
+
+  for (const headers of <Record<string, string>[]>[{ Origin: 'https://evil.example', 'X-Frames-Board': boardId }, { Origin: 'https://evil.example' }, {}, { 'X-Frames-Board': 'another-board' }]) {
+    expect((await check(headers)).status, JSON.stringify(headers)).toBe(403);
+  }
+  expect((await check({ Origin: url, 'X-Frames-Board': boardId }, 'POST')).status).toBe(405);
+  expect(checked).toEqual([]);
+
+  expect((await check({ 'X-Frames-Board': boardId })).status).toBe(200);
+  expect(checked).toEqual(['codex']);
+});
