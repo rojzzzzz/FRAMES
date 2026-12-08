@@ -8,8 +8,20 @@ Never work on `main` directly. For every task:
 
 1. Create a new git worktree on its own branch from the latest `main`.
 2. Do the work there and commit it.
-3. Push the branch and open a pull request into `main` with `gh pr create`.
-4. Merge the pull request with `gh pr merge`, then remove the worktree.
+3. Run `npm test`, not `vitest` alone: it also builds and typechecks `tests/`. Paste its last lines in the PR body.
+4. Push the branch and open a pull request into `main` with `gh pr create`.
+5. Have the diff reviewed by someone other than its author: in a fresh subagent, run `mattpocock-skills:code-review` against `origin/main`, or, where that skill is not installed, give the subagent the diff and the task's description to review. Fix what it finds, push, and rerun `npm test`.
+6. Merge with `gh pr merge` once the required `npm test` check passes, then remove the worktree.
+
+## Saying what was verified
+
+In `finish` summaries on the board and in PR bodies, mark every claim as one of:
+
+- **tested**: automated tests, with fake agents where an agent is involved;
+- **live**: a real agent run or the running app, with the run record or log linked;
+- **not verified**: why not, and how to check it.
+
+Never write "verified" on its own. When a task's done criterion needs a live agent and it has only been tested, say so in its summary and ask for it to stay in review until it has run live. Under YOLO, where `finish` would send such a task straight to done, `pause` it instead and ask the human.
 
 ## Agent skills
 
@@ -17,7 +29,7 @@ Never work on `main` directly. For every task:
 Read [DESIGN.md](DESIGN.md) before changing the UI or brand assets.
 
 ### Implementing tasks
-Every task that changes code goes through the `implement` skill, test-first with the `tdd` skill (Matt Pocock's skills). Do not skip them for small fixes.
+Build every code change test-first with the `tdd` skill (Matt Pocock's skills), small fixes included. A test of text a person reads spells out the expected text itself; it never copies the string from the code, or it passes with the bug.
 
 ### Kanvas
 Plan and track work on the Kanvas board; follow `.agents/skills/kanvas/SKILL.md`.
