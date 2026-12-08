@@ -1,11 +1,85 @@
 {
-  "source": "Shaped after the commandExecution approval request the App Server sends for a step outside the sandbox. Hand-built.",
+  "source": "NOT CHECKED AGAINST THE CLI: hand-built, shaped after the messages the adapter reads. The approval request the App Server sends for a step outside the sandbox.",
   "script": [
-    { "on": "initialize", "send": [{"id":1,"result":{"userAgent":"codex-replay"}}] },
-    { "on": "thread", "send": [{"id":2,"result":{"thread":{"id":"01a2536f-3156-7133-9aa3-796767f9d05f"}}}] },
-    { "on": "turn", "send": [
-      {"id":3,"result":{"turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","status":"inProgress","items":[]}}},
-      {"id":99,"method":"item/commandExecution/requestApproval","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turnId":"01a2536f-3a6a-7551-84ec-f4d43d309590","command":"git push origin main","cwd":"C:\\project"}}
-    ] }
+    {
+      "expect": {
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "clientInfo": {
+            "name": "frames"
+          }
+        }
+      },
+      "send": [
+        {
+          "id": 1,
+          "result": {
+            "userAgent": "codex-replay"
+          }
+        }
+      ]
+    },
+    {
+      "expect": {
+        "method": "initialized"
+      }
+    },
+    {
+      "expect": {
+        "id": 2,
+        "method": "thread/start",
+        "params": {
+          "cwd": "$any"
+        }
+      },
+      "send": [
+        {
+          "id": 2,
+          "result": {
+            "thread": {
+              "id": "01a2536f-3156-7133-9aa3-796767f9d05f"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "expect": {
+        "id": 3,
+        "method": "turn/start",
+        "params": {
+          "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+          "input": [
+            {
+              "type": "text",
+              "text": "$any"
+            }
+          ]
+        }
+      },
+      "send": [
+        {
+          "id": 3,
+          "result": {
+            "turn": {
+              "id": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+              "status": "inProgress",
+              "items": []
+            }
+          }
+        },
+        {
+          "id": 99,
+          "method": "item/commandExecution/requestApproval",
+          "params": {
+            "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+            "turnId": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+            "command": "git push origin main",
+            "cwd": "C:project"
+          }
+        }
+      ]
+    }
   ]
 }

@@ -1,0 +1,5 @@
+{
+  "source": "NOT CHECKED AGAINST THE CLI: hand-built on the captured result shape. The CLI exits 0 but reports is_error true, so only the result body shows the run failed.",
+  "exitCode": 0,
+  "stdout": {"type":"result","subtype":"success","is_error":true,"api_error_status":401,"session_id":"00000000-0000-4000-8000-000000000004","num_turns":1,"result":"Invalid API key · Please run /login","permission_denials":[]}
+}

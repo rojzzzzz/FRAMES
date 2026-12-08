@@ -1,5 +1,5 @@
 {
-  "source": "Hand-built: a startup failure prints plain text and no JSON result.",
+  "source": "NOT CHECKED AGAINST THE CLI: Hand-built: a startup failure prints plain text and no JSON result.",
   "exitCode": 1,
   "stdout": "",
   "stderr": "Error: not logged in. Run claude and use /login.\n"

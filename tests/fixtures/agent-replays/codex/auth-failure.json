@@ -1,11 +1,90 @@
 {
-  "source": "Hand-built on the captured usage-limit shape: the turn fails with an unauthorized error when Codex is signed out. Not captured from a real sign-out.",
+  "source": "NOT CHECKED AGAINST THE CLI: hand-built, shaped after the messages the adapter reads. Turn fails with an unauthorized error when signed out.",
   "script": [
-    { "on": "initialize", "send": [{"id":1,"result":{"userAgent":"codex-replay"}}] },
-    { "on": "thread", "send": [{"id":2,"result":{"thread":{"id":"01a2536f-3156-7133-9aa3-796767f9d05f"}}}] },
-    { "on": "turn", "send": [
-      {"id":3,"result":{"turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","status":"inProgress","items":[]}}},
-      {"method":"turn/completed","params":{"threadId":"01a2536f-3156-7133-9aa3-796767f9d05f","turn":{"id":"01a2536f-3a6a-7551-84ec-f4d43d309590","items":[],"status":"failed","error":{"message":"Your access token could not be refreshed. Please log out and sign in again.","codexErrorInfo":"unauthorized"}}}}
-    ] }
+    {
+      "expect": {
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "clientInfo": {
+            "name": "frames"
+          }
+        }
+      },
+      "send": [
+        {
+          "id": 1,
+          "result": {
+            "userAgent": "codex-replay"
+          }
+        }
+      ]
+    },
+    {
+      "expect": {
+        "method": "initialized"
+      }
+    },
+    {
+      "expect": {
+        "id": 2,
+        "method": "thread/start",
+        "params": {
+          "cwd": "$any"
+        }
+      },
+      "send": [
+        {
+          "id": 2,
+          "result": {
+            "thread": {
+              "id": "01a2536f-3156-7133-9aa3-796767f9d05f"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "expect": {
+        "id": 3,
+        "method": "turn/start",
+        "params": {
+          "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+          "input": [
+            {
+              "type": "text",
+              "text": "$any"
+            }
+          ]
+        }
+      },
+      "send": [
+        {
+          "id": 3,
+          "result": {
+            "turn": {
+              "id": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+              "status": "inProgress",
+              "items": []
+            }
+          }
+        },
+        {
+          "method": "turn/completed",
+          "params": {
+            "threadId": "01a2536f-3156-7133-9aa3-796767f9d05f",
+            "turn": {
+              "id": "01a2536f-3a6a-7551-84ec-f4d43d309590",
+              "items": [],
+              "status": "failed",
+              "error": {
+                "message": "Your access token could not be refreshed. Please log out and sign in again.",
+                "codexErrorInfo": "unauthorized"
+              }
+            }
+          }
+        }
+      ]
+    }
   ]
 }

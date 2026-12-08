@@ -1,5 +1,5 @@
 {
-  "source": "Hand-built from the captured result shape and the message Claude Code prints when it is not signed in. Not captured from a real sign-out.",
+  "source": "NOT CHECKED AGAINST THE CLI: Hand-built from the captured result shape and the message Claude Code prints when it is not signed in. Not captured from a real sign-out.",
   "exitCode": 1,
   "stdout": {"type":"result","subtype":"success","is_error":true,"api_error_status":401,"session_id":"00000000-0000-4000-8000-000000000003","num_turns":1,"result":"Invalid API key · Please run /login","permission_denials":[]}
 }
