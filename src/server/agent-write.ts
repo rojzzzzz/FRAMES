@@ -4,23 +4,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTION_FIELDS, OBJECT_FIELDS, SHAPE_KINDS, OBJECT_SIZE_LIMITS, MAX_COORDINATE, PAINT_PATTERN, CONNECTOR_PAINT_PATTERN, TEXT_SIZE_LIMITS, TEXT_STYLES, TEXT_ALIGNMENTS, STROKE_PATTERNS, canonicalJson, valueAt, versionOf, type Actor, type AgentConflict, type Board, type BoardObject, type Command, type Connection, type Field, type Geometry, type Handle, type NewObject } from '../domain/board.ts';
 import { invalid, missing, nextPosition, WriteError, writeLimit, type ObjectInput, type WritePlan } from './agent-write-common.ts';
 import { attachAsset, editDocument } from './agent-asset.ts';
+import { array as arraySchema, choice, findProblem, id, integer, number, object as objectSchema, string, type Problem, type Schema } from './agent-schema.ts';
 import type { ProjectStore } from './store.ts';
 
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
-type Schema = {
-  type?: string; anyOf?: Schema[]; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[];
-  additionalProperties?: boolean; items?: Schema; minItems?: number; maxItems?: number;
-  minimum?: number; maximum?: number; exclusiveMaximum?: number; maxLength?: number; pattern?: string;
-};
-const object = (properties: Record<string, Schema>, required: string[] = []): Schema =>
-  ({ type: 'object', properties, required, additionalProperties: false });
-const array = (items: Schema, minItems = 0): Schema => ({ type: 'array', items, minItems, maxItems: writeLimit });
-const string = (maxLength: number): Schema => ({ type: 'string', maxLength });
-const choice = (values: readonly unknown[]): Schema => ({ enum: values });
-const integer = (minimum: number, maximum?: number): Schema => ({ type: 'integer', minimum, ...(maximum === undefined ? {} : { maximum }) });
-const id = { type: 'string', pattern: idPattern.source };
-const number = { type: 'number' };
+const object = (properties: Record<string, Schema>, required: string[] = []): Schema => objectSchema(properties, required);
+const array = (items: Schema, minItems = 0): Schema => arraySchema(items, minItems, writeLimit);
 const coordinate = { ...number, minimum: -MAX_COORDINATE, maximum: MAX_COORDINATE };
 const paint = { type: 'string', pattern: PAINT_PATTERN.source };
 const size = ({ min, max }: { min: number; max: number }): Schema => ({ ...number, minimum: min, maximum: max });
@@ -61,35 +51,12 @@ export const writeTools = {
 
 type ToolName = keyof typeof writeTools;
 type EdgeInput = { from?: string; to?: string; label?: string; arrow?: Connection['style']['arrow']; fromSide?: Handle; toSide?: Handle; stroke?: string };
-function validate(schema: Schema, value: unknown, path: string) {
-  if (schema.anyOf) {
-    for (const alternative of schema.anyOf) {
-      try { validate(alternative, value, path); return; } catch (error) { if (!(error instanceof WriteError)) throw error; }
-    }
-    invalid(path);
-  }
-  if (schema.enum && schema.enum.includes(value)) return;
-  if (schema.enum && !schema.type) invalid(path);
-  if (schema.type === 'object') {
-    if (!record(value)) invalid(path);
-    for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) invalid(path + '/' + key);
-    for (const [key, item] of Object.entries(value)) {
-      if (schema.properties && Object.hasOwn(schema.properties, key)) validate(schema.properties[key], item, path + '/' + key);
-      else if (schema.additionalProperties === false) invalid(path + '/' + key);
-    }
-  } else if (schema.type === 'array') {
-    if (!Array.isArray(value) || value.length < (schema.minItems ?? 0)) invalid(path);
-    if (value.length > schema.maxItems!) throw new WriteError(413, 'too_large', 'Too many items in the call.', { limit: schema.maxItems });
-    value.forEach((item, i) => validate(schema.items!, item, path + '/' + i));
-  } else if (schema.type === 'number' || schema.type === 'integer') {
-    if (typeof value !== 'number' || !Number.isFinite(value) || (schema.type === 'integer' && !Number.isSafeInteger(value)) ||
-        value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity) || value >= (schema.exclusiveMaximum ?? Infinity)) invalid(path);
-  } else if (schema.type === 'string') {
-    if (typeof value !== 'string' || (schema.pattern && !new RegExp(schema.pattern).test(value))) invalid(path);
-    if (schema.maxLength !== undefined && value.length > schema.maxLength) {
-      throw new WriteError(413, 'too_large', 'Text exceeds the tool limit.', { limit: schema.maxLength, path });
-    }
-  }
+/** Rejects arguments the tool's schema does not accept, saying where. */
+function validate(schema: Schema, value: unknown) {
+  const problem: Problem | undefined = findProblem(schema, value, 'arguments', { order: 'given' });
+  if (problem?.tooLarge === 'items') throw new WriteError(413, 'too_large', 'Too many items in the call.', { limit: problem.limit });
+  if (problem?.tooLarge === 'text') throw new WriteError(413, 'too_large', 'Text exceeds the tool limit.', { limit: problem.limit, path: problem.path });
+  if (problem) invalid(problem.path, problem.say);
 }
 
 export async function writeAgentTool(store: ProjectStore, participantId: string, profileFor: (board: Board) => Pick<Actor, 'name' | 'kind'>,
@@ -110,7 +77,7 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
       return { result: earlier.agentReceipt?.result ?? { revision: earlier.revision } };
     }
     const name = toolName as ToolName;
-    validate(writeTools[name].inputSchema, input, 'arguments');
+    validate(writeTools[name].inputSchema, input);
     if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid(task === undefined ? 'arguments/taskId' : 'taskId');
     const args = input as Record<string, unknown>;
     const basedOn = args.basedOn as number;

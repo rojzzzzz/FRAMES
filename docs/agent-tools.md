@@ -213,6 +213,7 @@ Finds text inside one document's source and returns where it is.
 | --- | --- |
 | `id` | Document object ID |
 | `query` | 1 to 500 characters; literal text, or a JavaScript regular expression with `regex: true` |
+| `regex` | Optional; `true` reads `query` as a regular expression |
 | `caseSensitive` | Optional; matching ignores case by default |
 | `limit` | Matches to return, up to `searchMatches` (default 20) |
 
