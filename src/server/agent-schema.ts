@@ -16,6 +16,8 @@ export type Schema = {
   codePoints?: boolean;
   /** `maxLength` is published to agents but not enforced. */
   advisoryLength?: boolean;
+  /** A `pattern` that is enforced but not published. */
+  checkPattern?: string;
 };
 
 export const object = (properties: Record<string, Schema>, required?: string[]): Schema =>
@@ -30,7 +32,7 @@ export const id: Schema = { type: 'string', pattern: idPattern.source };
 /** `schema`, with the text to give an agent when it is wrong. */
 export const say = (message: string, schema: Schema): Schema => ({ ...schema, say: message });
 
-const OURS = ['say', 'unknownSay', 'codePoints', 'advisoryLength'];
+const OURS = ['say', 'unknownSay', 'codePoints', 'advisoryLength', 'checkPattern'];
 /** The JSON Schema agents see. */
 export function publish(schema: Schema): Schema {
   const published = (value: unknown): unknown => Array.isArray(value) ? value.map(published)
@@ -92,7 +94,8 @@ function check(schema: Schema, value: unknown, path: string, options: Options): 
   } else if (schema.type === 'boolean') {
     if (typeof value !== 'boolean') return here;
   } else if (schema.type === 'string') {
-    if (typeof value !== 'string' || (schema.pattern && !new RegExp(schema.pattern).test(value))) return here;
+    if (typeof value !== 'string' || (schema.pattern && !new RegExp(schema.pattern).test(value)) ||
+        (schema.checkPattern && !new RegExp(schema.checkPattern).test(value))) return here;
     if (value.length < (schema.minLength ?? 0)) return here;
     const max = schema.maxLength;
     if (max !== undefined && !schema.advisoryLength && (schema.codePoints ? [...value.slice(0, 2 * max + 2)].length : value.length) > max) {

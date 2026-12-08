@@ -12,8 +12,11 @@ export const containerProblem = (object: BoardObject) => !CONTAINER_TYPES.includ
   ? invalidArgument('arguments/within', 'Send a section or group ID.') : undefined;
 
 const documentId = say('Send a document ID.', id);
-const cursor = say('Use the continuation returned by this tool.', string(80));
-const pageProperties = (maximum: number) => ({ cursor, limit: say(`Send a limit from 1 to ${maximum}.`, integer(1, maximum)) });
+/** The shape of a continuation: board and arguments, revision, offset. */
+const CURSOR_FORMAT = /^([0-9a-f]{24})\.([0-9]{1,16})\.([0-9]{1,16})$/;
+const cursor = say('Use the continuation returned by this tool.', string(80, { checkPattern: CURSOR_FORMAT.source }));
+const limitOf = (maximum: number) => say(`Send a limit from 1 to ${maximum}.`, integer(1, maximum));
+const pageProperties = (maximum: number) => ({ cursor, limit: limitOf(maximum) });
 const trueOrFalse = say('Send true or false.', boolean);
 const unknownSay = 'This tool does not accept that argument.';
 const readObject = (properties: Record<string, Schema>, required?: string[]): Schema => ({ ...object(properties, required), unknownSay });
@@ -52,7 +55,7 @@ export const readTools = {
     description: 'Find text in one document\'s source. Returns the match count and matches with line, column, offset and a short excerpt. Literal and case-insensitive unless regex or caseSensitive is set.',
     inputSchema: readObject({
       id: documentId, query: say('Send a query of 1 to 500 characters.', string(500, { minLength: 1 })), regex: trueOrFalse, caseSensitive: trueOrFalse,
-      limit: say(`Send a limit from 1 to ${READ_LIMITS.searchMatches}.`, integer(1, READ_LIMITS.searchMatches)),
+      limit: limitOf(READ_LIMITS.searchMatches),
     }, ['id', 'query']),
   },
   read_guide: {
@@ -79,21 +82,22 @@ export const boardInfoProblem = (args: unknown) => {
 export const readGuideProblem = (args: unknown) => problemIn('read_guide', args, 'name');
 
 export function boardOutline(view: View, input: unknown): ViewResult<unknown> {
-  const problem = readArguments('board_outline', input);
+  // The view checks the limit after the continuation's board, arguments and revision, so that order is kept.
+  const problem = readArguments('board_outline', input, ['within', 'cursor']);
   if (problem) return problem;
   const { within, cursor, limit } = input as Record<string, unknown>;
   return view.outline({ within: within as string | undefined, cursor, limit });
 }
 
 export async function readObjects(view: View, input: unknown): Promise<ViewResult<unknown>> {
-  const problem = readArguments('read_objects', input);
+  const problem = readArguments('read_objects', input, ['ids', 'cursor']);
   if (problem) return problem;
   const { ids, cursor } = input as Record<string, unknown>;
   return view.read(ids as string[], { cursor });
 }
 
 export async function searchBoard(view: View, input: unknown): Promise<ViewResult<unknown>> {
-  const problem = readArguments('search_board', input);
+  const problem = readArguments('search_board', input, ['query', 'cursor']);
   if (problem) return problem;
   const { query, cursor, limit } = input as Record<string, unknown>;
   return view.search(query as string, { cursor, limit });
@@ -132,10 +136,8 @@ export async function searchDocument(view: View, input: unknown): Promise<ViewRe
 
 export function pageLimit(limit: unknown, maximum: number) {
   if (limit === undefined) return maximum;
-  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > maximum) {
-    return invalidArgument('arguments/limit', `Send a limit from 1 to ${maximum}.`);
-  }
-  return limit;
+  const problem = findProblem(limitOf(maximum), limit, 'arguments/limit', { order: 'declared' });
+  return problem ? invalidArgument(problem.path, problem.say!) : limit as number;
 }
 
 /** Continuations are bound to the board, the call's arguments and the revision they were read at. */
@@ -144,7 +146,7 @@ export class Paging {
 
   offset(scope: unknown[], cursor: unknown): number | { error: ToolError } {
     if (cursor === undefined) return 0;
-    const parts = typeof cursor === 'string' && cursor.length <= 80 && /^([0-9a-f]{24})\.([0-9]{1,16})\.([0-9]{1,16})$/.exec(cursor);
+    const parts = typeof cursor === 'string' && cursor.length <= 80 && CURSOR_FORMAT.exec(cursor);
     if (!parts || !Number.isSafeInteger(Number(parts[3]))) return invalidArgument('arguments/cursor', 'Use the continuation returned by this tool.');
     if (parts[1] !== this.scope(scope)) return invalidArgument('arguments/cursor', 'Use a continuation for the same board and arguments.');
     if (Number(parts[2]) !== this.board.revision) return { error: { code: 'stale_cursor', message: 'The board changed. Start the read again without a cursor.' } };

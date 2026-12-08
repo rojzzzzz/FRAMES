@@ -89,6 +89,12 @@ for (const [tool, args, , path, message] of readCases) {
   });
 }
 
+it('checks a continuation from another call before the limit', async () => {
+  const foreign = 'a'.repeat(24) + '.1.0';
+  expect(await call('board_outline', { cursor: foreign, limit: 0 })).toMatchObject(bad('arguments/cursor', 'Use a continuation for the same board and arguments.'));
+  expect(await call('read_objects', { ids: ['a'], cursor: foreign })).toMatchObject(bad('arguments/cursor', 'Use a continuation for the same board and arguments.'));
+});
+
 it('accepts valid read arguments that sit exactly on a limit', async () => {
   expect((await call('search_board', { query: '😀'.repeat(200) })).status).toBe(200);
   expect((await call('search_board', { query: 'a'.repeat(200), limit: 50 })).status).toBe(200);
