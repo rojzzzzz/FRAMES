@@ -27,6 +27,11 @@ jobs:
       - run: npm ci
       # Layer rules in .dependency-cruiser.cjs: domain stays pure, client and server stay apart, no new runtime cycles.
       - run: npm run check:deps
+      # Type-aware ESLint (tools/lint): floating and misused promises, exhaustive switches, unnecessary conditions, empty catches, line length.
+      # Known old violations are counted in eslint-suppressions.json; a new one fails, and so does a fixed one left in the list (npm run lint -- --prune-suppressions).
+      - run: npm run lint
+      # knip: unused files, exports and dependencies.
+      - run: npm run check:dead
       # Build, typecheck of src and tests, and Vitest, including the UTF-8 check in tests/encoding.test.ts.
       - run: npm test
       # A build must leave tracked files untouched (generated files committed as built).

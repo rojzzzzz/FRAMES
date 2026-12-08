@@ -1,0 +1,11 @@
+// Dead-code check: `npm run check:dead`. An unused file, export or dependency fails it; delete it, or drop `export` if only the file uses it.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // src/server/mcp.ts and host.ts are loaded from dist by bin/frames.mjs through a computed path knip cannot follow.
+  "entry": ["bin/*.mjs", "scripts/*.mjs", "src/client/main.tsx", "src/server/mcp.ts", "tests/**/*.{test,spec}.ts", "tests/browser/fixtures.ts", "eslint.config.mjs"],
+  "project": ["bin/**", "scripts/**", "src/**", "tests/**"],
+  // dependency-cruiser loads @swc/core to read TypeScript (GR-04); no import names it.
+  "ignoreDependencies": ["@swc/core"],
+  // An external CLI the funnel worker runs, not an npm package.
+  "ignoreBinaries": ["tailscale"]
+}
