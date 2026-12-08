@@ -48,6 +48,17 @@ export function isTextOpacity(value: unknown): value is number {
 export function isTextSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
 }
+/** Every command a change can carry. `Command` below must name exactly these. */
+export const COMMAND_TYPES = ['set-title', 'create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename', 'icon'] as const;
+export type CommandType = (typeof COMMAND_TYPES)[number];
+/** Every kind of thing a history effect can change. */
+export const EFFECT_TARGETS = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'] as const;
+export type EffectTarget = (typeof EFFECT_TARGETS)[number];
+export const GEOMETRY_KEYS = ['x', 'y', 'width', 'height', 'rotation'] as const;
+/** Assets are named by the SHA-256 of their bytes. */
+export const ASSET_ID_PATTERN = /^[0-9a-f]{64}$/;
+/** Ends a branch over a closed list: adding a member without handling it here fails to compile. */
+export function assertNever(value: never): never { throw new Error(`Unhandled case: ${JSON.stringify(value)}`); }
 export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape', 'crop'] as const;
 /** Board objects that can hold a registered artifact. */
 export const isAssetObjectType = (type: string) => type === 'document' || type === 'image';
@@ -161,7 +172,7 @@ export type NewDiscussion = { id: string; objectId: string | null; message: NewM
 export const MAX_MESSAGE_LENGTH = 10_000;
 export type Cell = { exists: boolean; value?: unknown };
 export type Effect = {
-  target: 'title' | 'object' | 'field' | 'order' | 'connection' | 'connection-field' | 'asset' | 'discussion' | 'message' | 'reaction' | 'participant'; objectId?: string; connectionId?: string; assetId?: string;
+  target: EffectTarget; objectId?: string; connectionId?: string; assetId?: string;
   discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField | 'icon';
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number; reviewText?: true;
   [key: string]: unknown;
@@ -205,6 +216,8 @@ export type Command =
   | { type: 'delete-discussion'; discussionId: string }
   | { type: 'rename'; participantId: string; name: string }
   | { type: 'icon'; participantId: string; icon: string; ifFree?: true };
+const commandListsAgree: [CommandType] extends [Command['type']] ? [Command['type']] extends [CommandType] ? true : never : never = true;
+void commandListsAgree;
 export const MAX_BOARD_TITLE_LENGTH = 120;
 /** The last committed title write; older boards start at zero. */
 export function titleVersion(board: Board): number {
@@ -274,7 +287,7 @@ function revision(v: unknown): v is number { return Number.isSafeInteger(v) && (
 function date(v: unknown): v is string { return typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v; }
 function geometry(v: unknown): v is Geometry {
   const { width, height } = OBJECT_SIZE_LIMITS;
-  return record(v) && ['x', 'y', 'width', 'height', 'rotation'].every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
+  return record(v) && GEOMETRY_KEYS.every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
     Math.abs(v.x) <= MAX_COORDINATE && Math.abs(v.y) <= MAX_COORDINATE &&
     v.width >= width.min && v.width <= width.max && v.height >= height.min && v.height <= height.max &&
     v.rotation >= 0 && v.rotation < 360;
@@ -311,7 +324,7 @@ function label(v: unknown): v is string { return typeof v === 'string' && v.leng
 /** Whether `v` is a valid connector to create, as a `connect` command carries it. */
 export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
 function newAsset(v: unknown): v is NewAsset {
-  return record(v) && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
+  return record(v) && typeof v.id === 'string' && ASSET_ID_PATTERN.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
     Number.isSafeInteger(v.size) && v.size >= (isDocumentType(v.mediaType) ? 0 : 1) && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
     (v.path === undefined || v.path === assetPath(v as NewAsset));
 }
@@ -399,6 +412,11 @@ function optionalClock(v: BoardObject, field: string): boolean { return v.versio
 function fullObject(v: unknown, b: Board): v is BoardObject {
   return isNewObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent') && optionalClock(v as BoardObject, 'name');
 }
+/** The identities each kind of history effect must carry. */
+const EFFECT_IDS: Record<EffectTarget, readonly string[]> = {
+  title: [], order: [], asset: [], object: ['objectId'], field: ['objectId'], connection: ['connectionId'], 'connection-field': ['connectionId'],
+  discussion: ['discussionId'], message: ['discussionId', 'messageId'], reaction: ['discussionId', 'messageId', 'participantId'], participant: ['participantId'],
+};
 export function parseBoard(source: string): Board {
   const b: unknown = JSON.parse(source);
   if (!record(b) || b.format !== 'frames-board' || b.version !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
@@ -463,7 +481,7 @@ export function parseBoard(source: string): Board {
     checkSavedResolution(board, entry);
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
-      if (!record(effect) || !['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'].includes(effect.target) || (['participant', 'reaction'].includes(effect.target) && (!id(effect.participantId) || !board.participants[effect.participantId])) || (['discussion', 'message', 'reaction'].includes(effect.target) && !id(effect.discussionId)) || (['message', 'reaction'].includes(effect.target) && !id(effect.messageId)) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !/^[0-9a-f]{64}$/.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (['object', 'field'].includes(effect.target) && !id(effect.objectId)) || (effect.target.startsWith('connection') && !id(effect.connectionId)) || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
+      if (!record(effect) || !(EFFECT_TARGETS as readonly unknown[]).includes(effect.target) || EFFECT_IDS[effect.target].some(key => !id(effect[key])) || (['participant', 'reaction'].includes(effect.target) && !board.participants[effect.participantId as string]) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !ASSET_ID_PATTERN.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
       if (effect.reviewText !== undefined && (effect.reviewText !== true || board.participants[entry.actorId].kind !== 'agent' ||
         effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
         typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' ||
@@ -604,7 +622,9 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         Object.assign(connection, { [field]: clone(effect.before.value) });
         connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
         connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
-      }
+      } else if (effect.target === 'discussion' || effect.target === 'message' || effect.target === 'reaction' || effect.target === 'participant') {
+        // Conversations and participant details are not undone by reverting a change.
+      } else assertNever(effect.target);
       effects.push(reversed);
     }
     next.revision = revision; next.updatedAt = now;
@@ -620,7 +640,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   try {
   for (const command of request.commands) {
     current = command;
-    if (!record(command) || !['create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename', 'icon', 'set-title'].includes(command.type)) throw new BoardError('Unsupported board operation.');
+    if (!record(command) || !(COMMAND_TYPES as readonly unknown[]).includes(command.type)) throw new BoardError('Unsupported board operation.');
     if (command.type === 'set-title') {
       if (typeof command.title !== 'string' || !command.title.trim() || command.title !== command.title.trim() || command.title.length > MAX_BOARD_TITLE_LENGTH || /[\p{Cc}]/u.test(command.title)) throw new BoardError('Enter a board name of up to 120 characters without line breaks.');
       if (command.expected !== titleVersion(board)) throw new BoardError('The board name changed. Reload before renaming it.', 409);
@@ -698,6 +718,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       }
       continue;
     }
+    if (command.type !== 'set' && command.type !== 'delete') return assertNever(command);
     const object = board.objects.find(o => o.id === command.objectId);
     if (!object || command.incarnation !== object.incarnation) throw new BoardError('This object changed or was removed. Reload to get the current board.', 409);
     if (command.type === 'delete') {
@@ -711,12 +732,12 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
         if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
       }
-      if (command.field === 'assetId' && (!fieldsOf(object.type).includes('assetId') || typeof command.value !== 'string' || !/^[0-9a-f]{64}$/.test(command.value))) throw new BoardError(documentMessage);
+      if (command.field === 'assetId' && (!fieldsOf(object.type).includes('assetId') || typeof command.value !== 'string' || !ASSET_ID_PATTERN.test(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'crop' && (object.type !== 'image' || !isImageCrop(command.value))) throw new BoardError('Invalid image crop.');
       if (command.field === 'shape' && (object.type !== 'shape' || !(SHAPE_KINDS as readonly unknown[]).includes(command.value))) throw new BoardError('Invalid shape outline.');
       if (command.field === 'images' && (object.type !== 'document' || !record(command.value))) throw new BoardError(documentMessage);
       if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
-      if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !['x', 'y', 'width', 'height', 'rotation'].includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
+      if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !(GEOMETRY_KEYS as readonly string[]).includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
       if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');
     }
     const target = `${command.objectId}:${command.type === 'set' ? command.field : 'delete'}`;
@@ -823,7 +844,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         updated.revision = revision; updated.versions = { ...connection.versions, [command.field]: revision };
         updated.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now }; next.connections[index] = updated;
       }
-    } else {
+    } else if (command.type === 'set' || command.type === 'delete') {
       const index = next.objects.findIndex(o => o.id === command.objectId), object = next.objects[index];
       if (!object) throw new BoardError('An object is edited after removal in the same change.');
       if (command.type === 'delete') {
@@ -836,7 +857,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
         updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;
       }
-    }
+    } else assertNever(command);
   }
   } catch (error) { throw aboutCommand(error, current); }
   const misplaced = invalidParent(next);
@@ -862,6 +883,11 @@ export function setConnectionLocal(connection: Connection, field: ConnectionFiel
 }
 // Only semantic fields cross this boundary; measurements/selection/React Flow
 // internals cannot become persistent document state.
+/** Every command type, and whether `diff` can emit it; a new type must be placed here deliberately. */
+export const DIFF_EMITS = {
+  'set-title': true, create: true, set: true, delete: true, order: true, asset: true, connect: true, 'set-connection': true, disconnect: true,
+  discuss: true, reply: true, react: true, archive: true, 'delete-discussion': true, rename: true, icon: true,
+} as const satisfies Record<CommandType, boolean>;
 export function diff(base: Board, local: Board): Command[] {
   const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
   if (base.title !== local.title) commands.push({ type: 'set-title', title: local.title, expected: titleVersion(base) });
@@ -887,7 +913,7 @@ export function diff(base: Board, local: Board): Command[] {
         if (!equal(before, after)) {
           let value = after;
           if (field === 'geometry') {
-            value = Object.fromEntries(['x', 'y', 'width', 'height', 'rotation'].map(k => [k, object.geometry[k]]));
+            value = Object.fromEntries(GEOMETRY_KEYS.map(k => [k, object.geometry[k]]));
           } else if (field === 'style') {
             const keys = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS.filter(k => Object.hasOwn(object.style, k) && !equal(previous.style[k], object.style[k]))];
             value = Object.fromEntries(keys.map(k => [k, object.style[k]]));
@@ -1014,7 +1040,8 @@ export function overlay(board: Board, commands: Command[]): Board {
     });
     else if (c.type === 'delete-discussion') local.discussions = local.discussions.filter(d => d.id !== c.discussionId);
     else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
-    else local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
+    else if (c.type === 'set') local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);
+    else assertNever(c);
   }
   return local;
 }
