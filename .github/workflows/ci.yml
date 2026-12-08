@@ -27,3 +27,9 @@ jobs:
       - run: npm ci
       # Build, typecheck of src and tests, and Vitest, including the UTF-8 check in tests/encoding.test.ts.
       - run: npm test
+      # A build must leave tracked files untouched (generated files committed as built).
+      - name: Build leaves the checkout clean
+        shell: bash
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"

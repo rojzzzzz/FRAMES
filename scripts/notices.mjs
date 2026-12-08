@@ -16,5 +16,5 @@ for (const [path, entry] of Object.entries(lock.packages)) {
   }
   count++;
 }
-await writeFile('THIRD_PARTY_NOTICES.txt', text.join('\n'));
+await writeFile('THIRD_PARTY_NOTICES.txt', text.join('\n').replace(/\r\n/g, '\n'));
 console.log(`Preserved original license notices for ${count} runtime packages.`);
