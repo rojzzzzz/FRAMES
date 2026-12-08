@@ -1,5 +1,5 @@
-import { isRecord as record } from '../domain/validation.ts';
-import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
+import { isRecord as record } from '../src/domain/validation';
+import type { AgentAdapter, AgentOutcome } from '../src/server/agent-sessions';
 
 const unavailable: AgentOutcome = {
   status: 'failed', code: 'capability_unavailable', explanation: 'The requested capability is unavailable.',

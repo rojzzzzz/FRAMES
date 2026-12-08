@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { AgentSessions, type AgentAdapter, type AgentOutcome } from '../src/server/agent-sessions';
-import { deterministicAgent } from '../src/server/deterministic-agent';
+import { deterministicAgent } from './deterministic-agent';
 import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
