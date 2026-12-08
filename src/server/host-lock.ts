@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { replaceFile } from './replace-file.ts';
+import { HostLog } from './host-log.ts';
 
 type Lock = { pid: number; instanceId: string; url?: string; guarded?: true };
 type HostLock =
@@ -89,7 +90,7 @@ async function windowsProcessStartedAt(pid: number) {
   }
 }
 
-type HostLockOptions = { processStartedAt?: (pid: number) => Promise<number | undefined> };
+type HostLockOptions = { processStartedAt?: (pid: number) => Promise<number | undefined>; log?: HostLog };
 
 async function legacyProcessEnded(pid: number, lockWrittenAt: number, processStartedAt: NonNullable<HostLockOptions['processStartedAt']>) {
   try {
@@ -124,7 +125,20 @@ async function publishReadyLock(pending: string, file: string, lock: Lock) {
   }
 }
 
-export async function acquireHostLock(project: string, { processStartedAt = windowsProcessStartedAt }: HostLockOptions = {}): Promise<HostLock> {
+export async function acquireHostLock(project: string, options: HostLockOptions = {}): Promise<HostLock> {
+  const { log = new HostLog() } = options;
+  try {
+    const owned = await takeHostLock(project, options);
+    if (owned.reused) return owned;
+    return { ...owned, ready: url => owned.ready(url).catch((error: unknown) => { log.error('publishing the host lock', error); throw error; }),
+      release: () => owned.release().catch((error: unknown) => { log.error('releasing the host lock', error); throw error; }) };
+  } catch (error) {
+    log.error('taking the host lock', error);
+    throw error;
+  }
+}
+
+async function takeHostLock(project: string, { processStartedAt = windowsProcessStartedAt }: HostLockOptions): Promise<HostLock> {
   const folder = join(project, '.frames');
   await mkdir(folder, { recursive: true });
   const file = join(folder, 'server.lock');

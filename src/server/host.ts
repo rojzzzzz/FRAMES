@@ -14,6 +14,7 @@ import { codexModels, codexSandboxProblem } from './codex-app-server.ts';
 import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
 import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
+import { fileSink, HostLog } from './host-log.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
 export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<void> {
@@ -30,7 +31,8 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
   const secret = await agentSecret(project);
-  const owned = await acquireHostLock(project);
+  const log = new HostLog(fileSink(project));
+  const owned = await acquireHostLock(project, { log });
   const browser = async (url: string) => {
     if (options.noOpen) return;
     try { await (options.opener ?? openBrowser)(url); }
@@ -42,7 +44,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
   }
   let drain: (() => Promise<void>) | undefined;
   try {
-    const store = await ProjectStore.open(project);
+    const store = await ProjectStore.open(project, undefined, log);
     // FRAMES's own guides for agents, installed under .frames on every start; the project's own instruction files stay as they are.
     await installGuides(store.project);
     const guides = guideLocations(store.project);
@@ -63,7 +65,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
         // Run outside the project, so the check never holds the folder open.
         check: () => codexSandboxProblem({ cwd: tmpdir() }) },
     });
-    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing);
+    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing, log);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     await server.agentsConnected();
     const drainServer = async () => {
@@ -96,6 +98,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
           retry = setTimeout(() => { connecting = connect(); }, 3000);
         });
       } catch (error) {
+        log.error('sharing the board publicly', error);
         (options.warn ?? console.error)(`Public sharing unavailable. ${(error as Error).message}`);
         if (!stopping) retry = setTimeout(() => { connecting = connect(); }, 10000);
       }

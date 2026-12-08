@@ -10,6 +10,7 @@ import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
 import type { AgentSettingsControl } from './agent-settings.ts';
+import { HostLog } from './host-log.ts';
 
 export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
@@ -71,7 +72,13 @@ export class AgentSessions {
   private readonly requests = new Map<string, Dispatch>();
   private readonly sessions = new Map<string, { session?: Promise<AgentSession>; tail: Promise<void> }>();
 
-  constructor(private readonly store: ProjectStore, private readonly adapter: AgentAdapter) {}
+  constructor(private readonly store: ProjectStore, private readonly adapter: AgentAdapter, private readonly log = new HostLog()) {}
+
+  /** How many agent tasks wait for their agent and how many it is working on. */
+  queue() {
+    const tasks = [...this.requests.values()].map(task => task.progress.status);
+    return { queued: tasks.filter(status => status === 'queued').length, active: tasks.filter(status => status === 'active').length };
+  }
 
   /** Adds each connected agent to the board as a participant, so collaborators can mention it. */
   async connect(): Promise<void> {
@@ -155,7 +162,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature };
     this.requests.set(requestId, task);
     // Capture the saved board now, without waiting for its document reads.
-    const context = loadPayload ? loadPayload().catch(() => unreadableContext) : Promise.resolve(payload);
+    const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error); return unreadableContext; }) : Promise.resolve(payload);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     queue.tail = queue.tail.then(() => {
@@ -186,7 +193,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
           });
         },
       });
-    } catch {
+    } catch (error) {
+      this.log.error(`running the ${name} agent`, error);
       outcome = runtimeFailure;
     } finally {
       running = false;
@@ -203,7 +211,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
           } }],
         },
       }));
-    } catch {
+    } catch (error) {
+      this.log.error(`saving the ${name} agent's result`, error);
       outcome = { status: 'failed', code: 'result_save_failed', explanation: 'FRAMES could not save the agent result.' };
     }
     progress.status = outcome.status;

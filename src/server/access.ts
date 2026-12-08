@@ -15,7 +15,7 @@ import { maxAppStorageBytes } from '../domain/html-app.ts';
  *  - a forwarded request: it came through the Share-link proxy, so it is a guest, whatever Host it names.
  */
 export type RouteId =
-  | 'static' | 'host' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save'
+  | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save'
   | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
 
@@ -57,6 +57,7 @@ export const ROUTES: readonly Route[] = [
   // The board page and its files.
   { id: 'static',         method: 'GET',  path: /^\/(?!api\/)/,                                   who: 'anyone' },
   { id: 'host',           method: 'GET',  path: '/api/host',                                      who: 'anyone' },
+  { id: 'health',         method: 'GET',  path: '/api/health',                                    who: 'host', fromBoard: 'origin?', refusal: 'The host log is for the host only.' },
   { id: 'me',             method: 'GET',  path: '/api/me',                                        who: 'anyone' },
   { id: 'board',          method: 'GET',  path: '/api/board',                                     who: 'anyone' },
   { id: 'task-progress',  method: 'GET',  path: '/api/agent-task-progress',                       who: 'anyone' },

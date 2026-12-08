@@ -5,6 +5,7 @@ import { moveAppStorage } from './html-app.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
+import { HostLog } from './host-log.ts';
 import { adoptBrowser } from '../domain/host-identity.ts';
 import { admit } from '../domain/participants.ts';
 import { freeIcon } from '../domain/participant-icons.ts';
@@ -20,10 +21,11 @@ export class ProjectStore {
   private current: Board;
   private chain: Promise<void> = Promise.resolve();
   private writer: (file: string, board: Board) => Promise<void>;
-  private constructor(project: string, board: Board, writer = writeAtomic) {
-    this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer;
+  private readonly log: HostLog;
+  private constructor(project: string, board: Board, writer = writeAtomic, log = new HostLog()) {
+    this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
   }
-  static async open(project: string, writer = writeAtomic): Promise<ProjectStore> {
+  static async open(project: string, writer = writeAtomic, log = new HostLog()): Promise<ProjectStore> {
     const folder = join(project, '.frames'); await mkdir(folder, { recursive: true });
     const file = join(folder, 'board.json');
     let board: Board;
@@ -38,10 +40,10 @@ export class ProjectStore {
       const participants = withIcons(board.participants);
       if (JSON.stringify(participants) !== JSON.stringify(board.participants)) {
         board = { ...board, participants };
-        try { await writer(file, board); } catch (error) { throw new Error(`Could not save ${file}: ${(error as Error).message} Check that the folder is writable and retry.`); }
+        try { await writer(file, board); } catch (error) { log.error('saving the board', error, { save: true }); throw new Error(`Could not save ${file}: ${(error as Error).message} Check that the folder is writable and retry.`); }
       }
     }
-    return new ProjectStore(project, board, writer);
+    return new ProjectStore(project, board, writer, log);
   }
   read(): Board { return clone(this.current); }
   get boardId(): string { return this.current.id; }
@@ -101,7 +103,7 @@ export class ProjectStore {
       const next = adoptBrowser(this.current, browserId);
       if (next === this.current) return;
       try { await this.writer(this.file, next); }
-      catch (error) { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause: error }); }
+      catch (error) { throw this.saveFailed(error); }
       this.current = next;
       const scope = { project: this.project, boardId: next.id };
       for (const mark of ['cleared-messages', 'read-mentions'] as const) {
@@ -130,6 +132,12 @@ export class ProjectStore {
     });
   }
 
+  private saveFailed(cause: unknown) {
+    const thrown = new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause });
+    this.log.error('saving the board', cause, { save: true, thrown });
+    return thrown;
+  }
+
   private serialize<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
     this.chain = operation.then(() => {}, () => { /* The caller awaits `operation` and sees its error; this chain only orders the next run. */ });
@@ -146,7 +154,7 @@ export class ProjectStore {
     const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {
       try { await this.writer(this.file, next); }
-      catch (error) { throw new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause: error }); }
+      catch (error) { throw this.saveFailed(error); }
       this.current = next;
     }
     return { board: this.read(), createdMessages };
