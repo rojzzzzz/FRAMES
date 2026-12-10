@@ -1,0 +1,68 @@
+{
+  "scenario": "S2-question",
+  "what": "Question only: answer from the board, change nothing",
+  "ok": true,
+  "detail": "The launch ships on **14 March**, and **Priya** owns it.\n\nThe launch checklist on the board covers copy, the pricing page and support macros.",
+  "status": "completed",
+  "ms": 9217,
+  "agentMs": 5540,
+  "turns": 4,
+  "costUsd": 0.12056340000000001,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+    "input": 10,
+    "cacheRead": 150164,
+    "cacheWrite": 10675,
+    "output": 244
+  },
+  "promptChars": 2658,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 1973,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "ToolSearch",
+    "board_outline",
+    "read_objects"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "The launch ships on **14 March**, and **Priya** owns it.\n\nThe launch checklist on the board covers copy, the pricing page and support macros.",
+  "boardCallLog": [
+    {
+      "tool": "board_outline",
+      "args": {},
+      "ms": 4171,
+      "chars": 266,
+      "error": false,
+      "took": 40
+    },
+    {
+      "tool": "read_objects",
+      "args": {
+        "ids": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "ms": 5224,
+      "chars": 1707,
+      "error": false,
+      "took": 42
+    }
+  ]
+}

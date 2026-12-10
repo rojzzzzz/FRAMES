@@ -1,7 +1,8 @@
 // RS-01 bench: a fixed set of real mentions, run through the real FRAMES host against a real agent.
 // Every exchange is logged by tap.mjs: the agent's own stdin/stdout, and the `frames mcp` traffic the agent drives.
 // Usage: node docs/reviews/rs-01/bench.mjs <out folder> [scenario ...]   (env BENCH_EFFORT, BENCH_MODEL, BENCH_FAST=1,
-// BENCH_LEAN=1 adds --strict-mcp-config --setting-sources project to every Claude Code run, BENCH_AGENT=codex runs Codex instead
+// Claude Code runs with the product's own arguments (since AG-30 that includes --strict-mcp-config --setting-sources project),
+// BENCH_AGENT=codex runs Codex instead
 // of Claude Code: BENCH_EFFORT, BENCH_MODEL and BENCH_FAST apply to it too, and the mention says @Codex)
 import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -273,7 +274,7 @@ async function runScenario(name, scenario) {
     codex: { product: 'Codex', name: 'Codex', models: () => [], adapter: s => codexAgent(store.project, process.execPath, [tap, join(folder, 'codex.jsonl'), codex], boardTools, s, guides) },
   } : {
     'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS,
-      adapter: s => claudeCodeAgent(store.project, process.execPath, [tap, join(folder, 'claude.jsonl'), claude, ...(process.env.BENCH_LEAN ? ['--strict-mcp-config', '--setting-sources', 'project'] : [])], boardTools, s, guides) },
+      adapter: s => claudeCodeAgent(store.project, process.execPath, [tap, join(folder, 'claude.jsonl'), claude], boardTools, s, guides) },
   });
   const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, {});
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
