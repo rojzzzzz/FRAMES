@@ -37,7 +37,6 @@
     "status": "failed",
     "code": "runtime_error",
     "explanationChars": 69,
-    "explanation": "Codex could not complete the request. Check the host CLI and sign-in.",
     "agentError": {
       "category": "usageLimitExceeded",
       "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 2:07 PM."

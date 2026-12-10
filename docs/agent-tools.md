@@ -585,7 +585,7 @@ Each agent task leaves one file in `.frames/runs`, named `<time queued>-<agent>-
 | `boardCalls` | Each board tool call, measured at `/api/agent/call`: `tool`, `argChars`, `resultChars`, `status`, `errorCode`, `latencyMs` |
 | `nativeTools`, `toolSearches`, `guides` | The agent's own tools with the file, command or pattern (160 characters), ToolSearch lookups, guides opened by `read_guide`, the `Skill` tool or reading a guide's `SKILL.md` |
 | `approvals` | `denied` (Claude Code went on) or `stopped` (Codex stopped the task), with the tool and what it tried |
-| `outcome` | `status`, FRAMES `code`, `explanationChars` (and the text unless completed) and `agentError`: the agent's own `category`, `status` and `message` |
+| `outcome` | `status`, FRAMES `code`, `explanationChars` (the size of the reply FRAMES posted; the text can quote the board, so it is not kept) and `agentError`: the agent's own `category`, `status` and `message` |
 
 ### Claude Code on Windows
 
