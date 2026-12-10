@@ -8,7 +8,7 @@ import noEmptyCatchCallback from './no-empty-catch-callback.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'proofs/**', 'node_modules/**', 'tools/**', 'public/**', '.frames/**', '.scratch/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['dist/**', 'proofs/**', 'node_modules/**', 'tools/**', 'public/**', '.frames/**', '.scratch/**', '.stryker-tmp/**', 'reports/**', 'test-results/**', 'playwright-report/**'] },
   {
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: { parser: tseslint.parser, parserOptions: { project: [path.join(root, 'tsconfig.json')], tsconfigRootDir: root } },
