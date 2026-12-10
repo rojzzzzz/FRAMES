@@ -24,7 +24,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
       let threadId: string | undefined;
       return runtimeSession({
         label: 'Codex', name, project, fixture, mcpCommand,
-        async turn(prompt, boardTools, timeoutMs) {
+        async turn(prompt, boardTools, timeoutMs, run) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
           const { model, effort, fast } = settings();
@@ -32,7 +32,8 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           const tools = boardTools && { project_doc_max_bytes: 0, features: { image_generation: true }, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } };
           const options = { ...(model ? { model } : {}), ...(effort ? { model_reasoning_effort: effort } : {}), ...(fast ? { service_tier: 'priority' } : {}) };
           const config = tools || Object.keys(options).length ? { ...tools, ...options } : undefined;
-          const result = await runCodexTurn({ executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, skillRoots: boardTools && guides ? [guides.skills] : undefined });
+          run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
+          const result = await runCodexTurn({ executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, skillRoots: boardTools && guides ? [guides.skills] : undefined, run });
           if (!('threadId' in result)) {
             if (result.status === 'failed' && result.code === 'session_unavailable') threadId = undefined;
             return result;

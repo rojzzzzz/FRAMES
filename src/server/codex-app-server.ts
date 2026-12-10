@@ -4,6 +4,7 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentOutcome } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import type { ModelChoice } from './agent-settings.ts';
+import { noRun, type RunLog } from './run-records.ts';
 
 export type CodexTurnResult = { threadId: string; reply: string } | AgentOutcome;
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
@@ -13,15 +14,20 @@ const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
 
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots }: {
-  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number; skillRoots?: string[];
+/** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
+export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, run = noRun }: {
+  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number; skillRoots?: string[]; run?: RunLog;
 }): Promise<CodexTurnResult> {
   const command = executable ?? await findCodex();
   if (!command) return unavailable;
   return new Promise(resolve => {
     const child = spawn(command, [...prefix, 'app-server', '--listen', 'stdio://'], {
-      cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+      cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
+    run.mark('process');
+    // Codex's own words when it dies without saying why: the end of its stderr.
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-2000); });
     let result: CodexTurnResult | undefined;
     let threadId: string | undefined;
     let turnId: string | undefined;
@@ -40,6 +46,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     child.stdin.on('error', () => stop(runtimeError));
     child.once('close', () => {
       clearTimeout(timeout);
+      if (!result && stderr.trim()) run.agentError({ category: 'exited', message: stderr });
       resolve(result ?? runtimeError);
     });
     const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
@@ -54,6 +61,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
       if (typeof method === 'string' && id !== undefined) {
         // An unattended board task has no operator to answer native requests.
         const approval = method.endsWith('/requestApproval') || method === 'applyPatchApproval' || method === 'execCommandApproval';
+        if (approval) run.step('stopped', method, attempt(params).replace(/^ \(?/, '').replace(/\)$/, ''));
         stop(approval
           ? failed('permission_required', `Codex requested approval${attempt(params)}. The agent task stopped.`)
           : failed('interaction_required', 'Codex requested client interaction. The agent task stopped.'));
@@ -73,14 +81,18 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
           return stop(resumeId ? failed('session_unavailable', 'Codex could not resume the board session.') : runtimeError);
         }
         threadId = thread.id;
+        started(response, run);
         send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }] } });
       } else if (id === rpc.turn) {
         const turn = record(response) && response.turn;
         if (!record(turn) || typeof turn.id !== 'string') return stop(runtimeError);
         if (turnId && turnId !== turn.id) return stop(runtimeError);
         turnId = turn.id;
+      } else if (method === 'account/rateLimits/updated') {
+        rateLimits(params, run);
       } else if (threadId && record(params) && params.threadId === threadId) {
         const { turn, item } = params;
+        if (turnId && params.turnId === turnId) watch(method, params, run);
         if (method === 'turn/started' && record(turn) && typeof turn.id === 'string') {
           turnId ??= turn.id;
         }
@@ -90,7 +102,10 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         }
         if (method === 'turn/completed' && turnId && record(turn) && turn.id === turnId) {
           if (turn.status === 'interrupted') return stop({ status: 'interrupted', explanation: 'Codex was interrupted.' });
-          if (turn.status !== 'completed') return stop(runtimeError);
+          if (turn.status !== 'completed') {
+            if (record(turn.error)) run.agentError(codexError(turn.error));
+            return stop(runtimeError);
+          }
           result = { threadId, reply };
           // Let Codex flush its own session before the next process resumes it.
           child.stdin.end();
@@ -252,5 +267,70 @@ async function findCodex() {
     for (const candidate of candidates) {
       if (await stat(candidate).then(info => info.isFile(), () => false)) return candidate;
     }
+  }
+}
+
+/** What `thread/start` or `thread/resume` says the turn runs with. */
+function started(response: unknown, run: RunLog) {
+  if (!record(response)) return;
+  const text = (value: unknown) => typeof value === 'string' ? value : undefined;
+  run.applied({
+    model: text(response.model), effort: text(response.reasoningEffort), speed: text(response.serviceTier), approvalPolicy: text(response.approvalPolicy),
+    sandbox: record(response.sandbox) ? text(response.sandbox.type) : text(response.sandbox),
+  });
+}
+
+/** `account/rateLimits/updated`: how much of each usage window the account has used, and when it resets. */
+function rateLimits(params: unknown, run: RunLog) {
+  if (!record(params) || !record(params.rateLimits)) return;
+  const number = (value: unknown) => typeof value === 'number' ? value : undefined;
+  const windows = ['primary', 'secondary'].flatMap(window => {
+    const limit = params.rateLimits as Record<string, unknown>;
+    const entry = limit[window];
+    return record(entry) ? [{ window, usedPercent: number(entry.usedPercent), windowMinutes: number(entry.windowDurationMins), resetsAt: number(entry.resetsAt) }] : [];
+  });
+  if (windows.length) run.rateLimits(windows);
+}
+
+/** The agent's own error, as Codex sends it: `codexErrorInfo` is a name, or an object keyed by the name. */
+function codexError(error: Record<string, unknown>) {
+  const info = error.codexErrorInfo;
+  const category = typeof info === 'string' ? info : record(info) ? Object.keys(info)[0] : undefined;
+  const detail = record(info) && category && record(info[category]) ? info[category] : undefined;
+  const status = detail && (typeof detail.httpStatusCode === 'number' ? detail.httpStatusCode : undefined);
+  return { ...(category ? { category } : {}), ...(status ? { status } : {}), ...(typeof error.message === 'string' ? { message: error.message } : {}) };
+}
+
+/** Items that are Codex thinking or talking, not working: they are not steps. */
+const NOT_STEPS = new Set(['agentMessage', 'userMessage', 'reasoning', 'plan', 'contextCompaction']);
+
+/** What a notification of the running turn tells the run record: the first output, tokens, errors and each tool Codex used. */
+function watch(method: unknown, params: Record<string, unknown>, run: RunLog) {
+  const number = (value: unknown) => typeof value === 'number' ? value : undefined;
+  if (typeof method === 'string' && method.startsWith('item/') && !(record(params.item) && params.item.type === 'userMessage')) run.mark('firstOutput');
+  if (method === 'thread/tokenUsage/updated' && record(params.tokenUsage) && record(params.tokenUsage.total)) {
+    // Codex counts cached tokens inside the input tokens, and counts the whole thread: a resumed thread includes earlier turns.
+    const { total } = params.tokenUsage;
+    run.usage({
+      inputTokens: number(total.inputTokens), cacheReadTokens: number(total.cachedInputTokens), cacheWriteTokens: number(total.cacheWriteInputTokens),
+      outputTokens: number(total.outputTokens), reasoningTokens: number(total.reasoningOutputTokens), contextWindow: number(params.tokenUsage.modelContextWindow),
+    });
+  }
+  if (method === 'error' && record(params.error) && params.willRetry !== true) run.agentError(codexError(params.error));
+  if (method !== 'item/completed' || !record(params.item) || typeof params.item.type !== 'string' || NOT_STEPS.has(params.item.type)) return;
+  const { item } = params;
+  if (item.type === 'mcpToolCall') {
+    // FRAMES's own board tools reach the host, which records them with their sizes and errors.
+    if (item.server !== 'frames') run.step('native', `${String(item.server)}.${String(item.tool)}`);
+  } else if (item.type === 'commandExecution') {
+    const command = typeof item.command === 'string' ? item.command : undefined;
+    run.step('native', 'shell', command);
+    const guide = command?.match(/guides[\\/]+skills[\\/]+([\w-]+)[\\/]+SKILL\.md/)?.[1];
+    if (guide) run.step('guide', guide);
+  } else if (item.type === 'fileChange') {
+    const paths = Array.isArray(item.changes) ? item.changes.flatMap(change => record(change) && typeof change.path === 'string' ? [change.path] : []) : [];
+    run.step('native', 'fileChange', paths.join(', ') || undefined);
+  } else {
+    run.step('native', String(item.type));
   }
 }
