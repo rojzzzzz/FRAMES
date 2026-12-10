@@ -272,7 +272,11 @@ export function containersBehind(board: Board, order: string[]): string[] {
 export function canvasGeometry(board: Board, id: string): Geometry {
   const byId = new Map(board.objects.map(o => [o.id, o])), object = byId.get(id)!;
   let { x, y } = object.geometry;
-  for (let parent = object.parent; parent; parent = byId.get(parent)?.parent) { x += byId.get(parent)!.geometry.x; y += byId.get(parent)!.geometry.y; }
+  for (let parent = object.parent; parent;) {
+    const container = byId.get(parent);
+    if (!container) break;
+    x += container.geometry.x; y += container.geometry.y; parent = container.parent;
+  }
   return { ...object.geometry, x, y };
 }
 export const clone = <T,>(v: T): T => structuredClone(v);
@@ -1008,7 +1012,14 @@ export function overlay(board: Board, commands: Command[]): Board {
   const local = clone(board);
   for (const c of commands) {
     if (c.type === 'create') { local.objects.push(clone(c.object) as BoardObject); local.order.push(c.object.id); }
-    else if (c.type === 'delete') { local.objects = local.objects.filter(o => o.id !== c.objectId); local.order = local.order.filter(id => id !== c.objectId); }
+    else if (c.type === 'delete') {
+      const removed = local.objects.find(o => o.id === c.objectId);
+      local.objects = local.objects.filter(o => o.id !== c.objectId).map(o => removed && o.parent === removed.id
+        ? { ...o, parent: removed.parent ?? null, geometry: { ...o.geometry, x: o.geometry.x + removed.geometry.x, y: o.geometry.y + removed.geometry.y } }
+        : o);
+      local.order = local.order.filter(id => id !== c.objectId);
+      local.connections = local.connections.filter(connection => connection.ends.source.objectId !== c.objectId && connection.ends.target.objectId !== c.objectId);
+    }
     else if (c.type === 'set-title') local.title = c.title;
     else if (c.type === 'order') local.order = clone(c.order);
     else if (c.type === 'asset') local.assets[c.asset.id] ??= { ...clone(c.asset), path: assetPath(c.asset), provenance: { createdBy: board.ownerId, createdAt: board.updatedAt } } as Asset;
