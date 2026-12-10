@@ -97,7 +97,9 @@ export class AgentSessions {
     const started = performance.now();
     const reply = await callAgentTool(this.store, name, call);
     const run = this.working.get(agentId(this.store.boardId, name));
-    if (run) {
+    // A write names its task: a late call from an earlier task's process is not this task's.
+    const taskId = record(call) ? call.taskId : undefined;
+    if (run && (taskId === undefined || taskId === run.taskId)) {
       const measured = measure(call, reply, performance.now() - started);
       run.boardCall(measured);
       // Opening a guide by name is how a guide is used; listing them is not.
@@ -251,7 +253,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       this.log.error(`saving the ${name} agent's result`, error);
       outcome = { status: 'failed', code: 'result_save_failed', explanation: 'FRAMES could not save the agent result.' };
     }
-    this.working.delete(progress.agentId);
+    if (this.working.get(progress.agentId) === task.record) this.working.delete(progress.agentId);
     progress.status = outcome.status;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
     await task.record.finish(outcome);

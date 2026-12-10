@@ -7,6 +7,8 @@ import { afterEach, expect, test } from 'vitest';
 import { agentSecret } from '../src/server/agent-secret';
 import { claudeCodeAgent } from '../src/server/claude-code';
 import { codexAgent } from '../src/server/codex';
+import { runCodexTurn } from '../src/server/codex-app-server';
+import { noRun, type Usage } from '../src/server/run-records';
 import { createBoardServer } from '../src/server/http';
 import { connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
 import { ProjectStore } from '../src/server/store';
@@ -130,7 +132,6 @@ test('a Claude Code turn that fails records what Claude Code said', async () => 
   const { record } = await claudeMention(folder, { error: true, subtype: 'error_during_execution', apiStatus: 429, result: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' });
   expect(record.outcome).toEqual({
     status: 'failed', code: 'runtime_error', explanationChars: 75,
-    explanation: 'Claude Code could not complete the request. Check the host CLI and sign-in.',
     agentError: { category: 'error_during_execution', status: 429, message: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' },
   });
   expect(record.usage.costUsd).toBe(0.1234);
@@ -221,7 +222,6 @@ test('a Codex usage limit is recorded with the reset time Codex gave', async () 
   const { record } = await codexMention(folder, { limit: true });
   expect(record.outcome).toEqual({
     status: 'failed', code: 'runtime_error', explanationChars: 69,
-    explanation: 'Codex could not complete the request. Check the host CLI and sign-in.',
     agentError: { category: 'usageLimitExceeded', message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
   });
   expect(record.rateLimits[0]).toMatchObject({ window: 'primary', usedPercent: 25 });
@@ -232,4 +232,31 @@ test('a Codex approval stop records what Codex tried to run', async () => {
   const { record } = await codexMention(folder, { approval: true });
   expect(record.approvals).toEqual([{ decision: 'stopped', tool: 'item/commandExecution/requestApproval', attempt: 'to run `git push origin main`' }]);
   expect(record.outcome).toMatchObject({ status: 'failed', code: 'permission_required' });
+});
+
+test('Codex token usage on a resumed thread counts this turn only', async () => {
+  const folder = await project('Codex resumed usage '); folders.push(folder);
+  const mock = join(folder, 'app-server.mjs');
+  writeFileSync(mock, `
+    import { createInterface } from 'node:readline';
+    const send = message => console.log(JSON.stringify(message));
+    for await (const line of createInterface({ input: process.stdin })) {
+      const { id, method } = JSON.parse(line);
+      if (method === 'initialize') send({ id, result: {} });
+      if (method === 'thread/start') send({ id, result: { thread: { id: 'thread-1' } } });
+      if (method === 'turn/start') {
+        send({ id, result: { turn: { id: 'turn-1' } } });
+        const params = { threadId: 'thread-1', turnId: 'turn-1' };
+        send({ method: 'thread/tokenUsage/updated', params: { ...params, tokenUsage: { total: { inputTokens: 1500, cachedInputTokens: 1000, cacheWriteInputTokens: 0, outputTokens: 70, reasoningOutputTokens: 10 } } } });
+        send({ method: 'item/completed', params: { ...params, item: { type: 'agentMessage', text: 'Done.' } } });
+        send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } } });
+      }
+    }
+  `);
+  const reported: Usage[] = [];
+  const before = { inputTokens: 1000, cachedInputTokens: 600, cacheWriteInputTokens: 0, outputTokens: 50, reasoningOutputTokens: 4 };
+  const result = await runCodexTurn({ executable: process.execPath, prefix: [mock], cwd: folder, prompt: 'hi', usageBefore: before, run: { ...noRun, usage: usage => { reported.push(usage); } } });
+  expect(reported).toEqual([{ inputTokens: 500, cacheReadTokens: 400, cacheWriteTokens: 0, outputTokens: 20, reasoningTokens: 6, contextWindow: undefined }]);
+  // The thread's own totals come back, for the next turn on the same thread to start from.
+  expect(result).toEqual({ threadId: 'thread-1', reply: 'Done.', tokens: { inputTokens: 1500, cachedInputTokens: 1000, cacheWriteInputTokens: 0, outputTokens: 70, reasoningOutputTokens: 10 } });
 });

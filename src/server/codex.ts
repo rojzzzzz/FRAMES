@@ -1,4 +1,4 @@
-import { runCodexTurn } from './codex-app-server.ts';
+import { runCodexTurn, type TokenTotals } from './codex-app-server.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
 import type { FramesMcpCommand } from './mention-prompt.ts';
@@ -22,6 +22,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
   return {
     async open({ name }) {
       let threadId: string | undefined;
+      let tokens: TokenTotals | undefined;
       return runtimeSession({
         label: 'Codex', name, project, fixture, mcpCommand,
         async turn(prompt, boardTools, timeoutMs, run) {
@@ -33,12 +34,16 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           const options = { ...(model ? { model } : {}), ...(effort ? { model_reasoning_effort: effort } : {}), ...(fast ? { service_tier: 'priority' } : {}) };
           const config = tools || Object.keys(options).length ? { ...tools, ...options } : undefined;
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
-          const result = await runCodexTurn({ executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, skillRoots: boardTools && guides ? [guides.skills] : undefined, run });
+          const result = await runCodexTurn({
+            executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, run,
+            skillRoots: boardTools && guides ? [guides.skills] : undefined, usageBefore: threadId ? tokens : undefined,
+          });
           if (!('threadId' in result)) {
-            if (result.status === 'failed' && result.code === 'session_unavailable') threadId = undefined;
+            if (result.status === 'failed' && result.code === 'session_unavailable') { threadId = undefined; tokens = undefined; }
             return result;
           }
           threadId = result.threadId;
+          tokens = result.tokens ?? tokens;
           // Codex reports no refused tools: a step that needs approval stops the turn as `permission_required`.
           return { reply: result.reply, denied: false };
         },

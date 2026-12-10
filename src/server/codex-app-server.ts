@@ -6,7 +6,9 @@ import { isRecord as record } from '../domain/validation.ts';
 import type { ModelChoice } from './agent-settings.ts';
 import { noRun, type RunLog } from './run-records.ts';
 
-export type CodexTurnResult = { threadId: string; reply: string } | AgentOutcome;
+/** The token counts Codex reports for a whole thread. */
+export type TokenTotals = Record<string, number>;
+export type CodexTurnResult = { threadId: string; reply: string; tokens?: TokenTotals } | AgentOutcome;
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 const unavailable = failed('runtime_unavailable', 'Install Codex and make codex available on the host PATH.');
 const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
@@ -15,8 +17,10 @@ const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
 /** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, run = noRun }: {
-  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number; skillRoots?: string[]; run?: RunLog;
+export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, usageBefore, run = noRun }: {
+  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number; skillRoots?: string[];
+  /** The thread's token totals after its previous turn, so a resumed thread reports this turn's tokens only. */
+  usageBefore?: TokenTotals; run?: RunLog;
 }): Promise<CodexTurnResult> {
   const command = executable ?? await findCodex();
   if (!command) return unavailable;
@@ -32,6 +36,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     let threadId: string | undefined;
     let turnId: string | undefined;
     let reply = '';
+    let tokens: TokenTotals | undefined;
     let buffer = '';
     const stop = (outcome: CodexTurnResult) => {
       if (result) return;
@@ -92,7 +97,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         rateLimits(params, run);
       } else if (threadId && record(params) && params.threadId === threadId) {
         const { turn, item } = params;
-        if (turnId && params.turnId === turnId) watch(method, params, run);
+        if (turnId && params.turnId === turnId) tokens = watch(method, params, run, usageBefore) ?? tokens;
         if (method === 'turn/started' && record(turn) && typeof turn.id === 'string') {
           turnId ??= turn.id;
         }
@@ -106,7 +111,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
             if (record(turn.error)) run.agentError(codexError(turn.error));
             return stop(runtimeError);
           }
-          result = { threadId, reply };
+          result = { threadId, reply, ...(tokens ? { tokens } : {}) };
           // Let Codex flush its own session before the next process resumes it.
           child.stdin.end();
         }
@@ -305,19 +310,22 @@ function codexError(error: Record<string, unknown>) {
 const NOT_STEPS = new Set(['agentMessage', 'userMessage', 'reasoning', 'plan', 'contextCompaction']);
 
 /** What a notification of the running turn tells the run record: the first output, tokens, errors and each tool Codex used. */
-function watch(method: unknown, params: Record<string, unknown>, run: RunLog) {
+function watch(method: unknown, params: Record<string, unknown>, run: RunLog, before: TokenTotals = {}): TokenTotals | undefined {
   const number = (value: unknown) => typeof value === 'number' ? value : undefined;
   if (typeof method === 'string' && method.startsWith('item/') && !(record(params.item) && params.item.type === 'userMessage')) run.mark('firstOutput');
+  let totals: TokenTotals | undefined;
   if (method === 'thread/tokenUsage/updated' && record(params.tokenUsage) && record(params.tokenUsage.total)) {
-    // Codex counts cached tokens inside the input tokens, and counts the whole thread: a resumed thread includes earlier turns.
-    const { total } = params.tokenUsage;
+    // Codex counts cached tokens inside the input tokens, and counts the whole thread: this turn's share is the rise since the last turn.
+    const total = params.tokenUsage.total;
+    totals = Object.fromEntries(Object.entries(total).flatMap(([name, value]) => typeof value === 'number' ? [[name, value]] : []));
+    const turn = (name: string) => { const value = number(total[name]); return value === undefined ? undefined : value >= (before[name] ?? 0) ? value - (before[name] ?? 0) : value; };
     run.usage({
-      inputTokens: number(total.inputTokens), cacheReadTokens: number(total.cachedInputTokens), cacheWriteTokens: number(total.cacheWriteInputTokens),
-      outputTokens: number(total.outputTokens), reasoningTokens: number(total.reasoningOutputTokens), contextWindow: number(params.tokenUsage.modelContextWindow),
+      inputTokens: turn('inputTokens'), cacheReadTokens: turn('cachedInputTokens'), cacheWriteTokens: turn('cacheWriteInputTokens'),
+      outputTokens: turn('outputTokens'), reasoningTokens: turn('reasoningOutputTokens'), contextWindow: number(params.tokenUsage.modelContextWindow),
     });
   }
   if (method === 'error' && record(params.error) && params.willRetry !== true) run.agentError(codexError(params.error));
-  if (method !== 'item/completed' || !record(params.item) || typeof params.item.type !== 'string' || NOT_STEPS.has(params.item.type)) return;
+  if (method !== 'item/completed' || !record(params.item) || typeof params.item.type !== 'string' || NOT_STEPS.has(params.item.type)) return totals;
   const { item } = params;
   if (item.type === 'mcpToolCall') {
     // FRAMES's own board tools reach the host, which records them with their sizes and errors.
@@ -333,4 +341,5 @@ function watch(method: unknown, params: Record<string, unknown>, run: RunLog) {
   } else {
     run.step('native', String(item.type));
   }
+  return totals;
 }

@@ -69,9 +69,13 @@ export function claudeCodeAgent(
           const resuming = sessionId !== undefined;
           const id = sessionId ?? randomUUID();
           run.mark('process');
-          const exec = command && await runClaude(command, prefix, project, resuming ? '--resume' : '--session-id', id, prompt, extra, timeout, event => observe(event, run));
+          const exec = command && await runClaude(command, prefix, project, resuming ? '--resume' : '--session-id', id, prompt, extra, timeout, event => observe(event, run), log);
           if (!exec || exec.error?.code === 'ENOENT') {
             return failure('runtime_unavailable', 'Install Claude Code and make claude available on the host PATH.');
+          }
+          if (exec.error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+            run.agentError({ category: 'output_too_large', message: 'Claude Code printed more than FRAMES reads.' });
+            return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
           }
           if (exec.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
           // The answer is the last line of the event stream: the `result` event.
@@ -116,7 +120,7 @@ async function findClaude(log: HostLog) {
 
 function runClaude(
   executable: string, prefix: string[], cwd: string, binding: '--resume' | '--session-id', id: string, prompt: string, extra: string[] = [], timeout = 120_000,
-  onEvent: (event: Record<string, unknown>) => void = () => {},
+  onEvent: (event: Record<string, unknown>) => void, log: HostLog,
 ) {
   return new Promise<{ error: ExecException | null; output: string; stderr: string }>(resolve => {
     // The event stream of a mention that opens many tools is long; each event is also read as it arrives.
@@ -130,7 +134,8 @@ function runClaude(
       for (let newline = pending.indexOf('\n'); newline !== -1; newline = pending.indexOf('\n')) {
         const event = parseLine(pending.slice(0, newline));
         pending = pending.slice(newline + 1);
-        if (event) onEvent(event);
+        // Reading the stream for the record must never stop the run it observes.
+        if (event) try { onEvent(event); } catch (error) { log.error('reading an event of Claude Code', error, { opaque: true }); }
       }
     });
     // A startup failure can close stdin before the prompt arrives. execFile reports the failure.

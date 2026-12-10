@@ -52,7 +52,11 @@ export const noRun: RunLog = {
 };
 
 const slug = (text: string, max: number) => text.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max) || 'agent';
-const iso = (ms: number | undefined) => ms === undefined ? undefined : new Date(ms).toISOString();
+/** An ISO time, or nothing for a number that is no time: an agent's own figures must not stop a record from being written. */
+const iso = (ms: number | undefined) => {
+  const time = new Date(ms ?? NaN);
+  return Number.isFinite(time.getTime()) ? time.toISOString() : undefined;
+};
 
 /**
  * One JSON file per agent task in `.frames/runs`, newest 200 kept. Host state: git-ignored, never holds a secret
@@ -76,6 +80,8 @@ export class RunRecords {
     return clean
       .replace(/Bearer\s+[^\s"'`]+/gi, 'Bearer [hidden]')
       .replace(/\b(key|token|secret|password)(\s*=\s*)[^\s"'`&]+/gi, '$1$2[hidden]')
+      .replace(/\b(authorization|x-api-key|api-key)(\s*:\s*)(?!Bearer\b)[^\s"'`]+/gi, '$1$2[hidden]')
+      .replace(/(--(?:password|passwd|token|secret|api-key)\s+)[^\s"'`]+/gi, '$1[hidden]')
       .replace(/\b(?:sk|ghp|gho|ghs|ghu|xox[a-z])[-_][A-Za-z0-9_-]{8,}/g, '[hidden]')
       .replace(/\s+/g, ' ').trim().slice(0, max);
   }
@@ -106,6 +112,7 @@ export class Run implements RunLog {
     this.times = { queued: this.now() };
   }
 
+  get taskId() { return this.task.taskId; }
   /** The agent begins work on the task. */
   start() { this.times.started = this.now(); }
   request(info: { product: string; origin?: string; instructionChars: number; contextChars: number }) {
@@ -128,47 +135,46 @@ export class Run implements RunLog {
     else this.data.approvals.push({ decision: kind, tool: name, ...(text ? { attempt: text } : {}) });
   }
 
-  /** Writes the record. A record that cannot be written is logged, never a reason to fail the task. */
+  /** Writes the record. Whatever goes wrong is logged: a record is never a reason to fail the task or hold up the agent's next one. */
   async finish(outcome: AgentOutcome): Promise<void> {
-    const ended = this.now();
-    this.times.ended = ended;
-    const { records, task, data, times } = this;
-    const clean = (text: string) => records.scrub(text);
-    const { agentError } = data;
-    const record = {
-      version: 1,
-      agent: task.agent,
-      ...(data.product ? { product: data.product } : {}),
-      taskId: task.taskId,
-      ...(data.request ? { request: data.request } : {}),
-      settings: { ...(data.asked ? { asked: data.asked } : {}), applied: data.applied },
-      times: {
-        queued: iso(times.queued), ...(times.started ? { started: iso(times.started) } : {}),
-        ...(times.process ? { process: iso(times.process) } : {}), ...(times.firstOutput ? { firstOutput: iso(times.firstOutput) } : {}), ended: iso(ended),
-      },
-      durationMs: ended - (times.started ?? times.queued),
-      usage: data.usage,
-      ...(data.rateLimits ? { rateLimits: data.rateLimits.map(({ resetsAt, ...window }) => ({ ...window, ...(resetsAt === undefined ? {} : { resetsAt: iso(resetsAt * 1000) }) })) } : {}),
-      boardCalls: data.boardCalls,
-      nativeTools: data.nativeTools,
-      toolSearches: data.toolSearches,
-      guides: data.guides,
-      approvals: data.approvals,
-      outcome: {
-        status: outcome.status,
-        ...(outcome.status === 'failed' ? { code: outcome.code } : {}),
-        // What a completed agent said is the reply on the board; the record keeps its size.
-        explanationChars: outcome.explanation.length,
-        ...(outcome.status === 'completed' ? {} : { explanation: clean(outcome.explanation) }),
-        ...(agentError ? { agentError: {
-          ...(agentError.category ? { category: agentError.category } : {}),
-          ...(agentError.status === undefined ? {} : { status: agentError.status }),
-          ...(agentError.message ? { message: clean(agentError.message) } : {}),
-        } } : {}),
-      },
-    };
-    const name = `${times.queued ? new Date(times.queued).toISOString().replace(/[:.]/g, '-') : 'unknown'}-${slug(task.agent, 40)}-${task.taskId.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64)}.json`;
-    try { await records.write(name, record); }
-    catch (error) { (records.options.log ?? new HostLog()).error(`recording the ${task.agent} run`, error, { opaque: true }); }
+    try {
+      const ended = this.now();
+      this.times.ended = ended;
+      const { records, task, data, times } = this;
+      const { agentError } = data;
+      const record = {
+        version: 1,
+        agent: task.agent,
+        ...(data.product ? { product: data.product } : {}),
+        taskId: task.taskId,
+        ...(data.request ? { request: data.request } : {}),
+        settings: { ...(data.asked ? { asked: data.asked } : {}), applied: data.applied },
+        times: {
+          queued: iso(times.queued), ...(times.started ? { started: iso(times.started) } : {}),
+          ...(times.process ? { process: iso(times.process) } : {}), ...(times.firstOutput ? { firstOutput: iso(times.firstOutput) } : {}), ended: iso(ended),
+        },
+        durationMs: ended - (times.started ?? times.queued),
+        usage: data.usage,
+        ...(data.rateLimits ? { rateLimits: data.rateLimits.map(({ resetsAt, ...window }) => ({ ...window, ...(resetsAt === undefined ? {} : { resetsAt: iso(resetsAt * 1000) }) })) } : {}),
+        boardCalls: data.boardCalls,
+        nativeTools: data.nativeTools,
+        toolSearches: data.toolSearches,
+        guides: data.guides,
+        approvals: data.approvals,
+        outcome: {
+          status: outcome.status,
+          ...(outcome.status === 'failed' ? { code: outcome.code } : {}),
+          // What FRAMES showed can hold the agent's own reply, and that can quote the board: the record keeps its size, and the agent's error.
+          explanationChars: outcome.explanation.length,
+          ...(agentError ? { agentError: {
+            ...(agentError.category ? { category: agentError.category } : {}),
+            ...(agentError.status === undefined ? {} : { status: agentError.status }),
+            ...(agentError.message ? { message: records.scrub(agentError.message) } : {}),
+          } } : {}),
+        },
+      };
+      const name = `${new Date(times.queued).toISOString().replace(/[:.]/g, '-')}-${slug(task.agent, 40)}-${task.taskId.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64)}.json`;
+      await records.write(name, record);
+    } catch (error) { (this.records.options.log ?? new HostLog()).error(`recording the ${this.task.agent} run`, error, { opaque: true }); }
   }
 }

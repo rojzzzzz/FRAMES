@@ -85,7 +85,6 @@ test('a failed run keeps the code FRAMES showed and the agent\'s own error', asy
       agent: 'Codex', taskId: 'ask:2', durationMs: 2000,
       outcome: {
         status: 'failed', code: 'runtime_error', explanationChars: 69,
-        explanation: 'Codex could not complete the request. Check the host CLI and sign-in.',
         agentError: { category: 'usageLimitExceeded', message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
       },
     });
@@ -116,6 +115,7 @@ test('a record never holds the agent secret, a token or what a file tool wrote',
     const run = new RunRecords(folder, { secrets: [secret] }).begin({ agent: 'Claude Code', taskId: 'ask-3' });
     run.start();
     run.step('native', 'Bash', `curl -H "Authorization: Bearer ghp_abcdef123456" https://example.test/${secret}`);
+    run.step('native', 'Bash', 'curl -H "X-Api-Key: abc123" --password hunter2 https://example.test');
     run.step('denied', 'Bash', `echo ${secret} > .env`);
     run.agentError({ message: `401 for key=sk-ant-api03-abcdefghijklmnopqrstuvwxyz and ${secret}` });
     run.boardCall({ tool: 'edit_document', argChars: 9000, resultChars: 20, status: 200, latencyMs: 3 });
@@ -125,9 +125,14 @@ test('a record never holds the agent secret, a token or what a file tool wrote',
     const text = await readFile(join(runs(folder), name), 'utf8');
     for (const forbidden of [secret, 'ghp_abcdef123456', 'sk-ant-api03']) expect(text).not.toContain(forbidden);
     expect(await read(folder, name)).toMatchObject({
-      nativeTools: [{ name: 'Bash', detail: 'curl -H "Authorization: Bearer [hidden]" https://example.test/[hidden]' }],
-      outcome: { agentError: { message: '401 for key=[hidden] and [hidden]' }, explanation: 'Failed with [hidden]' },
+      nativeTools: [
+        { name: 'Bash', detail: 'curl -H "Authorization: Bearer [hidden]" https://example.test/[hidden]' },
+        { name: 'Bash', detail: 'curl -H "X-Api-Key: [hidden]" --password [hidden] https://example.test' },
+      ],
+      outcome: { agentError: { message: '401 for key=[hidden] and [hidden]' } },
     });
+    // The reply an agent gave can quote the board, so a failed run keeps only its code and the size of what FRAMES said.
+    expect(text).not.toContain('Failed with');
   } finally { await cleanup(folder); }
 });
 
@@ -139,5 +144,16 @@ test('a run that cannot be written never fails the task', async () => {
     await writeFile(runs(folder), 'in the way');
     const run = new RunRecords(folder).begin({ agent: 'Codex', taskId: 'ask-4' });
     await expect(run.finish({ status: 'completed', explanation: 'ok' })).resolves.toBeUndefined();
+  } finally { await cleanup(folder); }
+});
+
+test('an agent that reports an impossible reset time still leaves a record', async () => {
+  const folder = await project('Run record odd limit '); ;
+  try {
+    const run = new RunRecords(folder).begin({ agent: 'Codex', taskId: 'ask-5' });
+    run.rateLimits([{ window: 'primary', usedPercent: 10, resetsAt: 1e20 }]);
+    await expect(run.finish({ status: 'completed', explanation: 'ok' })).resolves.toBeUndefined();
+    const [name] = await readdir(runs(folder));
+    expect(await read(folder, name)).toMatchObject({ rateLimits: [{ window: 'primary', usedPercent: 10 }], outcome: { status: 'completed' } });
   } finally { await cleanup(folder); }
 });
