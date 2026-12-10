@@ -1,0 +1,65 @@
+{
+  "scenario": "S1-rewrite",
+  "what": "Small edit in place: shorten a note",
+  "ok": true,
+  "detail": "The beta starts Friday with a small group, and the team will review feedback Monday before opening access to the rest of the waiting list.",
+  "status": "completed",
+  "ms": 72045,
+  "turnStatus": "completed",
+  "model": "gpt-6.1-terra",
+  "reasoningEffort": "high",
+  "serviceTier": "default",
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "tokens": {
+    "input": 123777,
+    "cachedInput": 104960,
+    "output": 157,
+    "reasoning": 0,
+    "total": 123934
+  },
+  "promptChars": 3518,
+  "boardCalls": 1,
+  "boardCallErrors": 0,
+  "charsRead": 0,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "frames.update_objects"
+  ],
+  "itemTypes": [
+    "mcpToolCall"
+  ],
+  "itemDetails": [
+    {
+      "name": "frames.update_objects",
+      "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objects\":[{\"id\":\"plan\",\"text\":\"The beta starts Friday with a small group, and the team will review feedback Monday before opening a",
+      "status": "completed"
+    }
+  ],
+  "serverRequests": [],
+  "errors": [],
+  "guideOpened": [],
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "Shortened the note to one sentence.",
+  "boardCallLog": [
+    {
+      "tool": "update_objects",
+      "args": {
+        "basedOn": 3,
+        "taskId": "ask",
+        "objects": [
+          {
+            "id": "plan",
+            "text": "The beta starts Friday with a small group, and the team will review feedback Monday before opening access to the rest of the waiting list."
+          }
+        ]
+      },
+      "ms": 19876,
+      "chars": 14,
+      "error": false,
+      "took": 107
+    }
+  ]
+}

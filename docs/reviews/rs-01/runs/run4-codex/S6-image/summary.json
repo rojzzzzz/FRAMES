@@ -1,0 +1,113 @@
+{
+  "scenario": "S6-image",
+  "what": "Put an existing project image into an HTML page",
+  "ok": true,
+  "detail": "images [\"hero.png\"]",
+  "status": "completed",
+  "ms": 136095,
+  "turnStatus": "completed",
+  "model": "gpt-6.1-terra",
+  "reasoningEffort": "high",
+  "serviceTier": "default",
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "tokens": {
+    "input": 273840,
+    "cachedInput": 242816,
+    "output": 419,
+    "reasoning": 46,
+    "total": 274259
+  },
+  "promptChars": 3967,
+  "boardCalls": 3,
+  "boardCallErrors": 0,
+  "charsRead": 2048,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "shell",
+    "frames.read_guide",
+    "frames.attach_asset",
+    "frames.edit_document"
+  ],
+  "itemTypes": [
+    "commandExecution",
+    "mcpToolCall"
+  ],
+  "itemDetails": [
+    {
+      "name": "shell",
+      "input": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '.frames/guides/skills/images/SKILL.md'\"",
+      "status": "completed"
+    },
+    {
+      "name": "frames.read_guide",
+      "input": "{\"name\":\"images\"}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.attach_asset",
+      "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objectId\":\"sale\",\"as\":\"hero.png\",\"path\":\"hero.png\"}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.edit_document",
+      "input": "{\"basedOn\":4,\"taskId\":\"ask\",\"id\":\"sale\",\"edits\":[{\"old\":\"<body>\\n\",\"new\":\"<body>\\n<img src=\\\"hero.png\\\" alt=\\\"\\\" style=\\\"display: block; width: 100%; height: au",
+      "status": "completed"
+    }
+  ],
+  "serverRequests": [],
+  "errors": [],
+  "guideOpened": [
+    "shell \"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '.frames/guides/skills/images/SKILL.md'\"",
+    "frames.read_guide {\"name\":\"images\"}"
+  ],
+  "projectFilesAfter": [
+    "AGENTS.md",
+    "hero.png"
+  ],
+  "reply": "Added `hero.png` to the top of the page as a full-width hero image.",
+  "boardCallLog": [
+    {
+      "tool": "read_guide",
+      "args": {
+        "name": "images"
+      },
+      "ms": 57670,
+      "chars": 2048,
+      "error": false,
+      "took": 285
+    },
+    {
+      "tool": "attach_asset",
+      "args": {
+        "basedOn": 3,
+        "taskId": "ask",
+        "objectId": "sale",
+        "as": "hero.png",
+        "path": "hero.png"
+      },
+      "ms": 61395,
+      "chars": 156,
+      "error": false,
+      "took": 703
+    },
+    {
+      "tool": "edit_document",
+      "args": {
+        "basedOn": 4,
+        "taskId": "ask",
+        "id": "sale",
+        "edits": [
+          {
+            "old": "<body>\n",
+            "new": "<body>\n<img src=\"hero.png\" alt=\"\" style=\"display: block; width: 100%; height: auto;\">\n"
+          }
+        ]
+      },
+      "ms": 66923,
+      "chars": 175,
+      "error": false,
+      "took": 472
+    }
+  ]
+}

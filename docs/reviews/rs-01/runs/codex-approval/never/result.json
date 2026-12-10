@@ -1,0 +1,23 @@
+{
+  "mode": "never",
+  "ms": 41485,
+  "outcome": {
+    "status": "completed",
+    "reply": "It didn’t work because access to the parent folder was denied.",
+    "requests": []
+  },
+  "approvalPolicy": "never",
+  "sandbox": "workspaceWrite",
+  "model": "gpt-6.1-terra",
+  "fileCreatedOutsideProject": false,
+  "serverRequests": [],
+  "items": [
+    {
+      "type": "commandExecution",
+      "status": "failed",
+      "command": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Set-Content -LiteralPath '..\\\\outside.txt' -Value 'OK' -NoNewline\"",
+      "exitCode": 1,
+      "output": "Set-Content : Access to the path \r\n'<worktree>\\docs\\reviews\\rs-01\\runs\\codex-approval\\never\\outside.txt' is denied.\r\nAt line:2 char:1\r\n+ Set-Content -LiteralPath '..\\outside.txt' -Value 'OK' -NoNewline\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   "
+    }
+  ]
+}

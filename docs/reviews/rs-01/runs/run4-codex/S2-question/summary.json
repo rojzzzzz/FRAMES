@@ -1,0 +1,76 @@
+{
+  "scenario": "S2-question",
+  "what": "Question only: answer from the board, change nothing",
+  "ok": true,
+  "detail": "The launch ships on **14 March**, and **Priya** owns it. The board doesn’t specify a year.",
+  "status": "completed",
+  "ms": 166934,
+  "turnStatus": "completed",
+  "model": "gpt-6.1-terra",
+  "reasoningEffort": "high",
+  "serviceTier": "default",
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "tokens": {
+    "input": 126056,
+    "cachedInput": 106240,
+    "output": 141,
+    "reasoning": 0,
+    "total": 126197
+  },
+  "promptChars": 2541,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 1973,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "frames.board_outline",
+    "frames.read_objects"
+  ],
+  "itemTypes": [
+    "mcpToolCall"
+  ],
+  "itemDetails": [
+    {
+      "name": "frames.board_outline",
+      "input": "{}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.read_objects",
+      "input": "{\"ids\":[\"a\",\"b\",\"c\"]}",
+      "status": "completed"
+    }
+  ],
+  "serverRequests": [],
+  "errors": [],
+  "guideOpened": [],
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "The launch ships on **14 March**, and **Priya** owns it. The board doesn’t specify a year.",
+  "boardCallLog": [
+    {
+      "tool": "board_outline",
+      "args": {},
+      "ms": 57784,
+      "chars": 266,
+      "error": false,
+      "took": 291
+    },
+    {
+      "tool": "read_objects",
+      "args": {
+        "ids": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "ms": 61882,
+      "chars": 1707,
+      "error": false,
+      "took": 240
+    }
+  ]
+}

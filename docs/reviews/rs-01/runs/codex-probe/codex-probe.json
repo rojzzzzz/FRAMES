@@ -3,12 +3,12 @@
   "skillsListed": [
     {
       "name": "frames-guides:images",
-      "path": "C:\\Users\\user\\Downloads\\FRAMES-rs01\\.scratch\\rs01\\codex-probe\\project\\.frames\\guides\\skills\\images\\SKILL.md",
+      "path": "<home>\\Downloads\\FRAMES-rs01\\.scratch\\rs01\\codex-probe\\project\\.frames\\guides\\skills\\images\\SKILL.md",
       "enabled": true
     },
     {
       "name": "frames-guides:large-documents",
-      "path": "C:\\Users\\user\\Downloads\\FRAMES-rs01\\.scratch\\rs01\\codex-probe\\project\\.frames\\guides\\skills\\large-documents\\SKILL.md",
+      "path": "<home>\\Downloads\\FRAMES-rs01\\.scratch\\rs01\\codex-probe\\project\\.frames\\guides\\skills\\large-documents\\SKILL.md",
       "enabled": true
     }
   ],
