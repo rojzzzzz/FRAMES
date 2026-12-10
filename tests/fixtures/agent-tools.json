@@ -1,5 +1,20 @@
 [
   {
+    "name": "view_object",
+    "description": "See an image or rendered Markdown/HTML card as an upright thumbnail (at most 1024 pixels per side). Returns pixels and a transform from thumbnail fractions to board coordinates, including crop, scale, parent placement and rotation. Use this to locate things in pictures; no annotation is created.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "board_info",
     "description": "Get the board identity, revision, compact summary and tool limits.",
     "inputSchema": {

@@ -1,0 +1,14 @@
+Date: 2026-12-10
+Tested: Windows headless Microsoft Edge with Playwright's temporary user-data directory.
+Normal account environment: PASS (655 ms).
+Fabricated USERPROFILE only: FAIL (1677 ms).
+Fabricated HOME only: PASS (689 ms).
+Fabricated APPDATA only: PASS (590 ms).
+Fabricated LOCALAPPDATA only: PASS (693 ms).
+All test profile variables redirected, native account USERPROFILE restored: PASS (598 ms).
+Parent process USERPROFILE also fabricated, native account USERPROFILE supplied to Edge: PASS (590 ms).
+Failure: PathService key 112, ERROR_NO_TOKEN (0x3F0), followed by "DevTools remote debugging requires a non-default data directory" despite an explicit temporary --user-data-dir.
+Cause: Edge's Windows known-folder lookup rejects the fabricated USERPROFILE, not the headless flags or a short launch timeout.
+Fix: supply node:os userInfo().homedir only in Edge's child environment. Keep other profile variables isolated and retain Playwright's temporary browser data directory. No Chromium fallback or download.
+Tested: npx vitest run tests/agent-visual.test.ts tests/mentions.test.ts tests/guides.test.ts --maxWorkers=1
+Test Files 3 passed (3); Tests 20 passed (20).

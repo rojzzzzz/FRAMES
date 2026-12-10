@@ -23,6 +23,10 @@ const readObject = (properties: Record<string, Schema>, required?: string[]): Sc
 
 /** What each read tool takes, with what to tell an agent that gets an argument wrong. */
 export const readTools = {
+  view_object: {
+    description: 'See an image or rendered Markdown/HTML card as an upright thumbnail (at most 1024 pixels per side). Returns pixels and a transform from thumbnail fractions to board coordinates, including crop, scale, parent placement and rotation. Use this to locate things in pictures; no annotation is created.',
+    inputSchema: readObject({ id: say('Send an image or document ID.', id) }, ['id']),
+  },
   board_info: {
     description: 'Get the board identity, revision, compact summary and tool limits.',
     inputSchema: say('board_info takes an empty arguments object.', object({})),
@@ -68,7 +72,7 @@ export const readTools = {
 const problemIn = (tool: keyof typeof readTools, args: unknown, path: string, only?: string[]) =>
   findProblem(readTools[tool].inputSchema, args, path, { order: 'declared', only });
 /** The error for the first thing wrong with `args` for `tool`, checking only the listed arguments if given. */
-function readArguments(tool: keyof typeof readTools, args: unknown, only?: string[]): { error: ToolError } | undefined {
+export function readArguments(tool: keyof typeof readTools, args: unknown, only?: string[]): { error: ToolError } | undefined {
   if (!record(args)) return invalidArgument('arguments', 'Send an arguments object.');
   const problem = problemIn(tool, args, 'arguments', only);
   return problem && invalidArgument(problem.path, problem.say ?? unknownSay);
