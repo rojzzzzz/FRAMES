@@ -13,6 +13,31 @@ permissions:
   contents: read
 
 jobs:
+  mutation:
+    name: Mutation tests
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Mutate only added/edited lines. Scores are report-only until the baseline is recorded; runner errors still fail.
+      - run: npm run test:mutation -- --base "$env:MUTATION_BASE"
+        env:
+          MUTATION_BASE: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: reports/mutation/
+          if-no-files-found: ignore
+
   test:
     # Branch protection on main requires this check by its name.
     name: npm test
