@@ -70,10 +70,13 @@ export async function serveMcp(project: string, agentName?: string) {
     const result = await request('api/agent/call', JSON.stringify({
       requestId: randomUUID(), tool: params.name, arguments: params.arguments ?? {},
     }));
-    const payload = result?.payload ?? unavailable;
+    const payload: Record<string, unknown> = result?.payload ?? unavailable;
+    const visual = params.name === 'view_object' && result?.ok && payload.image && typeof payload.image === 'object'
+      ? payload.image as { data: string; mimeType: string; width: number; height: number } : undefined;
+    const metadata = visual ? { ...payload, image: { mimeType: visual.mimeType, width: visual.width, height: visual.height } } : payload;
     return {
-      content: [{ type: 'text', text: JSON.stringify(payload) }],
-      structuredContent: payload,
+      content: [{ type: 'text' as const, text: JSON.stringify(metadata) }, ...(visual ? [{ type: 'image' as const, data: visual.data, mimeType: visual.mimeType }] : [])],
+      structuredContent: metadata,
       ...(result?.ok ? {} : { isError: true }),
     };
   });

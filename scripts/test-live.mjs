@@ -1,5 +1,5 @@
 // Runs the real, signed-in agent CLIs through the same adapters and host the product uses.
-// Usage: npm run test:live [claude] [codex]   (no names: both). Builds first when dist is missing.
+// Usage: npm run test:live [--visual] [claude] [codex]   (no names: both). Builds first when dist is missing.
 // Per agent: a discussion turn and a recall in the next (session resume), then real mentions with the board tools
 // (`frames mcp`, guides, settings): Claude answers a question and rewrites a note, Codex answers a question.
 // Every outcome is one stable line: `RESULT <pass|fail|skip> <agent> <scenario> <code>`. A usage limit is `skip limit_reached`,
@@ -32,12 +32,31 @@ const agents = {
   claude: { name: 'Claude Code', settingsId: 'claude-code', create: claudeCodeAgent, limit: ['claude', ['--print', '--output-format', 'json'], 'Reply with only the word pong.'] },
   codex: { name: 'Codex', settingsId: 'codex', create: codexAgent, limit: ['codex', ['exec', '--skip-git-repo-check', '-'], 'Reply with only the word pong.'] },
 };
-const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(agents);
+const visual = process.argv.includes('--visual');
+const named = process.argv.slice(2).filter(name => name !== '--visual');
+const wanted = named.length ? named : Object.keys(agents);
 const unknown = wanted.filter(name => !(name in agents));
 if (unknown.length) { console.error(`Unknown agent: ${unknown.join(', ')}. Choose claude or codex.`); process.exit(2); }
 
 const note = (id, text, x) => ({ id, type: 'note', content: { text }, geometry: { x, y: 100, width: 240, height: 180, rotation: 0 }, style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } });
 const mentions = {
+  heart: {
+    async seed(store) {
+      // A small, unlabeled picture: the answer must come from pixels, not source metadata.
+      const source = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="160"><rect width="200" height="160" fill="white"/><circle cx="40" cy="110" r="15" fill="#49a9e8"/><path d="M140 65 C95 35 127 14 140 33 C153 14 185 35 140 65Z" fill="#ed2546"/></svg>';
+      const asset = await store.addAsset(Buffer.from(source), 'image/svg+xml', 'picture.svg');
+      await store.change({ id: 'seed', commands: [{ type: 'asset', asset }, { type: 'create', object: { id: 'picture', type: 'image', content: { text: 'picture.svg', assetId: asset.id }, geometry: { x: 100, y: 200, width: 400, height: 320, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#000000' } } }] });
+      return 'picture';
+    },
+    text: name => `@${name} where is the heart in this picture? Look at the rendered picture with view_object. Answer its center in board coordinates in exactly this form: x=NUMBER, y=NUMBER. Do not change the board.`,
+    check({ board, reply }) {
+      const match = reply.match(/x\s*=\s*(-?\d+(?:\.\d+)?)\s*,\s*y\s*=\s*(-?\d+(?:\.\d+)?)/i);
+      say(`EVIDENCE heart revision=${board.revision} reply=${JSON.stringify(reply)} expected=heart-center-near-(380,295)`);
+      if (!match) return `no position in answer: ${reply.slice(0, 200)}`;
+      const [, x, y] = match.map(Number);
+      return x >= 360 && x <= 400 && y >= 274 && y <= 316 && board.objects.length === 1 ? undefined : `position misses the heart: (${x}, ${y})`;
+    },
+  },
   question: {
     async seed(store) {
       await store.change({ id: 'seed', commands: [note('a', 'Launch checklist: copy, pricing page, support macros', 100), note('b', 'Deadline: the launch ships on 14 March', 400), note('c', 'Owner: Priya', 700)].map(object => ({ type: 'create', object })) });
@@ -125,8 +144,8 @@ async function mention(key, scenario) {
 }
 
 for (const key of wanted) {
-  await smoke(key);
-  for (const scenario of plan[key]) await mention(key, scenario);
+  if (!visual) await smoke(key);
+  for (const scenario of visual ? ['heart'] : plan[key]) await mention(key, scenario);
 }
 
 const failures = outcomes.filter(item => item.status === 'fail').length;

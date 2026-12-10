@@ -15,7 +15,7 @@ const body = async (request: IncomingMessage) => {
 };
 
 /** A host that drops the connection on chosen agent calls, as a lost response would. */
-async function flakyHost(folder: string, dropCalls: number) {
+async function flakyHost(folder: string, dropCalls: number, result: object = { revision: 1, created: {} }) {
   const requestIds: string[] = [];
   // eslint-disable-next-line @typescript-eslint/no-misused-promises -- test server; a throwing handler fails the test by timing out.
   const server = createServer(async (request, response) => {
@@ -25,7 +25,7 @@ async function flakyHost(folder: string, dropCalls: number) {
       const { requestId } = await body(request);
       requestIds.push(requestId);
       if (requestIds.length <= dropCalls) request.socket.destroy();
-      else response.end(JSON.stringify({ revision: 1, created: {} }));
+      else response.end(JSON.stringify(result));
     } else {
       response.statusCode = 404;
       response.end('{}');
@@ -40,18 +40,31 @@ async function flakyHost(folder: string, dropCalls: number) {
   return { requestIds, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-async function callThroughMcp(folder: string) {
+async function callThroughMcp(folder: string, tool = 'add_objects') {
   const client = new Client({ name: 'MCP Planner', version: '1.0.0' });
   const transport = new StdioClientTransport({
     command: process.execPath, args: [join(repository, 'bin', 'frames.mjs'), 'mcp', '--project', folder], stderr: 'pipe',
   });
   await client.connect(transport);
   try {
-    return await client.callTool({ name: 'add_objects', arguments: { basedOn: 0, objects: [] } });
+    return await client.callTool({ name: tool, arguments: tool === 'view_object' ? { id: 'picture' } : { basedOn: 0, objects: [] } });
   } finally {
     await transport.close();
   }
 }
+
+it('delivers visual pixels as an MCP image block without repeating the base64 in model text', async () => {
+  const folder = await project('MCP image ');
+  const host = await flakyHost(folder, 0, { revision: 3, id: 'picture', image: { data: 'cGl4ZWxz', mimeType: 'image/png', width: 4, height: 2 }, mapping: { origin: { x: 10, y: 20 } } });
+  try {
+    const result = await callThroughMcp(folder, 'view_object');
+    expect(result.content).toEqual([
+      { type: 'text', text: JSON.stringify({ revision: 3, id: 'picture', image: { mimeType: 'image/png', width: 4, height: 2 }, mapping: { origin: { x: 10, y: 20 } } }) },
+      { type: 'image', data: 'cGl4ZWxz', mimeType: 'image/png' },
+    ]);
+    expect(JSON.stringify(result.structuredContent)).not.toContain('cGl4ZWxz');
+  } finally { await host.close(); await cleanup(folder); }
+});
 
 it('retries a lost reply from the running board with the same request ID, so the change applies once', async () => {
   const folder = await project('MCP lost reply ');

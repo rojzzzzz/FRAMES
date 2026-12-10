@@ -23,7 +23,7 @@ Add `frames mcp` to the agent's MCP configuration, started in the project folder
 
 If your Windows MCP client cannot launch the npm command shim, use `node` as the command and pass the absolute path to the installed `bin/frames.mjs` as the first argument, followed by `mcp` and the options above.
 
-MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. An error is a result with `isError: true` whose JSON is the [error object](#errors). When tool discovery fails, the MCP request error carries that object in its `data`.
+MCP tools have the names and input schemas below. A result is returned as `structuredContent` and as the same JSON in a text block. `view_object` also returns an MCP image block; the JSON includes image dimensions and mapping, without repeating the image bytes as text. An error is a result with `isError: true` whose JSON is the [error object](#errors). When tool discovery fails, the MCP request error carries that object in its `data`.
 
 ### Over HTTP
 
@@ -64,6 +64,20 @@ The name in `X-Frames-Agent` is the agent's participant on the board: 1 to 40 ch
 - When every change is blocked, HTTP 409 `stale` includes `outcome: "conflicted"`, `revision` and `conflicts` in `error.details`. That revision records the attempt even when the board objects stay as they were. A retry with the original request ID returns the original outcome. Read again and use a new request ID to submit a revised proposal.
 
 Unknown fields already on the board are kept when an agent updates an object.
+
+### `view_object`
+
+See an image card or the visible part of a rendered Markdown/HTML card. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. No object is changed. Requires Microsoft Edge on the host, or an installed Playwright Chromium browser as a fallback.
+
+| Argument | Meaning |
+| --- | --- |
+| `id` | Image or document object ID |
+
+The upright thumbnail is at most 1,024 pixels per side and is never enlarged. Over HTTP, `image` contains `mimeType`, base64 `data`, `width` and `height`. Over MCP, the bytes arrive once as an image block; dimensions remain in the JSON. `revision` identifies the snapshot.
+
+`mapping` maps thumbnail fractions to canvas coordinates: `board = origin + x * xAxis + y * yAxis`, with `x` and `y` from 0 to 1, measured from the thumbnail's top left. For a feature at 42%, 31%, use `x = 0.42`, `y = 0.31`. This includes any letterboxing in the card; the pictured crop is already applied. The axes account for the card's scale, rotation about its center and containing sections/groups. `crop` gives image-source fractions for image cards. Use the mapping returned with that thumbnail; read again after the card changes. This tool locates features and does not create annotations.
+
+A missing object returns `not_found`; a missing registered file returns `file_not_found`. A card that cannot render returns `render_unavailable` (HTTP 503). Non-image/document IDs and invalid arguments return `invalid_arguments`.
 
 ## Limits
 

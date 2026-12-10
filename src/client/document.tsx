@@ -170,7 +170,7 @@ export function DocumentBody({ object, url, editing, editor, upload, onClose }: 
     </div>}
   </>;
   const rendered = uploading ? draft?.text : source;
-  return <article className="document-body nowheel" aria-label={object.content.text}>
+  return <article className="document-body nowheel" aria-label={object.content.text} aria-busy={rendered === undefined}>
     {rendered !== undefined ? <Markdown source={rendered} image={path => Object.hasOwn(images, path) ? url(images[path]) : undefined}/>
       : load?.id === assetId && <p className="document-status">This document could not be read from the host. Reload to try again.</p>}
   </article>;

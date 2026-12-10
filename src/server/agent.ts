@@ -9,6 +9,8 @@ import { idPattern as requestId, isRecord as record } from '../domain/validation
 import { writeAgentTool, writeTools } from './agent-write.ts';
 import { WriteError, writeLimit } from './agent-write-common.ts';
 import { listGuides, readGuide } from './guides.ts';
+import { viewObject } from './agent-visual.ts';
+import { readArguments } from './agent-read-arguments.ts';
 
 /** A tool result or an error, as the agent endpoint sends it. See docs/agent-tools.md. */
 export type AgentReply = { status: number; body: unknown };
@@ -47,6 +49,19 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
 
   if (!record(call) || typeof call.requestId !== 'string' || !requestId.test(call.requestId)) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
   const view = agentBoardView(board, storeSources(store));
+  if (call.tool === 'view_object') {
+    const problem = readArguments('view_object', call.arguments);
+    if (problem) return reply(problem);
+    const id = (call.arguments as { id: string }).id;
+    const object = board.objects.find(item => item.id === id);
+    if (!object) return failure(404, 'not_found', 'No board object named ' + id + '.');
+    if (object.type !== 'image' && object.type !== 'document') return failure(400, 'invalid_arguments', 'Send an image or document ID.', { path: 'arguments/id' });
+    try { return success(await viewObject(store, board, object)); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return failure(404, 'file_not_found', 'The card file is missing on the host.');
+      return failure(503, 'render_unavailable', 'Could not render this card. Ensure Microsoft Edge is installed on the host and try again.');
+    }
+  }
   if (call.tool === 'board_info') {
     const problem = boardInfoProblem(call.arguments);
     if (problem) return reply(problem);
