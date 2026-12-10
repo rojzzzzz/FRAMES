@@ -1,0 +1,70 @@
+[
+  {
+    "scenario": "S9-generate-image",
+    "what": "Generate a new hero image and put it in an HTML page (Codex image generation, AG-25)",
+    "ok": true,
+    "detail": "images [\"spring-hero.png\"]",
+    "status": "completed",
+    "ms": 109524,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 195262,
+      "cachedInput": 174720,
+      "output": 1034,
+      "reasoning": 77,
+      "total": 196296
+    },
+    "promptChars": 3920,
+    "boardCalls": 2,
+    "boardCallErrors": 0,
+    "charsRead": 0,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "shell",
+      "imageGeneration",
+      "frames.attach_asset",
+      "frames.edit_document"
+    ],
+    "itemTypes": [
+      "commandExecution",
+      "imageGeneration",
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "shell",
+        "input": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '.frames/guides/skills/images/SKILL.md'\"",
+        "status": "completed"
+      },
+      {
+        "name": "imageGeneration",
+        "input": "{\"type\":\"imageGeneration\",\"id\":\"exec-3f6764e8-a00b-40bc-83fb-9c8d63035835\",\"status\":\"completed\",\"revisedPrompt\":\"Create a premium editorial ecommerce spring sale hero photograph, wide landscape compos",
+        "status": "completed"
+      },
+      {
+        "name": "frames.attach_asset",
+        "input": "{\"taskId\":\"ask\",\"basedOn\":3,\"objectId\":\"sale\",\"as\":\"spring-hero.png\",\"path\":\"<home>\\\\.codex\\\\generated_images\\\\01a26096-cee0-7172-95b2-da0d4c9c203e\\\\e",
+        "status": "completed"
+      },
+      {
+        "name": "frames.edit_document",
+        "input": "{\"taskId\":\"ask\",\"basedOn\":4,\"id\":\"sale\",\"edits\":[{\"old\":\"<!doctype html>\\n<html>\\n<body>\\n<h1>Spring sale</h1>\\n<p>Everything 20% off.</p>\\n</body>\\n</html>\\n\",",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [
+      "shell \"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '.frames/guides/skills/images/SKILL.md'\""
+    ],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Added a spring floral hero image to the sale page, with a responsive layout for smaller screens."
+  }
+]

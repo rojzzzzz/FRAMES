@@ -1,0 +1,479 @@
+[
+  {
+    "scenario": "S1-rewrite",
+    "what": "Small edit in place: shorten a note",
+    "ok": true,
+    "detail": "The beta starts Friday with a small group, and the team will review feedback Monday before opening access to the rest of the waiting list.",
+    "status": "completed",
+    "ms": 72045,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 123777,
+      "cachedInput": 104960,
+      "output": 157,
+      "reasoning": 0,
+      "total": 123934
+    },
+    "promptChars": 3518,
+    "boardCalls": 1,
+    "boardCallErrors": 0,
+    "charsRead": 0,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "frames.update_objects"
+    ],
+    "itemTypes": [
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "frames.update_objects",
+        "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objects\":[{\"id\":\"plan\",\"text\":\"The beta starts Friday with a small group, and the team will review feedback Monday before opening a",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Shortened the note to one sentence."
+  },
+  {
+    "scenario": "S2-question",
+    "what": "Question only: answer from the board, change nothing",
+    "ok": true,
+    "detail": "The launch ships on **14 March**, and **Priya** owns it. The board doesn’t specify a year.",
+    "status": "completed",
+    "ms": 166934,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 126056,
+      "cachedInput": 106240,
+      "output": 141,
+      "reasoning": 0,
+      "total": 126197
+    },
+    "promptChars": 2541,
+    "boardCalls": 2,
+    "boardCallErrors": 0,
+    "charsRead": 1973,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "frames.board_outline",
+      "frames.read_objects"
+    ],
+    "itemTypes": [
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "frames.board_outline",
+        "input": "{}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.read_objects",
+        "input": "{\"ids\":[\"a\",\"b\",\"c\"]}",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "The launch ships on **14 March**, and **Priya** owns it. The board doesn’t specify a year."
+  },
+  {
+    "scenario": "S3-large-html",
+    "what": "One-line change in a 270 KB HTML app",
+    "ok": true,
+    "detail": "1 line(s) changed",
+    "status": "completed",
+    "ms": 104981,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 164818,
+      "cachedInput": 135040,
+      "output": 253,
+      "reasoning": 21,
+      "total": 165071
+    },
+    "promptChars": 24467,
+    "boardCalls": 3,
+    "boardCallErrors": 0,
+    "charsRead": 3437,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "frames.read_guide",
+      "frames.search_document",
+      "frames.edit_document"
+    ],
+    "itemTypes": [
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "frames.read_guide",
+        "input": "{\"name\":\"large-documents\"}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.search_document",
+        "input": "{\"id\":\"app\",\"query\":\"logo\",\"limit\":30}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.edit_document",
+        "input": "{\"id\":\"app\",\"basedOn\":3,\"taskId\":\"ask\",\"edits\":[{\"old\":\".logo { height: 40px; }\",\"new\":\".logo { height: 40px; margin-bottom: 24px; }\"}]}",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [
+      "frames.read_guide {\"name\":\"large-documents\"}"
+    ],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Added more space under the logo."
+  },
+  {
+    "scenario": "S4-large-markdown",
+    "what": "Fix a typo deep in a 150 KB Markdown document",
+    "ok": true,
+    "detail": "fixed",
+    "status": "completed",
+    "ms": 150038,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 207205,
+      "cachedInput": 174976,
+      "output": 268,
+      "reasoning": 15,
+      "total": 207473
+    },
+    "promptChars": 24198,
+    "boardCalls": 4,
+    "boardCallErrors": 0,
+    "charsRead": 10929,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "frames.read_document",
+      "frames.read_guide",
+      "frames.search_document",
+      "frames.edit_document"
+    ],
+    "itemTypes": [
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "frames.read_document",
+        "input": "{\"id\":\"handbook\",\"outline\":true}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.read_guide",
+        "input": "{\"name\":\"large-documents\"}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.search_document",
+        "input": "{\"id\":\"handbook\",\"query\":\"87. Recieving deliveries\"}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.edit_document",
+        "input": "{\"id\":\"handbook\",\"basedOn\":3,\"taskId\":\"ask\",\"edits\":[{\"old\":\"## 87. Recieving deliveries\",\"new\":\"## 87. Receiving deliveries\"}]}",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [
+      "frames.read_guide {\"name\":\"large-documents\"}"
+    ],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Corrected the heading to “Receiving deliveries.”"
+  },
+  {
+    "scenario": "S5-html-app",
+    "what": "Build an interactive HTML app on the board",
+    "ok": true,
+    "detail": "1 document(s), 5224 chars of HTML",
+    "status": "completed",
+    "ms": 126766,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 225521,
+      "cachedInput": 205568,
+      "output": 3485,
+      "reasoning": 73,
+      "total": 229006
+    },
+    "promptChars": 2588,
+    "boardCalls": 4,
+    "boardCallErrors": 1,
+    "charsRead": 666,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "frames.board_outline",
+      "frames.read_objects",
+      "frames.attach_asset",
+      "frames.attach_asset"
+    ],
+    "itemTypes": [
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "frames.board_outline",
+        "input": "{}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.read_objects",
+        "input": "{\"ids\":[\"n\"]}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.attach_asset",
+        "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"name\":\"Pomodoro timer\",\"text\":\"<!doctype html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<meta name=\\\"viewport\\\" conte",
+        "status": "failed"
+      },
+      {
+        "name": "frames.attach_asset",
+        "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"name\":\"Pomodoro timer.html\",\"text\":\"<!doctype html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Added the Pomodoro timer to the board with 25-minute work sessions, 5-minute breaks, and start, pause, and reset controls."
+  },
+  {
+    "scenario": "S6-image",
+    "what": "Put an existing project image into an HTML page",
+    "ok": true,
+    "detail": "images [\"hero.png\"]",
+    "status": "completed",
+    "ms": 136095,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 273840,
+      "cachedInput": 242816,
+      "output": 419,
+      "reasoning": 46,
+      "total": 274259
+    },
+    "promptChars": 3967,
+    "boardCalls": 3,
+    "boardCallErrors": 0,
+    "charsRead": 2048,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "shell",
+      "frames.read_guide",
+      "frames.attach_asset",
+      "frames.edit_document"
+    ],
+    "itemTypes": [
+      "commandExecution",
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "shell",
+        "input": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '.frames/guides/skills/images/SKILL.md'\"",
+        "status": "completed"
+      },
+      {
+        "name": "frames.read_guide",
+        "input": "{\"name\":\"images\"}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.attach_asset",
+        "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objectId\":\"sale\",\"as\":\"hero.png\",\"path\":\"hero.png\"}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.edit_document",
+        "input": "{\"basedOn\":4,\"taskId\":\"ask\",\"id\":\"sale\",\"edits\":[{\"old\":\"<body>\\n\",\"new\":\"<body>\\n<img src=\\\"hero.png\\\" alt=\\\"\\\" style=\\\"display: block; width: 100%; height: au",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [
+      "shell \"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '.frames/guides/skills/images/SKILL.md'\"",
+      "frames.read_guide {\"name\":\"images\"}"
+    ],
+    "projectFilesAfter": [
+      "AGENTS.md",
+      "hero.png"
+    ],
+    "reply": "Added `hero.png` to the top of the page as a full-width hero image."
+  },
+  {
+    "scenario": "S7-multistep",
+    "what": "Several objects: a diagram plus a summary note",
+    "ok": true,
+    "detail": "6 new objects: shape, note",
+    "status": "completed",
+    "ms": 175152,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 190404,
+      "cachedInput": 169472,
+      "output": 835,
+      "reasoning": 80,
+      "total": 191239
+    },
+    "promptChars": 3516,
+    "boardCalls": 2,
+    "boardCallErrors": 0,
+    "charsRead": 2048,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "shell",
+      "frames.read_guide",
+      "frames.add_objects"
+    ],
+    "itemTypes": [
+      "commandExecution",
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "shell",
+        "input": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '<home>/Downloads/FRAMES-ag33/docs/reviews/rs-01/runs/run4-codex/S7-multistep/project/.frames/guides",
+        "status": "completed"
+      },
+      {
+        "name": "frames.read_guide",
+        "input": "{\"name\":\"images\"}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.add_objects",
+        "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objects\":[{\"ref\":\"email\",\"type\":\"shape\",\"shape\":\"rounded\",\"x\":400,\"y\":130,\"width\":150,\"height\":65,\"text\":\"Enter email\",\"style\":{\"fi",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [
+      "shell \"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '<home>/Downloads/FRAMES-ag33/docs/reviews/rs-01/runs/run4-codex/S7-multistep/project/.frames/guides",
+      "frames.read_guide {\"name\":\"images\"}"
+    ],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Added the signup flowchart next to the note, with a one-line summary beneath it."
+  },
+  {
+    "scenario": "S8-conflict",
+    "what": "A person edits the same note while the agent works",
+    "ok": true,
+    "detail": "La reunión se trasladó al viernes a las 11. Trae el borrador del presupuesto.",
+    "status": "completed",
+    "ms": 62231,
+    "turnStatus": "completed",
+    "model": "gpt-6.1-terra",
+    "reasoningEffort": "high",
+    "serviceTier": "default",
+    "approvalPolicy": "on-request",
+    "sandbox": "workspaceWrite",
+    "tokens": {
+      "input": 189792,
+      "cachedInput": 169856,
+      "output": 264,
+      "reasoning": 9,
+      "total": 190056
+    },
+    "promptChars": 3428,
+    "boardCalls": 3,
+    "boardCallErrors": 1,
+    "charsRead": 618,
+    "toolDescriptionChars": 13241,
+    "sequence": [
+      "frames.update_objects",
+      "frames.read_objects",
+      "frames.update_objects"
+    ],
+    "itemTypes": [
+      "mcpToolCall"
+    ],
+    "itemDetails": [
+      {
+        "name": "frames.update_objects",
+        "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objects\":[{\"id\":\"memo\",\"text\":\"La reunión se trasladó al jueves a las 10. Trae el borrador del presupuesto y el plan de contratació",
+        "status": "failed"
+      },
+      {
+        "name": "frames.read_objects",
+        "input": "{\"ids\":[\"memo\"]}",
+        "status": "completed"
+      },
+      {
+        "name": "frames.update_objects",
+        "input": "{\"basedOn\":5,\"taskId\":\"ask\",\"objects\":[{\"id\":\"memo\",\"text\":\"La reunión se trasladó al viernes a las 11. Trae el borrador del presupuesto.\"}]}",
+        "status": "completed"
+      }
+    ],
+    "serverRequests": [],
+    "errors": [],
+    "guideOpened": [],
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "Translated the updated note into Spanish. It now says the meeting is Friday at 11."
+  }
+]

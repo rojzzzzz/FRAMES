@@ -1,0 +1,102 @@
+{
+  "scenario": "S3-large-html",
+  "what": "One-line change in a 270 KB HTML app",
+  "ok": true,
+  "detail": "1 line(s) changed",
+  "status": "completed",
+  "ms": 104981,
+  "turnStatus": "completed",
+  "model": "gpt-6.1-terra",
+  "reasoningEffort": "high",
+  "serviceTier": "default",
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "tokens": {
+    "input": 164818,
+    "cachedInput": 135040,
+    "output": 253,
+    "reasoning": 21,
+    "total": 165071
+  },
+  "promptChars": 24467,
+  "boardCalls": 3,
+  "boardCallErrors": 0,
+  "charsRead": 3437,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "frames.read_guide",
+    "frames.search_document",
+    "frames.edit_document"
+  ],
+  "itemTypes": [
+    "mcpToolCall"
+  ],
+  "itemDetails": [
+    {
+      "name": "frames.read_guide",
+      "input": "{\"name\":\"large-documents\"}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.search_document",
+      "input": "{\"id\":\"app\",\"query\":\"logo\",\"limit\":30}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.edit_document",
+      "input": "{\"id\":\"app\",\"basedOn\":3,\"taskId\":\"ask\",\"edits\":[{\"old\":\".logo { height: 40px; }\",\"new\":\".logo { height: 40px; margin-bottom: 24px; }\"}]}",
+      "status": "completed"
+    }
+  ],
+  "serverRequests": [],
+  "errors": [],
+  "guideOpened": [
+    "frames.read_guide {\"name\":\"large-documents\"}"
+  ],
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "Added more space under the logo.",
+  "boardCallLog": [
+    {
+      "tool": "read_guide",
+      "args": {
+        "name": "large-documents"
+      },
+      "ms": 25176,
+      "chars": 2840,
+      "error": false,
+      "took": 286
+    },
+    {
+      "tool": "search_document",
+      "args": {
+        "id": "app",
+        "query": "logo",
+        "limit": 30
+      },
+      "ms": 25673,
+      "chars": 597,
+      "error": false,
+      "took": 217
+    },
+    {
+      "tool": "edit_document",
+      "args": {
+        "id": "app",
+        "basedOn": 3,
+        "taskId": "ask",
+        "edits": [
+          {
+            "old": ".logo { height: 40px; }",
+            "new": ".logo { height: 40px; margin-bottom: 24px; }"
+          }
+        ]
+      },
+      "ms": 29596,
+      "chars": 180,
+      "error": false,
+      "took": 622
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "scenario": "S8-conflict",
+  "what": "A person edits the same note while the agent works",
+  "ok": true,
+  "detail": "La reunión se trasladó al viernes a las 11. Trae el borrador del presupuesto.",
+  "status": "completed",
+  "ms": 62231,
+  "turnStatus": "completed",
+  "model": "gpt-6.1-terra",
+  "reasoningEffort": "high",
+  "serviceTier": "default",
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "tokens": {
+    "input": 189792,
+    "cachedInput": 169856,
+    "output": 264,
+    "reasoning": 9,
+    "total": 190056
+  },
+  "promptChars": 3428,
+  "boardCalls": 3,
+  "boardCallErrors": 1,
+  "charsRead": 618,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "frames.update_objects",
+    "frames.read_objects",
+    "frames.update_objects"
+  ],
+  "itemTypes": [
+    "mcpToolCall"
+  ],
+  "itemDetails": [
+    {
+      "name": "frames.update_objects",
+      "input": "{\"basedOn\":3,\"taskId\":\"ask\",\"objects\":[{\"id\":\"memo\",\"text\":\"La reunión se trasladó al jueves a las 10. Trae el borrador del presupuesto y el plan de contratació",
+      "status": "failed"
+    },
+    {
+      "name": "frames.read_objects",
+      "input": "{\"ids\":[\"memo\"]}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.update_objects",
+      "input": "{\"basedOn\":5,\"taskId\":\"ask\",\"objects\":[{\"id\":\"memo\",\"text\":\"La reunión se trasladó al viernes a las 11. Trae el borrador del presupuesto.\"}]}",
+      "status": "completed"
+    }
+  ],
+  "serverRequests": [],
+  "errors": [],
+  "guideOpened": [],
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "Translated the updated note into Spanish. It now says the meeting is Friday at 11.",
+  "boardCallLog": [
+    {
+      "tool": "update_objects",
+      "args": {
+        "basedOn": 3,
+        "taskId": "ask",
+        "objects": [
+          {
+            "id": "memo",
+            "text": "La reunión se trasladó al jueves a las 10. Trae el borrador del presupuesto y el plan de contratación."
+          }
+        ]
+      },
+      "ms": 13331,
+      "chars": 417,
+      "error": true,
+      "errorText": "{\"error\":{\"code\":\"stale\",\"message\":\"The board has newer changes. Read it again before retrying.\",\"details\":{\"revision\":5,\"outcome\":\"conflicted\",\"conflicts\":[{\"id\":\"memo\",\"field\":\"text\",\"basedOn\":3,\"changedAt\":4,\"current\":\"Meeting moved to Friday at 11. Bring the budget draft.\",\"proposed\":\"La reunión",
+      "took": 193
+    },
+    {
+      "tool": "read_objects",
+      "args": {
+        "ids": [
+          "memo"
+        ]
+      },
+      "ms": 16080,
+      "chars": 618,
+      "error": false,
+      "took": 91
+    },
+    {
+      "tool": "update_objects",
+      "args": {
+        "basedOn": 5,
+        "taskId": "ask",
+        "objects": [
+          {
+            "id": "memo",
+            "text": "La reunión se trasladó al viernes a las 11. Trae el borrador del presupuesto."
+          }
+        ]
+      },
+      "ms": 19023,
+      "chars": 14,
+      "error": false,
+      "took": 62
+    }
+  ]
+}

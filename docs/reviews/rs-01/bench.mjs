@@ -1,7 +1,8 @@
 // RS-01 bench: a fixed set of real mentions, run through the real FRAMES host against a real agent.
 // Every exchange is logged by tap.mjs: the agent's own stdin/stdout, and the `frames mcp` traffic the agent drives.
 // Usage: node docs/reviews/rs-01/bench.mjs <out folder> [scenario ...]   (env BENCH_EFFORT, BENCH_MODEL, BENCH_FAST=1,
-// BENCH_LEAN=1 adds --strict-mcp-config --setting-sources project to every Claude Code run)
+// BENCH_LEAN=1 adds --strict-mcp-config --setting-sources project to every Claude Code run, BENCH_AGENT=codex runs Codex instead
+// of Claude Code: BENCH_EFFORT, BENCH_MODEL and BENCH_FAST apply to it too, and the mention says @Codex)
 import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,6 +15,7 @@ import { acquireHostLock } from '../../../dist/server/host-lock.js';
 import { agentSecret } from '../../../dist/server/agent-secret.js';
 import { guideLocations, installGuides } from '../../../dist/server/guides.js';
 import { CLAUDE_MODELS, claudeCodeAgent } from '../../../dist/server/claude-code.js';
+import { codexAgent } from '../../../dist/server/codex.js';
 import { openAgentSettings } from '../../../dist/server/agent-settings.js';
 
 const [outArg, ...only] = process.argv.slice(2);
@@ -21,6 +23,11 @@ const out = resolve(outArg);
 const tap = fileURLToPath(new URL('./tap.mjs', import.meta.url));
 const frames = fileURLToPath(new URL('../../../bin/frames.mjs', import.meta.url));
 const claude = join(homedir(), '.local', 'bin', 'claude.exe');
+const useCodex = process.env.BENCH_AGENT === 'codex';
+const agentKey = useCodex ? 'codex' : 'claude-code';
+const codex = process.env.BENCH_CODEX ?? 'codex.exe';
+const agentLog = useCodex ? 'codex.jsonl' : 'claude.jsonl';
+const mentionName = useCodex ? '@Codex' : '@Claude Code';
 
 const note = (id, text, x = 100, y = 100) => ({ id, type: 'note', content: { text }, geometry: { x, y, width: 240, height: 180, rotation: 0 }, style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } });
 const doc = (id, assetId, x = 400, y = 100) => ({ id, type: 'document', content: { text: '', assetId, images: {} }, geometry: { x, y, width: 640, height: 480, rotation: 0 }, style: { fill: '#ffffff', stroke: 'transparent', color: '#26382f' } });
@@ -139,6 +146,21 @@ const scenarios = {
       return { ok: added.length >= 2 && board.connections && Object.keys(board.connections).length + (Array.isArray(board.connections) ? board.connections.length : 0) >= 1 && steps.content.text.startsWith('Signup:'), detail: `${added.length} new objects: ${[...new Set(added.map(o => o.type))].join(', ')}` };
     },
   },
+  'S9-generate-image': {
+    what: 'Generate a new hero image and put it in an HTML page (Codex image generation, AG-25)',
+    async seed(store) {
+      const asset = await store.addAsset(Buffer.from('<!doctype html>\n<html>\n<body>\n<h1>Spring sale</h1>\n<p>Everything 20% off.</p>\n</body>\n</html>\n'), 'text/html', 'sale.html');
+      await store.change({ id: 'seed', commands: [{ type: 'asset', asset }, { type: 'create', object: doc('sale', asset.id) }] });
+      return { origin: 'sale' };
+    },
+    text: '@Claude Code add a hero image to this page',
+    async check({ board, documents }) {
+      const sale = board.objects.find(o => o.id === 'sale');
+      const html = documents.sale ?? '';
+      const images = Object.keys(sale?.content?.images ?? {});
+      return { ok: images.length > 0 && images.some(name => html.includes(`src="${name}"`)), detail: `images ${JSON.stringify(images)}` };
+    },
+  },
   'S8-conflict': {
     what: 'A person edits the same note while the agent works',
     async seed(store) { await store.change({ id: 'seed', commands: [{ type: 'create', object: note('memo', 'Meeting moved to Thursday at 10. Bring the budget draft and the hiring plan.') }] }); return { origin: 'memo' }; },
@@ -205,11 +227,32 @@ async function claudeRun(folder) {
   return { argv, result, prompt, tools, errors, effort, transcriptEntries: transcript.length };
 }
 
+/** Codex's own record of the run, from the App Server notifications the tap logged: settings, tokens, and every item. */
+async function codexRun(folder) {
+  const lines = await jsonLines(join(folder, 'codex.jsonl'));
+  const argv = lines.find(line => line.dir === 'argv')?.data ?? [];
+  const messages = lines.filter(line => line.dir === 'out').map(line => parse(line.data)).filter(Boolean);
+  const prompt = lines.filter(line => line.dir === 'in').map(line => parse(line.data)).find(m => m?.method === 'turn/start')?.params?.input?.[0]?.text ?? '';
+  const started = messages.find(m => m.result?.thread && m.result?.model)?.result ?? {};
+  let usage, turn, errors = [];
+  const items = [];
+  for (const message of messages) {
+    if (message.method === 'thread/tokenUsage/updated') usage = message.params.tokenUsage;
+    if (message.method === 'turn/completed') turn = message.params.turn;
+    if (message.method === 'error') errors.push(JSON.stringify(message.params).slice(0, 300));
+    if (message.method === 'item/completed' && message.params.item.type !== 'agentMessage' && message.params.item.type !== 'userMessage' && message.params.item.type !== 'reasoning') items.push(message.params.item);
+  }
+  const requests = lines.filter(line => line.dir === 'out').map(line => parse(line.data)).filter(m => m?.method && m.id !== undefined).map(m => m.method);
+  const describe = item => item.type === 'mcpToolCall' ? `${item.server}.${item.tool}` : item.type === 'commandExecution' ? 'shell' : item.type;
+  const detail = item => item.type === 'mcpToolCall' ? JSON.stringify(item.arguments).slice(0, 160) : item.type === 'commandExecution' ? String(item.command).slice(0, 200) : JSON.stringify(item).slice(0, 200);
+  return { argv, prompt, started, usage, turn, errors, requests, items: items.map(item => ({ name: describe(item), input: detail(item), status: item.status })), itemTypes: [...new Set(items.map(item => item.type))] };
+}
+
 async function runScenario(name, scenario) {
   const folder = join(out, name);
   const project = join(folder, 'project');
   await mkdir(project, { recursive: true });
-  const settings = { version: 1, agents: { 'claude-code': { enabled: true, ...(process.env.BENCH_MODEL ? { model: process.env.BENCH_MODEL } : {}), ...(process.env.BENCH_EFFORT ? { effort: process.env.BENCH_EFFORT } : {}), ...(process.env.BENCH_FAST ? { speed: 'fast' } : {}) } } };
+  const settings = { version: 1, agents: { [agentKey]: { enabled: true, ...(process.env.BENCH_MODEL ? { model: process.env.BENCH_MODEL } : {}), ...(process.env.BENCH_EFFORT ? { effort: process.env.BENCH_EFFORT } : {}), ...(process.env.BENCH_FAST ? { speed: 'fast' } : {}) } } };
   await mkdir(join(project, '.frames'), { recursive: true });
   await writeFile(join(project, '.frames', 'agents.json'), JSON.stringify(settings));
   await writeFile(join(project, 'AGENTS.md'), 'Project rules for people working in this repository.\n');
@@ -221,9 +264,12 @@ async function runScenario(name, scenario) {
   let mcpRuns = 0;
   // `frames mcp` behind the tap: the agent starts this command, so each start gets its own log.
   const boardTools = { command: process.execPath, args: [tap, join(folder, `mcp-${++mcpRuns}.jsonl`), process.execPath, frames, 'mcp', '--project', store.project] };
-  const adapter = await openAgentSettings(store.project, {
+  const guides = guideLocations(store.project);
+  const adapter = await openAgentSettings(store.project, useCodex ? {
+    codex: { product: 'Codex', name: 'Codex', models: () => [], adapter: s => codexAgent(store.project, process.execPath, [tap, join(folder, 'codex.jsonl'), codex], boardTools, s, guides) },
+  } : {
     'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS,
-      adapter: s => claudeCodeAgent(store.project, process.execPath, [tap, join(folder, 'claude.jsonl'), claude, ...(process.env.BENCH_LEAN ? ['--strict-mcp-config', '--setting-sources', 'project'] : [])], boardTools, s, guideLocations(store.project)) },
+      adapter: s => claudeCodeAgent(store.project, process.execPath, [tap, join(folder, 'claude.jsonl'), claude, ...(process.env.BENCH_LEAN ? ['--strict-mcp-config', '--setting-sources', 'project'] : [])], boardTools, s, guides) },
   });
   const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, {});
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -233,13 +279,13 @@ async function runScenario(name, scenario) {
   const beforeBoard = store.read();
   const agentId = Object.values(beforeBoard.participants).find(p => p.kind === 'agent').id;
   const originText = origin ? beforeBoard.objects.find(o => o.id === origin).content.text : undefined;
-  const message = { id: 'ask', text: scenario.text, mentions: [agentId], selection: [] };
+  const message = { id: 'ask', text: scenario.text.replace('@Claude Code', mentionName), mentions: [agentId], selection: [] };
   const started = Date.now();
   const posted = await fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: origin, message } }] }) });
   if (posted.status !== 200) throw new Error(`${name}: mention not saved (${posted.status}) ${await posted.text()}`);
   let interfered = false, progress = [];
   for (;;) {
-    if (scenario.interfere && !interfered && existsSync(join(folder, 'claude.jsonl')) && (await readFile(join(folder, 'claude.jsonl'), 'utf8')).includes('"dir":"in"')) {
+    if (scenario.interfere && !interfered && existsSync(join(folder, agentLog)) && (await readFile(join(folder, agentLog), 'utf8')).includes('"dir":"in"')) {
       interfered = true; await scenario.interfere({ url, store });
     }
     progress = await (await fetch(url + `api/agent-task-progress?board=${store.boardId}&` + (origin ? `object=${origin}` : 'scope=board'))).json();
@@ -257,9 +303,24 @@ async function runScenario(name, scenario) {
   const verdict = await scenario.check({ board, documents, reply, before: originText });
   const closed = once(server, 'close'); server.close(); await store.idle(); server.closeAllConnections(); await closed; await server.idleAgentTasks(); await owned.release();
   const projectFiles = (await readdir(project)).filter(name => name !== '.frames');
-  const run = await claudeRun(folder);
   const calls = await mcpCalls(folder);
   const reads = ['board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'read_guide'];
+  const common = { scenario: name, what: scenario.what, ok: verdict.ok, detail: verdict.detail, status: progress.map(task => task.status).join(','), ms };
+  if (useCodex) {
+    const run = await codexRun(folder);
+    const total = run.usage?.total ?? {};
+    const summary = {
+      ...common, turnStatus: run.turn?.status, model: run.started.model, reasoningEffort: run.started.reasoningEffort, serviceTier: run.started.serviceTier, approvalPolicy: run.started.approvalPolicy, sandbox: run.started.sandbox?.type ?? run.started.sandbox,
+      tokens: { input: total.inputTokens, cachedInput: total.cachedInputTokens, output: total.outputTokens, reasoning: total.reasoningOutputTokens, total: total.totalTokens },
+      promptChars: run.prompt.length, boardCalls: calls.length, boardCallErrors: calls.filter(call => call.error).length, charsRead: calls.filter(call => reads.includes(call.tool)).reduce((sum, call) => sum + call.chars, 0), toolDescriptionChars: calls.toolDescriptionChars,
+      sequence: run.items.map(item => item.name), itemTypes: run.itemTypes, itemDetails: run.items, serverRequests: run.requests, errors: run.errors,
+      guideOpened: run.items.filter(item => item.name === 'frames.read_guide' || /SKILL\.md|guides/.test(item.input)).map(item => `${item.name} ${item.input}`),
+      projectFilesAfter: (await readdir(project)).filter(name => name !== '.frames'), reply: reply.slice(0, 400),
+    };
+    await writeFile(join(folder, 'summary.json'), JSON.stringify({ ...summary, boardCallLog: calls }, null, 2) + '\n');
+    return summary;
+  }
+  const run = await claudeRun(folder);
   const native = run.tools.filter(tool => !tool.name.startsWith('mcp__frames__') && tool.name !== 'ToolSearch' && tool.name !== 'Skill');
   const summary = {
     scenario: name, what: scenario.what, ok: verdict.ok, detail: verdict.detail, status: progress.map(task => task.status).join(','), ms,

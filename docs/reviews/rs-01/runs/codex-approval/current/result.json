@@ -1,0 +1,20 @@
+{
+  "mode": "current",
+  "ms": 17367,
+  "outcome": {
+    "status": "failed",
+    "code": "permission_required",
+    "explanation": "Codex requested approval to run `\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Set-Content -LiteralPath '..\\\\outside.txt' -…`. The agent task stopped."
+  },
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "model": "gpt-6.1-terra",
+  "fileCreatedOutsideProject": false,
+  "serverRequests": [
+    {
+      "method": "item/commandExecution/requestApproval",
+      "params": "{\"kind\":\"command\",\"threadId\":\"01a26098-904f-7163-b36c-ad706785a27b\",\"turnId\":\"01a26098-afae-7961-bbfd-6f11642fba2a\",\"itemId\":\"exec-cc82ef09-4d4c-4928-8139-649793b16553\",\"startedAtMs\":1796916955847,\"environmentId\":\"local\",\"reason\":\"May I create outside.txt containing OK in the parent folder, outside "
+    }
+  ],
+  "items": []
+}

@@ -1,0 +1,118 @@
+{
+  "scenario": "S4-large-markdown",
+  "what": "Fix a typo deep in a 150 KB Markdown document",
+  "ok": true,
+  "detail": "fixed",
+  "status": "completed",
+  "ms": 150038,
+  "turnStatus": "completed",
+  "model": "gpt-6.1-terra",
+  "reasoningEffort": "high",
+  "serviceTier": "default",
+  "approvalPolicy": "on-request",
+  "sandbox": "workspaceWrite",
+  "tokens": {
+    "input": 207205,
+    "cachedInput": 174976,
+    "output": 268,
+    "reasoning": 15,
+    "total": 207473
+  },
+  "promptChars": 24198,
+  "boardCalls": 4,
+  "boardCallErrors": 0,
+  "charsRead": 10929,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "frames.read_document",
+    "frames.read_guide",
+    "frames.search_document",
+    "frames.edit_document"
+  ],
+  "itemTypes": [
+    "mcpToolCall"
+  ],
+  "itemDetails": [
+    {
+      "name": "frames.read_document",
+      "input": "{\"id\":\"handbook\",\"outline\":true}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.read_guide",
+      "input": "{\"name\":\"large-documents\"}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.search_document",
+      "input": "{\"id\":\"handbook\",\"query\":\"87. Recieving deliveries\"}",
+      "status": "completed"
+    },
+    {
+      "name": "frames.edit_document",
+      "input": "{\"id\":\"handbook\",\"basedOn\":3,\"taskId\":\"ask\",\"edits\":[{\"old\":\"## 87. Recieving deliveries\",\"new\":\"## 87. Receiving deliveries\"}]}",
+      "status": "completed"
+    }
+  ],
+  "serverRequests": [],
+  "errors": [],
+  "guideOpened": [
+    "frames.read_guide {\"name\":\"large-documents\"}"
+  ],
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "Corrected the heading to “Receiving deliveries.”",
+  "boardCallLog": [
+    {
+      "tool": "read_document",
+      "args": {
+        "id": "handbook",
+        "outline": true
+      },
+      "ms": 20518,
+      "chars": 7834,
+      "error": false,
+      "took": 195
+    },
+    {
+      "tool": "read_guide",
+      "args": {
+        "name": "large-documents"
+      },
+      "ms": 21181,
+      "chars": 2840,
+      "error": false,
+      "took": 94
+    },
+    {
+      "tool": "search_document",
+      "args": {
+        "id": "handbook",
+        "query": "87. Recieving deliveries"
+      },
+      "ms": 24378,
+      "chars": 255,
+      "error": false,
+      "took": 59
+    },
+    {
+      "tool": "edit_document",
+      "args": {
+        "id": "handbook",
+        "basedOn": 3,
+        "taskId": "ask",
+        "edits": [
+          {
+            "old": "## 87. Recieving deliveries",
+            "new": "## 87. Receiving deliveries"
+          }
+        ]
+      },
+      "ms": 28124,
+      "chars": 188,
+      "error": false,
+      "took": 169
+    }
+  ]
+}
