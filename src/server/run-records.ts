@@ -11,7 +11,10 @@ const MAX_DETAIL = 160;
 
 /** What the host asked an agent to run with. An absent entry is the agent's own choice. */
 export type AskedSettings = { model?: string; effort?: string; fast?: boolean };
-/** What the agent reported it ran with: its model and effort (Claude Code reports no effort), its speed (Claude `fast_mode_state` and why it is off, Codex service tier), and for Codex its approval policy and sandbox. */
+/**
+ * What the agent reported it ran with: its model and effort (Claude Code reports no effort), its speed (Claude `fast_mode_state`
+ * and why it is off, Codex service tier) and, for Codex, its approval policy and sandbox.
+ */
 export type AppliedSettings = { model?: string; effort?: string; speed?: string; speedReason?: string; approvalPolicy?: string; sandbox?: string };
 /** What an agent reports it spent. Cost only where the agent reports one. */
 export type Usage = {
