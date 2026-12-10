@@ -572,7 +572,7 @@ After `npm ci`, run `npm run build`, then
 
 ### Run records
 
-Each agent task leaves one file in `.frames/runs`, named `<time queued>-<agent>-<task ID>.json` and written when the task ends, also when it fails. It is host state and git-ignored. The host keeps the newest 200. It holds sizes, names and numbers, never a document, a prompt, an environment, the agent secret or a token. Samples: [Claude Code](reviews/ag-31/claude-S6-image.json), [Codex stopped by its usage limit](reviews/ag-31/codex-S1-usage-limit.json).
+Each agent task leaves one file in `.frames/runs`, named `<time queued>-<agent>-<task ID>.json` and written when the task ends, also when it fails. It is host state and git-ignored. The host keeps the newest 200. It holds sizes, names and numbers, never a document, a prompt, an environment, the agent secret or a token. Credentials in commands and headers are hidden, the project folder shows as `<project>` and the home folder as `~`. Each list stops at 500 entries (`omitted` counts the rest); a temporary file left by a dead write is removed after 5 minutes. Samples: [Claude Code](reviews/ag-31/claude-S6-image.json), [Codex stopped by its usage limit](reviews/ag-31/codex-S1-usage-limit.json).
 
 | Field | Content and source |
 | --- | --- |
@@ -585,7 +585,7 @@ Each agent task leaves one file in `.frames/runs`, named `<time queued>-<agent>-
 | `boardCalls` | Each board tool call, measured at `/api/agent/call`: `tool`, `argChars`, `resultChars`, `status`, `errorCode`, `latencyMs` |
 | `nativeTools`, `toolSearches`, `guides` | The agent's own tools with the file, command or pattern (160 characters), ToolSearch lookups, guides opened by `read_guide`, the `Skill` tool or reading a guide's `SKILL.md` |
 | `approvals` | `denied` (Claude Code went on) or `stopped` (Codex stopped the task), with the tool and what it tried |
-| `outcome` | `status`, FRAMES `code`, `explanationChars` (the size of the reply FRAMES posted; the text can quote the board, so it is not kept) and `agentError`: the agent's own `category`, `status` and `message` |
+| `outcome` | `status`, FRAMES `code`, `explanationChars` (the size of the reply FRAMES posted; the text can quote the board, so it is not kept) and `agentError`: the agent's own `category`, `status` and `messageChars`; its `message` only when it is a known one such as a usage limit, since other text can echo the board |
 
 ### Claude Code on Windows
 

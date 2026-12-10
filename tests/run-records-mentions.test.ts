@@ -62,7 +62,7 @@ async function mention(folder: string, name: string, adapter: (tools: { hostFile
   return { secret, file: files[0], record, text: await readFile(join(runs, files[0]), 'utf8') };
 }
 
-const claudeFake = (hostFile: string, calls: string, scenario: object) => `
+const claudeFake = (hostFile: string, calls: string, scenario: { bulkMegabytes?: number; [key: string]: unknown }) => `
   ${callBoard(hostFile, 'Claude Code', calls)}
   const scenario = ${JSON.stringify(scenario)};
   for await (const chunk of process.stdin) void chunk;
@@ -75,6 +75,7 @@ const claudeFake = (hostFile: string, calls: string, scenario: object) => `
   emit({ type: 'assistant', session_id: session, message: { content: [{ type: 'tool_use', id: 't2', name: 'Skill', input: { skill: 'frames-guides:large-documents' } }] } });
   emit({ type: 'assistant', session_id: session, message: { content: [{ type: 'tool_use', id: 't3', name: 'Write', input: { file_path: 'notes.md', content: 'SECRET DOCUMENT TEXT' } }] } });
   emit({ type: 'user', session_id: session, message: { content: [{ type: 'tool_result', tool_use_id: 't3', is_error: false, content: 'ok' }] } });
+  for (let megabyte = 0; megabyte < (scenario.bulkMegabytes ?? 0); megabyte++) emit({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text: 'x'.repeat(1024 * 1024) }] } });
   await board('board_outline', {});
   await board('read_objects', { ids: [] });
   await board('read_guide', { name: 'images' });
@@ -84,7 +85,7 @@ const claudeFake = (hostFile: string, calls: string, scenario: object) => `
     modelUsage: { 'claude-opus-5-5': { inputTokens: 12 } }, permission_denials: scenario.denials ?? [] });
 `;
 
-async function claudeMention(folder: string, scenario: object) {
+async function claudeMention(folder: string, scenario: { bulkMegabytes?: number; [key: string]: unknown }) {
   return mention(folder, 'Claude Code', ({ hostFile }) => {
     const mock = join(folder, 'claude.mjs'), calls = join(folder, 'calls.jsonl');
     writeFileSync(mock, claudeFake(hostFile, calls, scenario));
@@ -132,10 +133,19 @@ test('a Claude Code turn that fails records what Claude Code said', async () => 
   const { record } = await claudeMention(folder, { error: true, subtype: 'error_during_execution', apiStatus: 429, result: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' });
   expect(record.outcome).toEqual({
     status: 'failed', code: 'runtime_error', explanationChars: 75,
-    agentError: { category: 'error_during_execution', status: 429, message: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' },
+    agentError: { category: 'error_during_execution', status: 429, messageChars: 67, message: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' },
   });
   expect(record.usage.costUsd).toBe(0.1234);
 });
+
+test('a Claude Code run that prints more than the old buffer still leaves its record', async () => {
+  const folder = await project('Claude bulk record '); folders.push(folder);
+  // 72 MB of events before the result: more than the 64 MB execFile could hold.
+  const { record } = await claudeMention(folder, { bulkMegabytes: 72 });
+  expect(record.outcome).toEqual({ status: 'completed', explanationChars: 10 });
+  expect(record.usage.costUsd).toBe(0.1234);
+  expect(record.boardCalls.map((call: { tool: string }) => call.tool)).toEqual(['board_outline', 'read_objects', 'read_guide']);
+}, 60_000);
 
 test('a Claude Code denial is kept with what it tried', async () => {
   const folder = await project('Claude denied record '); folders.push(folder);
@@ -162,7 +172,7 @@ const codexFake = (hostFile: string, calls: string, scenario: object) => `
       await board('read_guide', { name: 'large-documents' });
       notify('item/completed', { item: { type: 'mcpToolCall', server: 'frames', tool: 'board_outline', status: 'completed', arguments: {} } });
       notify('item/completed', { item: { type: 'commandExecution', command: 'cat .frames/guides/skills/images/SKILL.md', status: 'completed' } });
-      notify('item/completed', { item: { type: 'fileChange', status: 'completed', changes: [{ path: 'notes.md', kind: 'add', diff: 'SECRET DOCUMENT TEXT' }] } });
+      notify('item/completed', { item: { type: 'fileChange', status: 'completed', changes: [{ path: 'C:\\\\Users\\\\Jane\\\\proj\\\\notes.md', kind: 'add', diff: 'SECRET DOCUMENT TEXT' }] } });
       notify('thread/tokenUsage/updated', { tokenUsage: { total: { totalTokens: 38315, inputTokens: 38252, cachedInputTokens: 13696, cacheWriteInputTokens: 5, outputTokens: 63, reasoningOutputTokens: 12 }, modelContextWindow: 475000 } });
       send({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: 1796933223 }, secondary: { usedPercent: 4, windowDurationMins: 10080, resetsAt: 1797520023 } } } });
       if (scenario.approval) { send({ id: 90, method: 'item/commandExecution/requestApproval', params: { command: 'git push origin main' } }); continue; }
@@ -206,7 +216,7 @@ test('a Codex mention leaves a complete record', async () => {
       { tool: 'read_guide', argChars: 26, status: 200 },
     ],
     // The board tool is the host's to record; Codex's own shell and file changes are what only Codex can tell.
-    nativeTools: [{ name: 'shell', detail: 'cat .frames/guides/skills/images/SKILL.md' }, { name: 'fileChange', detail: 'notes.md' }],
+    nativeTools: [{ name: 'shell', detail: 'cat .frames/guides/skills/images/SKILL.md' }, { name: 'fileChange', detail: '~\\proj\\notes.md' }],
     toolSearches: 0,
     guides: ['large-documents', 'images'],
     approvals: [],
@@ -222,7 +232,7 @@ test('a Codex usage limit is recorded with the reset time Codex gave', async () 
   const { record } = await codexMention(folder, { limit: true });
   expect(record.outcome).toEqual({
     status: 'failed', code: 'runtime_error', explanationChars: 69,
-    agentError: { category: 'usageLimitExceeded', message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
+    agentError: { category: 'usageLimitExceeded', messageChars: 65, message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
   });
   expect(record.rateLimits[0]).toMatchObject({ window: 'primary', usedPercent: 25 });
 });

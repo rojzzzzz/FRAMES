@@ -1,6 +1,6 @@
-import { mkdir, readdir, unlink } from 'node:fs/promises';
+import { mkdir, readdir, stat, unlink } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentOutcome } from './agent-sessions.ts';
 import { HostLog } from './host-log.ts';
 import { writeFileAtomic } from './replace-file.ts';
 
@@ -8,6 +8,14 @@ import { writeFileAtomic } from './replace-file.ts';
 export const KEEP_RUNS = 200;
 const MAX_TEXT = 500;
 const MAX_DETAIL = 160;
+/** Each list in a record stops here; the rest is only counted. */
+const MAX_ITEMS = 500;
+/** A temporary file this old belongs to a write that died. */
+const STALE_TMP_MS = 5 * 60_000;
+/** Messages an agent sends that are known to hold no board text. Any other message is kept as a size only. */
+const KNOWN_MESSAGES = [/^You(?:’|')ve hit your usage limit\b/, /^You have hit your usage limit\b/, /^API Error: 429\b/];
+/** What a run ended with, as `AgentSessions` knows it. */
+export type RunOutcome = { status: 'completed' | 'interrupted' | 'failed'; code?: string; explanation: string };
 
 /** What the host asked an agent to run with. An absent entry is the agent's own choice. */
 export type AskedSettings = { model?: string; effort?: string; fast?: boolean };
@@ -58,89 +66,122 @@ const iso = (ms: number | undefined) => {
   return Number.isFinite(time.getTime()) ? time.toISOString() : undefined;
 };
 
+const escapeRoot = (root: string) => root.split(/[\\/]+/).filter(Boolean).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
+
+/** What a `Run` needs from its records: the clock, a way to hide what must not reach disk, and a place to write. */
+type Sink = { now: () => number; scrub: (text: string, max?: number) => string; write: (name: string, record: object) => Promise<void>; log: HostLog };
+
 /**
  * One JSON file per agent task in `.frames/runs`, newest 200 kept. Host state: git-ignored, never holds a secret
- * (`secrets` and token-like text are hidden) or a document (only sizes).
+ * (`secrets`, credentials in commands and headers, and the host's own folders are hidden), a document (only sizes)
+ * or free text from an agent (only known messages).
  */
 export class RunRecords {
-  constructor(
-    private readonly project: string,
-    readonly options: { keep?: number; secrets?: readonly string[]; now?: () => number; log?: HostLog } = {},
-  ) {}
+  private readonly options: { keep?: number; secrets?: readonly string[]; now?: () => number; log?: HostLog };
+  private readonly roots: RegExp[];
 
-  get folder() { return join(this.project, '.frames', 'runs'); }
+  constructor(private readonly project: string, options: { keep?: number; secrets?: readonly string[]; now?: () => number; log?: HostLog } = {}) {
+    this.options = options;
+    const root = (path: string, flags = 'gi') => new RegExp(escapeRoot(path), flags);
+    // The project first: it usually lies inside the home folder.
+    this.roots = [root(project), root(homedir())];
+  }
+
+  private get folder() { return join(this.project, '.frames', 'runs'); }
 
   /** Starts the record of one task. It is written when the task finishes, whatever the outcome. */
-  begin(task: { agent: string; taskId: string }): Run { return new Run(this, task); }
+  begin(task: { agent: string; taskId: string }): Run {
+    return new Run({
+      now: this.options.now ?? Date.now, scrub: (text, max) => this.scrub(text, max), write: (name, record) => this.write(name, record),
+      log: this.options.log ?? new HostLog(),
+    }, task);
+  }
 
   /** Hides what must never reach disk from a text the agent or a command produced, and shortens it. */
-  scrub(text: string, max = MAX_TEXT): string {
+  private scrub(text: string, max = MAX_TEXT): string {
     let clean = text;
     for (const secret of this.options.secrets ?? []) if (secret) clean = clean.split(secret).join('[hidden]');
+    clean = clean.replace(this.roots[0], '<project>').replace(this.roots[1], '~')
+      .replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/"'\r\n]+/gi, '~').replace(/\/(?:home|Users)\/[^/"'\s]+/g, '~');
     return clean
+      .replace(/(\\?"[\w.-]*(?:key|token|secret|passw(?:or)?d|credential)[\w.-]*\\?"\s*:\s*\\?")[^"\\]*/gi, '$1[hidden]')
       .replace(/Bearer\s+[^\s"'`]+/gi, 'Bearer [hidden]')
-      .replace(/\b(key|token|secret|password)(\s*=\s*)[^\s"'`&]+/gi, '$1$2[hidden]')
-      .replace(/\b(authorization|x-api-key|api-key)(\s*:\s*)(?!Bearer\b)[^\s"'`]+/gi, '$1$2[hidden]')
-      .replace(/(--(?:password|passwd|token|secret|api-key)\s+)[^\s"'`]+/gi, '$1[hidden]')
+      .replace(/\b(Basic|Digest|Token)\s+(?!\[hidden\])[^\s"'`]+/g, '$1 [hidden]')
+      .replace(/([\w.-]*(?:key|token|secret|passw(?:or)?d|credential)[\w.-]*)(\s*=\s*)[^\s"'`&]+/gi, '$1$2[hidden]')
+      .replace(/\b(authorization|x-api-key|api-key)(\s*:\s*)(?!Bearer\b|Basic\b|Digest\b|Token\b)[^\s"'`]+/gi, '$1$2[hidden]')
+      .replace(/(--(?:password|passwd|token|secret|api-key|user|proxy-user)\s+|\s-u\s+)[^\s"'`]+/gi, '$1[hidden]')
+      .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@"']+:[^\s/@"']+@/gi, '$1[hidden]@')
       .replace(/\b(?:sk|ghp|gho|ghs|ghu|xox[a-z])[-_][A-Za-z0-9_-]{8,}/g, '[hidden]')
       .replace(/\s+/g, ' ').trim().slice(0, max);
   }
 
-  async write(name: string, record: object) {
+  private async write(name: string, record: object) {
     await mkdir(this.folder, { recursive: true });
     await writeFileAtomic(join(this.folder, name), JSON.stringify(record, null, 2) + '\n');
+    // Pruning is housekeeping: one file it cannot remove is logged and never stops the rest.
+    const log = this.options.log ?? new HostLog();
+    const tidy = (file: string) => unlink(join(this.folder, file)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') log.error('pruning the run records', error, { opaque: true }); });
+    const files = await readdir(this.folder);
     // The newest records are the ones that sort last: their names start with the time the task was queued.
-    const records = (await readdir(this.folder)).filter(file => file.endsWith('.json')).sort();
-    for (const old of records.slice(0, Math.max(0, records.length - (this.options.keep ?? KEEP_RUNS)))) {
-      await unlink(join(this.folder, old)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
+    const records = files.filter(file => file.endsWith('.json')).sort();
+    for (const old of records.slice(0, Math.max(0, records.length - (this.options.keep ?? KEEP_RUNS)))) await tidy(old);
+    for (const file of files.filter(item => item.endsWith('.tmp'))) {
+      const info = await stat(join(this.folder, file)).catch(() => undefined);
+      if (info && Date.now() - info.mtimeMs > STALE_TMP_MS) await tidy(file);
     }
   }
 }
 
 /** The record of one agent task, from queued to finished. */
 export class Run implements RunLog {
-  private readonly now: () => number;
   private readonly times: { queued: number; started?: number; process?: number; firstOutput?: number; ended?: number };
+  private readonly omitted = { boardCalls: 0, nativeTools: 0, approvals: 0 };
   private readonly data: {
     product?: string; request?: object; asked?: AskedSettings; applied: AppliedSettings; usage: Usage; rateLimits?: RateWindow[];
     boardCalls: BoardCall[]; nativeTools: { name: string; detail?: string }[]; toolSearches: number; guides: string[];
     approvals: { decision: 'stopped' | 'denied'; tool: string; attempt?: string }[]; agentError?: AgentError;
   } = { applied: {}, usage: {}, boardCalls: [], nativeTools: [], toolSearches: 0, guides: [], approvals: [] };
 
-  constructor(private readonly records: RunRecords, private readonly task: { agent: string; taskId: string }) {
-    this.now = records.options.now ?? Date.now;
-    this.times = { queued: this.now() };
+  /** @internal Made by `RunRecords.begin`. */
+  constructor(private readonly sink: Sink, private readonly task: { agent: string; taskId: string }) {
+    this.times = { queued: sink.now() };
   }
 
   get taskId() { return this.task.taskId; }
   /** The agent begins work on the task. */
-  start() { this.times.started = this.now(); }
+  start() { this.times.started = this.sink.now(); }
   request(info: { product: string; origin?: string; instructionChars: number; contextChars: number }) {
     this.data.product = info.product;
     this.data.request = { ...(info.origin ? { origin: info.origin } : {}), instructionChars: info.instructionChars, contextChars: info.contextChars };
   }
   asked(settings: AskedSettings) { this.data.asked = settings; }
   applied(settings: AppliedSettings) { Object.assign(this.data.applied, settings); }
-  mark(moment: 'process' | 'firstOutput') { this.times[moment] ??= this.now(); }
+  mark(moment: 'process' | 'firstOutput') { this.times[moment] ??= this.sink.now(); }
   usage(usage: Usage) { Object.assign(this.data.usage, usage); }
-  rateLimits(windows: RateWindow[]) { this.data.rateLimits = windows; }
+  rateLimits(windows: RateWindow[]) { this.data.rateLimits = windows.slice(0, 10); }
   agentError(error: AgentError) { this.data.agentError = error; }
-  boardCall(call: BoardCall) { this.data.boardCalls.push(call); }
+  boardCall(call: BoardCall) { this.add('boardCalls', call); }
+
+  /** Adds to a list that stops at 500 entries and counts what did not fit. */
+  private add<K extends 'boardCalls' | 'nativeTools' | 'approvals'>(list: K, item: (typeof this.data)[K][number]) {
+    if (this.data[list].length >= MAX_ITEMS) this.omitted[list]++;
+    else (this.data[list] as unknown[]).push(item);
+  }
 
   step(kind: 'native' | 'toolSearch' | 'guide' | 'stopped' | 'denied', name: string, detail?: string) {
-    const text = detail ? this.records.scrub(detail, MAX_DETAIL) : undefined;
+    const text = detail ? this.sink.scrub(detail, MAX_DETAIL) : undefined;
     if (kind === 'toolSearch') this.data.toolSearches++;
-    else if (kind === 'guide') { if (!this.data.guides.includes(name)) this.data.guides.push(name); }
-    else if (kind === 'native') this.data.nativeTools.push({ name, ...(text ? { detail: text } : {}) });
-    else this.data.approvals.push({ decision: kind, tool: name, ...(text ? { attempt: text } : {}) });
+    else if (kind === 'guide') { if (!this.data.guides.includes(name) && this.data.guides.length < MAX_ITEMS) this.data.guides.push(name); }
+    else if (kind === 'native') this.add('nativeTools', { name, ...(text ? { detail: text } : {}) });
+    else this.add('approvals', { decision: kind, tool: name, ...(text ? { attempt: text } : {}) });
   }
 
   /** Writes the record. Whatever goes wrong is logged: a record is never a reason to fail the task or hold up the agent's next one. */
-  async finish(outcome: AgentOutcome): Promise<void> {
+  async finish(outcome: RunOutcome): Promise<void> {
     try {
-      const ended = this.now();
+      const ended = this.sink.now();
       this.times.ended = ended;
-      const { records, task, data, times } = this;
+      const { sink, task, data, times, omitted } = this;
       const { agentError } = data;
       const record = {
         version: 1,
@@ -161,6 +202,7 @@ export class Run implements RunLog {
         toolSearches: data.toolSearches,
         guides: data.guides,
         approvals: data.approvals,
+        ...(omitted.boardCalls || omitted.nativeTools || omitted.approvals ? { omitted: Object.fromEntries(Object.entries(omitted).filter(([, count]) => count)) } : {}),
         outcome: {
           status: outcome.status,
           ...(outcome.status === 'failed' ? { code: outcome.code } : {}),
@@ -169,12 +211,14 @@ export class Run implements RunLog {
           ...(agentError ? { agentError: {
             ...(agentError.category ? { category: agentError.category } : {}),
             ...(agentError.status === undefined ? {} : { status: agentError.status }),
-            ...(agentError.message ? { message: records.scrub(agentError.message) } : {}),
+            // An agent's words can echo a document: only a message known to hold none is kept, next to its size.
+            ...(agentError.message ? { messageChars: agentError.message.length } : {}),
+            ...(agentError.message && KNOWN_MESSAGES.some(known => known.test(agentError.message!)) ? { message: sink.scrub(agentError.message) } : {}),
           } } : {}),
         },
       };
       const name = `${new Date(times.queued).toISOString().replace(/[:.]/g, '-')}-${slug(task.agent, 40)}-${task.taskId.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64)}.json`;
-      await records.write(name, record);
-    } catch (error) { (this.records.options.log ?? new HostLog()).error(`recording the ${this.task.agent} run`, error, { opaque: true }); }
+      await sink.write(name, record);
+    } catch (error) { this.sink.log.error(`recording the ${this.task.agent} run`, error, { opaque: true }); }
   }
 }

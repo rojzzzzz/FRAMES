@@ -86,6 +86,8 @@ export class AgentSessions {
   private readonly sessions = new Map<string, { session?: Promise<AgentSession>; tail: Promise<void> }>();
   /** The run each agent is working on now: its board tool calls arrive over HTTP, tagged with the agent's name only. */
   private readonly working = new Map<string, Run>();
+  /** Run records being written, one after another. Never rejects; a task does not wait for it. */
+  private writes: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: ProjectStore, private readonly adapter: AgentAdapter, private readonly log = new HostLog(),
@@ -154,6 +156,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
 
   async idle(): Promise<void> {
     await Promise.all([...this.sessions.values()].map(queue => queue.tail));
+    await this.writes;
   }
 
   progress(objectId: string | null): AgentTaskProgress[] {
@@ -256,6 +259,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     if (this.working.get(progress.agentId) === task.record) this.working.delete(progress.agentId);
     progress.status = outcome.status;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
-    await task.record.finish(outcome);
+    // The agent's next task starts without waiting for this record to reach the disk.
+    this.writes = this.writes.then(() => task.record.finish(outcome));
   }
 }

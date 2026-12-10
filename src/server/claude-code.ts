@@ -1,5 +1,5 @@
 import { HostLog } from './host-log.ts';
-import { execFile, type ExecException } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
@@ -73,14 +73,11 @@ export function claudeCodeAgent(
           if (!exec || exec.error?.code === 'ENOENT') {
             return failure('runtime_unavailable', 'Install Claude Code and make claude available on the host PATH.');
           }
-          if (exec.error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-            run.agentError({ category: 'output_too_large', message: 'Claude Code printed more than FRAMES reads.' });
-            return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
-          }
           if (exec.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
-          // The answer is the last line of the event stream: the `result` event.
-          const result = lastResult(exec.output, error => log.error('reading the answer of Claude Code', error));
-          if (!record(result) || result.type !== 'result' || result.session_id !== id) {
+          // The answer is the `result` event at the end of the event stream.
+          const { result } = exec;
+          if (!result || result.session_id !== id) {
+            if (exec.events) log.error('reading the answer of Claude Code', new SyntaxError('Claude Code sent no result event for this session.'));
             run.agentError({ category: 'no_result', message: exec.stderr });
             if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
             sessionId = undefined;
@@ -118,41 +115,62 @@ async function findClaude(log: HostLog) {
   }
 }
 
+/** The longest line of the event stream FRAMES reads; a longer one is skipped. */
+const MAX_LINE = 16 * 1024 * 1024;
+
+/**
+ * Runs Claude Code and reads its event stream line by line as it arrives. Nothing but the `result` event and the end of stderr
+ * is kept, however long the run prints; `onEvent` sees every other event once.
+ */
 function runClaude(
   executable: string, prefix: string[], cwd: string, binding: '--resume' | '--session-id', id: string, prompt: string, extra: string[] = [], timeout = 120_000,
   onEvent: (event: Record<string, unknown>) => void, log: HostLog,
 ) {
-  return new Promise<{ error: ExecException | null; output: string; stderr: string }>(resolve => {
-    // The event stream of a mention that opens many tools is long; each event is also read as it arrives.
-    const child = execFile(executable, [
+  return new Promise<{ error?: { code?: string; killed?: boolean; exitCode?: number | null }; result?: Record<string, unknown>; stderr: string; events: number }>(resolve => {
+    const child = spawn(executable, [
       ...prefix, '--print', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none', binding, id, ...extra,
-    ], { cwd, timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (error, output, stderr) => resolve({ error, output, stderr }));
-    let pending = '';
-    child.stdout?.setEncoding('utf8');
-    child.stdout?.on('data', (chunk: string) => {
+    ], { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let result: Record<string, unknown> | undefined;
+    let stderr = '', events = 0, pending = '', skipping = false, killed = false, failed: NodeJS.ErrnoException | undefined, done = false;
+    const read = (line: string) => {
+      const event = parseLine(line);
+      if (!event) return;
+      events++;
+      if (event.type === 'result') result = event;
+      // Reading the stream for the record must never stop the run it observes.
+      try { onEvent(event); } catch (error) { log.error('reading an event of Claude Code', error, { opaque: true }); }
+    };
+    const timer = setTimeout(() => { killed = true; child.kill(); }, timeout);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
       pending += chunk;
       for (let newline = pending.indexOf('\n'); newline !== -1; newline = pending.indexOf('\n')) {
-        const event = parseLine(pending.slice(0, newline));
+        if (!skipping) read(pending.slice(0, newline));
+        skipping = false;
         pending = pending.slice(newline + 1);
-        // Reading the stream for the record must never stop the run it observes.
-        if (event) try { onEvent(event); } catch (error) { log.error('reading an event of Claude Code', error, { opaque: true }); }
       }
+      if (pending.length > MAX_LINE) { pending = ''; skipping = true; }
     });
-    // A startup failure can close stdin before the prompt arrives. execFile reports the failure.
-    child.stdin?.on('error', () => {});
-    child.stdin?.end(prompt);
+    // Only the end of stderr: it says why Claude Code died, and a chatty run must not grow it.
+    child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-4000); });
+    const finish = (exitCode: number | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (pending.trim() && !skipping) read(pending);
+      const error = failed ? { code: failed.code } : killed ? { killed: true } : exitCode ? { exitCode } : undefined;
+      resolve({ ...(error ? { error } : {}), ...(result ? { result } : {}), stderr, events });
+    };
+    child.once('error', error => { failed = error; finish(null); });
+    child.once('close', code => finish(code));
+    // A startup failure can close stdin before the prompt arrives; the exit reports the failure.
+    child.stdin.on('error', () => {});
+    child.stdin.end(prompt);
   });
 }
 
 function parseLine(line: string): Record<string, unknown> | undefined {
   try { const event: unknown = JSON.parse(line); return record(event) ? event : undefined; } catch { return undefined; }
-}
-
-function lastResult(output: string, fail: (error: unknown) => void): unknown {
-  const lines = output.split('\n').filter(line => line.trim());
-  const found = lines.map(parseLine).findLast(event => event?.type === 'result');
-  if (!found && lines.length) fail(new SyntaxError('Claude Code sent no result event.'));
-  return found;
 }
 
 /** What a line of the event stream tells the run record as it happens: the model, the first output and each tool Claude Code uses. */

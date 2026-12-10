@@ -1,5 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { join, sep } from 'node:path';
+import { utimes } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 import { RunRecords } from '../src/server/run-records';
 import { cleanup, project } from './helpers';
@@ -85,7 +87,7 @@ test('a failed run keeps the code FRAMES showed and the agent\'s own error', asy
       agent: 'Codex', taskId: 'ask:2', durationMs: 2000,
       outcome: {
         status: 'failed', code: 'runtime_error', explanationChars: 69,
-        agentError: { category: 'usageLimitExceeded', message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
+        agentError: { category: 'usageLimitExceeded', messageChars: 65, message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
       },
     });
   } finally { await cleanup(folder); }
@@ -129,8 +131,10 @@ test('a record never holds the agent secret, a token or what a file tool wrote',
         { name: 'Bash', detail: 'curl -H "Authorization: Bearer [hidden]" https://example.test/[hidden]' },
         { name: 'Bash', detail: 'curl -H "X-Api-Key: [hidden]" --password [hidden] https://example.test' },
       ],
-      outcome: { agentError: { message: '401 for key=[hidden] and [hidden]' } },
+      // Free text from an agent can echo a document, so it is kept as a size only.
+      outcome: { agentError: { messageChars: 98 } },
     });
+    expect(text).not.toContain('401 for key');
     // The reply an agent gave can quote the board, so a failed run keeps only its code and the size of what FRAMES said.
     expect(text).not.toContain('Failed with');
   } finally { await cleanup(folder); }
@@ -155,5 +159,82 @@ test('an agent that reports an impossible reset time still leaves a record', asy
     await expect(run.finish({ status: 'completed', explanation: 'ok' })).resolves.toBeUndefined();
     const [name] = await readdir(runs(folder));
     expect(await read(folder, name)).toMatchObject({ rateLimits: [{ window: 'primary', usedPercent: 10 }], outcome: { status: 'completed' } });
+  } finally { await cleanup(folder); }
+});
+
+test('an agent error keeps its size and category, and its words only when they are a known message', async () => {
+  const folder = await project('Run record error text '); 
+  try {
+    const records = new RunRecords(folder);
+    const echo = records.begin({ agent: 'Claude Code', taskId: 'echo' });
+    echo.agentError({ category: 'error_during_execution', status: 400, message: 'The document says: my bank PIN is 4921' });
+    await echo.finish({ status: 'failed', code: 'runtime_error', explanation: 'x' });
+    const limit = records.begin({ agent: 'Codex', taskId: 'limit' });
+    limit.agentError({ category: 'usageLimitExceeded', message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' });
+    await limit.finish({ status: 'failed', code: 'runtime_error', explanation: 'x' });
+    const outcomes = await Promise.all((await readdir(runs(folder))).sort().map(name => read(folder, name))) as { outcome: unknown }[];
+    expect(outcomes.map(item => item.outcome)).toEqual([
+      { status: 'failed', code: 'runtime_error', explanationChars: 1, agentError: { category: 'error_during_execution', status: 400, messageChars: 38 } },
+      { status: 'failed', code: 'runtime_error', explanationChars: 1, agentError: { category: 'usageLimitExceeded', messageChars: 65, message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' } },
+    ]);
+  } finally { await cleanup(folder); }
+});
+
+test('commands, headers, JSON and paths in a step are written without credentials or the host\'s folders', async () => {
+  const folder = await project('Run record shapes ');
+  try {
+    const run = new RunRecords(folder).begin({ agent: 'Codex', taskId: 'shapes' });
+    const cases: [string, string][] = [
+      ['OPENAI_API_KEY=abc node run.js', 'OPENAI_API_KEY=[hidden] node run.js'],
+      ['GITHUB_TOKEN=ghp_x gh pr list', 'GITHUB_TOKEN=[hidden] gh pr list'],
+      ['curl -H "Authorization: Basic dXNlcjpwdw==" https://x.test', 'curl -H "Authorization: Basic [hidden]" https://x.test'],
+      ['{"token":"abc","name":"n"}', '{"token":"[hidden]","name":"n"}'],
+      ['{\\"api_key\\": \\"abc\\"}', '{\\"api_key\\": \\"[hidden]\\"}'],
+      ['curl -u user:pw https://x.test', 'curl -u [hidden] https://x.test'],
+      ['git clone https://user:pw@github.com/a/b', 'git clone https://[hidden]@github.com/a/b'],
+      ['type C:\\Users\\Jane Doe\\Downloads\\x.md', 'type ~\\Downloads\\x.md'],
+      ['cat /home/jane/app/x.ts', 'cat ~/app/x.ts'],
+      [`cat ${join(folder, 'notes.md')}`, `cat <project>${sep}notes.md`],
+      [`cat ${join(homedir(), '.ssh', 'config')}`, `cat ~${sep}.ssh${sep}config`],
+    ];
+    for (const [input] of cases) run.step('native', 'Bash', input);
+    run.step('stopped', 'Bash', `rm ${join(folder, 'notes.md')}`);
+    await run.finish({ status: 'completed', explanation: 'ok' });
+    const [name] = await readdir(runs(folder));
+    const record = await read(folder, name) as { nativeTools: { detail: string }[]; approvals: { attempt: string }[] };
+    expect(record.nativeTools.map(tool => tool.detail)).toEqual(cases.map(([, expected]) => expected));
+    expect(record.approvals[0].attempt).toBe(`rm <project>${sep}notes.md`);
+  } finally { await cleanup(folder); }
+});
+
+test('a run keeps at most 500 of each list and counts the rest', async () => {
+  const folder = await project('Run record caps ');
+  try {
+    const run = new RunRecords(folder).begin({ agent: 'Codex', taskId: 'caps' });
+    for (let call = 0; call < 505; call++) run.boardCall({ tool: 'board_outline', argChars: 2, resultChars: 3, status: 200, latencyMs: 1 });
+    for (let tool = 0; tool < 502; tool++) run.step('native', 'Read', `file-${tool}.md`);
+    for (let stop = 0; stop < 501; stop++) run.step('denied', 'Bash', `command ${stop}`);
+    await run.finish({ status: 'completed', explanation: 'ok' });
+    const [name] = await readdir(runs(folder));
+    const record = await read(folder, name) as { boardCalls: unknown[]; nativeTools: { detail: string }[]; approvals: unknown[]; omitted: unknown };
+    expect([record.boardCalls.length, record.nativeTools.length, record.approvals.length]).toEqual([500, 500, 500]);
+    expect(record.nativeTools.at(-1)?.detail).toBe('file-499.md');
+    expect(record.omitted).toEqual({ boardCalls: 5, nativeTools: 2, approvals: 1 });
+  } finally { await cleanup(folder); }
+});
+
+test('pruning goes on past a file it cannot delete and removes old temporary files', async () => {
+  const folder = await project('Run record cleanup ');
+  try {
+    const time = clock();
+    const records = new RunRecords(folder, { now: time, keep: 1 });
+    await mkdir(join(runs(folder), '2000-01-01T00-00-00-000Z-x-stuck.json'), { recursive: true });
+    await writeFile(join(runs(folder), '2000-01-02T00-00-00-000Z-x-old.json'), '{}');
+    const stale = join(runs(folder), '.old-record.tmp'), fresh = join(runs(folder), '.new-record.tmp');
+    await writeFile(stale, '{}'); await writeFile(fresh, '{}');
+    const longAgo = new Date(Date.now() - 3_600_000);
+    await utimes(stale, longAgo, longAgo);
+    await records.begin({ agent: 'Codex', taskId: 'now' }).finish({ status: 'completed', explanation: 'ok' });
+    expect((await readdir(runs(folder))).sort()).toEqual(['.new-record.tmp', '2000-01-01T00-00-00-000Z-x-stuck.json', '2026-12-10T10-00-00-000Z-codex-now.json']);
   } finally { await cleanup(folder); }
 });

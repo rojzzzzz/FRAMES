@@ -337,7 +337,7 @@ function watch(method: unknown, params: Record<string, unknown>, run: RunLog, be
     if (guide) run.step('guide', guide);
   } else if (item.type === 'fileChange') {
     const paths = Array.isArray(item.changes) ? item.changes.flatMap(change => record(change) && typeof change.path === 'string' ? [change.path] : []) : [];
-    run.step('native', 'fileChange', paths.join(', ') || undefined);
+    run.step('native', 'fileChange', paths.slice(0, 10).join(', ') || undefined);
   } else {
     run.step('native', String(item.type));
   }
