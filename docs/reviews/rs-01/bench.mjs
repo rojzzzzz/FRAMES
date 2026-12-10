@@ -1,7 +1,7 @@
 // RS-01 bench: a fixed set of real mentions, run through the real FRAMES host against a real agent.
 // Every exchange is logged by tap.mjs: the agent's own stdin/stdout, and the `frames mcp` traffic the agent drives.
 // Usage: node docs/reviews/rs-01/bench.mjs <out folder> [scenario ...]   (env BENCH_EFFORT, BENCH_MODEL, BENCH_FAST=1,
-// Claude Code runs with the product's own arguments (since AG-30 that includes --strict-mcp-config --setting-sources project),
+// Claude Code runs with the product's own arguments (since AG-30 that includes --strict-mcp-config --setting-sources project,local),
 // BENCH_AGENT=codex runs Codex instead
 // of Claude Code: BENCH_EFFORT, BENCH_MODEL and BENCH_FAST apply to it too, and the mention says @Codex)
 import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
