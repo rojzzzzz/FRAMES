@@ -60,14 +60,10 @@ const NAMES = ['Ada', 'Bo', 'Cy', 'Di'];
 const SOME_ICONS = ICONS.slice(0, 3);
 const AGENT = { id: 'agent-1', profile: { name: 'Claude Code', kind: 'agent' as const, icon: 'agents/claude-code' } };
 
-/**
- * `orphans` is what to do when a browser shows an object inside a section that is gone (open question, see the known test):
- * 'fail' stops with the broken rule; 'tag' ends the run there and marks it `knownOrphan`, so it is counted and never hidden.
- */
-export type Options = { peers?: number; orphans?: 'fail' | 'tag' };
+export type Options = { peers?: number };
 /** Why a browser was reloaded: the person's own choice mid-run, or after the network and disk recovered because of a conflict or a refusal that resending cannot fix. */
 type Reloads = { action: number; conflict: number; rejected: number };
-export type Outcome = { seed: number; steps: number; trace: string[]; digest: string; diskFailures: number; reloads: Reloads; knownOrphan: boolean };
+export type Outcome = { seed: number; steps: number; trace: string[]; digest: string; diskFailures: number; reloads: Reloads };
 
 /** Checks the rules every board must keep, whatever happened to get it there. Throws on the first broken one. */
 export function checkBoardRules(board: Board, disk?: string): void {
@@ -106,9 +102,6 @@ function checkShownBoard(board: Board): void {
   for (const o of board.objects) if (o.parent && !ids.has(o.parent)) throw new Error(`Board rule broken: ${o.id} sits in ${o.parent}, which is missing.`);
   for (const c of board.connections) for (const end of [c.ends.source.objectId, c.ends.target.objectId]) if (!ids.has(end)) throw new Error(`Board rule broken: connector ${c.id} ends at ${end}, which is missing.`);
 }
-
-/** A browser shows an object inside a missing section: the open question the known test pins. */
-class OrphanShown extends Error {}
 
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 const compact = (board: Board) => JSON.stringify(board);
@@ -274,10 +267,10 @@ class Simulation {
     try {
       checkBoardRules(this.store.read(), this.disk.text);
       this.editors.forEach((e, i) => {
-        try { checkShownBoard(e.getSnapshot().board); } catch (cause) { throw new OrphanShown(`editor ${i} shows a broken board. ${(cause as Error).message}`); }
+        try { checkShownBoard(e.getSnapshot().board); } catch (cause) { throw new Error(`editor ${i} shows a broken board. ${(cause as Error).message}`); }
       });
     }
-    catch (cause) { throw new (cause instanceof OrphanShown ? OrphanShown : Error)(`after ${after}: ${(cause as Error).message}`, { cause }); }
+    catch (cause) { throw new Error(`after ${after}: ${(cause as Error).message}`, { cause }); }
   }
 
   async step() {
@@ -317,7 +310,11 @@ class Simulation {
       this.check(`settling round ${round}`);
       if (!progressed && !this.queue.length && everyoneAgrees() && this.editors.every(e => !e.hasUnsaved())) return;
     }
-    const stuck = this.editors.map((e, i) => `editor ${i}: ${e.getSnapshot().status}${e.hasUnsaved() ? ', unsaved' : ''}${compact(e.getSnapshot().board) === compact(this.store.read()) ? '' : ', differs from the host'}`);
+    const stuck = this.editors.map((e, i) => {
+      const status = `${e.getSnapshot().status}${e.hasUnsaved() ? ', unsaved' : ''}`;
+      const differs = compact(e.getSnapshot().board) === compact(this.store.read()) ? '' : ', differs from the host';
+      return `editor ${i}: ${status}${differs}`;
+    });
     throw new Error(`The editors did not settle on the host's board:\n${stuck.join('\n')}`);
   }
 
@@ -330,7 +327,7 @@ class Simulation {
 }
 
 /** Runs one seeded simulation. Fails with the seed, how to replay it, and the steps taken. */
-export async function simulate(seed: number, steps: number, { peers = 3, orphans = 'fail' }: Options = {}): Promise<Outcome> {
+export async function simulate(seed: number, steps: number, { peers = 3 }: Options = {}): Promise<Outcome> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
   let n = 0; const ids = random(seed ^ 0x51ED270B);
   const uuid = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation((() => `00000000-0000-4000-8000-${(++n).toString(16).padStart(4, '0')}${ids.int(65536).toString(16).padStart(4, '0')}0000`.slice(0, 36)) as typeof crypto.randomUUID);
@@ -340,10 +337,11 @@ export async function simulate(seed: number, steps: number, { peers = 3, orphans
     await sim.start();
     for (; done < steps; done++) { await sim.step(); sim.check(`step ${done + 1}`); }
     await sim.settleDown();
-    return { seed, steps, trace: sim.trace, digest: sim.digest(), diskFailures: sim.disk.failures, reloads: sim.reloads, knownOrphan: false };
+    return { seed, steps, trace: sim.trace, digest: sim.digest(), diskFailures: sim.disk.failures, reloads: sim.reloads };
   } catch (cause) {
-    if (cause instanceof OrphanShown && orphans === 'tag') return { seed, steps, trace: sim.trace, digest: sim.digest(), diskFailures: sim.disk.failures, reloads: sim.reloads, knownOrphan: true };
     const tail = sim.trace.slice(-30).map(line => `  ${line}`).join('\n');
-    throw new Error(`Simulation failed.\nReplay: FRAMES_SIM_SEED=${seed} FRAMES_SIM_STEPS=${steps} npx vitest run tests/simulation.test.ts\n${(cause as Error).message}\nLast steps (of ${sim.trace.length}):\n${tail}`, { cause });
+    throw new Error(
+      `Simulation failed.\nReplay: FRAMES_SIM_SEED=${seed} FRAMES_SIM_STEPS=${steps} npx vitest run tests/simulation.test.ts\n` +
+      `${(cause as Error).message}\nLast steps (of ${sim.trace.length}):\n${tail}`, { cause });
   } finally { uuid.mockRestore(); await sim.finish(); vi.useRealTimers(); }
 }
