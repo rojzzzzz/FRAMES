@@ -1,7 +1,10 @@
 # Mutation testing
 
-`npm run test:mutation` runs Stryker on changed `src/domain/**/*.ts` files and
-`src/server/access.ts`, compared with the merge base of `origin/main` and `HEAD`.
+`npm run test:mutation` runs Stryker on added and edited lines in
+`src/domain/**/*.ts` and `src/server/access.ts`, compared with the merge base of
+`origin/main` and `HEAD`. It reads the new-line ranges from `git diff -U0` and
+passes `file:startLine-endLine` selectors to Stryker. Unchanged lines and
+deletion-only hunks produce no mutants.
 Commit the changes first. Use `-- --base <ref>` to compare with another base, or
 `-- --list` to print the selected files without running tests. No matching changes
 means no mutation run. Pull requests use the same command with the PR's base SHA.
@@ -9,14 +12,19 @@ means no mutation run. Pull requests use the same command with the PR's base SHA
 For a test-only fix, target its source file explicitly:
 
 ```sh
-npx stryker run --mutate src/domain/board.ts
+npx stryker run --mutate src/domain/board.ts:42-48
 ```
 
 `npm run test:mutation:baseline` measures the complete domain and access table.
-It is expensive; record one baseline, then rerun only the files being improved.
+It is expensive; record one baseline, then rerun only the lines being improved.
 
-The minimum mutation score is 80%. The wrapper also checks the domain separately,
-so access-table kills cannot conceal surviving domain mutants. A score counts
+The target mutation score is 80%. Until the baseline is recorded, scores are
+report-only: a low score exits successfully and CI uploads its report. Actual
+runner, build and configuration errors still fail the command and the PR job.
+Once the baseline is recorded, the threshold becomes blocking: add `--enforce`
+to the PR workflow command (and use that flag locally). That enables Stryker's
+80% threshold and the wrapper's separate domain threshold, so access-table kills
+cannot conceal surviving domain mutants. A score counts
 killed and timed-out mutants as detected, and surviving and uncovered mutants
 as missed; ignored, compile-error and runtime-error mutants do not count.
 
@@ -53,8 +61,10 @@ mutation scores. No static mutants or source files have been excluded.
 Run `npm ci` then `npm run test:mutation:baseline` on a machine with time for the
 full scope to record the baseline. Do not infer a score from the initial test run.
 
-**not verified:** PR runtime depends on which files change and which tests cover
-them. A PR changing the whole scope could approach the full-run estimate;
-smaller PRs need a measured run to estimate their duration. A PR with no changed
-domain or access files skips Stryker. The CI job has a 45-minute timeout, so a
-large change may time out before producing a score.
+**not verified:** PR runtime depends on the changed line ranges and which tests
+cover their files. The measured 6m15s initial run gives context for setup cost
+when related tests span the full scope; mutation execution adds time for the
+selected ranges. This is not a measured PR duration. Even a one-line edit may
+need many related tests, but it no longer mutates the rest of a large file.
+A PR with no added or edited target lines skips Stryker. The CI job has a
+45-minute timeout, so a broad change may still time out before producing a score.
