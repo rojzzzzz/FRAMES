@@ -50,6 +50,49 @@ test('Claude Code receives the mention as a prompt with the board tools for that
   } finally { await cleanup(folder); }
 });
 
+test('Claude Code mentions run with only FRAMES\'s own setup, next to the board tools, the guides and Fast mode', async () => {
+  const folder = await project('Claude lean ');
+  try {
+    const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      for await (const chunk of process.stdin) void chunk;
+      const args = process.argv.slice(2);
+      appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + String.fromCharCode(10));
+      console.log(JSON.stringify({ type: 'result', session_id: args[args.indexOf('--session-id') + 1], is_error: false, result: 'Done.', permission_denials: [] }));
+    `);
+    await mention(folder, 'Claude Code', claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => ({ model: 'sonnet', effort: 'low', fast: true }), guideFolders));
+    const args = JSON.parse((await readFile(log, 'utf8')).trim().split('\n')[0]) as string[];
+    expect(args).toContain('--strict-mcp-config');
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('project,local');
+    expect(args.filter(arg => arg === '--setting-sources')).toHaveLength(1);
+    expect(args[args.indexOf('--plugin-dir') + 1]).toBe(guideFolders.plugin);
+    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers).toHaveProperty('frames');
+    expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true}');
+    expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
+  } finally { await cleanup(folder); }
+});
+
+test('Claude Code turns without board tools get neither lean flag', async () => {
+  const folder = await project('Claude no board tools ');
+  try {
+    const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-call.json');
+    await writeFile(mock, `
+      import { writeFileSync } from 'node:fs';
+      for await (const chunk of process.stdin) void chunk;
+      const args = process.argv.slice(2);
+      writeFileSync(${JSON.stringify(log)}, JSON.stringify(args));
+      console.log(JSON.stringify({ type: 'result', session_id: args[args.indexOf('--session-id') + 1], is_error: false, result: 'Done.', permission_denials: [] }));
+    `);
+    const session = await claudeCodeAgent(folder, process.execPath, [mock]).open({ boardId: 'board', agentId: 'agent', name: 'Claude Code' });
+    await session.run({ scenario: 'discussion' }, { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } });
+    const args = JSON.parse(await readFile(log, 'utf8')) as string[];
+    expect(args).not.toContain('--strict-mcp-config');
+    expect(args).not.toContain('--setting-sources');
+  } finally { await cleanup(folder); }
+});
+
 test('Claude Code reports its permission denials as a refused tool request', async () => {
   const folder = await project('Claude denied ');
   try {

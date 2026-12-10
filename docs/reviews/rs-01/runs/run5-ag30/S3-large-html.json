@@ -1,0 +1,75 @@
+{
+  "scenario": "S3-large-html",
+  "what": "One-line change in a 270 KB HTML app",
+  "ok": true,
+  "detail": "1 line(s) changed",
+  "status": "completed",
+  "ms": 11318,
+  "agentMs": 7540,
+  "turns": 4,
+  "costUsd": 0.21758569999999997,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+    "input": 10,
+    "cacheRead": 183968,
+    "cacheWrite": 21382,
+    "output": 419
+  },
+  "promptChars": 24584,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 240,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "ToolSearch",
+    "search_document",
+    "edit_document"
+  ],
+  "guideOpened": [],
+  "toolSearches": 1,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "I added 24px of space under the logo in app.html by giving `.logo` a bottom margin of 24px. I haven't looked at the page in a browser yet. If you want more or less space, tell me and I'll adjust it.",
+  "boardCallLog": [
+    {
+      "tool": "search_document",
+      "args": {
+        "id": "app",
+        "query": ".logo"
+      },
+      "ms": 5271,
+      "chars": 240,
+      "error": false,
+      "took": 40
+    },
+    {
+      "tool": "edit_document",
+      "args": {
+        "id": "app",
+        "basedOn": 3,
+        "taskId": "ask",
+        "edits": [
+          {
+            "old": ".logo { height: 40px; }",
+            "new": ".logo { height: 40px; margin-bottom: 24px; }"
+          }
+        ]
+      },
+      "ms": 7074,
+      "chars": 180,
+      "error": false,
+      "took": 163
+    }
+  ]
+}

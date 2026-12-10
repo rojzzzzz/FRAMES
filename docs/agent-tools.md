@@ -533,7 +533,7 @@ run only: Claude Code receives `--mcp-config` and permission to use the
 (`default_tools_approval_mode: "approve"`). Both also get FRAMES's [guides](adr/0006-agent-guides.md): Claude Code receives `--plugin-dir .frames/guides`,
 and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills` before its thread starts,
 so each finds them as skills. The prompt lists them by name and one line, and `read_guide` opens the same text.
-Neither agent's configuration
+Claude Code also receives `--strict-mcp-config --setting-sources project,local`, so a mention loads only FRAMES's board tools and guides and the project's own settings (`.claude/settings.json` and `.claude/settings.local.json`), not the host's personal Claude settings, MCP servers, plugins or skills (about 25k fewer tokens per turn; [RS-01](reviews/RS-01.md#the-same-bench-with-lean-claude-flags)). Settings that exist only in the host's `~/.claude/settings.json` no longer reach mentions, including `env` such as `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, Bedrock or Vertex, and `apiKeyHelper`: a host that signs in through those should set them in the shell environment instead, while a normal Claude login is unaffected. Neither agent's configuration
 files, project tools or other permission rules change. Approval is not
 pre-granted for anything else, so a request that would need it fails with
 `permission_denied`, `permission_required` or `interaction_required`. Codex
@@ -612,8 +612,8 @@ The binding exists for the life of the host. Start a new discussion test
 after restarting FRAMES. FRAMES accepts only the scenario field and uses
 fixed prompts without conversation text from the board.
 
-Claude Code uses the host login and its configured tools, settings, and
-permission rules. Headless mode skips its workspace trust prompt, so enable
+Claude Code uses the host login and the project's configured tools, settings, and
+permission rules; mentions do not load the host's personal Claude settings, MCP servers or skills. Headless mode skips its workspace trust prompt, so enable
 it only for projects whose local configuration and hooks you trust. The
 project is the CLI's working directory. The process has the host user's
 filesystem access. Any tool request that would need interactive approval

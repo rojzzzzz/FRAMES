@@ -1,0 +1,95 @@
+{
+  "scenario": "S6-image",
+  "what": "Put an existing project image into an HTML page",
+  "ok": true,
+  "detail": "images [\"hero.png\"]",
+  "status": "completed",
+  "ms": 13343,
+  "agentMs": 9677,
+  "turns": 6,
+  "costUsd": 0.15217340000000001,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "effortRecorded": "medium",
+  "fastMode": "off (sdk_opt_in_required)",
+  "argvSettings": [],
+  "tokens": {
+    "input": 12,
+    "cacheRead": 197319,
+    "cacheWrite": 12510,
+    "output": 615
+  },
+  "promptChars": 4084,
+  "boardCalls": 3,
+  "boardCallErrors": 0,
+  "charsRead": 2048,
+  "toolDescriptionChars": 13241,
+  "sequence": [
+    "ToolSearch",
+    "Glob",
+    "read_guide",
+    "attach_asset",
+    "edit_document"
+  ],
+  "guideOpened": [
+    "{\"name\":\"images\"}"
+  ],
+  "toolSearches": 1,
+  "nativeTools": [
+    "Glob {\"pattern\":\"**/hero.png\"}"
+  ],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "isError": false,
+  "projectFilesAfter": [
+    "AGENTS.md",
+    "hero.png"
+  ],
+  "reply": "I added hero.png from the project folder as a full-width image at the top of sale.html, above the \"Spring sale\" heading.",
+  "boardCallLog": [
+    {
+      "tool": "read_guide",
+      "args": {
+        "name": "images"
+      },
+      "ms": 5121,
+      "chars": 2048,
+      "error": false,
+      "took": 42
+    },
+    {
+      "tool": "attach_asset",
+      "args": {
+        "basedOn": 3,
+        "taskId": "ask",
+        "objectId": "sale",
+        "path": "hero.png",
+        "as": "hero.png"
+      },
+      "ms": 7065,
+      "chars": 156,
+      "error": false,
+      "took": 55
+    },
+    {
+      "tool": "edit_document",
+      "args": {
+        "basedOn": 4,
+        "taskId": "ask",
+        "id": "sale",
+        "edits": [
+          {
+            "old": "<body>\n<h1>",
+            "new": "<body>\n<img src=\"hero.png\" alt=\"Spring sale\" style=\"display:block;width:100%;height:auto\">\n<h1>"
+          }
+        ]
+      },
+      "ms": 9359,
+      "chars": 175,
+      "error": false,
+      "took": 83
+    }
+  ]
+}

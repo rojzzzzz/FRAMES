@@ -53,6 +53,10 @@ export function claudeCodeAgent(
           const extra = [
             // The guides load for this run only, as a plugin from FRAMES's own folder: no user or project skills change.
             ...(boardTools && guides ? ['--plugin-dir', guides.plugin] : []),
+            // A mention sees FRAMES's board tools and guides plus the project's own settings, not the host's personal MCP servers,
+            // plugins and skills: they cost about 25k tokens per turn (RS-01). The project's `.claude/settings.json` and
+            // `.claude/settings.local.json`, `--settings` and `--plugin-dir` still apply.
+            ...(boardTools ? ['--strict-mcp-config', '--setting-sources', 'project,local'] : []),
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: boardTools } }), '--allowedTools', 'mcp__frames'] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
