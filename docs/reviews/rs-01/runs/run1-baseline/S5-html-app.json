@@ -41,13 +41,13 @@
  "guideOpened": [],
  "toolSearches": 2,
  "nativeTools": [
-  "Write {\"file_path\":\"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\9a62b61d2dd457b4\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\scratchpad\\\\pomodoro.html\",\"content\":\"<!do",
-  "Bash {\"command\":\"wc -c \\\"C:/Users/user/AppData/Local/Temp/claude/9a62b61d2dd457b4/ad89b355-e12f-405d-8ae0-12fd737d856b/scratchpad/pomodoro.html\\\"\",\"description\":\"Ch"
+  "Write {\"file_path\":\"<home>\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\9a62b61d2dd457b4\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\scratchpad\\\\pomodoro.html\",\"content\":\"<!do",
+  "Bash {\"command\":\"wc -c \\\"<home>/AppData/Local/Temp/claude/9a62b61d2dd457b4/ad89b355-e12f-405d-8ae0-12fd737d856b/scratchpad/pomodoro.html\\\"\",\"description\":\"Ch"
  ],
  "toolErrors": [
   "\"{\\\"error\\\":{\\\"code\\\":\\\"unsupported_file\\\",\\\"message\\\":\\\"Use a supported image, Markdown or HTML file.\\\",\\\"details\\\":{}}}\"",
   "\"{\\\"error\\\":{\\\"code\\\":\\\"invalid_arguments\\\",\\\"message\\\":\\\"Send either a file path or inline text and its name.\\\",\\\"details\\\":{\\\"path\\\":\\\"arguments/path\\\"}}}\"",
-  "\"{\\\"error\\\":{\\\"code\\\":\\\"path_refused\\\",\\\"message\\\":\\\"Use a file inside the project, outside .frames, or an image Codex generated.\\\",\\\"details\\\":{\\\"path\\\":\\\"C:\\\\\\\\Users\\\\\\\\user\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\9a62b61d2dd457b4\\\\\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\\\\\scratchpad\\\\\\\\pomodoro"
+  "\"{\\\"error\\\":{\\\"code\\\":\\\"path_refused\\\",\\\"message\\\":\\\"Use a file inside the project, outside .frames, or an image Codex generated.\\\",\\\"details\\\":{\\\"path\\\":\\\"<home>\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\9a62b61d2dd457b4\\\\\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\\\\\scratchpad\\\\\\\\pomodoro"
  ],
  "permissionDenials": [],
  "isError": false,
@@ -100,7 +100,7 @@
     "taskId": "ask",
     "basedOn": 3,
     "name": "Pomodoro timer.html",
-    "path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\9a62b61d2dd457b4\\ad89b355-e12f-405d-8ae0-12fd737d856b\\scratchpad\\pomodoro.html",
+    "path": "<home>\\AppData\\Local\\Temp\\claude\\9a62b61d2dd457b4\\ad89b355-e12f-405d-8ae0-12fd737d856b\\scratchpad\\pomodoro.html",
     "x": 400,
     "y": 100,
     "width": 360,
@@ -117,7 +117,7 @@
    "args": {
     "taskId": "ask",
     "basedOn": 3,
-    "path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\9a62b61d2dd457b4\\ad89b355-e12f-405d-8ae0-12fd737d856b\\scratchpad\\pomodoro.html",
+    "path": "<home>\\AppData\\Local\\Temp\\claude\\9a62b61d2dd457b4\\ad89b355-e12f-405d-8ae0-12fd737d856b\\scratchpad\\pomodoro.html",
     "x": 400,
     "y": 100,
     "width": 360,
@@ -126,7 +126,7 @@
    "ms": 51998,
    "chars": 273,
    "error": true,
-   "errorText": "{\"error\":{\"code\":\"path_refused\",\"message\":\"Use a file inside the project, outside .frames, or an image Codex generated.\",\"details\":{\"path\":\"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\9a62b61d2dd457b4\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\scratchpad\\\\pomodoro.html\"}}}",
+   "errorText": "{\"error\":{\"code\":\"path_refused\",\"message\":\"Use a file inside the project, outside .frames, or an image Codex generated.\",\"details\":{\"path\":\"<home>\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\9a62b61d2dd457b4\\\\ad89b355-e12f-405d-8ae0-12fd737d856b\\\\scratchpad\\\\pomodoro.html\"}}}",
    "took": 27
   },
   {

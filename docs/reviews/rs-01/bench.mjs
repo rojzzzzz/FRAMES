@@ -27,6 +27,10 @@ const useCodex = process.env.BENCH_AGENT === 'codex';
 const agentKey = useCodex ? 'codex' : 'claude-code';
 const codex = process.env.BENCH_CODEX ?? 'codex.exe';
 const agentLog = useCodex ? 'codex.jsonl' : 'claude.jsonl';
+const mention = text => {
+  if (!text.includes('@Claude Code')) throw new Error(`Scenario text has no "@Claude Code" to address: ${text}`);
+  return text.replace('@Claude Code', mentionName);
+};
 const mentionName = useCodex ? '@Codex' : '@Claude Code';
 
 const note = (id, text, x = 100, y = 100) => ({ id, type: 'note', content: { text }, geometry: { x, y, width: 240, height: 180, rotation: 0 }, style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } });
@@ -279,7 +283,7 @@ async function runScenario(name, scenario) {
   const beforeBoard = store.read();
   const agentId = Object.values(beforeBoard.participants).find(p => p.kind === 'agent').id;
   const originText = origin ? beforeBoard.objects.find(o => o.id === origin).content.text : undefined;
-  const message = { id: 'ask', text: scenario.text.replace('@Claude Code', mentionName), mentions: [agentId], selection: [] };
+  const message = { id: 'ask', text: mention(scenario.text), mentions: [agentId], selection: [] };
   const started = Date.now();
   const posted = await fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: origin, message } }] }) });
   if (posted.status !== 200) throw new Error(`${name}: mention not saved (${posted.status}) ${await posted.text()}`);
@@ -345,6 +349,8 @@ await mkdir(out, { recursive: true });
 const results = [];
 for (const [name, scenario] of Object.entries(scenarios)) {
   if (only.length && !only.includes(name)) continue;
+  // S9 spends Codex image generation: with no scenario named it runs only for Codex, so a bare Claude run stays the original 8.
+  if (!only.length && name === 'S9-generate-image' && !useCodex) continue;
   process.stderr.write(`running ${name}...\n`);
   try { results.push(await runScenario(name, scenario)); }
   catch (error) { results.push({ scenario: name, ok: false, error: String(error?.stack ?? error) }); }

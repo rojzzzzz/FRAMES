@@ -47,7 +47,7 @@
     },
     {
       "name": "frames.attach_asset",
-      "input": "{\"taskId\":\"ask\",\"basedOn\":3,\"objectId\":\"sale\",\"as\":\"spring-hero.png\",\"path\":\"<home>\\\\.codex\\\\generated_images\\\\01a26096-cee0-7172-95b2-da0d4c9c203e\\\\e",
+      "input": "{\"taskId\":\"ask\",\"basedOn\":3,\"objectId\":\"sale\",\"as\":\"spring-hero.png\",\"path\":\"<codex-home>\\\\generated_images\\\\01a26096-cee0-7172-95b2-da0d4c9c203e\\\\e",
       "status": "completed"
     },
     {
@@ -73,7 +73,7 @@
         "basedOn": 3,
         "objectId": "sale",
         "as": "spring-hero.png",
-        "path": "<home>\\.codex\\generated_images\\01a26096-cee0-7172-95b2-da0d4c9c203e\\exec-3f6764e8-a00b-40bc-83fb-9c8d63035835.png"
+        "path": "<codex-home>\\generated_images\\01a26096-cee0-7172-95b2-da0d4c9c203e\\exec-3f6764e8-a00b-40bc-83fb-9c8d63035835.png"
       },
       "ms": 70156,
       "chars": 163,

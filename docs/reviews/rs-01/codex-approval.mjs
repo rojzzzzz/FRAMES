@@ -1,5 +1,6 @@
 // RS-01 / AG-33: what a Codex mention does at an approval stop, with today's settings and with `approvalPolicy: "never"` on `thread/start`.
 // A local experiment: FRAMES itself does not send approvalPolicy. Both modes use the same prompt, which needs a write outside the project folder.
+// "current" runs FRAMES's own runCodexTurn. "never" re-implements the App Server handshake in this file, with approvalPolicy added and any approval request declined: it is not runCodexTurn.
 // Usage: node docs/reviews/rs-01/codex-approval.mjs <codex.exe> <out folder> [current|never]
 import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';

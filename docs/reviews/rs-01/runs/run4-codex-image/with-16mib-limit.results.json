@@ -48,7 +48,7 @@
       },
       {
         "name": "frames.attach_asset",
-        "input": "{\"taskId\":\"ask\",\"basedOn\":3,\"objectId\":\"sale\",\"as\":\"spring-hero.png\",\"path\":\"<home>\\\\.codex\\\\generated_images\\\\01a26096-cee0-7172-95b2-da0d4c9c203e\\\\e",
+        "input": "{\"taskId\":\"ask\",\"basedOn\":3,\"objectId\":\"sale\",\"as\":\"spring-hero.png\",\"path\":\"<codex-home>\\\\generated_images\\\\01a26096-cee0-7172-95b2-da0d4c9c203e\\\\e",
         "status": "completed"
       },
       {

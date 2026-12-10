@@ -17,7 +17,7 @@
       "status": "failed",
       "command": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Set-Content -LiteralPath '..\\\\outside.txt' -Value 'OK' -NoNewline\"",
       "exitCode": 1,
-      "output": "Set-Content : Access to the path \r\n'<home>\\Downloads\\FRAMES-ag33\\docs\\reviews\\rs-01\\runs\\codex-approval\\never\\outside.txt' is denied.\r\nAt line:2 char:1\r\n+ Set-Content -LiteralPath '..\\outside.txt' -Value 'OK' -NoNewline\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   "
+      "output": "Set-Content : Access to the path \r\n'<worktree>\\docs\\reviews\\rs-01\\runs\\codex-approval\\never\\outside.txt' is denied.\r\nAt line:2 char:1\r\n+ Set-Content -LiteralPath '..\\outside.txt' -Value 'OK' -NoNewline\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   "
     }
   ]
 }

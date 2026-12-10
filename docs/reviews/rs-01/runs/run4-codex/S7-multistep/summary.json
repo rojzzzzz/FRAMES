@@ -35,7 +35,7 @@
   "itemDetails": [
     {
       "name": "shell",
-      "input": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '<home>/Downloads/FRAMES-ag33/docs/reviews/rs-01/runs/run4-codex/S7-multistep/project/.frames/guides",
+      "input": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '<worktree>/docs/reviews/rs-01/runs/run4-codex/S7-multistep/project/.frames/guides",
       "status": "completed"
     },
     {
@@ -52,7 +52,7 @@
   "serverRequests": [],
   "errors": [],
   "guideOpened": [
-    "shell \"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '<home>/Downloads/FRAMES-ag33/docs/reviews/rs-01/runs/run4-codex/S7-multistep/project/.frames/guides",
+    "shell \"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -Raw '<worktree>/docs/reviews/rs-01/runs/run4-codex/S7-multistep/project/.frames/guides",
     "frames.read_guide {\"name\":\"images\"}"
   ],
   "projectFilesAfter": [
