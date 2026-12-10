@@ -1,12 +1,16 @@
 import { expect, it } from 'vitest';
 import { chromium } from 'playwright-core';
+import { userInfo } from 'node:os';
 import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
+// The inspection browser also keeps its data in Playwright's temporary profile.
+const edgeEnv = { ...process.env, USERPROFILE: userInfo().homedir };
+
 it('shows the cropped image and maps thumbnail fractions onto a rotated card inside a section', async () => {
   const folder = await project('Visual read ');
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, env: edgeEnv });
   try {
     const store = await ProjectStore.open(folder);
     const asset = await store.addAsset(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><path fill="blue" d="M0 0h100v100H0z"/><path fill="red" d="M100 0h100v100H100z"/></svg>'), 'image/svg+xml', 'colors.svg');
@@ -43,7 +47,7 @@ it('shows the cropped image and maps thumbnail fractions onto a rotated card ins
 
 it.each(['text/markdown', 'text/html'])('shows the rendered %s card, including pictures', async mediaType => {
   const folder = await project('Visual document ');
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, env: edgeEnv });
   try {
     const store = await ProjectStore.open(folder);
     const picture = await store.addAsset(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>'), 'image/svg+xml', 'red.svg');

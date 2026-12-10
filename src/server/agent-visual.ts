@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { userInfo } from 'node:os';
 import type { Route } from 'playwright-core';
 import { canvasGeometry, HTML_TYPE, type Board, type BoardObject } from '../domain/board.ts';
 import { htmlPreview, dataAddress } from './html-preview.ts';
@@ -32,8 +33,11 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
     if (/^image\/(?:png|jpeg|gif|webp)$/.test(image.mediaType)) images.set(name, dataAddress(image.mediaType, await readFile(image.file)));
   }
   const { chromium } = await import('playwright-core');
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, timeout: 5000 })
-    .catch(() => chromium.launch({ headless: true, timeout: 5000 }));
+  // Edge's Windows known-folder lookup fails with a fabricated USERPROFILE (test isolation).
+  // Use the OS account's folder; Playwright still supplies a fresh --user-data-dir,
+  // and HOME/APPDATA/LOCALAPPDATA stay isolated. Never fall back to a different browser.
+  const env = { ...process.env, USERPROFILE: userInfo().homedir };
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, timeout: 10_000, env });
   try {
     const page = await browser.newPage({ viewport: { width: maxSide, height: maxSide }, colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block' });
     page.setDefaultTimeout(10_000);
@@ -64,6 +68,14 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
     await page.goto(origin);
     const card = page.locator('.canvas-object');
     await card.waitFor();
+    await card.evaluate((element, size) => {
+      document.body.append(element);
+      document.getElementById('root')!.style.visibility = 'hidden';
+      document.body.style.background = 'var(--canvas)';
+      Object.assign((element as HTMLElement).style, { position: 'fixed', left: '0', top: '0', width: size.width + 'px', height: size.height + 'px', transform: `scale(${size.scale})`, transformOrigin: 'top left', zIndex: '2147483647' });
+      const frame = element.querySelector('iframe');
+      if (frame) frame.loading = 'eager';
+    }, { width: geometry.width, height: geometry.height, scale });
     if (object.type === 'document' && asset.mediaType !== HTML_TYPE) await card.locator('.document-body[aria-busy="false"]').waitFor();
     await card.evaluate(async element => {
       await Promise.all([...element.querySelectorAll('img')].map(image => image.decode()));
@@ -72,18 +84,14 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
     if (asset.mediaType === HTML_TYPE) {
       const frame = await card.locator('iframe').elementHandle();
       const content = await frame.contentFrame();
+      // Reparenting an iframe reloads it. Wait for the preview, not its initial about:blank.
+      await content?.waitForURL(new URL((await frame.getAttribute('src'))!, origin).href);
       await content?.waitForLoadState('load');
       await content?.evaluate(async () => {
         await Promise.all([...document.images].map(image => image.decode()));
         await document.fonts.ready;
       });
     }
-    await card.evaluate((element, size) => {
-      document.body.append(element);
-      document.getElementById('root')!.style.visibility = 'hidden';
-      document.body.style.background = 'var(--canvas)';
-      Object.assign((element as HTMLElement).style, { position: 'fixed', left: '0', top: '0', width: size.width + 'px', height: size.height + 'px', transform: `scale(${size.scale})`, transformOrigin: 'top left', zIndex: '2147483647' });
-    }, { width: geometry.width, height: geometry.height, scale });
     const data = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width, height }, animations: 'disabled' });
     const angle = geometry.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
     const xAxis = { x: c * geometry.width, y: s * geometry.width }, yAxis = { x: -s * geometry.height, y: c * geometry.height };

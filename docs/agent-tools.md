@@ -67,7 +67,7 @@ Unknown fields already on the board are kept when an agent updates an object.
 
 ### `view_object`
 
-See an image card or the visible part of a rendered Markdown/HTML card. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. No object is changed. Requires Microsoft Edge on the host, or an installed Playwright Chromium browser as a fallback.
+See an image card or the visible part of a rendered Markdown/HTML card. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. No object is changed. Requires Microsoft Edge on the host. Each render uses a temporary browser profile; no Playwright browser download is needed.
 
 | Argument | Meaning |
 | --- | --- |

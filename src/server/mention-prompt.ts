@@ -27,7 +27,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = []): st
     origin === null ? 'This request comes from the board discussion. Use the whole board as context for it.'
       : 'The origin is the object the discussion started from.',
     'Their request is in request.text in the context below. If request.replyTo is present, it contains the specific earlier message they are answering. The context includes the origin when present, selected objects (selection), attached board files (attachments) and a one-line board hint. Omitted entries were left out to keep it small: read them by ID if you need them.',
-    'Read the board with board_outline, search_board and read_objects. view_object shows image/document pixels with a board coordinate mapping. Follow paged results via next as needed.',
+    'Read the board with board_outline, search_board and read_objects; follow `next` only as far as you need. view_object shows image/document pixels with a board coordinate mapping.',
     `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Use attach_asset to add a new Markdown or HTML document or an image. To change an existing document or HTML app, use edit_document, not project files.`,
     imageInstruction(request.agent),
     ...guides.length ? [['Guides, each a skill or opened with read_guide when the work calls for it:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [],
