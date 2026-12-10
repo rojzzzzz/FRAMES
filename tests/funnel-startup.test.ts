@@ -15,7 +15,7 @@ it('keeps the local board usable and reports the prerequisite when public sharin
 it('restores public sharing after the external Funnel process exits and reports the link on reopen', async () => {
   const folder = await project();
   let ended: (() => void) | undefined;
-  const funnel = async (_target: string, sharing: { publicOrigin?: string }) => {
+  const funnel = async (_target: string, sharing: { publicOrigin?: string | undefined }) => {
     sharing.publicOrigin = 'https://board.example.ts.net';
     const closed = new Promise<void>(resolve => { ended = () => { sharing.publicOrigin = undefined; resolve(); }; });
     return { publicUrl: sharing.publicOrigin + '/', closed, stop: async () => { ended?.(); } };

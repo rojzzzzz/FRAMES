@@ -370,11 +370,17 @@ function updateObjects(board: Board, { basedOn, objects, connectors = [], remove
     const item = connectionById.get(id);
     if (!item && !removedSinceRead(id)) missing(board, id);
     if (removed.has(id)) invalid('arguments/connectors/' + index + '/id', 'A connector cannot be updated and removed in one call.');
-    const ends: { source?: Partial<Connection['ends']['source']>; target?: Partial<Connection['ends']['target']> } = {};
+    const ends: {
+      source?: { objectId: string | undefined; handle: Handle | undefined; [key: string]: unknown };
+      target?: { objectId: string | undefined; handle: Handle | undefined; [key: string]: unknown };
+    } = {};
     if (from !== undefined || fromSide !== undefined) ends.source = { ...item?.ends.source, objectId: from ?? item?.ends.source.objectId, handle: fromSide ?? item?.ends.source.handle };
     if (to !== undefined || toSide !== undefined) ends.target = { ...item?.ends.target, objectId: to ?? item?.ends.target.objectId, handle: toSide ?? item?.ends.target.handle };
     for (const endpoint of [ends.source, ends.target]) if (endpoint?.objectId && !objectById.has(endpoint.objectId) && !removedSinceRead(endpoint.objectId)) missing(board, endpoint.objectId);
-    if (item) updatedEnds.set(id, { source: { ...item.ends.source, ...ends.source }, target: { ...item.ends.target, ...ends.target } });
+    if (item) updatedEnds.set(id, {
+      source: { ...item.ends.source, objectId: from ?? item.ends.source.objectId, handle: fromSide ?? item.ends.source.handle },
+      target: { ...item.ends.target, objectId: to ?? item.ends.target.objectId, handle: toSide ?? item.ends.target.handle },
+    });
     const style = { ...(stroke === undefined ? {} : { stroke }), ...(arrow === undefined ? {} : { arrow }) };
     for (const field of ['label', 'style', 'ends'] as const) {
       const value = { label, style, ends }[field];

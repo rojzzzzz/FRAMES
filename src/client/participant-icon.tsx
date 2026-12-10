@@ -11,7 +11,7 @@ export const iconUrl = (icon: string | undefined): string | undefined => icon ? 
  * A participant's icon in a circle; someone without one shows their initial. Decorative beside the name it accompanies,
  * so it is drawn without text content and never changes the text of its line.
  */
-export function ParticipantIcon({ actor, size = 'small', preview }: { actor: Actor | undefined; size?: 'small' | 'large'; preview?: string }) {
+export function ParticipantIcon({ actor, size = 'small', preview }: { actor: Actor | undefined; size?: 'small' | 'large'; preview?: string | undefined }) {
   const assetId = iconAssetId(actor?.icon);
   const url = preview ?? (assetId ? assetUrl(assetId) : iconUrl(actor?.icon));
   return <span className={`participant-icon ${size}`} aria-hidden="true" data-icon={url ? actor?.icon : undefined}

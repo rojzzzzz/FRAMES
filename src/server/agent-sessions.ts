@@ -83,7 +83,7 @@ const contextFailure: AgentOutcome = { status: 'failed', code: 'context_unavaila
 /** One host owns one board. Each binding has one adapter session and its own serial queue. */
 export class AgentSessions {
   private readonly requests = new Map<string, Dispatch>();
-  private readonly sessions = new Map<string, { session?: Promise<AgentSession>; tail: Promise<void> }>();
+  private readonly sessions = new Map<string, { session?: Promise<AgentSession> | undefined; tail: Promise<void> }>();
   /** The run each agent is working on now: its board tool calls arrive over HTTP, tagged with the agent's name only. */
   private readonly working = new Map<string, Run>();
   /** Run records being written, one after another. Never rejects; a task does not wait for it. */

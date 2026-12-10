@@ -49,7 +49,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
     // FRAMES's own guides for agents, installed under .frames on every start; the project's own instruction files stay as they are.
     await installGuides(store.project);
     const guides = guideLocations(store.project);
-    const sharing: { publicOrigin?: string } = {};
+    const sharing: { publicOrigin?: string | undefined } = {};
     // Each enabled agent reaches the board through `frames mcp`, started by the agent for its own runs.
     const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project] };
     // Codex lists its models itself; ask once it answers, and again while it does not.

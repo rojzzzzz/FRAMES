@@ -7,7 +7,7 @@ type SaveHeld = { kind: 'save'; request: ChangeRequest; sent: Board };
 type ReverseHeld = { kind: 'reverse'; request: ChangeRequest; sent: Board; direction: 'undo' | 'redo'; previousRevision: number };
 /** A request sent whose outcome is unknown. It is resent with the same receipt id so the host never applies it twice. */
 export type Held = SaveHeld | ReverseHeld;
-type Quiet = { kind: 'idle'; held?: Held } | { kind: 'conflict' } | { kind: 'stale' };
+type Quiet = { kind: 'idle'; held?: Held | undefined } | { kind: 'conflict' } | { kind: 'stale' };
 
 /**
  * What the Editor is doing about the host, as one state.
@@ -20,7 +20,7 @@ type Quiet = { kind: 'idle'; held?: Held } | { kind: 'conflict' } | { kind: 'sta
  */
 export type Sync =
   | Quiet
-  | { kind: 'saving'; held?: SaveHeld; resume: boolean }
+  | { kind: 'saving'; held?: SaveHeld | undefined; resume: boolean }
   | { kind: 'reversing'; held: ReverseHeld }
   | { kind: 'joining' | 'deciding'; before: Quiet };
 
@@ -28,7 +28,7 @@ export type SyncEvent =
   | { type: 'edited' | 'received' | 'reconnected' | 'save-begin' | 'save-confirmed' | 'save-conflict' | 'save-end' | 'reverse-begin' | 'reverse-done' | 'reverse-conflict' | 'join-begin' | 'join-done' | 'join-failed' | 'decide-begin' | 'decide-done' | 'decide-conflict' | 'decide-failed' }
   | { type: 'hold-reverse'; held: ReverseHeld }
   | { type: 'save-send'; held: SaveHeld }
-  | { type: 'save-failed' | 'reverse-failed'; status?: number };
+  | { type: 'save-failed' | 'reverse-failed'; status?: number | undefined };
 
 export const initialSync: Sync = { kind: 'idle' };
 

@@ -42,7 +42,7 @@ const MESSAGE_MARKS = {
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export function createBoardServer(
   store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter,
-  sharing: { publicOrigin?: string } = {}, log = new HostLog(),
+  sharing: { publicOrigin?: string | undefined } = {}, log = new HostLog(),
 ) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
   // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.

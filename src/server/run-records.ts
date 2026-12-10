@@ -23,14 +23,17 @@ export type AskedSettings = { model?: string; effort?: string; fast?: boolean };
  * What the agent reported it ran with: its model and effort (Claude Code reports no effort), its speed (Claude `fast_mode_state`
  * and why it is off, Codex service tier) and, for Codex, its approval policy and sandbox.
  */
-export type AppliedSettings = { model?: string; effort?: string; speed?: string; speedReason?: string; approvalPolicy?: string; sandbox?: string };
+export type AppliedSettings = {
+  model?: string | undefined; effort?: string | undefined; speed?: string | undefined; speedReason?: string;
+  approvalPolicy?: string | undefined; sandbox?: string | undefined;
+};
 /** What an agent reports it spent. Cost only where the agent reports one. */
 export type Usage = {
-  inputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; outputTokens?: number; reasoningTokens?: number;
-  costUsd?: number; turns?: number; agentDurationMs?: number; apiDurationMs?: number; contextWindow?: number;
+  inputTokens?: number | undefined; cacheReadTokens?: number | undefined; cacheWriteTokens?: number | undefined; outputTokens?: number | undefined; reasoningTokens?: number | undefined;
+  costUsd?: number | undefined; turns?: number | undefined; agentDurationMs?: number | undefined; apiDurationMs?: number | undefined; contextWindow?: number | undefined;
 };
 /** One usage window an agent reported, such as Codex's 5-hour window. `resetsAt` is epoch seconds. */
-export type RateWindow = { window: string; usedPercent?: number; windowMinutes?: number; resetsAt?: number };
+export type RateWindow = { window: string; usedPercent?: number | undefined; windowMinutes?: number | undefined; resetsAt?: number | undefined };
 /** Why the agent itself said a turn failed, in its own words: Claude's `api_error_status` and result, Codex's `codexErrorInfo` and message. */
 export type AgentError = { category?: string; status?: number | string; message?: string };
 /** One call to a board tool, measured where it reaches the host. */

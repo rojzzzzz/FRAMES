@@ -8,7 +8,7 @@ import { writeFileAtomic } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
 
 /** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
-export type RunSettings = () => { model?: string; effort?: string; fast?: boolean };
+export type RunSettings = () => { model?: string | undefined; effort?: string; fast?: boolean };
 
 /** A model the host can choose, with the reasoning levels it accepts and whether it has a fast speed. An absent option is not offered. */
 export type ModelChoice = { id: string; label: string; efforts?: string[]; fast?: boolean };

@@ -64,7 +64,7 @@ const messagesOf = (board: Board, objectId: string | null): Message[] => discuss
 export type ThreadMessage = {
   message: Message;
   /** The message it replies to, even when that was cleared. */
-  quotes?: Message;
+  quotes?: Message | undefined;
   /** Replies to it, oldest first. An agent's answer is not among them: it sits under `agent`. */
   replies: ThreadMessage[];
   /** Every reply in its branch, including replies to the answers given there. */
@@ -88,7 +88,7 @@ const runs = (progress?: AgentTaskProgress) => progress?.status === 'queued' || 
  * (see `hiddenMessages`), replies nested and counted, and each request with its agent's answer and progress.
  */
 export function discussionThread(board: Board, objectId: string | null, { cleared, progress, requestId }: {
-  cleared: ReadonlySet<string>; progress: ReadonlyMap<string, AgentTaskProgress>; requestId?: string;
+  cleared: ReadonlySet<string>; progress: ReadonlyMap<string, AgentTaskProgress>; requestId?: string | undefined;
 }): DiscussionThread {
   const hidden = hiddenMessages(board, cleared, requestId), written = messagesOf(board, objectId);
   const messages = written.filter(message => !hidden.has(message.id)), inView = new Set(messages.map(message => message.id));

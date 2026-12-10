@@ -11,7 +11,7 @@ const guest = { Host: 'board.example.ts.net', Origin: publicOrigin, 'X-Forwarded
 let stop: (() => Promise<void>) | undefined;
 afterEach(async () => { await stop?.(); stop = undefined; });
 
-async function send(url: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
+async function send(url: string, options: { method?: string; headers?: Record<string, string>; body?: string | undefined } = {}) {
   const headers = options.body === undefined ? options.headers : { ...options.headers, 'Content-Length': String(Buffer.byteLength(options.body)) };
   const req = request(url, { ...options, headers });
   const response = once(req, 'response'); req.end(options.body);

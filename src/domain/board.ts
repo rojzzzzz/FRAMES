@@ -13,7 +13,7 @@ function isImageCrop(value: unknown): value is ImageCrop | null {
     x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000000001 && y + height <= 1.000000001;
 }
 /** `icon` identifies a unique pack icon or an uploaded board asset. */
-export type Actor = { id: string; name: string; kind: 'human' | 'agent'; icon?: string; [key: string]: unknown };
+export type Actor = { id: string; name: string; kind: 'human' | 'agent'; icon?: string | undefined; [key: string]: unknown };
 export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
 export const MAX_COORDINATE = 1e7;
 export const PAINT_PATTERN = /^(#[0-9a-fA-F]{6}|transparent)$/;
@@ -156,7 +156,10 @@ export type ReactionEmoji = typeof REACTION_EMOJIS[number];
 type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
 
 /** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
-export type Message = { id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string; reactions?: Reaction[]; authorId: string; createdAt: string; [key: string]: unknown };
+export type Message = {
+  id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string | undefined; reactions?: Reaction[];
+  authorId: string; createdAt: string; [key: string]: unknown;
+};
 export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo'> & Record<string, unknown>;
 const MAX_MESSAGE_SELECTION = 100;
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
@@ -223,7 +226,7 @@ export const MAX_BOARD_TITLE_LENGTH = 120;
 export function titleVersion(board: Board): number {
   return board.history.findLast(entry => entry.effects.some(effect => effect.target === 'title'))?.revision ?? 0;
 }
-export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number; taskId?: string; resolve?: Resolution };
+export type ChangeRequest = { id: string; commands: Command[]; revert?: number; expectedRevision?: number; taskId?: string | undefined; resolve?: Resolution };
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
 const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
