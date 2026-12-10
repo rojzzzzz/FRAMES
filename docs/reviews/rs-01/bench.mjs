@@ -1,10 +1,12 @@
 // RS-01 bench: a fixed set of real mentions, run through the real FRAMES host against a real agent.
-// Every exchange is logged by tap.mjs: the agent's own stdin/stdout, and the `frames mcp` traffic the agent drives.
+// Since AG-31 the host writes one run record per agent task to `.frames/runs`, and this bench reads that record instead of
+// wrapping the agent and `frames mcp` in a tap: settings asked and applied, times, tokens, cost, every board tool call,
+// native tools, guides, approvals and the agent's own error all come from it. The record is copied next to summary.json as run.json.
 // Usage: node docs/reviews/rs-01/bench.mjs <out folder> [scenario ...]   (env BENCH_EFFORT, BENCH_MODEL, BENCH_FAST=1,
 // Claude Code runs with the product's own arguments (since AG-30 that includes --strict-mcp-config --setting-sources project,local),
 // BENCH_AGENT=codex runs Codex instead
 // of Claude Code: BENCH_EFFORT, BENCH_MODEL and BENCH_FAST apply to it too, and the mention says @Codex)
-import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, readdir, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,13 +23,12 @@ import { openAgentSettings } from '../../../dist/server/agent-settings.js';
 
 const [outArg, ...only] = process.argv.slice(2);
 const out = resolve(outArg);
-const tap = fileURLToPath(new URL('./tap.mjs', import.meta.url));
 const frames = fileURLToPath(new URL('../../../bin/frames.mjs', import.meta.url));
 const claude = join(homedir(), '.local', 'bin', 'claude.exe');
 const useCodex = process.env.BENCH_AGENT === 'codex';
 const agentKey = useCodex ? 'codex' : 'claude-code';
-const codex = process.env.BENCH_CODEX ?? 'codex.exe';
-const agentLog = useCodex ? 'codex.jsonl' : 'claude.jsonl';
+// Without BENCH_CODEX, FRAMES finds Codex on the PATH as the product does.
+const codex = process.env.BENCH_CODEX;
 const mention = text => {
   if (!text.includes('@Claude Code')) throw new Error(`Scenario text has no "@Claude Code" to address: ${text}`);
   return text.replace('@Claude Code', mentionName);
@@ -170,7 +171,7 @@ const scenarios = {
     what: 'A person edits the same note while the agent works',
     async seed(store) { await store.change({ id: 'seed', commands: [{ type: 'create', object: note('memo', 'Meeting moved to Thursday at 10. Bring the budget draft and the hiring plan.') }] }); return { origin: 'memo' }; },
     text: '@Claude Code translate this note to Spanish',
-    /** As soon as the agent has its prompt (board revision 3), and before it can write, the person rewrites the note. */
+    /** As soon as the task is active (the agent has its prompt), and before it can write, the person rewrites the note. */
     async interfere({ url, store }) {
       const memo = store.read().objects.find(o => o.id === 'memo');
       await fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'person-edit', commands: [{ type: 'set', objectId: 'memo', field: 'text', value: 'Meeting moved to Friday at 11. Bring the budget draft.', expected: memo.versions.text, incarnation: memo.incarnation }] }) });
@@ -183,74 +184,12 @@ const scenarios = {
   },
 };
 
-const jsonLines = async file => existsSync(file) ? (await readFile(file, 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
-const parse = text => { try { return JSON.parse(text); } catch { return undefined; } };
-
-/** What the agent asked of the board and what it got back, from the `frames mcp` logs. */
-async function mcpCalls(folder) {
-  const calls = [];
-  for (const name of (await readdir(folder)).filter(name => name.startsWith('mcp-'))) {
-    const lines = await jsonLines(join(folder, name));
-    const pending = new Map();
-    for (const line of lines) {
-      const message = line.dir === 'in' || line.dir === 'out' ? parse(line.data) : undefined;
-      if (!message) continue;
-      if (line.dir === 'in' && message.method === 'tools/call') pending.set(message.id, { tool: message.params.name, args: message.params.arguments, ms: line.ms });
-      if (line.dir === 'out' && pending.has(message.id)) {
-        const call = pending.get(message.id); pending.delete(message.id);
-        const text = (message.result?.content ?? []).map(part => part.text ?? '').join('');
-        calls.push({ ...call, chars: text.length, error: message.result?.isError === true || !!message.error, errorText: message.result?.isError ? text.slice(0, 300) : undefined, took: line.ms - call.ms });
-      }
-      if (line.dir === 'in' && message.method === 'tools/list') calls.toolsListed = true;
-      if (line.dir === 'out' && message.result?.tools) calls.toolDescriptionChars = JSON.stringify(message.result.tools).length;
-    }
-  }
-  return calls;
-}
-
-/** The agent's own record of the run: its final JSON result and, from its transcript, every tool it used. */
-async function claudeRun(folder) {
-  const lines = await jsonLines(join(folder, 'claude.jsonl'));
-  const argv = lines.find(line => line.dir === 'argv')?.data ?? [];
-  const result = parse(lines.filter(line => line.dir === 'out').map(line => line.data).join('\n'));
-  const prompt = lines.filter(line => line.dir === 'in').map(line => line.data).join('\n');
-  let transcript = [];
-  if (result?.session_id) {
-    for (const dir of await readdir(join(homedir(), '.claude', 'projects'))) {
-      const file = join(homedir(), '.claude', 'projects', dir, result.session_id + '.jsonl');
-      if (existsSync(file)) { transcript = await jsonLines(file); break; }
-    }
-  }
-  const tools = [], errors = [];
-  for (const entry of transcript) {
-    for (const part of Array.isArray(entry.message?.content) ? entry.message.content : []) {
-      if (entry.type === 'assistant' && part.type === 'tool_use') tools.push({ name: part.name, input: JSON.stringify(part.input).slice(0, 160) });
-      if (entry.type === 'user' && part.type === 'tool_result' && part.is_error) errors.push(JSON.stringify(part.content).slice(0, 300));
-    }
-  }
-  const effort = transcript.map(entry => entry.effort).find(Boolean);
-  return { argv, result, prompt, tools, errors, effort, transcriptEntries: transcript.length };
-}
-
-/** Codex's own record of the run, from the App Server notifications the tap logged: settings, tokens, and every item. */
-async function codexRun(folder) {
-  const lines = await jsonLines(join(folder, 'codex.jsonl'));
-  const argv = lines.find(line => line.dir === 'argv')?.data ?? [];
-  const messages = lines.filter(line => line.dir === 'out').map(line => parse(line.data)).filter(Boolean);
-  const prompt = lines.filter(line => line.dir === 'in').map(line => parse(line.data)).find(m => m?.method === 'turn/start')?.params?.input?.[0]?.text ?? '';
-  const started = messages.find(m => m.result?.thread && m.result?.model)?.result ?? {};
-  let usage, turn, errors = [];
-  const items = [];
-  for (const message of messages) {
-    if (message.method === 'thread/tokenUsage/updated') usage = message.params.tokenUsage;
-    if (message.method === 'turn/completed') turn = message.params.turn;
-    if (message.method === 'error') errors.push(JSON.stringify(message.params).slice(0, 300));
-    if (message.method === 'item/completed' && message.params.item.type !== 'agentMessage' && message.params.item.type !== 'userMessage' && message.params.item.type !== 'reasoning') items.push(message.params.item);
-  }
-  const requests = lines.filter(line => line.dir === 'out').map(line => parse(line.data)).filter(m => m?.method && m.id !== undefined).map(m => m.method);
-  const describe = item => item.type === 'mcpToolCall' ? `${item.server}.${item.tool}` : item.type === 'commandExecution' ? 'shell' : item.type;
-  const detail = item => item.type === 'mcpToolCall' ? JSON.stringify(item.arguments).slice(0, 160) : item.type === 'commandExecution' ? String(item.command).slice(0, 200) : JSON.stringify(item).slice(0, 200);
-  return { argv, prompt, started, usage, turn, errors, requests, items: items.map(item => ({ name: describe(item), input: detail(item), status: item.status })), itemTypes: [...new Set(items.map(item => item.type))] };
+/** The one run record the host wrote for this project (one mention, one task). */
+async function runRecord(project) {
+  const folder = join(project, '.frames', 'runs');
+  const files = existsSync(folder) ? (await readdir(folder)).filter(name => name.endsWith('.json')) : [];
+  if (files.length !== 1) throw new Error(`Expected one run record in ${folder}, found ${files.length}.`);
+  return { file: join(folder, files[0]), record: JSON.parse(await readFile(join(folder, files[0]), 'utf8')) };
 }
 
 async function runScenario(name, scenario) {
@@ -266,15 +205,14 @@ async function runScenario(name, scenario) {
   await installGuides(store.project);
   const secret = await agentSecret(store.project);
   const owned = await acquireHostLock(store.project);
-  let mcpRuns = 0;
-  // `frames mcp` behind the tap: the agent starts this command, so each start gets its own log.
-  const boardTools = { command: process.execPath, args: [tap, join(folder, `mcp-${++mcpRuns}.jsonl`), process.execPath, frames, 'mcp', '--project', store.project] };
+  // `frames mcp` as the agent starts it, and the agent itself: nothing wraps either.
+  const boardTools = { command: process.execPath, args: [frames, 'mcp', '--project', store.project] };
   const guides = guideLocations(store.project);
   const adapter = await openAgentSettings(store.project, useCodex ? {
-    codex: { product: 'Codex', name: 'Codex', models: () => [], adapter: s => codexAgent(store.project, process.execPath, [tap, join(folder, 'codex.jsonl'), codex], boardTools, s, guides) },
+    codex: { product: 'Codex', name: 'Codex', models: () => [], adapter: s => codexAgent(store.project, codex, [], boardTools, s, guides) },
   } : {
     'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS,
-      adapter: s => claudeCodeAgent(store.project, process.execPath, [tap, join(folder, 'claude.jsonl'), claude], boardTools, s, guides) },
+      adapter: s => claudeCodeAgent(store.project, claude, [], boardTools, s, guides) },
   });
   const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, {});
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -290,10 +228,9 @@ async function runScenario(name, scenario) {
   if (posted.status !== 200) throw new Error(`${name}: mention not saved (${posted.status}) ${await posted.text()}`);
   let interfered = false, progress = [];
   for (;;) {
-    if (scenario.interfere && !interfered && existsSync(join(folder, agentLog)) && (await readFile(join(folder, agentLog), 'utf8')).includes('"dir":"in"')) {
-      interfered = true; await scenario.interfere({ url, store });
-    }
     progress = await (await fetch(url + `api/agent-task-progress?board=${store.boardId}&` + (origin ? `object=${origin}` : 'scope=board'))).json();
+    // The task has its context and starts the agent: the person edits before the agent can write.
+    if (scenario.interfere && !interfered && progress.some(task => task.status === 'active')) { interfered = true; await scenario.interfere({ url, store }); }
     if (progress.length && progress.every(task => task.status !== 'active' && task.status !== 'queued')) break;
     if (Date.now() - started > 11 * 60_000) break;
     await new Promise(r => setTimeout(r, 1000));
@@ -307,40 +244,26 @@ async function runScenario(name, scenario) {
   const reply = board.discussions[0]?.messages.filter(m => m.authorId === agentId).map(m => m.text).join('\n') ?? '';
   const verdict = await scenario.check({ board, documents, reply, before: originText });
   const closed = once(server, 'close'); server.close(); await store.idle(); server.closeAllConnections(); await closed; await server.idleAgentTasks(); await owned.release();
-  const projectFiles = (await readdir(project)).filter(name => name !== '.frames');
-  const calls = await mcpCalls(folder);
+  const { file, record } = await runRecord(project);
+  await copyFile(file, join(folder, 'run.json'));
+  const calls = record.boardCalls;
   const reads = ['board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'read_guide'];
-  const common = { scenario: name, what: scenario.what, ok: verdict.ok, detail: verdict.detail, status: progress.map(task => task.status).join(','), ms };
-  if (useCodex) {
-    const run = await codexRun(folder);
-    const total = run.usage?.total ?? {};
-    const summary = {
-      ...common, turnStatus: run.turn?.status, model: run.started.model, reasoningEffort: run.started.reasoningEffort, serviceTier: run.started.serviceTier, approvalPolicy: run.started.approvalPolicy, sandbox: run.started.sandbox?.type ?? run.started.sandbox,
-      tokens: { input: total.inputTokens, cachedInput: total.cachedInputTokens, output: total.outputTokens, reasoning: total.reasoningOutputTokens, total: total.totalTokens },
-      promptChars: run.prompt.length, boardCalls: calls.length, boardCallErrors: calls.filter(call => call.error).length, charsRead: calls.filter(call => reads.includes(call.tool)).reduce((sum, call) => sum + call.chars, 0), toolDescriptionChars: calls.toolDescriptionChars,
-      sequence: run.items.map(item => item.name), itemTypes: run.itemTypes, itemDetails: run.items, serverRequests: run.requests, errors: run.errors,
-      guideOpened: run.items.filter(item => item.name === 'frames.read_guide' || /SKILL\.md|guides/.test(item.input)).map(item => `${item.name} ${item.input}`),
-      projectFilesAfter: (await readdir(project)).filter(name => name !== '.frames'), reply: reply.slice(0, 400),
-    };
-    await writeFile(join(folder, 'summary.json'), JSON.stringify({ ...summary, boardCallLog: calls }, null, 2) + '\n');
-    return summary;
-  }
-  const run = await claudeRun(folder);
-  const native = run.tools.filter(tool => !tool.name.startsWith('mcp__frames__') && tool.name !== 'ToolSearch' && tool.name !== 'Skill');
+  const { usage, settings: ran, outcome } = record;
+  // The field names of the summaries before AG-31, so table.mjs and the earlier runs stay comparable.
   const summary = {
     scenario: name, what: scenario.what, ok: verdict.ok, detail: verdict.detail, status: progress.map(task => task.status).join(','), ms,
-    agentMs: run.result?.duration_ms, turns: run.result?.num_turns, costUsd: run.result?.total_cost_usd,
-    model: Object.keys(run.result?.modelUsage ?? {}), effortRecorded: run.effort ?? null, fastMode: run.result && `${run.result.fast_mode_state}${run.result.fast_mode_disabled_reason ? ' (' + run.result.fast_mode_disabled_reason + ')' : ''}`, argvSettings: run.argv.filter((arg, i, all) => ['--model', '--effort', '--settings'].includes(all[i - 1]) || ['--model', '--effort', '--settings'].includes(arg)),
-    tokens: run.result?.usage && { input: run.result.usage.input_tokens, cacheRead: run.result.usage.cache_read_input_tokens, cacheWrite: run.result.usage.cache_creation_input_tokens, output: run.result.usage.output_tokens },
-    promptChars: run.prompt.length,
-    boardCalls: calls.length, boardCallErrors: calls.filter(call => call.error).length, charsRead: calls.filter(call => reads.includes(call.tool)).reduce((sum, call) => sum + call.chars, 0),
-    toolDescriptionChars: calls.toolDescriptionChars,
-    sequence: run.tools.map(tool => tool.name.replace('mcp__frames__', '')),
-    guideOpened: run.tools.filter(tool => tool.name === 'Skill' || tool.name === 'mcp__frames__read_guide').map(tool => tool.input),
-    toolSearches: run.tools.filter(tool => tool.name === 'ToolSearch').length,
-    nativeTools: native.map(tool => `${tool.name} ${tool.input}`),
-    toolErrors: run.errors, permissionDenials: run.result?.permission_denials ?? [], isError: run.result?.is_error,
-    projectFilesAfter: projectFiles, reply: reply.slice(0, 400),
+    agentMs: usage.agentDurationMs, turns: usage.turns, costUsd: usage.costUsd, model: [ran.applied.model].filter(Boolean),
+    effortRecorded: ran.applied.effort ?? null, fastMode: ran.applied.speed, settingsAsked: ran.asked ?? {}, settingsApplied: ran.applied,
+    tokens: { input: usage.inputTokens, cacheRead: usage.cacheReadTokens, cacheWrite: usage.cacheWriteTokens, output: usage.outputTokens, reasoning: usage.reasoningTokens },
+    rateLimits: record.rateLimits,
+    promptChars: record.request.instructionChars + record.request.contextChars,
+    boardCalls: calls.length, boardCallErrors: calls.filter(call => call.errorCode).length,
+    charsRead: calls.filter(call => reads.includes(call.tool)).reduce((sum, call) => sum + call.resultChars, 0),
+    sequence: calls.map(call => call.tool), guideOpened: record.guides, toolSearches: record.toolSearches,
+    nativeTools: record.nativeTools.map(tool => `${tool.name} ${tool.detail ?? ''}`.trim()),
+    toolErrors: calls.filter(call => call.errorCode).map(call => `${call.tool}: ${call.errorCode}`),
+    permissionDenials: record.approvals, outcome, times: record.times, durationMs: record.durationMs,
+    projectFilesAfter: (await readdir(project)).filter(name => name !== '.frames'), reply: reply.slice(0, 400),
   };
   await writeFile(join(folder, 'summary.json'), JSON.stringify({ ...summary, boardCallLog: calls }, null, 2) + '\n');
   return summary;

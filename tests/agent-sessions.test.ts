@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { AgentSessions, type AgentAdapter, type AgentOutcome } from '../src/server/agent-sessions';
 import { deterministicAgent } from './deterministic-agent';
 import { callAgentTool } from '../src/server/agent';
@@ -125,4 +126,28 @@ test('an agent may share a person’s name but not use a malformed one', async (
     expect(sessions.dispatch(host, request('one', null))).toMatchObject({ status: 202, body: { agentName: `${host} (agent)` } });
     await sessions.idle();
   } finally { await store.idle(); await cleanup(folder); }
+});
+
+test('board calls from two agents running at once go to each agent\'s own record', async () => {
+  const folder = await project('Two agent records ');
+  try {
+    const store = await board(folder);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const adapter: AgentAdapter = { async open() { return { async run() { await gate; return { status: 'completed', explanation: 'Done.' } as AgentOutcome; } }; } };
+    const sessions = new AgentSessions(store, adapter);
+    expect(sessions.dispatch('Planner', request('one', null)).status).toBe(202);
+    expect(sessions.dispatch('Reviewer', request('two', null)).status).toBe(202);
+    await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['active', 'active']);
+    await sessions.call('Planner', { requestId: 'p1', tool: 'board_outline', arguments: {} });
+    await sessions.call('Reviewer', { requestId: 'r1', tool: 'read_guide', arguments: { name: 'images' } });
+    // A write names its task: one for another task is not recorded on this agent's run.
+    await sessions.call('Planner', { requestId: 'p2', taskId: 'two', tool: 'read_objects', arguments: { ids: [] } });
+    release();
+    await sessions.idle();
+    const runs = join(folder, '.frames', 'runs');
+    const records = await Promise.all((await readdir(runs)).map(async name => JSON.parse(await readFile(join(runs, name), 'utf8')) as { agent: string; guides: string[]; boardCalls: { tool: string }[] }));
+    const byAgent = Object.fromEntries(records.map(record => [record.agent, [record.boardCalls.map(call => call.tool), record.guides]]));
+    expect(byAgent).toEqual({ Planner: [['board_outline'], []], Reviewer: [['read_guide'], ['images']] });
+  } finally { await cleanup(folder); }
 });

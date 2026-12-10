@@ -11,6 +11,7 @@ import { dataAddress, htmlPreview, htmlPreviewPolicy, type InlineImages } from '
 import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
+import { RunRecords } from './run-records.ts';
 import { HostLog } from './host-log.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
@@ -46,7 +47,7 @@ export function createBoardServer(
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
   // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.
   const boardCookie = `frames_${digest(store.boardId)}`;
-  const tasks = adapter && new AgentSessions(store, adapter, log);
+  const tasks = adapter && new AgentSessions(store, adapter, log, new RunRecords(store.project, { log, secrets: agentSecret ? [agentSecret] : [] }));
   /** The pictures a card attached for its HTML, read as `data:` addresses for the page that shows it. */
   const cardImages = async (objectId: string, assetId: string): Promise<InlineImages> => {
     const images: InlineImages = new Map();
@@ -106,7 +107,7 @@ export function createBoardServer(
           try { call = JSON.parse(body.toString('utf8')); }
           catch { return reply(400, { error: { code: 'invalid_arguments', message: 'Send the call as JSON.' } }); }
           try {
-            const result = dispatch ? dispatch.dispatch(name, call) : await callAgentTool(store, name, call);
+            const result = dispatch ? dispatch.dispatch(name, call) : await (tasks?.call(name, call) ?? callAgentTool(store, name, call));
             return reply(result.status, result.body);
           } catch (error) {
             log.error('answering an agent call', error);

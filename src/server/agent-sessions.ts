@@ -11,6 +11,7 @@ import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
 import type { AgentSettingsControl } from './agent-settings.ts';
 import { HostLog } from './host-log.ts';
+import { RunRecords, type Run, type RunLog } from './run-records.ts';
 
 export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
@@ -20,6 +21,8 @@ type TaskContext = {
   requestId: string;
   taskId: string;
   call(tool: string, args: Record<string, unknown>): Promise<AgentReply>;
+  /** Where the adapter reports what the agent did, for this task's run record. Absent when nothing records. */
+  run?: RunLog;
 };
 
 export interface AgentSession {
@@ -57,8 +60,18 @@ type Dispatch = {
   discussionId: string;
   objectId: string | null;
   fingerprint: string;
+  record: Run;
 };
 
+/** What a record keeps of one board tool call: sizes, the status and the error code, never the arguments or the result. */
+function measure(call: unknown, reply: AgentReply, ms: number) {
+  const { tool, arguments: args } = record(call) ? call : {} as Record<string, unknown>;
+  const error = record(reply.body) && record(reply.body.error) ? reply.body.error.code : undefined;
+  return {
+    tool: typeof tool === 'string' ? tool : 'unknown', argChars: JSON.stringify(args ?? {}).length, resultChars: JSON.stringify(reply.body).length,
+    status: reply.status, ...(typeof error === 'string' ? { errorCode: error } : {}), latencyMs: Math.round(ms),
+  };
+}
 const fault = (status: number, code: string, message: string): AgentReply => ({ status, body: { error: { code, message } } });
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const fingerprint = (payload: unknown) => hash(canonicalJson(payload));
@@ -71,8 +84,32 @@ const contextFailure: AgentOutcome = { status: 'failed', code: 'context_unavaila
 export class AgentSessions {
   private readonly requests = new Map<string, Dispatch>();
   private readonly sessions = new Map<string, { session?: Promise<AgentSession>; tail: Promise<void> }>();
+  /** The run each agent is working on now: its board tool calls arrive over HTTP, tagged with the agent's name only. */
+  private readonly working = new Map<string, Run>();
+  /** Run records being written, one after another. Never rejects; a task does not wait for it. */
+  private writes: Promise<void> = Promise.resolve();
 
-  constructor(private readonly store: ProjectStore, private readonly adapter: AgentAdapter, private readonly log = new HostLog()) {}
+  constructor(
+    private readonly store: ProjectStore, private readonly adapter: AgentAdapter, private readonly log = new HostLog(),
+    private readonly runs = new RunRecords(store.project, { log }),
+  ) {}
+
+  /** Runs a board tool call from the agent named `name`, adding it to the record of the task that agent is working on. */
+  async call(name: string, call: unknown): Promise<AgentReply> {
+    const started = performance.now();
+    const reply = await callAgentTool(this.store, name, call);
+    const run = this.working.get(agentId(this.store.boardId, name));
+    // A write names its task: a late call from an earlier task's process is not this task's.
+    const taskId = record(call) ? call.taskId : undefined;
+    if (run && (taskId === undefined || taskId === run.taskId)) {
+      const measured = measure(call, reply, performance.now() - started);
+      run.boardCall(measured);
+      // Opening a guide by name is how a guide is used; listing them is not.
+      const guide = record(call) && record(call.arguments) ? call.arguments.name : undefined;
+      if (measured.tool === 'read_guide' && measured.status === 200 && typeof guide === 'string') run.step('guide', guide);
+    }
+    return reply;
+  }
 
   /** How many agent tasks wait for their agent and how many it is working on. */
   queue() {
@@ -119,6 +156,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
 
   async idle(): Promise<void> {
     await Promise.all([...this.sessions.values()].map(queue => queue.tail));
+    await this.writes;
   }
 
   progress(objectId: string | null): AgentTaskProgress[] {
@@ -159,7 +197,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const progress: AgentTaskProgress = {
       requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
-    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature };
+    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature, record: this.runs.begin({ agent: profile.name, taskId: requestId }) };
     this.requests.set(requestId, task);
     // Capture the saved board now, without waiting for its document reads.
     const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true }); return unreadableContext; }) : Promise.resolve(payload);
@@ -179,6 +217,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   private async run(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>) {
     const { progress, discussionId } = task;
     progress.status = 'active';
+    task.record.start();
+    this.working.set(progress.agentId, task.record);
     let outcome: AgentOutcome;
     let step = 0;
     let running = true;
@@ -186,9 +226,10 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       const payload = await context;
       outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
+        run: task.record,
         call: (tool, args) => {
           if (!running) return Promise.resolve(fault(409, 'task_finished', 'This agent task has ended.'));
-          return callAgentTool(this.store, name, {
+          return this.call(name, {
             requestId: `agent-call-${hash(`${progress.taskId}:${++step}`)}`, taskId: progress.taskId, tool, arguments: args,
           });
         },
@@ -215,7 +256,10 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       this.log.error(`saving the ${name} agent's result`, error);
       outcome = { status: 'failed', code: 'result_save_failed', explanation: 'FRAMES could not save the agent result.' };
     }
+    if (this.working.get(progress.agentId) === task.record) this.working.delete(progress.agentId);
     progress.status = outcome.status;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
+    // The agent's next task starts without waiting for this record to reach the disk.
+    this.writes = this.writes.then(() => task.record.finish(outcome));
   }
 }

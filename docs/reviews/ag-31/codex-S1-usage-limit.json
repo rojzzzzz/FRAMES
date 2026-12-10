@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "ask",
+  "request": {
+    "origin": "note",
+    "instructionChars": 2468,
+    "contextChars": 1050
+  },
+  "settings": {
+    "asked": {
+      "effort": "low"
+    },
+    "applied": {
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "speed": "default",
+      "approvalPolicy": "on-request",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-10T17:03:25.694Z",
+    "started": "2026-12-10T17:03:25.696Z",
+    "process": "2026-12-10T17:03:25.751Z",
+    "ended": "2026-12-10T17:03:34.846Z"
+  },
+  "durationMs": 9150,
+  "usage": {},
+  "boardCalls": [],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "failed",
+    "code": "runtime_error",
+    "explanationChars": 69,
+    "agentError": {
+      "category": "usageLimitExceeded",
+      "messageChars": 169,
+      "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 2:07 PM."
+    }
+  }
+}

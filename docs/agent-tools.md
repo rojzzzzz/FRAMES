@@ -570,6 +570,23 @@ After `npm ci`, run `npm run build`, then
 `npx vitest run tests/agent-sessions.test.ts` and
 `npx playwright test tests/browser/agent-sessions.spec.ts`.
 
+### Run records
+
+Each agent task leaves one file in `.frames/runs`, named `<time queued>-<agent>-<task ID>.json` and written when the task ends, also when it fails. It is host state and git-ignored. The host keeps the newest 200. It holds sizes, names and numbers, never a document, a prompt, an environment, the agent secret or a token. Credentials in commands and headers are hidden, the project folder shows as `<project>` and the home folder as `~`. Each list stops at 500 entries (`omitted` counts the rest); a temporary file left by a dead write is removed after 5 minutes. Samples: [Claude Code](reviews/ag-31/claude-S6-image.json), [Codex stopped by its usage limit](reviews/ag-31/codex-S1-usage-limit.json).
+
+| Field | Content and source |
+| --- | --- |
+| `agent`, `product`, `taskId`, `request` | Name on the board, product, task, origin type, characters of instructions and of context |
+| `settings.asked` | The host's model, effort and Fast choice; left out when the agent's own applies |
+| `settings.applied` | What the agent reported. Claude Code: model (`init`), Fast state and why it is off (`fast_mode_state`, `fast_mode_disabled_reason`); it reports no effort. Codex: model, effort, service tier, approval policy and sandbox from the `thread/start` reply |
+| `times`, `durationMs` | Queued, started, process spawned, first output, ended |
+| `usage` | Tokens, `costUsd` (Claude Code only), turns, the agent's own durations. Codex counts cached tokens inside `inputTokens`, and counts the whole thread |
+| `rateLimits` | Usage windows with `usedPercent` and `resetsAt` (Claude Code `rate_limit_event`, Codex `account/rateLimits/updated`) |
+| `boardCalls` | Each board tool call, measured at `/api/agent/call`: `tool`, `argChars`, `resultChars`, `status`, `errorCode`, `latencyMs` |
+| `nativeTools`, `toolSearches`, `guides` | The agent's own tools with the file, command or pattern (160 characters), ToolSearch lookups, guides opened by `read_guide`, the `Skill` tool or reading a guide's `SKILL.md` |
+| `approvals` | `denied` (Claude Code went on) or `stopped` (Codex stopped the task), with the tool and what it tried |
+| `outcome` | `status`, FRAMES `code`, `explanationChars` (the size of the reply FRAMES posted; the text can quote the board, so it is not kept) and `agentError`: the agent's own `category`, `status` and `messageChars`; its `message` only when it is a known one such as a usage limit, since other text can echo the board |
+
 ### Claude Code on Windows
 
 Install the native Claude Code executable on the host PATH and verify the

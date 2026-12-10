@@ -9,7 +9,7 @@ const { stdout, exitCode = 0, stderr = '' } = JSON.parse(readFileSync(file, 'utf
 const fail = message => { process.stderr.write(`claude-replay: ${message}\n`); process.exit(3); };
 const after = flag => args[args.indexOf(flag) + 1];
 if (!args.includes('--print')) fail('expected --print');
-if (after('--output-format') !== 'json') fail('expected --output-format json');
+if (after('--output-format') !== 'stream-json') fail('expected --output-format stream-json');
 const asked = after('--session-id') ?? after('--resume');
 if (!asked) fail('expected --session-id or --resume with an id');
 let prompt = '';
