@@ -8,7 +8,7 @@ function usedPort(config: FunnelConfig, port: number): boolean {
   return Boolean(config.TCP?.[String(port)]) || Object.values(config.Foreground ?? {}).some(child => usedPort(child, port));
 }
 /** A foreground Funnel route belongs to this host, and is removed when its CLI exits. */
-export async function startFunnel(target: string, sharing: { publicOrigin?: string }) {
+export async function startFunnel(target: string, sharing: { publicOrigin?: string | undefined }) {
   let state: { BackendState?: string; Self?: { DNSName?: string } }, config: FunnelConfig;
   try {
     state = JSON.parse((await run('tailscale', ['status', '--json'], { windowsHide: true, timeout: 5000 })).stdout);

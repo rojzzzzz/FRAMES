@@ -30,7 +30,7 @@ export async function serveMcp(project: string, agentName?: string) {
           'X-Frames-Agent': encodeURIComponent(agentName ?? server.getClientVersion()?.name ?? 'MCP agent'),
           'Content-Type': 'application/json',
         },
-        body,
+        ...(body === undefined ? {} : { body }),
         redirect: 'error',
         signal: AbortSignal.timeout(30_000),
       });

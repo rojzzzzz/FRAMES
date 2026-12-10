@@ -29,7 +29,7 @@ export async function killProcessTree({ taskkill, isAlive, forceKill, attempts =
   if (!await exited(isAlive, exitTimeout)) throw new Error('The process tree is still running after taskkill and a direct kill.');
 }
 
-export function killWindowsTree(child: { pid?: number; exitCode: number | null; signalCode: unknown; kill: () => boolean }) {
+export function killWindowsTree(child: { pid?: number | undefined; exitCode: number | null; signalCode: unknown; kill: () => boolean }) {
   return killProcessTree({
     taskkill: () => run('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5_000 }),
     isAlive: () => child.exitCode === null && child.signalCode === null,

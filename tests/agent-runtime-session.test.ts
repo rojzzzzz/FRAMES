@@ -20,7 +20,7 @@ const mention = {
 /** The session never calls board tools itself: the agent reaches them through `frames mcp`. */
 const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
 
-type Call = { prompt: string; boardTools?: FramesMcpCommand; timeoutMs?: number };
+type Call = { prompt: string; boardTools?: FramesMcpCommand | undefined; timeoutMs?: number | undefined };
 
 /** A session whose agent answers each turn from `replies`, in order. */
 function fakeSession(folder: string, replies: TurnResult[], options: { mcpCommand?: FramesMcpCommand | null } = {}) {

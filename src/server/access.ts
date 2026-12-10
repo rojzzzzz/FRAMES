@@ -92,9 +92,9 @@ export interface Call {
   method: string;
   pathname: string;
   /** The Origin and X-Frames-Board headers, and the content type, as sent. */
-  origin?: string;
-  boardHeader?: string;
-  contentType?: string;
+  origin?: string | undefined;
+  boardHeader?: string | undefined;
+  contentType?: string | undefined;
   /** The address of this host that the caller used, and the board it serves. */
   ownOrigin: string;
   boardId: string;
@@ -107,7 +107,7 @@ export interface Caller {
   /** It opened the local address. */
   host: boolean;
   /** The participant its cookie names; none without a valid cookie. */
-  participantId?: string;
+  participantId?: string | undefined;
   /** The host accepted this participant (the host always is). */
   joined: boolean;
   /** It sent the agent secret. */
@@ -125,7 +125,7 @@ export function authorizedAgent(header: string | undefined, secret: string | und
  * which always adds forwarding headers and passes their Host through, so a guest who rewrites Host to the local address is
  * still remote. The host is whoever opens the local address directly.
  */
-export function whereFrom(headers: { host?: string; 'x-forwarded-for'?: string | string[]; forwarded?: string }, localOrigin: string, publicOrigin?: string): { remote: boolean; origin: string } | Refusal {
+export function whereFrom(headers: { host?: string | undefined; 'x-forwarded-for'?: string | string[] | undefined; forwarded?: string | undefined }, localOrigin: string, publicOrigin?: string): { remote: boolean; origin: string } | Refusal {
   const forwarded = headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined;
   const remote = forwarded || Boolean(publicOrigin && headers.host === new URL(publicOrigin).host);
   if (remote && !publicOrigin) return { status: 403, body: { error: 'This board is not shared.' } };

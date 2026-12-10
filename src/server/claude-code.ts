@@ -126,7 +126,7 @@ function runClaude(
   executable: string, prefix: string[], cwd: string, binding: '--resume' | '--session-id', id: string, prompt: string, extra: string[] = [], timeout = 120_000,
   onEvent: (event: Record<string, unknown>) => void, log: HostLog,
 ) {
-  return new Promise<{ error?: { code?: string; killed?: boolean; exitCode?: number | null }; result?: Record<string, unknown>; stderr: string; events: number }>(resolve => {
+  return new Promise<{ error?: { code?: string | undefined; killed?: boolean; exitCode?: number | null }; result?: Record<string, unknown>; stderr: string; events: number }>(resolve => {
     const child = spawn(executable, [
       ...prefix, '--print', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none', binding, id, ...extra,
     ], { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });

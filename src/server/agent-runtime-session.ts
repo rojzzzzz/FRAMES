@@ -41,7 +41,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
   project: string;
   fixture: SmokeFixture;
   /** How the agent starts `frames mcp`. Without it, mentions fail as unavailable. */
-  mcpCommand?: FramesMcpCommand;
+  mcpCommand?: FramesMcpCommand | undefined;
   turn: AgentTurn;
 }): AgentSession {
   let token: string | undefined;

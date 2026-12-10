@@ -8,13 +8,13 @@ import { BoardError, canonicalJson, clone, CONNECTION_FIELDS, OBJECT_FIELDS, val
 export type ReviewKey = Omit<Resolution, 'choice'>;
 /** A held-back proposal or an applied text change, with its domain-owned decision key. */
 export type AgentReview = ReviewKey & {
-  sourceTaskId?: string;
+  sourceTaskId?: string | undefined;
   entryId: string;
   actorId: string;
-  discussionId?: string;
+  discussionId?: string | undefined;
   reason?: AgentConflict['reason'];
   applied?: { before: unknown; after: unknown };
-  objectId?: string;
+  objectId?: string | undefined;
   current: unknown;
   proposed: unknown;
   applicable: boolean;

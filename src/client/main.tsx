@@ -54,7 +54,7 @@ function Brand() {
   return <strong className="wordmark"><img src={brandMark} width="26" height="26" alt=""/><span>FRAMES</span></strong>;
 }
 
-type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number]; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
+type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number] | undefined; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
 function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me: string; host: boolean; savedCleared: string[]; savedRead: string[] }) {
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
@@ -91,7 +91,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
-  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string; revealKey?: string; selection?: string[] } | 'list' | null>(null);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | 'list' | null>(null);
   // A conversation someone else deleted while it was open leads back to the list.
   const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);

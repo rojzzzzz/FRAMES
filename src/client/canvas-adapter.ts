@@ -14,7 +14,7 @@ export function nodesFor(board: Board, selected: string[], editing: string | nul
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
     const messages = messageCount(board, o.id, hidden);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), review: reviews.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, parentId: o.parent ?? undefined,
+    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, editing: o.id === editing, messages, me, source: sources.get(o.id), review: reviews.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, ...(o.parent === null || o.parent === undefined ? {} : { parentId: o.parent }),
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
   };
   board.order.forEach(visit);
@@ -25,7 +25,7 @@ export function edgesFor(board: Board, selected: string | null): Edge[] {
     const stroke = boardPaint(c.style.stroke, 'outline');
     const marker = { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 };
     return { id: c.id, source: c.ends.source.objectId, sourceHandle: c.ends.source.handle, target: c.ends.target.objectId, targetHandle: c.ends.target.handle, label: c.label || undefined,
-      style: { stroke, strokeWidth: 2 }, markerEnd: c.style.arrow !== 'none' ? marker : undefined, markerStart: c.style.arrow === 'both' ? marker : undefined,
+      style: { stroke, strokeWidth: 2 }, ...(c.style.arrow !== 'none' ? { markerEnd: marker } : {}), ...(c.style.arrow === 'both' ? { markerStart: marker } : {}),
       selected: c.id === selected, // A connector shares the layer of its topmost end: above that end's containers, under objects stacked in front of it.
       zIndex: Math.max(board.order.indexOf(c.ends.source.objectId), board.order.indexOf(c.ends.target.objectId)) };
   });

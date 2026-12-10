@@ -18,9 +18,10 @@ const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
 /** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
 export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, usageBefore, run = noRun }: {
-  executable?: string; prefix?: string[]; cwd: string; resumeId?: string; prompt: string; config?: object; timeoutMs?: number; skillRoots?: string[];
+  executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
+  config?: object | undefined; timeoutMs?: number | undefined; skillRoots?: string[] | undefined;
   /** The thread's token totals after its previous turn, so a resumed thread reports this turn's tokens only. */
-  usageBefore?: TokenTotals; run?: RunLog;
+  usageBefore?: TokenTotals | undefined; run?: RunLog;
 }): Promise<CodexTurnResult> {
   const command = executable ?? await findCodex();
   if (!command) return unavailable;

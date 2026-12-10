@@ -110,7 +110,7 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
     },
 
     /** Object and connector entries in board order, optionally only those inside a section or group. */
-    outline(options: PageOptions & { within?: string }): ViewResult<{ revision: number; entries: OutlineEntry[]; next?: string }> {
+    outline(options: PageOptions & { within?: string | undefined }): ViewResult<{ revision: number; entries: OutlineEntry[]; next?: string }> {
       const scope = ['board_outline', options.within];
       const offset = paging.offset(scope, options.cursor);
       if (typeof offset !== 'number') return offset;
@@ -167,7 +167,7 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
     },
 
     /** A part of a document's source: from a line or an offset, up to `length` characters. */
-    async readSource(id: string, range: { offset?: number; startLine?: number; endLine?: number; length: number }): Promise<ViewResult<unknown>> {
+    async readSource(id: string, range: { offset?: number | undefined; startLine?: number | undefined; endLine?: number | undefined; length: number }): Promise<ViewResult<unknown>> {
       const found = await documentSource(id);
       if ('error' in found) return found;
       const { file, source } = found;

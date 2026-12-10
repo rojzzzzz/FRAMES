@@ -48,12 +48,12 @@ function copy(value: unknown, insideProperties = false): unknown {
   return Object.fromEntries(entries.map(([key, item]) => [key, copy(item, !insideProperties && key === 'properties')]));
 }
 
-export type Problem = { path: string; say?: string; tooLarge?: 'items' | 'text'; limit?: number };
+export type Problem = { path: string; say?: string | undefined; tooLarge?: 'items' | 'text'; limit?: number };
 type Options = {
   /** `given` visits the arguments in the order sent, like a write call; `declared` in the order the schema lists them, treating `undefined` as absent. */
   order: 'given' | 'declared';
   /** Only these top-level properties (and any argument the tool does not take). */
-  only?: string[];
+  only?: string[] | undefined;
 };
 
 /** The first thing wrong with `value`, or undefined when the schema accepts it. */
@@ -90,7 +90,7 @@ function check(schema: Schema, value: unknown, path: string, options: Options): 
     }
   } else if (schema.type === 'array') {
     if (!Array.isArray(value) || value.length < (schema.minItems ?? 0)) return here;
-    if (value.length > schema.maxItems!) return { path, tooLarge: 'items', limit: schema.maxItems };
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) return { path, tooLarge: 'items', limit: schema.maxItems };
     for (const [index, item] of value.entries()) {
       const found = findProblem(schema.items!, item, path + '/' + index, options);
       if (found) return found;
