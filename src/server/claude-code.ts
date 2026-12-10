@@ -153,6 +153,13 @@ function lastResult(output: string, fail: (error: unknown) => void): unknown {
 /** What a line of the event stream tells the run record as it happens: the model, the first output and each tool Claude Code uses. */
 function observe(event: Record<string, unknown>, run: RunLog) {
   if (event.type === 'system' && event.subtype === 'init' && typeof event.model === 'string') run.applied({ model: event.model });
+  if (event.type === 'rate_limit_event' && record(event.rate_limit_info) && record(event.rate_limit_info.unifiedWindows)) {
+    const minutes: Record<string, number> = { five_hour: 300, seven_day: 10_080 };
+    run.rateLimits(Object.entries(event.rate_limit_info.unifiedWindows).flatMap(([window, state]) => record(state) ? [{
+      window, ...(typeof state.utilization === 'number' ? { usedPercent: Math.round(state.utilization * 100) } : {}),
+      ...(minutes[window] ? { windowMinutes: minutes[window] } : {}), ...(typeof state.resetsAt === 'number' ? { resetsAt: state.resetsAt } : {}),
+    }] : []));
+  }
   if (event.type !== 'assistant' || !record(event.message) || !Array.isArray(event.message.content)) return;
   run.mark('firstOutput');
   for (const part of event.message.content as unknown[]) {
@@ -181,7 +188,9 @@ function report(result: Record<string, unknown>, run: RunLog) {
     outputTokens: number(usage.output_tokens), costUsd: number(result.total_cost_usd), turns: number(result.num_turns),
     agentDurationMs: number(result.duration_ms), apiDurationMs: number(result.duration_api_ms),
   });
-  if (typeof result.fast_mode_state === 'string') run.applied({ speed: result.fast_mode_state });
+  if (typeof result.fast_mode_state === 'string') {
+    run.applied({ speed: result.fast_mode_state, ...(typeof result.fast_mode_disabled_reason === 'string' ? { speedReason: result.fast_mode_disabled_reason } : {}) });
+  }
   if (Array.isArray(result.permission_denials)) {
     for (const denial of result.permission_denials as unknown[]) {
       if (record(denial) && typeof denial.tool_name === 'string') run.step('denied', denial.tool_name, describeInput(denial.tool_input));

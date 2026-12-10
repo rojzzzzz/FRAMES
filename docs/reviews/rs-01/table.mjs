@@ -12,7 +12,7 @@ let cost = 0, ms = 0;
 for (const r of rows.values()) {
   cost += r.costUsd ?? 0; ms += r.ms ?? 0;
   const context = r.tokens ? r.tokens.cacheRead + r.tokens.cacheWrite + r.tokens.input : undefined;
-  const guide = (r.guideOpened ?? []).map(g => JSON.parse(g).skill ?? JSON.parse(g).name).join(', ') || '–';
+  const guide = (r.guideOpened ?? []).map(g => { try { return JSON.parse(g).skill ?? JSON.parse(g).name; } catch { return g; } }).join(', ') || '–';
   const native = (r.nativeTools ?? []).map(t => t.split(' ')[0]).join(', ') || '–';
   console.log(`| ${r.scenario} | ${r.ok ? 'yes' : '**no**'} | ${s(r.ms)} | ${r.turns ?? ''} | ${k(context)} | ${k(r.tokens?.output)} | $${(r.costUsd ?? 0).toFixed(2)} | ${k(r.promptChars)} | ${r.boardCalls} (${r.boardCallErrors}) | ${k(r.charsRead)} | ${guide} | ${native} | ${(r.permissionDenials ?? []).length} |`);
 }

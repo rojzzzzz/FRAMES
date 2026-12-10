@@ -67,6 +67,8 @@ const claudeFake = (hostFile: string, calls: string, scenario: object) => `
   const args = process.argv.slice(2), session = args[args.indexOf('--session-id') + 1];
   const emit = event => console.log(JSON.stringify(event));
   emit({ type: 'system', subtype: 'init', session_id: session, model: 'claude-opus-5-5', tools: ['Write', 'mcp__frames__board_outline'], mcp_servers: [{ name: 'frames', status: 'connected' }] });
+  emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1796932800, rateLimitType: 'five_hour', unifiedWindows: {
+    five_hour: { utilization: 0.47, resetsAt: 1796932800, status: 'allowed' }, seven_day: { utilization: 0.63, resetsAt: 1797235200, status: 'allowed' } } } });
   emit({ type: 'assistant', session_id: session, message: { content: [{ type: 'tool_use', id: 't1', name: 'ToolSearch', input: { query: 'frames' } }] } });
   emit({ type: 'assistant', session_id: session, message: { content: [{ type: 'tool_use', id: 't2', name: 'Skill', input: { skill: 'frames-guides:large-documents' } }] } });
   emit({ type: 'assistant', session_id: session, message: { content: [{ type: 'tool_use', id: 't3', name: 'Write', input: { file_path: 'notes.md', content: 'SECRET DOCUMENT TEXT' } }] } });
@@ -75,7 +77,7 @@ const claudeFake = (hostFile: string, calls: string, scenario: object) => `
   await board('read_objects', { ids: [] });
   await board('read_guide', { name: 'images' });
   emit({ type: 'result', subtype: scenario.subtype ?? 'success', session_id: session, is_error: scenario.error ?? false, api_error_status: scenario.apiStatus ?? null,
-    result: scenario.result ?? 'Shortened.', duration_ms: 7000, duration_api_ms: 6500, num_turns: 4, total_cost_usd: 0.1234, fast_mode_state: 'off',
+    result: scenario.result ?? 'Shortened.', duration_ms: 7000, duration_api_ms: 6500, num_turns: 4, total_cost_usd: 0.1234, fast_mode_state: 'off', fast_mode_disabled_reason: 'extra_usage_disabled',
     usage: { input_tokens: 12, cache_read_input_tokens: 30000, cache_creation_input_tokens: 4000, output_tokens: 250 },
     modelUsage: { 'claude-opus-5-5': { inputTokens: 12 } }, permission_denials: scenario.denials ?? [] });
 `;
@@ -98,7 +100,11 @@ test('a Claude Code mention leaves a complete record', async () => {
     version: 1,
     agent: 'Claude Code', product: 'Claude Code', taskId: 'ask',
     request: { origin: 'note', instructionChars: expect.any(Number), contextChars: expect.any(Number) },
-    settings: { asked: { model: 'opus', effort: 'high', fast: true }, applied: { model: 'claude-opus-5-5', speed: 'off' } },
+    settings: { asked: { model: 'opus', effort: 'high', fast: true }, applied: { model: 'claude-opus-5-5', speed: 'off', speedReason: 'extra_usage_disabled' } },
+    rateLimits: [
+      { window: 'five_hour', usedPercent: 47, windowMinutes: 300, resetsAt: '2026-12-10T20:00:00.000Z' },
+      { window: 'seven_day', usedPercent: 63, windowMinutes: 10080, resetsAt: '2026-12-14T08:00:00.000Z' },
+    ],
     usage: { inputTokens: 12, cacheReadTokens: 30000, cacheWriteTokens: 4000, outputTokens: 250, costUsd: 0.1234, turns: 4, agentDurationMs: 7000, apiDurationMs: 6500 },
     boardCalls: [
       { tool: 'board_outline', argChars: 2, resultChars: calls[0].resultChars, status: 200, latencyMs: expect.any(Number) },
