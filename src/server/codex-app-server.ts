@@ -229,7 +229,7 @@ function runSandboxCheck(command: string, prefix: string[], cwd: string, timeout
       if (code === 0) return finish();
       log(`Codex sandbox check failed (${command}, exit ${code}): ${output.trim()}`);
       finish(/os error 3|cannot find the path/i.test(output)
-        ? 'Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm'
+        ? String.raw`Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm`
         : 'Codex’s sandbox cannot start. Reinstall Codex.');
     });
   });
