@@ -5,7 +5,7 @@ import { HostLog } from './host-log.ts';
 import { writeFileAtomic } from './replace-file.ts';
 
 /** How many run records `.frames/runs` keeps; the oldest go first. */
-export const KEEP_RUNS = 200;
+const KEEP_RUNS = 200;
 const MAX_TEXT = 500;
 const MAX_DETAIL = 160;
 /** Each list in a record stops here; the rest is only counted. */
