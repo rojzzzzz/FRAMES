@@ -103,7 +103,7 @@ const objectTypes: Record<string, string> = { note: 'Note', text: 'Text', shape:
 /** The singular label for a board object type, shared by references and the canvas. */
 export const objectTypeName = (type: string): string => objectTypes[type] ?? 'Object';
 function objectIds(board: Board): string[] {
-  return [...new Set([...board.history.flatMap(e => e.effects.filter(f => f.target === 'object' && f.after.exists).map(f => f.objectId!)), ...board.objects.map(o => o.id)])];
+  return [...new Set([...board.history.flatMap(e => e.effects.filter(f => f.target === 'object').filter(f => f.after.exists).map(f => f.objectId)), ...board.objects.map(o => o.id)])];
 }
 function nextObjectNumber(board: Board): number {
   return Math.max(objectIds(board).length, ...board.objects.map(o => o.nameNumber ?? 0), ...board.history.flatMap(e => e.effects.map(f => (f.after.value as BoardObject | undefined)?.nameNumber ?? 0))) + 1;
@@ -176,11 +176,23 @@ export type Discussion = {
 type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
 type Cell = { exists: boolean; value?: unknown };
-export type Effect = {
-  target: EffectTarget; objectId?: string; connectionId?: string; assetId?: string;
-  discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField | 'icon';
-  before: Cell; after: Cell; beforeVersion: number; incarnation?: number; reviewText?: true;
-};
+type EffectValues = { before: Cell; after: Cell; beforeVersion: number };
+/** Each history target carries only its own identity and field vocabulary. */
+export type Effect = EffectValues & (
+  | { target: 'title' }
+  | { target: 'order' }
+  | { target: 'object'; objectId: string; incarnation?: number }
+  | { target: 'field'; objectId: string; field: Field; incarnation: number; reviewText?: true }
+  | { target: 'connection'; connectionId: string; incarnation?: number }
+  | { target: 'connection-field'; connectionId: string; field: ConnectionField; incarnation: number }
+  | { target: 'asset'; assetId: string }
+  | { target: 'discussion'; discussionId: string }
+  | { target: 'message'; discussionId: string; messageId: string }
+  | { target: 'reaction'; discussionId: string; messageId: string; participantId: string; emoji: ReactionEmoji }
+  | { target: 'participant'; participantId: string; field?: 'icon' }
+);
+const effectListsAgree: [EffectTarget] extends [Effect['target']] ? [Effect['target']] extends [EffectTarget] ? true : never : never = true;
+void effectListsAgree;
 export type AgentConflict = {
   id: string; field: string; basedOn: number; changedAt: number; current: unknown; proposed: unknown;
   reason: 'changed' | 'removed' | 'incarnation'; expected?: number; requiresBatch?: true;
@@ -423,10 +435,34 @@ function fullObject(v: unknown, b: Board): v is BoardObject {
   return isNewObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent') && optionalClock(v as BoardObject, 'name');
 }
 /** The identities each kind of history effect must carry. */
-const EFFECT_IDS: Record<EffectTarget, readonly (keyof Effect)[]> = {
+const EFFECT_IDS: Record<EffectTarget, readonly ('objectId' | 'connectionId' | 'discussionId' | 'messageId' | 'participantId')[]> = {
   title: [], order: [], asset: [], object: ['objectId'], field: ['objectId'], connection: ['connectionId'], 'connection-field': ['connectionId'],
   discussion: ['discussionId'], message: ['discussionId', 'messageId'], reaction: ['discussionId', 'messageId', 'participantId'], participant: ['participantId'],
 };
+function isEffectTarget(value: unknown): value is EffectTarget {
+  return EFFECT_TARGETS.some(target => target === value);
+}
+/** Validate raw history before consumers narrow on its target. Unfamiliar fields stay on the saved record. */
+function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, actorKind: Actor['kind']): void {
+  if (!record(effect) || !isEffectTarget(effect.target)) throw new BoardError('Invalid structured history change.');
+  const fields: readonly string[] = effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
+  if (EFFECT_IDS[effect.target].some(key => !id(effect[key])) ||
+      ((effect.target === 'participant' || effect.target === 'reaction') && !board.participants[effect.participantId]) ||
+      (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) ||
+      (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !ASSET_ID_PATTERN.test(effect.assetId))) ||
+      !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) ||
+      !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) ||
+      !revision(effect.beforeVersion) || effect.beforeVersion > entryRevision ||
+      ((effect.target === 'field' || effect.target === 'connection-field') &&
+        (typeof effect.field !== 'string' || !fields.includes(effect.field) || !revision(effect.incarnation)))) {
+    throw new BoardError('Invalid structured history change.');
+  }
+  if (effect.reviewText !== undefined && (effect.reviewText !== true || actorKind !== 'agent' ||
+      effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
+      typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' || effect.before.value === effect.after.value)) {
+    throw new BoardError('Invalid agent text review.');
+  }
+}
 /** Read an extensible saved document through the closed, known board interface.
  * Keep unfamiliar data on the original records so editing and saving do not discard newer fields.
  */
@@ -493,14 +529,7 @@ export function parseBoard(source: string): Board {
           (conflict.expected === undefined || revision(conflict.expected)) &&
           (conflict.requiresBatch === undefined || conflict.requiresBatch === true)))) throw new BoardError('Invalid agent history conflict.');
     checkSavedResolution(board, entry);
-    for (const effect of entry.effects) {
-      const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
-      if (!record(effect) || !(EFFECT_TARGETS as readonly unknown[]).includes(effect.target) || EFFECT_IDS[effect.target].some(key => !id(effect[key])) || (['participant', 'reaction'].includes(effect.target) && !board.participants[effect.participantId as string]) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !ASSET_ID_PATTERN.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
-      if (effect.reviewText !== undefined && (effect.reviewText !== true || actor.kind !== 'agent' ||
-        effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
-        typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' ||
-        effect.before.value === effect.after.value)) throw new BoardError('Invalid agent text review.');
-    }
+    for (const effect of entry.effects) checkSavedEffect(effect, board, entry.revision, actor.kind);
   }
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
   return board;
@@ -555,7 +584,7 @@ export function applyRequestWithResult(...args: Parameters<typeof applyRequest>)
   const entry = board.revision > args[0].revision ? board.history.at(-1) : undefined;
   const createdMessages: CreatedMessage[] = [];
   for (const effect of entry?.effects ?? []) {
-    if (!effect.discussionId || effect.before.exists || !effect.after.exists) continue;
+    if ((effect.target !== 'discussion' && effect.target !== 'message') || effect.before.exists || !effect.after.exists) continue;
     const messageId = effect.target === 'message' ? effect.messageId
       : effect.target === 'discussion' ? (effect.after.value as Discussion).messages[0]?.id : undefined;
     const message = board.discussions.find(d => d.id === effect.discussionId)?.messages.find(m => m.id === messageId);
@@ -587,7 +616,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     for (const effect of [...original.effects].reverse()) {
       if (effect.target === 'asset') continue; // Assets may be shared and remain registered.
       const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
-      delete reversed.reviewText;
+      if (reversed.target === 'field') delete reversed.reviewText;
       if (effect.target === 'title') {
         reversed.before = { exists: true, value: next.title }; reversed.beforeVersion = titleVersion(next);
         next.title = effect.before.value as string;
@@ -595,7 +624,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
         next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
       } else if (effect.target === 'object') {
-        const key = effect.objectId!, current = next.objects.find(o => o.id === key);
+        const key = effect.objectId, current = next.objects.find(o => o.id === key);
         reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
         reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
         next.objects = next.objects.filter(o => o.id !== key);
@@ -607,7 +636,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
           next.objects.push(restored); delete next.tombstones[key]; reversed.after = { exists: true, value: clone(restored) };
         } else next.tombstones[key] = revision;
       } else if (effect.target === 'connection') {
-        const key = effect.connectionId!, current = next.connections.find(c => c.id === key);
+        const key = effect.connectionId, current = next.connections.find(c => c.id === key);
         reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };
         reversed.beforeVersion = current?.revision ?? next.tombstones[key] ?? 0;
         next.connections = next.connections.filter(c => c.id !== key);
@@ -621,7 +650,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       } else if (effect.target === 'field') {
         const object = next.objects.find(o => o.id === effect.objectId);
         if (!object) throw new BoardError('The object is no longer available.', 409);
-        const field = effect.field as Field, value = clone(effect.before.value);
+        const field = effect.field, value = clone(effect.before.value);
         reversed.before = { exists: true, value: clone(valueAt(object, field)) }; reversed.beforeVersion = versionOf(object, field);
         if (inContent(field)) object.content = { ...object.content, [field]: value };
         else if (field === 'parent') object.parent = value as string | null;
@@ -631,14 +660,14 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       } else if (effect.target === 'connection-field') {
         const connection = next.connections.find(c => c.id === effect.connectionId);
         if (!connection) throw new BoardError('The connector is no longer available.', 409);
-        const field = effect.field as ConnectionField;
+        const field = effect.field;
         reversed.before = { exists: true, value: clone(connection[field]) }; reversed.beforeVersion = connection.versions[field];
         Object.assign(connection, { [field]: clone(effect.before.value) });
         connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
         connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
       } else if (effect.target === 'discussion' || effect.target === 'message' || effect.target === 'reaction' || effect.target === 'participant') {
         // Conversations and participant details are not undone by reverting a change.
-      } else assertNever(effect.target);
+      } else assertNever(effect);
       effects.push(reversed);
     }
     next.revision = revision; next.updatedAt = now;

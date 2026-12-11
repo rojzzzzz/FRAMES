@@ -48,7 +48,7 @@ export function agentTasks(board: Board): ReadonlyMap<string, AgentTask> {
     for (const effect of entry.effects) {
       if (effect.target === 'object' && effect.objectId && !effect.before.exists && effect.after.exists) task.created.push(effect.objectId);
     }
-    if (!task.proposer && (entry.conflicts?.length || entry.effects.some(effect => effect.reviewText))) task.proposer = entry.actorId;
+    if (!task.proposer && (entry.conflicts?.length || entry.effects.some(effect => effect.target === 'field' && effect.reviewText))) task.proposer = entry.actorId;
   }
   return tasks;
 }

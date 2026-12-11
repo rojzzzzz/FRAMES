@@ -50,11 +50,11 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
     command.type === 'archive' || command.type === 'delete-discussion') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
-    if (!effect.target.startsWith('connection') || effect.connectionId !== id) return false;
+    if ((effect.target !== 'connection' && effect.target !== 'connection-field') || effect.connectionId !== id) return false;
     return command.type !== 'set-connection' || effect.target === 'connection' || effect.field === command.field;
   }
   const id = command.type === 'create' ? command.object.id : command.objectId;
-  if (!['object', 'field'].includes(effect.target) || effect.objectId !== id) return false;
+  if ((effect.target !== 'object' && effect.target !== 'field') || effect.objectId !== id) return false;
   return command.type !== 'set' || effect.target === 'object' || effect.field === command.field;
 }
 

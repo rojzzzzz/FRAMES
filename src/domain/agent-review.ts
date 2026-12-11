@@ -58,10 +58,10 @@ export function agentReviews(board: Board): AgentReview[] {
           ...(discussion && objectId ? { link: { objectId: discussion.origin.objectId, requestId: entry.taskId! } } : {}),
         };
       }),
-      ...entry.effects.filter(effect => effect.reviewText).map(effect => {
-        const target = conflictTarget(board, { id: effect.objectId!, field: 'text' });
+      ...entry.effects.filter(effect => effect.target === 'field').filter(effect => effect.reviewText).map(effect => {
+        const target = conflictTarget(board, { id: effect.objectId, field: 'text' });
         const objectId = target.incarnation === effect.incarnation ? effect.objectId : undefined;
-        return { ...view(keyFor(entry, effect.objectId!, 'text', target.version), objectId),
+        return { ...view(keyFor(entry, effect.objectId, 'text', target.version), objectId),
           current: target.value, proposed: effect.after.value,
           applied: { before: effect.before.value, after: effect.after.value },
           applicable: canRestoreText(board, entry, effect),
@@ -161,8 +161,8 @@ function canApplyConflict(board: Board, conflict: AgentConflict, target = confli
   return !!target.command && conflict.reason === 'changed' && !conflict.requiresBatch &&
     (conflict.field !== 'assetId' || (typeof conflict.proposed === 'string' && Object.hasOwn(board.assets, conflict.proposed)));
 }
-function canRestoreText(board: Board, entry: HistoryEntry, effect: Effect): boolean {
-  const target = conflictTarget(board, { id: effect.objectId!, field: 'text' });
+function canRestoreText(board: Board, entry: HistoryEntry, effect: Extract<Effect, { target: 'field' }>): boolean {
+  const target = conflictTarget(board, { id: effect.objectId, field: 'text' });
   return target.incarnation === effect.incarnation && target.version === entry.revision;
 }
 function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
@@ -171,7 +171,7 @@ function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
     if (conflict) return { conflict };
   }
   if (keyFor(entry, decision.id, decision.field, decision.against).taskId === decision.taskId && decision.field === 'text' && decision.choice !== 'apply') {
-    const effect = entry.effects.find(e => e.reviewText && e.objectId === decision.id);
+    const effect = entry.effects.filter(e => e.target === 'field').find(e => e.reviewText && e.objectId === decision.id);
     if (effect) return { effect };
   }
 }

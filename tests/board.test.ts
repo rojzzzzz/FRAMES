@@ -21,6 +21,33 @@ describe('versioned semantic document', () => {
     expect(reopened.objects[0]).toMatchObject({ futureObject: 7, content: { futureContent: ['new'] } });
     expect(reopened.history[0]).toMatchObject({ futureHistory: 'retain' });
   });
+  it('keeps unknown object types, shape kinds and fields when reopening a saved board', () => {
+    const initial = applyRequest(fresh(), { id: 'create', commands: [
+      { type: 'create', object: object('future', 'future-widget') },
+      { type: 'create', object: { ...object('shape', 'shape'), content: { text: 'Outline', shape: 'future-outline' } } },
+    ] }, actor.id);
+    const raw = { ...initial, history: initial.history.map(entry => ({
+      ...entry, effects: entry.effects.map(effect => ({ ...effect, futureEffect: { enabled: true } })),
+    })) };
+    const opened = parseBoard(JSON.stringify(raw));
+    const edited = applyRequest(opened, { id: 'rename', commands: [{ type: 'set-title', title: 'Still editable', expected: 0 }] }, actor.id);
+    const reopened = parseBoard(serializeBoard(edited));
+    expect(reopened.objects[0]?.type).toBe('future-widget');
+    expect(reopened.objects[1]?.content.shape).toBe('future-outline');
+    expect(reopened.history[0]?.effects[0]).toHaveProperty('futureEffect', { enabled: true });
+    expect(reopened.history[0]?.effects[1]).toHaveProperty('futureEffect', { enabled: true });
+    expect(reopened.title).toBe('Still editable');
+  });
+  it.each([
+    { target: 'field', objectId: 'note', field: 'text' },
+    { target: 'connection-field', connectionId: 'link', field: 'label' },
+  ])('rejects a saved $target effect without its incarnation', identity => {
+    const initial = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+    const saved = { ...initial, history: initial.history.map(entry => ({ ...entry, effects: [{
+      ...identity, before: { exists: true, value: 'Before' }, after: { exists: true, value: 'After' }, beforeVersion: 0,
+    }] })) };
+    expect(() => parseBoard(JSON.stringify(saved))).toThrow('Invalid structured history change.');
+  });
   it('preserves extension metadata and original identity while journaling content, transforms and layers', () => {
     const base = { ...fresh(), extensions: { vendor: { future: [null, 0, false, 'ñ'] } }, unknownTop: { keep: true } };
     const sha = 'b'.repeat(64);
