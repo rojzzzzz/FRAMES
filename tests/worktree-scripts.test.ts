@@ -57,7 +57,7 @@ describe('with real git repositories', { timeout: 90_000 }, () => {
   const commit = (cwd: string, file: string) => { writeFileSync(join(cwd, file), file); git(cwd, 'add', '.'); git(cwd, 'commit', '-m', file); };
 
   function setup() {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'frames-wt-')));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'frames-wt-')));
     roots.push(root);
     const origin = join(root, 'origin.git');
     const main = join(root, 'main');
