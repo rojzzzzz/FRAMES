@@ -8,7 +8,7 @@ import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type Re
 import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
-import { bounds } from './geometry';
+import { bounds, GRID_SIZE, snapPosition } from './geometry';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
@@ -61,7 +61,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [cleared, clearMessages] = useMessageMarks('/api/cleared', board.id, savedCleared);
   const [read, markRead] = useMessageMarks('/api/read-mentions', board.id, savedRead);
   const mentions = useMemo(() => mentionList(board, me, { cleared, read }), [board, me, cleared, read]);
-  const { wheel } = usePreferences(), preferencesMenu = usePreferencesMenu();
+  const { wheel, showGrid, snapToGrid } = usePreferences(), preferencesMenu = usePreferencesMenu();
   // The board as it loaded and as it last changed, so only mentions that arrive afterwards chime.
   const heard = useRef<Board | null>(null);
   useEffect(() => {
@@ -452,11 +452,15 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           let next = live;
           for (const c of changes) {
             if (c.type === 'select') next = c.selected ? (next.includes(c.id) ? next : [...next, c.id]) : next.filter(id => id !== c.id);
-            else if (c.type === 'position' && c.position) editor.update(c.id, 'geometry', { x: c.position.x, y: c.position.y });
+            else if (c.type === 'position' && c.position) {
+              const parent = board.objects.find(o => o.id === c.id)?.parent;
+              const position = snapToGrid && c.dragging !== undefined ? snapPosition(c.position, parent ? editor.absolute(parent) : undefined) : c.position;
+              editor.update(c.id, 'geometry', { x: position.x, y: position.y });
+            }
           }
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
-        <Background gap={20} size={1.25}/>
+        {showGrid && <Background gap={GRID_SIZE} size={1.25}/>}
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
         {mode === 'text' && <TextBoxDrawing flow={flow} onDraw={addTextBox} onCancel={() => setBoardMode('select')}/>}
         <Controls position="bottom-right" showInteractive={false} showFitView={false}>

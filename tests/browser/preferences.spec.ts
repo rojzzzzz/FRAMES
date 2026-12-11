@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { cleanup, project, startHost } from '../helpers';
-import { menuItem, node, saved } from './canvas';
+import { board, menuItem, moveTo, node, resizeTo, saved, zoomOut } from './canvas';
 
 const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Preferences', exact: true });
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Preferences' });
@@ -42,13 +42,42 @@ test('Preferences opens a panel that closes on Escape, on an outside click and o
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('rows that later tasks make work are shown but disabled', async ({ page }) => {
-  const folder = await project('Preferences disabled '), host = await startHost(folder);
+test('grid visibility and snapping apply to gestures and survive reload', async ({ page }) => {
+  const folder = await project('Preferences grid '), host = await startHost(folder);
   try {
     await page.goto(host.url); await saved(page);
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
+    await page.keyboard.press('Escape'); await saved(page);
+    await moveTo(page, host.url, id, { x: 113, y: 137 });
+    const geometry = async () => (await board(page, host.url)).objects.find(o => o.id === id)!.geometry;
+    expect(await geometry()).toMatchObject({ x: 113, y: 137 });
     await open(page);
-    await expect(option(page, 'System')).toHaveAttribute('aria-pressed', 'true');
-    for (const name of ['Show grid', 'Snap to grid']) await expect(toggle(page, name)).toBeDisabled();
+    await expect(toggle(page, 'Show grid')).toHaveAttribute('aria-checked', 'true');
+    await expect(toggle(page, 'Snap to grid')).toHaveAttribute('aria-checked', 'false');
+    await toggle(page, 'Show grid').click(); await toggle(page, 'Snap to grid').click();
+    await expect(page.locator('.react-flow__background')).toHaveCount(0);
+    expect(await geometry()).toMatchObject({ x: 113, y: 137 });
+    await page.reload(); await saved(page); await open(page);
+    await expect(toggle(page, 'Show grid')).toHaveAttribute('aria-checked', 'false');
+    await expect(toggle(page, 'Snap to grid')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.react-flow__background')).toHaveCount(0);
+    await page.keyboard.press('Escape'); await zoomOut(page);
+    await moveTo(page, host.url, id, { x: 153, y: 174 });
+    expect(await geometry()).toMatchObject({ x: 160, y: 180 });
+    await resizeTo(page, host.url, id, 273, 207);
+    expect(await geometry()).toMatchObject({ x: 160, y: 180, width: 280, height: 200 });
+    await open(page); await toggle(page, 'Show grid').click(); await toggle(page, 'Snap to grid').click();
+    await page.reload(); await saved(page); await open(page);
+    await expect(toggle(page, 'Show grid')).toHaveAttribute('aria-checked', 'true');
+    await expect(toggle(page, 'Snap to grid')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('.react-flow__background')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await moveTo(page, host.url, id, { x: 193, y: 217 });
+    await resizeTo(page, host.url, id, 273, 207);
+    const unsnapped = await geometry();
+    expect(unsnapped.x).toBeCloseTo(193, 0); expect(unsnapped.y).toBeCloseTo(217, 0);
+    expect(unsnapped).toMatchObject({ width: 273, height: 207 });
   } finally { await host.stop(); await cleanup(folder); }
 });
 

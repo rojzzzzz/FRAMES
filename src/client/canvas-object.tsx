@@ -22,6 +22,7 @@ export const DiscussionContext = createContext<(objectId: string | null, request
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 function Resize({ object, sx, sy }: { object: BoardObject; sx: -1 | 1; sy: -1 | 1 }) {
   const editor = useContext(EditorContext), { zoom } = useViewport();
+  const { snapToGrid } = usePreferences();
   const gesture = useRef<{ x: number; y: number; start: Geometry; zoom: number } | null>(null);
   function down(e: ReactPointerEvent<HTMLButtonElement>) {
     e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
@@ -34,7 +35,7 @@ function Resize({ object, sx, sy }: { object: BoardObject; sx: -1 | 1; sy: -1 | 
   }
   return <button className={`resize nodrag nopan ${sx > 0 ? 'east' : 'west'} ${sy > 0 ? 'south' : 'north'}`} aria-label={`Resize ${sx > 0 ? 'right' : 'left'} ${sy > 0 ? 'bottom' : 'top'}`}
     onPointerDown={down} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
-    onPointerMove={e => { const g = gesture.current; if (g) editor.update(object.id, 'geometry', resizeGeometry(g.start, (e.clientX - g.x) / g.zoom, (e.clientY - g.y) / g.zoom, sx, sy)); }}/>;
+    onPointerMove={e => { const g = gesture.current; if (g) editor.update(object.id, 'geometry', resizeGeometry(g.start, (e.clientX - g.x) / g.zoom, (e.clientY - g.y) / g.zoom, sx, sy, snapToGrid)); }}/>;
 }
 function Rotate({ object }: { object: BoardObject }) {
   const editor = useContext(EditorContext), flow = useReactFlow();
