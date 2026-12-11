@@ -17,11 +17,13 @@ const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
 /** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, usageBefore, run = noRun }: {
+export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, usageBefore, threadStarted, run = noRun }: {
   executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
   config?: object | undefined; timeoutMs?: number | undefined; skillRoots?: string[] | undefined;
   /** The thread's token totals after its previous turn, so a resumed thread reports this turn's tokens only. */
   usageBefore?: TokenTotals | undefined; run?: RunLog;
+  /** Persist board ownership before the thread can generate and attach images. */
+  threadStarted?: (id: string) => Promise<void>;
 }): Promise<CodexTurnResult> {
   const command = executable ?? await findCodex();
   if (!command) return unavailable;
@@ -88,7 +90,9 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         }
         threadId = thread['id'];
         started(response, run);
-        send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }] } });
+        const start = () => { if (!result) send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }] } }); };
+        if (threadStarted) void threadStarted(threadId).then(start, () => stop(runtimeError));
+        else start();
       } else if (id === rpc.turn) {
         const turn = record(response) && response['turn'];
         if (!record(turn) || typeof turn['id'] !== 'string') return stop(runtimeError);

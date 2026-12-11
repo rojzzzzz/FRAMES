@@ -1,0 +1,192 @@
+{
+  "tasks": [
+    {
+      "requestId": "attach",
+      "taskId": "attach",
+      "agentId": "agent-54264452a073391d3518e672f98d3768",
+      "agentName": "Codex",
+      "status": "completed"
+    }
+  ],
+  "images": 1,
+  "reply": [
+    "Codex could not complete the request. Check the host CLI and sign-in.",
+    "Attached the existing PNG as a new image card on the board."
+  ],
+  "runs": [
+    {
+      "version": 1,
+      "agent": "Codex",
+      "product": "Codex",
+      "taskId": "ask",
+      "request": {
+        "origin": "board",
+        "instructionChars": 2148,
+        "contextChars": 599
+      },
+      "settings": {
+        "asked": {},
+        "applied": {
+          "model": "gpt-6.2-sol",
+          "effort": "high",
+          "speed": "default",
+          "approvalPolicy": "on-request",
+          "sandbox": "readOnly"
+        }
+      },
+      "times": {
+        "queued": "2026-12-11T23:35:23.908Z",
+        "started": "2026-12-11T23:35:23.924Z",
+        "process": "2026-12-11T23:35:24.075Z",
+        "firstOutput": "2026-12-11T23:35:39.427Z",
+        "ended": "2026-12-11T23:36:27.612Z"
+      },
+      "durationMs": 63688,
+      "usage": {
+        "inputTokens": 124415,
+        "cacheReadTokens": 99840,
+        "cacheWriteTokens": 0,
+        "outputTokens": 307,
+        "reasoningTokens": 0,
+        "contextWindow": 475000
+      },
+      "rateLimits": [
+        {
+          "window": "primary",
+          "usedPercent": 28,
+          "windowMinutes": 300,
+          "resetsAt": "2026-12-12T03:33:25.000Z"
+        },
+        {
+          "window": "secondary",
+          "usedPercent": 63,
+          "windowMinutes": 10080,
+          "resetsAt": "2026-12-17T15:07:03.000Z"
+        }
+      ],
+      "boardCalls": [],
+      "nativeTools": [
+        {
+          "name": "codex_apps.codex_document_control.list_document_sessions"
+        },
+        {
+          "name": "node_repl.js"
+        }
+      ],
+      "toolSearches": 0,
+      "guides": [],
+      "approvals": [],
+      "outcome": {
+        "status": "failed",
+        "code": "runtime_error",
+        "explanationChars": 69
+      }
+    },
+    {
+      "version": 1,
+      "agent": "Codex",
+      "product": "Codex",
+      "taskId": "attach",
+      "request": {
+        "origin": "board",
+        "instructionChars": 2151,
+        "contextChars": 700
+      },
+      "settings": {
+        "asked": {},
+        "applied": {
+          "model": "gpt-6.2-sol",
+          "effort": "high",
+          "speed": "default",
+          "approvalPolicy": "on-request",
+          "sandbox": "readOnly"
+        }
+      },
+      "times": {
+        "queued": "2026-12-11T23:38:02.006Z",
+        "started": "2026-12-11T23:38:02.008Z",
+        "process": "2026-12-11T23:38:02.086Z",
+        "firstOutput": "2026-12-11T23:38:09.164Z",
+        "ended": "2026-12-11T23:38:20.588Z"
+      },
+      "durationMs": 18580,
+      "usage": {
+        "inputTokens": 139731,
+        "cacheReadTokens": 123008,
+        "cacheWriteTokens": 0,
+        "outputTokens": 312,
+        "reasoningTokens": 0,
+        "contextWindow": 475000
+      },
+      "rateLimits": [
+        {
+          "window": "primary",
+          "usedPercent": 31,
+          "windowMinutes": 300,
+          "resetsAt": "2026-12-12T03:33:25.000Z"
+        },
+        {
+          "window": "secondary",
+          "usedPercent": 63,
+          "windowMinutes": 10080,
+          "resetsAt": "2026-12-17T15:07:04.000Z"
+        }
+      ],
+      "boardCalls": [
+        {
+          "tool": "search_board",
+          "argChars": 27,
+          "resultChars": 27,
+          "status": 200,
+          "latencyMs": 3
+        },
+        {
+          "tool": "read_guide",
+          "argChars": 17,
+          "resultChars": 2048,
+          "status": 200,
+          "latencyMs": 4
+        },
+        {
+          "tool": "board_outline",
+          "argChars": 2,
+          "resultChars": 27,
+          "status": 200,
+          "latencyMs": 1
+        },
+        {
+          "tool": "attach_asset",
+          "argChars": 174,
+          "resultChars": 165,
+          "status": 200,
+          "latencyMs": 84
+        },
+        {
+          "tool": "read_objects",
+          "argChars": 48,
+          "resultChars": 1081,
+          "status": 200,
+          "latencyMs": 2
+        }
+      ],
+      "nativeTools": [],
+      "toolSearches": 0,
+      "guides": [
+        "images"
+      ],
+      "approvals": [],
+      "outcome": {
+        "status": "completed",
+        "explanationChars": 59
+      }
+    }
+  ],
+  "imageEvidence": {
+    "generatorThread": "01a26776-242f-73d3-9e05-3fe98f1593f4",
+    "registeredBoardId": "e521d2c3-15d1-406d-9fcb-464be341755d",
+    "boardId": "e521d2c3-15d1-406d-9fcb-464be341755d",
+    "bytes": 1716306,
+    "generatedSha256": "d89523239b9e05eadd45c9094d0e5006d87af266cedfca09680658590b86505e",
+    "attachedAssetId": "d89523239b9e05eadd45c9094d0e5006d87af266cedfca09680658590b86505e"
+  }
+}

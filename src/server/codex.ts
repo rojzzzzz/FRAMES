@@ -1,3 +1,6 @@
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { writeFileAtomic } from './replace-file.ts';
 import { runCodexTurn, type TokenTotals } from './codex-app-server.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
@@ -20,7 +23,7 @@ const fixture = {
  */
 export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders): AgentAdapter {
   return {
-    async open({ name }) {
+    async open({ name, boardId }) {
       let threadId: string | undefined;
       let tokens: TokenTotals | undefined;
       return runtimeSession({
@@ -35,6 +38,12 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           const config = tools || Object.keys(options).length ? { ...tools, ...options } : undefined;
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
           const result = await runCodexTurn({
+            async threadStarted(id) {
+              if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Codex returned an invalid thread ID.');
+              const folder = join(project, '.frames', 'codex-threads');
+              await mkdir(folder, { recursive: true });
+              await writeFileAtomic(join(folder, id), boardId);
+            },
             executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, run,
             skillRoots: boardTools && guides ? [guides.skills] : undefined, usageBefore: threadId ? tokens : undefined,
           });
