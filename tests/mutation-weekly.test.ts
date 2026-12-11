@@ -99,5 +99,15 @@ it('records the domain baseline only after every unsampled shard of the same com
   expect(() => weeklyBaseline(['a', 'b'], [first])).toThrow('Missing or duplicate weekly shards');
   expect(() => weeklyBaseline(['a'], [{ ...first, sampled: true }])).toThrow('Incomplete weekly run');
   expect(() => weeklyBaseline(['a', 'b'], [first, { ...second, seed: 'different' }])).toThrow('Incomplete weekly run');
-  expect(() => weeklyBaseline(['a'], [{ ...first, mutants: [{ ...first.mutants[0]!, status: 'RuntimeError' }] }])).toThrow('Incomplete weekly run');
+  // A mutant still waiting to run means the shard did not finish.
+  expect(() => weeklyBaseline(['a'], [{ ...first, mutants: [{ ...first.mutants[0]!, status: 'Pending' }] }])).toThrow('Incomplete weekly run');
+});
+
+it('accepts mutants that crashed the test runner, without scoring them, like Stryker', () => {
+  const shard = (selector: string, status: string) => ({
+    shard: { selector }, seed: 'abc', sampled: false,
+    mutants: [{ fileName: 'src/domain/board.ts', id: selector, status, location: { start: { line: Number(selector.length), column: 0 } }, mutatorName: 'Boolean', replacement: selector }],
+  });
+  expect(weeklyBaseline(['k', 'crash'], [shard('k', 'Killed'), shard('crash', 'RuntimeError')]))
+    .toMatchObject({ score: 100, domainMutants: 2, shards: 2 });
 });
