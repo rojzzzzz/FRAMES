@@ -74,7 +74,8 @@ function check(schema: Schema, value: unknown, path: string, options: Options): 
     if (options.order === 'given') {
       for (const key of required) if (!Object.hasOwn(value, key)) return { path: path + '/' + key };
       for (const [key, item] of Object.entries(value)) {
-        const found = Object.hasOwn(properties, key) ? findProblem(properties[key], item, path + '/' + key, { order: 'given' })
+        const property = Object.hasOwn(properties, key) ? properties[key] : undefined;
+        const found = property ? findProblem(property, item, path + '/' + key, { order: 'given' })
           : schema.additionalProperties === false ? { path: path + '/' + key } : undefined;
         if (found) return found;
       }
@@ -83,9 +84,11 @@ function check(schema: Schema, value: unknown, path: string, options: Options): 
     const unknown = schema.additionalProperties === false ? Object.keys(value).find(key => !Object.hasOwn(properties, key)) : undefined;
     if (unknown !== undefined) return { path: path + '/' + unknown, say: schema.unknownSay };
     for (const key of options.only ?? Object.keys(properties)) {
+      const property = Object.hasOwn(properties, key) ? properties[key] : undefined;
+      if (!property) return { path: path + '/' + key };
       const item = value[key];
-      const found = item === undefined ? required.includes(key) ? { path: path + '/' + key, say: properties[key].say } : undefined
-        : findProblem(properties[key], item, path + '/' + key, { order: 'declared' });
+      const found = item === undefined ? required.includes(key) ? { path: path + '/' + key, say: property.say } : undefined
+        : findProblem(property, item, path + '/' + key, { order: 'declared' });
       if (found) return found;
     }
   } else if (schema.type === 'array') {

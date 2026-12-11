@@ -18,7 +18,7 @@ const MAX_DOING = 80;
 /** The first line of an error's message with secrets hidden. A parse error quotes the text it choked on, so it is not shown. */
 function describe(error: unknown, hidden: ReadonlySet<string>) {
   if (error instanceof SyntaxError) return 'The file is not valid JSON.';
-  let text = (error instanceof Error ? error.message : String(error)).split('\n')[0];
+  let text = (error instanceof Error ? error.message : String(error)).split('\n', 1).join('');
   for (const value of hidden) text = text.split(value).join('[hidden]');
   return text
     .replace(/(key|token|secret|password|authorization)\s*[=:]\s*(?:Bearer\s+)?\S+/gi, '$1=[hidden]')

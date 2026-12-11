@@ -55,19 +55,26 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     const { model, effort, speed } = choice(id);
     return { ...(model === DEFAULT_MODEL.id ? {} : { model }), ...(effort === 'default' ? {} : { effort }), ...(speed === 'fast' ? { fast: true } : {}) };
   })]));
+  const kindOf = (id: string): AgentKind => {
+    const kind = Object.hasOwn(catalog, id) ? catalog[id] : undefined;
+    if (!kind) throw new Error(`Unknown agent kind: ${id}.`);
+    return kind;
+  };
   const models = async (id: string): Promise<ModelChoice[]> => {
-    const listed = await Promise.resolve().then(() => catalog[id].models()).catch((error: unknown) => { log.error(`listing the models of ${catalog[id].name}`, error, { opaque: true }); return []; });
+    const kind = kindOf(id);
+    const listed = await Promise.resolve().then(() => kind.models()).catch((error: unknown) => { log.error(`listing the models of ${kind.name}`, error, { opaque: true }); return []; });
     const all = [listed.find(model => model.id === DEFAULT_MODEL.id) ?? DEFAULT_MODEL, ...listed.filter(model => model.id !== DEFAULT_MODEL.id)];
     // A saved model the agent no longer lists stays selectable, so reading the settings never changes them.
     const current = choice(id).model;
     return all.some(model => model.id === current) ? all : [...all, { id: current, label: current }];
   };
   const read = async (): Promise<AgentSettingsView> => ({
-    agents: await Promise.all(choices.map(async item => ({ ...item, product: catalog[item.id].product, models: await models(item.id) }))),
+    agents: await Promise.all(choices.map(async item => ({ ...item, product: kindOf(item.id).product, models: await models(item.id) }))),
   });
   let pending: Promise<unknown> = Promise.resolve();
   const check = async (id: string): Promise<{ problem?: string }> => {
-    const problem = await Promise.resolve().then(() => catalog[id]?.check?.()).catch((error: unknown) => { log.error(`checking ${catalog[id].name}`, error, { opaque: true }); return undefined; });
+    const kind = Object.hasOwn(catalog, id) ? catalog[id] : undefined;
+    const problem = await Promise.resolve().then(() => kind?.check?.()).catch((error: unknown) => { log.error(`checking ${kind?.name ?? id}`, error, { opaque: true }); return undefined; });
     return problem ? { problem } : {};
   };
   // An agent already on at startup is checked at once, so its answer is ready when the host opens the menu.
@@ -95,15 +102,15 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
             const problem = nameFormatProblem(entry.name);
             if (problem || typeof entry.name !== 'string') return { problem: problem ?? 'Enter a name.' };
             if (typeof entry.model !== 'string' || !(await models(target.id)).some(model => model.id === entry.model)) {
-              return { problem: `Choose one of the ${catalog[target.id].product} models.` };
+              return { problem: `Choose one of the ${kindOf(target.id).product} models.` };
             }
             const accepted = (await models(target.id)).find(model => model.id === entry.model)!;
             // Reasoning and speed follow the model: left out they stay when the model accepts them, and reset when it does not.
             const effort = entry.effort ?? (accepted.efforts?.includes(target.effort) ? target.effort : 'default');
-            if (effort !== 'default' && (typeof effort !== 'string' || !accepted.efforts?.includes(effort))) return { problem: `Choose one of the ${catalog[target.id].product} reasoning levels.` };
+            if (effort !== 'default' && (typeof effort !== 'string' || !accepted.efforts?.includes(effort))) return { problem: `Choose one of the ${kindOf(target.id).product} reasoning levels.` };
             const speed = entry.speed ?? (accepted.fast ? target.speed : 'default');
             if (speed !== 'default' && speed !== 'fast') return { problem: 'Choose a speed.' };
-            if (speed === 'fast' && !accepted.fast) return { problem: `${catalog[target.id].product} does not offer a fast speed.` };
+            if (speed === 'fast' && !accepted.fast) return { problem: `${kindOf(target.id).product} does not offer a fast speed.` };
             Object.assign(target, { enabled: entry.enabled, name: entry.name, model: entry.model, effort, speed });
           }
           if (new Set(changed.map(item => nameKey(item.name))).size !== changed.length) return { problem: 'Give each agent a different name.' };

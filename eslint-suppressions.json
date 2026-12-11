@@ -124,11 +124,6 @@
       "count": 2
     }
   },
-  "src/server/agent-board-view.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "src/server/agent-read-arguments.ts": {
     "max-len": {
       "count": 1
@@ -137,11 +132,6 @@
   "src/server/agent-sessions.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    }
-  },
-  "src/server/agent-settings.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     }
   },
   "src/server/agent-write.ts": {
@@ -159,11 +149,6 @@
       "count": 1
     }
   },
-  "src/server/http.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "src/server/mention-context.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4
@@ -176,7 +161,7 @@
   },
   "src/server/store.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 7
+      "count": 6
     }
   },
   "tests/agent-mentions.test.ts": {

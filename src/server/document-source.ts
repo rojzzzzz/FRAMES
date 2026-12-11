@@ -27,7 +27,7 @@ function lineAt(source: string, offset: number): number {
   return line;
 }
 
-const safeEnd = (source: string, end: number) => end > 0 && end < source.length && /[\uD800-\uDBFF]/.test(source[end - 1]) ? end - 1 : end;
+const safeEnd = (source: string, end: number) => end > 0 && end < source.length && /[\uD800-\uDBFF]/.test(source.charAt(end - 1)) ? end - 1 : end;
 
 export type SourcePart = SourceStats & { offset: number; length: number; startLine: number; endLine: number; source: string; nextOffset?: number };
 

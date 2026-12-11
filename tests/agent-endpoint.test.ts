@@ -868,3 +868,18 @@ it('outlines Markdown and refuses to combine an outline with a range', async () 
   }
   expect((await readTool(board, 'read_document', { id, outline: 'yes' })).body.error.code).toBe('invalid_arguments');
 });
+
+it.each(['right', 'down'] as const)('keeps deterministic %s diagram layers across cycles and disconnected nodes', async direction => {
+  const board = await openBoard();
+  const created = await writeTool(board, 'create_diagram', {
+    basedOn: 0, at: { x: 100, y: 200 }, direction,
+    nodes: [{ ref: 'a', text: 'A' }, { ref: 'b', text: 'B' }, { ref: 'c', text: 'C' }, { ref: 'd', text: 'D' }],
+    edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'a' }, { from: 'c', to: 'd' }],
+  });
+  expect(created.status).toBe(200);
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  expect(saved.objects.map((item: { content: { text: string }; geometry: { x: number; y: number } }) =>
+    [item.content.text, item.geometry.x, item.geometry.y])).toEqual(direction === 'right'
+    ? [['A', 100, 200], ['B', 412, 200], ['C', 100, 428], ['D', 412, 428]]
+    : [['A', 100, 200], ['B', 100, 452], ['C', 388, 200], ['D', 388, 452]]);
+});

@@ -1,3 +1,5 @@
+import { applyRequest } from '../src/domain/board';
+import { viewObject } from '../src/server/agent-visual';
 import { expect, it } from 'vitest';
 import { chromium } from 'playwright-core';
 import { userInfo } from 'node:os';
@@ -91,3 +93,31 @@ it('shows an empty Markdown card without waiting forever for content', async () 
     expect(result).toMatchObject({ status: 200, body: { image: { mimeType: 'image/png', width: 240, height: 180 } } });
   } finally { await cleanup(folder); }
 }, 60_000);
+
+it('reports a missing registration when a visual read holds an older board snapshot', async () => {
+  const folder = await project('Visual missing registration ');
+  try {
+    const store = await ProjectStore.open(folder);
+    const asset = await store.addAsset(Buffer.from('# Snapshot'), 'text/markdown', 'snapshot.md');
+    const snapshot = applyRequest(store.read(), { id: 'snapshot', commands: [{ type: 'asset', asset },
+      { type: 'create', object: { ...object('doc', 'document'), content: { text: '', assetId: asset.id, images: {} } } }] }, store.ownerId);
+    const card = snapshot.objects.find(item => item.id === 'doc');
+    if (!card) throw new Error('Missing fixture card.');
+    await expect(viewObject(store, snapshot, card)).rejects.toMatchObject({ code: 'ENOENT', message: 'The card file is missing.' });
+  } finally { await cleanup(folder); }
+});
+
+it('reports an image registration missing from a visual read snapshot', async () => {
+  const folder = await project('Visual missing image registration ');
+  try {
+    const store = await ProjectStore.open(folder);
+    const source = await store.addAsset(Buffer.from('![Image](image.svg)'), 'text/markdown', 'snapshot.md');
+    await store.change({ id: 'source', commands: [{ type: 'asset', asset: source }] });
+    const image = await store.addAsset(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'image/svg+xml', 'image.svg');
+    const snapshot = applyRequest(store.read(), { id: 'snapshot', commands: [{ type: 'asset', asset: image },
+      { type: 'create', object: { ...object('doc', 'document'), content: { text: '', assetId: source.id, images: { 'image.svg': image.id } } } }] }, store.ownerId);
+    const card = snapshot.objects.find(item => item.id === 'doc');
+    if (!card) throw new Error('Missing fixture card.');
+    await expect(viewObject(store, snapshot, card)).rejects.toMatchObject({ code: 'ENOENT', message: `The card image file is missing: ${image.id}.` });
+  } finally { await cleanup(folder); }
+});

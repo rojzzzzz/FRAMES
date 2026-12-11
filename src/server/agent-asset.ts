@@ -18,7 +18,7 @@ extensionTypes.set('.markdown', MARKDOWN_TYPE);
 
 function projectPath(root: string, file: string): boolean {
   const within = relative(root, file);
-  const first = within.split(sep)[0].toLowerCase();
+  const first = within.split(sep, 1).join('').toLowerCase();
   return Boolean(first) && first !== '..' && first !== '.frames' && !isAbsolute(within);
 }
 
@@ -178,8 +178,8 @@ export async function attachAsset(store: ProjectStore, board: Board, args: Recor
   // One command registers the source, and replacement can also change placement.
   const cardCommands = existing ? 2 + Number(parent !== undefined) + Number(Object.keys(geometry).length > 0) : 1;
   const imageLimit = writeLimit - 1 - cardCommands;
-  const assets: NewAsset[] = [await store.addAsset(bytes, mediaType, filename)];
-  const asset = assets[0];
+  const asset = await store.addAsset(bytes, mediaType, filename);
+  const assets: NewAsset[] = [asset];
   const images: Record<string, string> = Object.create(null);
   if (file && mediaType === MARKDOWN_TYPE) {
     const paths = imagePaths(bytes.toString('utf8'));

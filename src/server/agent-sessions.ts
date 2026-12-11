@@ -149,8 +149,9 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
     for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages, new Set(agents.keys()))) {
       if (this.requests.has(messageId)) continue;
+      // Saved message mentions refer to participants validated by the board authority.
       this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
-        () => mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed].name }));
+        () => mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed]!.name }));
     }
   }
 

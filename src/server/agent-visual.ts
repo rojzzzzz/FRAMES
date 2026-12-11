@@ -24,12 +24,14 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
   const assetId = String(object.content.assetId);
   if (!Object.hasOwn(board.assets, assetId)) throw Object.assign(new Error('The card file is missing.'), { code: 'ENOENT' });
   const asset = store.registeredAsset(assetId);
+  if (!asset) throw Object.assign(new Error('The card file is missing.'), { code: 'ENOENT' });
   // Read the source before launching so a missing file is reported rather than captured as an error card.
   const bytes = await readFile(asset.file);
   const images = new Map<string, string>();
   for (const [name, id] of Object.entries((object.content.images ?? {}) as Record<string, string>)) {
     if (!Object.hasOwn(board.assets, id)) continue;
     const image = store.registeredAsset(id);
+    if (!image) throw Object.assign(new Error(`The card image file is missing: ${id}.`), { code: 'ENOENT' });
     if (/^image\/(?:png|jpeg|gif|webp)$/.test(image.mediaType)) images.set(name, dataAddress(image.mediaType, await readFile(image.file)));
   }
   const { chromium } = await import('playwright-core');
@@ -50,9 +52,10 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
       if (url.pathname === '/api/host') return route.fulfill({ json: {} });
       if (url.pathname === '/api/agent-settings') return route.fulfill({ json: { agents: [] } });
       if (url.pathname.startsWith('/api/assets/')) {
-        const id = url.pathname.split('/')[3];
-        if (!Object.hasOwn(board.assets, id)) return route.abort();
+        const id = url.pathname.split('/').at(3);
+        if (id === undefined || !Object.hasOwn(board.assets, id)) return route.abort();
         const file = store.registeredAsset(id);
+        if (!file) return route.abort();
         const data = id === assetId ? bytes : await readFile(file.file);
         return route.fulfill({ body: url.pathname.endsWith('/preview') ? htmlPreview(data, images) : data,
           contentType: url.pathname.endsWith('/preview') ? 'text/html' : file.mediaType });

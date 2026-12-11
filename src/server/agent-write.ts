@@ -85,7 +85,7 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
     const plan = await planWrite(name, args, board, store).catch(error => {
       // A planner may need an existing object to construct the structural commands.
       const key = error instanceof WriteError && error.code === 'not_found' ? (error.details?.ids as string[] | undefined)?.[0] : undefined;
-      const removedAt = key && Object.hasOwn(board.tombstones, key) ? board.tombstones[key] : 0;
+      const removedAt = key && Object.hasOwn(board.tombstones, key) ? board.tombstones[key] ?? 0 : 0;
       if (!key || removedAt <= basedOn) throw error;
       const conflict: AgentConflict = { id: key, field: 'object', basedOn, changedAt: removedAt,
         current: null, proposed: argumentsForReceipt, reason: 'removed' };
@@ -150,7 +150,7 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
     if (typeof id !== 'string' || !idPattern.test(id) || !Number.isSafeInteger(command.expected) || command.expected < 0 ||
         !Number.isSafeInteger(command.incarnation) || command.incarnation < 0) invalid(at, 'Send a target ID, expected revision and incarnation.');
     if (!target) {
-      const removedAt = Object.hasOwn(board.tombstones, id) ? board.tombstones[id] : 0;
+      const removedAt = Object.hasOwn(board.tombstones, id) ? board.tombstones[id] ?? 0 : 0;
       if (removedAt <= basedOn && removedAt <= command.expected) missing(board, id);
       add(id, field, removedAt, null, proposed, 'removed', command.expected);
       return;
@@ -166,7 +166,7 @@ function partitionChanges(board: Board, basedOn: number, commands: Command[], to
     for (const reference of references) {
       if (typeof reference !== 'string' || created.has(reference)) continue;
       const target = objects.get(reference);
-      const removedAt = Object.hasOwn(board.tombstones, reference) ? board.tombstones[reference] : 0;
+      const removedAt = Object.hasOwn(board.tombstones, reference) ? board.tombstones[reference] ?? 0 : 0;
       const changedAt = target ? target.incarnation : removedAt;
       if (changedAt <= basedOn) continue;
       if (typeof id !== 'string' || !idPattern.test(id)) invalid(at, 'Send a valid target ID.');
@@ -242,7 +242,7 @@ function facing(from: Geometry, to: Geometry): [Handle, Handle] {
 
 function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], section?: NewObject, list: 'objects' | 'nodes' = 'objects'): WritePlan {
   const refs = new Map<string, string>();
-  const added = inputs.map((item, index): NewObject => {
+  const added = inputs.map((item, index) => {
     const type = item.type ?? 'shape';
     if (item.shape && type !== 'shape') invalid('arguments/' + list + '/' + index + '/shape', 'Only shapes have an outline.');
     const object = createObject(randomUUID(), type, item);
@@ -250,7 +250,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
       if (refs.has(item.ref)) invalid('arguments/' + list + '/' + index + '/ref', 'Refs must be unique within a call.');
       refs.set(item.ref, object.id);
     }
-    return object;
+    return { ...object, parent: item.parent ?? null };
   });
   const pool = new Map([...board.objects, ...(section ? [section] : []), ...added].map(item => [item.id, item]));
   function resolve(key: string) {
@@ -259,7 +259,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
     return item.id;
   }
   for (const [index, item] of added.entries()) {
-    const parent = inputs[index].parent;
+    const parent = item.parent;
     if (section && parent && !refs.has(parent)) {
       invalid('arguments/nodes/' + index + '/parent', 'A node in a new diagram section must use another node ref as its parent.');
     }
@@ -311,36 +311,40 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
 type DiagramInput = { nodes: (ObjectInput & { ref: string })[]; edges?: EdgeInput[]; section?: string; at?: { x: number; y: number }; direction?: 'right' | 'down' };
 function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosition(board), direction }: DiagramInput): WritePlan {
   const down = direction === 'down', padding = section === undefined ? 0 : 32;
-  const indices = new Map(nodes.map((node, i) => [node.ref, i]));
-  const outgoing = nodes.map(() => [] as number[]), incoming = nodes.map(() => 0), depths = nodes.map(() => 0);
+  type LayoutNode = { input: DiagramInput['nodes'][number]; size: ReturnType<typeof objectSize>; outgoing: LayoutNode[]; incoming: number; depth: number };
+  const layout: LayoutNode[] = nodes.map(input => ({ input, size: objectSize(input.type ?? 'shape', input), outgoing: [], incoming: 0, depth: 0 }));
+  const byRef = new Map(layout.map(node => [node.input.ref, node]));
   for (const edge of edges) {
-    const from = indices.get(edge.from!), to = indices.get(edge.to!);
-    if (from === undefined || to === undefined || from === to) continue;
-    outgoing[from].push(to); incoming[to]++;
+    const from = edge.from === undefined ? undefined : byRef.get(edge.from);
+    const to = edge.to === undefined ? undefined : byRef.get(edge.to);
+    if (!from || !to || from === to) continue;
+    from.outgoing.push(to); to.incoming++;
   }
   // Break cycles in input order while keeping the layer constraint for forward edges.
-  const queue = incoming.flatMap((count, i) => count === 0 ? [i] : []), visited = new Set<number>();
-  for (let i = 0; i < nodes.length; i++) {
-    if (i === queue.length) queue.push(nodes.findIndex((_, index) => !visited.has(index)));
-    const source = queue[i];
+  const queue = layout.filter(node => node.incoming === 0), visited = new Set<LayoutNode>();
+  for (let remaining = layout.length; remaining > 0; remaining--) {
+    const source = queue.shift() ?? layout.find(node => !visited.has(node));
+    if (!source) throw new Error('The diagram layout has no unvisited node.');
     visited.add(source);
-    for (const target of outgoing[source]) {
+    for (const target of source.outgoing) {
       if (visited.has(target)) continue;
-      depths[target] = Math.max(depths[target], depths[source] + 1);
-      if (--incoming[target] === 0) queue.push(target);
+      target.depth = Math.max(target.depth, source.depth + 1);
+      if (--target.incoming === 0) queue.push(target);
     }
   }
-  const sizes = nodes.map(node => objectSize(node.type ?? 'shape', node)), span: number[] = [], offsets: number[] = [], lanes: number[] = [];
-  for (const [i, depth] of depths.entries()) span[depth] = Math.max(span[depth] ?? 0, down ? sizes[i].height : sizes[i].width);
+  const span: number[] = [], offsets: number[] = [], lanes: number[] = [];
+  for (const { depth, size } of layout) span[depth] = Math.max(span[depth] ?? 0, down ? size.height : size.width);
   for (let i = 0, offset = padding; i < span.length; i++) {
     offsets[i] = offset;
     offset += (span[i] ?? 0) + 72;
   }
-  const positioned = nodes.map((node, i) => {
-    const depth = depths[i], lane = lanes[depth] ?? padding;
-    lanes[depth] = lane + (down ? sizes[i].width : sizes[i].height) + 48;
-    const x = node.x ?? (down ? lane : offsets[depth]);
-    const y = node.y ?? (down ? offsets[depth] : lane);
+  const positioned = layout.map(({ input: node, depth, size }) => {
+    const lane = lanes[depth] ?? padding;
+    lanes[depth] = lane + (down ? size.width : size.height) + 48;
+    const offset = offsets.at(depth);
+    if (offset === undefined) throw new Error(`The diagram layout is missing layer ${depth}.`);
+    const x = node.x ?? (down ? lane : offset);
+    const y = node.y ?? (down ? offset : lane);
     // Positions under an explicit parent use that parent's coordinate system.
     return { ...node, x: section === undefined && !node.parent ? at.x + x : x, y: section === undefined && !node.parent ? at.y + y : y };
   });
@@ -355,7 +359,7 @@ function updateObjects(board: Board, { basedOn, objects, connectors = [], remove
   const objectById = new Map(board.objects.map(item => [item.id, item]));
   const connectionById = new Map(board.connections.map(item => [item.id, item]));
   const updatedEnds = new Map<string, Connection['ends']>();
-  const removedSinceRead = (id: string) => Object.hasOwn(board.tombstones, id) && board.tombstones[id] > basedOn;
+  const removedSinceRead = (id: string) => Object.hasOwn(board.tombstones, id) && (board.tombstones[id] ?? 0) > basedOn;
   for (const [index, { id, type, name, text, shape, style, parent, ...geometry }] of objects.entries()) {
     const item = objectById.get(id);
     if (removed.has(id)) invalid('arguments/objects/' + index + '/id', 'An object cannot be updated and removed in one call.');
