@@ -31,7 +31,7 @@ export function objectSize(type: string, input: ObjectOptions = {}) {
 }
 
 /** Semantic creation defaults, independent of browser state, identity and attribution. */
-export function createObject(id: string, type: string, input: ObjectOptions = {}): NewObject & { parent: string | null } {
+export function createObject(id: string, type: BoardObject['type'], input: ObjectOptions = {}): NewObject & { parent: string | null } {
   const defaults = OBJECT_DEFAULTS[type] ?? OBJECT_DEFAULTS.shape;
   const size = objectSize(type, input);
   return { id, type, parent: input.parent ?? null, ...(input.name !== undefined ? { name: input.name } : {}),

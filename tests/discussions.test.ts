@@ -5,7 +5,7 @@ import { must, object  } from './helpers';
 const host = { id: 'host', name: 'Host', kind: 'human' as const }, guest = { id: 'guest', name: 'Collaborator 1', kind: 'human' as const };
 function boardWithNote(): Board {
   const board = createBoard('Project', host, '2026-11-28T10:00:00.000Z');
-  board.participants.guest = clone(guest);
+  board.participants['guest'] = clone(guest);
   return applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, host.id, '2026-11-28T10:01:00.000Z');
 }
 const boardWithNote2 = (board: Board) => applyRequest(board, { id: 'create2', commands: [{ type: 'create', object: { ...object('note'), id: 'note2' } }] }, host.id);

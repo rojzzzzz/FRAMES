@@ -14,7 +14,7 @@ export async function cleanup(path: string) {
   if (!target.startsWith(temporaryRoot + sep)) throw new Error('Test cleanup must stay inside the test workspace.');
   await rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
-export function object(id: string = crypto.randomUUID(), type = 'note'): NewObject {
+export function object(id: string = crypto.randomUUID(), type: NewObject['type'] = 'note'): NewObject {
   return { id, type, content: { text: 'Original · 日本語' }, geometry: { x: 100, y: 100, width: 240, height: 180, rotation: 0 }, style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } };
 }
 export async function startHost(folder: string, extra: string[] = [], entrypoint = join(repository, 'bin', 'frames.mjs')) {

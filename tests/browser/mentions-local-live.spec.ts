@@ -6,7 +6,7 @@ import { ProjectStore } from '../../src/server/store';
 import { must, cleanup, enableAgents, object, project  } from '../helpers';
 import { board, menuItem, node } from './canvas';
 
-test.skip(!process.env.FRAMES_LIVE_MENTIONS, 'Requires a signed-in Codex installation.');
+test.skip(!process.env['FRAMES_LIVE_MENTIONS'], 'Requires a signed-in Codex installation.');
 
 test('live Codex summarizes the original card and opens review', async ({ page }) => {
   test.setTimeout(180_000);

@@ -423,7 +423,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => {
       if (e.target instanceof Element && drawingSurface.current?.contains(e.target)) boardPointers.current.add(e.pointerId);
     }} onKeyDown={e => {
-      const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset.id : undefined, o = board.objects.find(x => x.id === id);
+      const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset['id'] : undefined, o = board.objects.find(x => x.id === id);
       if (isSelecting && pressed(SHORTCUTS.startTyping, e) && o && (o.type === 'section' || canEditObjectTextAt(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
       if (o && pressed(SHORTCUTS.objectMenu, e)) {
         const box = (e.target as HTMLElement).getBoundingClientRect();

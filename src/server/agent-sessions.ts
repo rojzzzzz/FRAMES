@@ -66,7 +66,7 @@ type Dispatch = {
 /** What a record keeps of one board tool call: sizes, the status and the error code, never the arguments or the result. */
 function measure(call: unknown, reply: AgentReply, ms: number) {
   const { tool, arguments: args } = record(call) ? call : {} as Record<string, unknown>;
-  const error = record(reply.body) && record(reply.body.error) ? reply.body.error.code : undefined;
+  const error = record(reply.body) && record(reply.body['error']) ? reply.body['error']['code'] : undefined;
   return {
     tool: typeof tool === 'string' ? tool : 'unknown', argChars: JSON.stringify(args ?? {}).length, resultChars: JSON.stringify(reply.body).length,
     status: reply.status, ...(typeof error === 'string' ? { errorCode: error } : {}), latencyMs: Math.round(ms),
@@ -100,12 +100,12 @@ export class AgentSessions {
     const reply = await callAgentTool(this.store, name, call);
     const run = this.working.get(agentId(this.store.boardId, name));
     // A write names its task: a late call from an earlier task's process is not this task's.
-    const taskId = record(call) ? call.taskId : undefined;
+    const taskId = record(call) ? call['taskId'] : undefined;
     if (run && (taskId === undefined || taskId === run.taskId)) {
       const measured = measure(call, reply, performance.now() - started);
       run.boardCall(measured);
       // Opening a guide by name is how a guide is used; listing them is not.
-      const guide = record(call) && record(call.arguments) ? call.arguments.name : undefined;
+      const guide = record(call) && record(call['arguments']) ? call['arguments']['name'] : undefined;
       if (measured.tool === 'read_guide' && measured.status === 200 && typeof guide === 'string') run.step('guide', guide);
     }
     return reply;
@@ -166,11 +166,11 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
 
   /** Starts a task from a request sent over HTTP. */
   dispatch(name: string, input: unknown): AgentReply {
-    if (!record(input) || typeof input.requestId !== 'string' || !idPattern.test(input.requestId)
-      || typeof input.discussionId !== 'string' || !idPattern.test(input.discussionId) || !Object.hasOwn(input, 'payload')) {
+    if (!record(input) || typeof input['requestId'] !== 'string' || !idPattern.test(input['requestId'])
+      || typeof input['discussionId'] !== 'string' || !idPattern.test(input['discussionId']) || !Object.hasOwn(input, 'payload')) {
       return fault(400, 'invalid_arguments', 'Send a discussionId, requestId and payload.');
     }
-    return this.start(name, { discussionId: input.discussionId, requestId: input.requestId, payload: input.payload });
+    return this.start(name, { discussionId: input['discussionId'], requestId: input['requestId'], payload: input['payload'] });
   }
 
   /** Queues the agent named `name` to answer a saved message. Starting the same request again reports its progress. */

@@ -129,7 +129,7 @@ it('keeps one owner-only, git-ignored agent secret across restarts', async () =>
   if (process.platform === 'win32') {
     const { stdout } = await promisify(execFile)('icacls', [file]);
     const entries = stdout.split(/\r?\n/).map(line => line.replace(file, '').trim()).filter(line => line.includes(':('));
-    expect(entries).toEqual([`${process.env.USERDOMAIN}\\${process.env.USERNAME}:(F)`]);
+    expect(entries).toEqual([`${process.env['USERDOMAIN']}\\${process.env['USERNAME']}:(F)`]);
   } else {
     expect((await stat(file)).mode & 0o077).toBe(0);
   }

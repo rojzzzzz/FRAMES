@@ -6,7 +6,7 @@ import { launch } from '../../src/server/host';
 import { must, cleanup, project  } from '../helpers';
 import { menuItem, moveTo, node, saved } from './canvas';
 
-const SHOTS = process.env.FRAMES_SHOTS;
+const SHOTS = process.env['FRAMES_SHOTS'];
 
 for (const colorScheme of ['light', 'dark'] as const) test(`agents show their logo in the mentions list in ${colorScheme} mode`, async ({ page }) => {
   const folder = await project('Agent icons ');

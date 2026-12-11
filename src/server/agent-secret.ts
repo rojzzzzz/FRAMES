@@ -24,9 +24,9 @@ export async function ignoreInFrames(folder: string, entries: string[]) {
 /** Lets only the current user read or change `file`. Windows ignores POSIX modes, so its ACL is replaced instead. */
 async function ownerOnly(file: string) {
   if (process.platform !== 'win32') return;
-  const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME;
+  const user = process.env['USERDOMAIN'] ? `${process.env['USERDOMAIN']}\\${process.env['USERNAME']}` : process.env['USERNAME'];
   if (!user) throw new Error('Cannot protect .frames/agent-secret: the Windows user name is unknown.');
-  const icacls = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'icacls.exe');
+  const icacls = join(process.env['SystemRoot'] ?? 'C:/Windows', 'System32', 'icacls.exe');
   await run(icacls, [file, '/inheritance:r', '/grant:r', `${user}:F`], { windowsHide: true });
 }
 

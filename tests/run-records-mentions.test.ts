@@ -120,10 +120,10 @@ test('a Claude Code mention leaves a complete record', async () => {
     approvals: [],
     outcome: { status: 'completed', explanationChars: 10 },
   });
-  expect(record.request.instructionChars + record.request.contextChars).toBeGreaterThan(2000);
-  const { queued, started, process, firstOutput, ended } = record.times as Record<string, string>;
+  expect(record['request'].instructionChars + record['request'].contextChars).toBeGreaterThan(2000);
+  const { queued, started, process, firstOutput, ended } = record['times'] as Record<string, string>;
   expect([queued, started, process, firstOutput, ended].map(time => Date.parse(must(time, 'time')))).toEqual([...[queued, started, process, firstOutput, ended].map(time => Date.parse(must(time, 'time')))].sort((a, b) => a - b));
-  expect(record.durationMs).toBe(Date.parse(must(ended, 'ended')) - Date.parse(must(started, 'started')));
+  expect(record['durationMs']).toBe(Date.parse(must(ended, 'ended')) - Date.parse(must(started, 'started')));
   expect(text).not.toContain(secret);
   expect(text).not.toContain('SECRET DOCUMENT TEXT');
 });
@@ -131,27 +131,27 @@ test('a Claude Code mention leaves a complete record', async () => {
 test('a Claude Code turn that fails records what Claude Code said', async () => {
   const folder = await project('Claude failed record '); folders.push(folder);
   const { record } = await claudeMention(folder, { error: true, subtype: 'error_during_execution', apiStatus: 429, result: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' });
-  expect(record.outcome).toEqual({
+  expect(record['outcome']).toEqual({
     status: 'failed', code: 'runtime_error', explanationChars: 75,
     agentError: { category: 'error_during_execution', status: 429, messageChars: 67, message: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' },
   });
-  expect(record.usage.costUsd).toBe(0.1234);
+  expect(record['usage'].costUsd).toBe(0.1234);
 });
 
 test('a Claude Code run that prints more than the old buffer still leaves its record', async () => {
   const folder = await project('Claude bulk record '); folders.push(folder);
   // 72 MB of events before the result: more than the 64 MB execFile could hold.
   const { record } = await claudeMention(folder, { bulkMegabytes: 72 });
-  expect(record.outcome).toEqual({ status: 'completed', explanationChars: 10 });
-  expect(record.usage.costUsd).toBe(0.1234);
-  expect(record.boardCalls.map((call: { tool: string }) => call.tool)).toEqual(['board_outline', 'read_objects', 'read_guide']);
+  expect(record['outcome']).toEqual({ status: 'completed', explanationChars: 10 });
+  expect(record['usage'].costUsd).toBe(0.1234);
+  expect(record['boardCalls'].map((call: { tool: string }) => call.tool)).toEqual(['board_outline', 'read_objects', 'read_guide']);
 }, 60_000);
 
 test('a Claude Code denial is kept with what it tried', async () => {
   const folder = await project('Claude denied record '); folders.push(folder);
   const { record } = await claudeMention(folder, { denials: [{ tool_name: 'Bash', tool_input: { command: 'rm -rf build', description: 'Clean up' } }] });
-  expect(record.approvals).toEqual([{ decision: 'denied', tool: 'Bash', attempt: 'rm -rf build' }]);
-  expect(record.outcome).toMatchObject({ status: 'failed', code: 'permission_denied' });
+  expect(record['approvals']).toEqual([{ decision: 'denied', tool: 'Bash', attempt: 'rm -rf build' }]);
+  expect(record['outcome']).toMatchObject({ status: 'failed', code: 'permission_denied' });
 });
 
 const codexFake = (hostFile: string, calls: string, scenario: object) => `
@@ -230,18 +230,18 @@ test('a Codex mention leaves a complete record', async () => {
 test('a Codex usage limit is recorded with the reset time Codex gave', async () => {
   const folder = await project('Codex limit record '); folders.push(folder);
   const { record } = await codexMention(folder, { limit: true });
-  expect(record.outcome).toEqual({
+  expect(record['outcome']).toEqual({
     status: 'failed', code: 'runtime_error', explanationChars: 69,
     agentError: { category: 'usageLimitExceeded', messageChars: 65, message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
   });
-  expect(record.rateLimits[0]).toMatchObject({ window: 'primary', usedPercent: 25 });
+  expect(record['rateLimits'][0]).toMatchObject({ window: 'primary', usedPercent: 25 });
 });
 
 test('a Codex approval stop records what Codex tried to run', async () => {
   const folder = await project('Codex approval record '); folders.push(folder);
   const { record } = await codexMention(folder, { approval: true });
-  expect(record.approvals).toEqual([{ decision: 'stopped', tool: 'item/commandExecution/requestApproval', attempt: 'to run `git push origin main`' }]);
-  expect(record.outcome).toMatchObject({ status: 'failed', code: 'permission_required' });
+  expect(record['approvals']).toEqual([{ decision: 'stopped', tool: 'item/commandExecution/requestApproval', attempt: 'to run `git push origin main`' }]);
+  expect(record['outcome']).toMatchObject({ status: 'failed', code: 'permission_required' });
 });
 
 test('Codex token usage on a resumed thread counts this turn only', async () => {

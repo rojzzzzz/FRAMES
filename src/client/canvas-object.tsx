@@ -120,5 +120,5 @@ function TableBody({ object, editing }: { object: BoardObject; editing: boolean 
 /** The table cell an event happened in, as [row, column]. */
 export function cellAt(target: EventTarget | null): [number, number] | undefined {
   const cell = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-row]');
-  return cell ? [Number(cell.dataset.row), Number(cell.dataset.column)] : undefined;
+  return cell ? [Number(cell.dataset['row']), Number(cell.dataset['column'])] : undefined;
 }

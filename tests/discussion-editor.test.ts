@@ -6,8 +6,8 @@ import { must, object  } from './helpers';
 const host = { id: 'host', name: 'Host', kind: 'human' as const };
 function initial(): Board {
   const board = createBoard('Project', host);
-  board.participants.guest = { id: 'guest', name: 'Collaborator 1', kind: 'human' };
-  board.participants.other = { id: 'other', name: 'Collaborator 10', kind: 'human' };
+  board.participants['guest'] = { id: 'guest', name: 'Collaborator 1', kind: 'human' };
+  board.participants['other'] = { id: 'other', name: 'Collaborator 10', kind: 'human' };
   return applyRequest(board, { id: 'initial', commands: [{ type: 'create', object: object('note') }] }, host.id);
 }
 const texts = (board: Board) => board.discussions.flatMap(d => d.messages.map(m => m.text));

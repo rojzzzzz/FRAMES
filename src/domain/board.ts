@@ -92,16 +92,22 @@ export function shapeKind(object: { content: { text: string; shape?: unknown } }
 export type StrokePoint = [x: number, y: number];
 export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
-  id: string; type: string; name?: string; nameNumber?: number; content: { text: string; assetId?: unknown; images?: unknown; shape?: unknown; crop?: unknown; points?: unknown };
+  id: string; type: ObjectType | UnknownObjectType; name?: string; nameNumber?: number; content: { text: string; assetId?: unknown; images?: unknown; shape?: unknown; crop?: unknown; points?: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
   versions: Record<'text' | 'geometry' | 'style', number> & Partial<Record<Field, number>>;
   provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string };
 };
 /** Custom names may be cleared to restore the automatic name. */
 const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
-const objectTypes: Record<string, string> = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
+const objectTypes = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
+/** The object types this version can create and render by name. */
+export type ObjectType = keyof typeof objectTypes;
+declare const unknownObjectType: unique symbol;
+/** Opaque strings admitted by boundary validation keep future saved objects intact without accepting typed misspellings. */
+type UnknownObjectType = string & { readonly [unknownObjectType]: true };
+function isObjectType(type: string): type is ObjectType { return Object.hasOwn(objectTypes, type); }
 /** The singular label for a board object type, shared by references and the canvas. */
-export const objectTypeName = (type: string): string => objectTypes[type] ?? 'Object';
+export const objectTypeName = (type: string): string => isObjectType(type) ? objectTypes[type] : 'Object';
 function objectIds(board: Board): string[] {
   return [...new Set([...board.history.flatMap(e => e.effects.filter(f => f.target === 'object').filter(f => f.after.exists).map(f => f.objectId)), ...board.objects.map(o => o.id)])];
 }
@@ -255,7 +261,7 @@ function commandTarget(command: unknown): string | undefined {
   for (const key of ['objectId', 'connectionId', 'discussionId']) if (typeof command[key] === 'string') return command[key];
   for (const key of ['object', 'connection', 'discussion', 'asset']) {
     const item = command[key];
-    if (record(item) && typeof item.id === 'string') return item.id;
+    if (record(item) && typeof item['id'] === 'string') return item['id'];
   }
 }
 function aboutCommand(error: unknown, command: unknown) {
@@ -308,22 +314,22 @@ function date(v: unknown): v is string { return typeof v === 'string' && Number.
 function geometry(v: unknown): v is Geometry {
   const { width, height } = OBJECT_SIZE_LIMITS;
   return record(v) && GEOMETRY_KEYS.every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
-    Math.abs(v.x) <= MAX_COORDINATE && Math.abs(v.y) <= MAX_COORDINATE &&
-    v.width >= width.min && v.width <= width.max && v.height >= height.min && v.height <= height.max &&
-    v.rotation >= 0 && v.rotation < 360;
+    Math.abs(v['x']) <= MAX_COORDINATE && Math.abs(v['y']) <= MAX_COORDINATE &&
+    v['width'] >= width.min && v['width'] <= width.max && v['height'] >= height.min && v['height'] <= height.max &&
+    v['rotation'] >= 0 && v['rotation'] < 360;
 }
 function style(v: unknown): v is ObjectStyle {
   return record(v) && PAINT_FIELDS.every(k => typeof v[k] === 'string' && PAINT_PATTERN.test(v[k]));
 }
 function stylePatch(v: unknown, current: ObjectStyle) {
   return record(v) && Object.keys(v).every(k => STYLE_FIELDS.includes(k)) &&
-    (!Object.hasOwn(v, 'textStyle') || isTextStyle(v.textStyle)) &&
-    (!Object.hasOwn(v, 'textSize') || isTextSize(v.textSize)) &&
-    (!Object.hasOwn(v, 'textAlign') || isTextAlignment(v.textAlign)) &&
-    (!Object.hasOwn(v, 'textOpacity') || isTextOpacity(v.textOpacity)) &&
-    (!Object.hasOwn(v, 'strokePattern') || isStrokePattern(v.strokePattern)) &&
-    (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v.strokeWidth)) &&
-    (!Object.hasOwn(v, 'fillTransparency') || isFillTransparency(v.fillTransparency)) && style({ ...current, ...v });
+    (!Object.hasOwn(v, 'textStyle') || isTextStyle(v['textStyle'])) &&
+    (!Object.hasOwn(v, 'textSize') || isTextSize(v['textSize'])) &&
+    (!Object.hasOwn(v, 'textAlign') || isTextAlignment(v['textAlign'])) &&
+    (!Object.hasOwn(v, 'textOpacity') || isTextOpacity(v['textOpacity'])) &&
+    (!Object.hasOwn(v, 'strokePattern') || isStrokePattern(v['strokePattern'])) &&
+    (!Object.hasOwn(v, 'strokeWidth') || isStrokeWidth(v['strokeWidth'])) &&
+    (!Object.hasOwn(v, 'fillTransparency') || isFillTransparency(v['fillTransparency'])) && style({ ...current, ...v });
 }
 function strokePoints(v: unknown): v is StrokePoint[] {
   return Array.isArray(v) && v.length >= 2 && v.length <= MAX_STROKE_POINTS && v.every(point =>
@@ -331,25 +337,25 @@ function strokePoints(v: unknown): v is StrokePoint[] {
 }
 /** Whether `v` is a valid object to create, as a `create` command carries it. */
 export function isNewObject(v: unknown): v is NewObject {
-  return record(v) && (v.name === undefined || validObjectName(v.name)) && (v.nameNumber === undefined || (revision(v.nameNumber) && v.nameNumber > 0)) && id(v.id) && typeof v.type === 'string' && v.type.length > 0 && v.type.length <= 80 &&
-    record(v.content) && typeof v.content.text === 'string' && v.content.text.length <= MAX_TEXT_LENGTH &&
-    (v.content.crop === undefined || (v.type === 'image' && isImageCrop(v.content.crop))) && (v.type !== 'stroke' || strokePoints(v.content.points)) && geometry(v.geometry) && style(v.style) &&
-    (v.parent === undefined || v.parent === null || id(v.parent));
+  return record(v) && (v['name'] === undefined || validObjectName(v['name'])) && (v['nameNumber'] === undefined || (revision(v['nameNumber']) && v['nameNumber'] > 0)) && id(v['id']) && typeof v['type'] === 'string' && v['type'].length > 0 && v['type'].length <= 80 &&
+    record(v['content']) && typeof v['content']['text'] === 'string' && v['content']['text'].length <= MAX_TEXT_LENGTH &&
+    (v['content']['crop'] === undefined || (v['type'] === 'image' && isImageCrop(v['content']['crop']))) && (v['type'] !== 'stroke' || strokePoints(v['content']['points'])) && geometry(v['geometry']) && style(v['style']) &&
+    (v['parent'] === undefined || v['parent'] === null || id(v['parent']));
 }
 const handles = ['top', 'right', 'bottom', 'left'];
-function endpoint(v: unknown): v is Endpoint { return record(v) && id(v.objectId) && handles.includes(v.handle); }
-function ends(v: unknown): v is ConnectionEnds { return record(v) && endpoint(v.source) && endpoint(v.target) && v.source.objectId !== v.target.objectId; }
-function connectionStyle(v: unknown): v is ConnectionStyle { return record(v) && typeof v.stroke === 'string' && CONNECTOR_PAINT_PATTERN.test(v.stroke) && ['none', 'end', 'both'].includes(v.arrow); }
+function endpoint(v: unknown): v is Endpoint { return record(v) && id(v['objectId']) && handles.includes(v['handle']); }
+function ends(v: unknown): v is ConnectionEnds { return record(v) && endpoint(v['source']) && endpoint(v['target']) && v['source'].objectId !== v['target'].objectId; }
+function connectionStyle(v: unknown): v is ConnectionStyle { return record(v) && typeof v['stroke'] === 'string' && CONNECTOR_PAINT_PATTERN.test(v['stroke']) && ['none', 'end', 'both'].includes(v['arrow']); }
 function label(v: unknown): v is string { return typeof v === 'string' && v.length <= MAX_LABEL_LENGTH; }
 /** Whether `v` is a valid connector to create, as a `connect` command carries it. */
-export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v.id) && ends(v.ends) && label(v.label) && connectionStyle(v.style); }
+export function isNewConnection(v: unknown): v is NewConnection { return record(v) && id(v['id']) && ends(v['ends']) && label(v['label']) && connectionStyle(v['style']); }
 function newAsset(v: unknown): v is NewAsset {
-  return record(v) && typeof v.id === 'string' && ASSET_ID_PATTERN.test(v.id) && Object.hasOwn(ASSET_TYPES, v.mediaType) &&
-    Number.isSafeInteger(v.size) && v.size >= (isDocumentType(v.mediaType) ? 0 : 1) && v.size <= MAX_ASSET_BYTES && typeof v.name === 'string' && v.name.length <= 255 &&
-    (v.path === undefined || v.path === assetPath(v as NewAsset));
+  return record(v) && typeof v['id'] === 'string' && ASSET_ID_PATTERN.test(v['id']) && Object.hasOwn(ASSET_TYPES, v['mediaType']) &&
+    Number.isSafeInteger(v['size']) && v['size'] >= (isDocumentType(v['mediaType']) ? 0 : 1) && v['size'] <= MAX_ASSET_BYTES && typeof v['name'] === 'string' && v['name'].length <= 255 &&
+    (v['path'] === undefined || v['path'] === assetPath(v as NewAsset));
 }
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
-  return record(v) && newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && date(v.provenance.createdAt);
+  return record(v) && newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance['createdBy']) && Object.hasOwn(b.participants, v.provenance['createdBy']) && date(v.provenance['createdAt']);
 }
 const messageLengthMessage = `Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`;
 const discussionIdentity = 'Invalid or reused discussion identity.';
@@ -362,11 +368,11 @@ function selection(v: unknown): v is string[] | undefined {
   return v === undefined || (Array.isArray(v) && v.length <= MAX_MESSAGE_SELECTION && new Set(v).size === v.length && v.every(id));
 }
 function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
-  if (!record(v) || !id(v.id)) throw new BoardError(discussionIdentity);
-  if (!messageText(v.text)) throw new BoardError(messageLengthMessage);
-  if (!mentions(v.mentions, b)) throw new BoardError('Mentions must name a participant on this board.');
-  if (v.replyTo !== undefined && !id(v.replyTo)) throw new BoardError('Invalid reply message ID.');
-  if (!selection(v.selection)) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
+  if (!record(v) || !id(v['id'])) throw new BoardError(discussionIdentity);
+  if (!messageText(v['text'])) throw new BoardError(messageLengthMessage);
+  if (!mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
+  if (v['replyTo'] !== undefined && !id(v['replyTo'])) throw new BoardError('Invalid reply message ID.');
+  if (!selection(v['selection'])) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
 }
 function reactionEmoji(value: unknown): value is ReactionEmoji {
   return REACTION_EMOJIS.some(emoji => emoji === value);
@@ -376,25 +382,25 @@ function validReactions(value: unknown, board: Board): boolean {
   if (!Array.isArray(value) || value.length > REACTION_EMOJIS.length) return false;
   const seen = new Set<ReactionEmoji>();
   for (const reaction of value) {
-    if (!record(reaction) || !reactionEmoji(reaction.emoji) || seen.has(reaction.emoji) ||
-        !Array.isArray(reaction.participantIds) || !reaction.participantIds.length ||
-        new Set(reaction.participantIds).size !== reaction.participantIds.length ||
-        !reaction.participantIds.every(actor => id(actor) && Object.hasOwn(board.participants, actor))) return false;
-    seen.add(reaction.emoji);
+    if (!record(reaction) || !reactionEmoji(reaction['emoji']) || seen.has(reaction['emoji']) ||
+        !Array.isArray(reaction['participantIds']) || !reaction['participantIds'].length ||
+        new Set(reaction['participantIds']).size !== reaction['participantIds'].length ||
+        !reaction['participantIds'].every(actor => id(actor) && Object.hasOwn(board.participants, actor))) return false;
+    seen.add(reaction['emoji']);
   }
   return true;
 }
 function fullMessage(v: unknown, b: Board): v is Message {
-  return record(v) && id(v.id) && messageText(v.text) && mentions(v.mentions, b) && selection(v.selection) && validReactions(v.reactions, b) && id(v.authorId) && Object.hasOwn(b.participants, v.authorId) && date(v.createdAt);
+  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
 }
 function fullDiscussion(v: unknown, b: Board): v is Discussion {
   const earlier = new Set<string>();
-  return record(v) && id(v.id) && record(v.origin) &&
-    (v.origin.objectId === null ? v.origin.incarnation === BOARD_DISCUSSION_ORIGIN.incarnation && v.origin.type === BOARD_DISCUSSION_ORIGIN.type
-      : id(v.origin.objectId) && revision(v.origin.incarnation) && typeof v.origin.type === 'string') &&
-    id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && date(v.createdAt) &&
-    (v.archived === undefined || (v.origin.objectId !== null && record(v.archived) && id(v.archived.by) && Object.hasOwn(b.participants, v.archived.by) && date(v.archived.at))) &&
-    Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every(m => {
+  return record(v) && id(v['id']) && record(v['origin']) &&
+    (v['origin']['objectId'] === null ? v['origin']['incarnation'] === BOARD_DISCUSSION_ORIGIN.incarnation && v['origin']['type'] === BOARD_DISCUSSION_ORIGIN.type
+      : id(v['origin']['objectId']) && revision(v['origin']['incarnation']) && typeof v['origin']['type'] === 'string') &&
+    id(v['createdBy']) && Object.hasOwn(b.participants, v['createdBy']) && date(v['createdAt']) &&
+    (v['archived'] === undefined || (v['origin']['objectId'] !== null && record(v['archived']) && id(v['archived']['by']) && Object.hasOwn(b.participants, v['archived']['by']) && date(v['archived']['at']))) &&
+    Array.isArray(v['messages']) && v['messages'].length > 0 && v['messages'].every(m => {
       if (!fullMessage(m, b) || (m.replyTo !== undefined && !earlier.has(m.replyTo))) return false;
       earlier.add(m.id);
       return true;
@@ -422,12 +428,12 @@ export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObje
 }
 const unregisteredFiles = (board: Board) => board.objects.map(o => unregisteredFile(board, o)).find(Boolean);
 function provenance(v: unknown, b: Board): boolean {
-  return record(v) && id(v.createdBy) && Object.hasOwn(b.participants, v.createdBy) && id(v.updatedBy) && Object.hasOwn(b.participants, v.updatedBy) && date(v.createdAt) && date(v.updatedAt);
+  return record(v) && id(v['createdBy']) && Object.hasOwn(b.participants, v['createdBy']) && id(v['updatedBy']) && Object.hasOwn(b.participants, v['updatedBy']) && date(v['createdAt']) && date(v['updatedAt']);
 }
 function clocks(v: Record<string, any>, b: Board, fields: readonly string[]): boolean {
-  if (!revision(v.revision) || !record(v.versions)) return false;
-  const last = v.revision, versions = v.versions;
-  return last <= b.revision && revision(v.incarnation) && v.incarnation <= last && fields.every(k => revision(versions[k]) && versions[k] <= last) && provenance(v.provenance, b);
+  if (!revision(v['revision']) || !record(v['versions'])) return false;
+  const last = v['revision'], versions = v['versions'];
+  return last <= b.revision && revision(v['incarnation']) && v['incarnation'] <= last && fields.every(k => revision(versions[k]) && versions[k] <= last) && provenance(v['provenance'], b);
 }
 function fullConnection(v: unknown, b: Board): v is Connection { return isNewConnection(v) && clocks(v, b, CONNECTION_FIELDS); }
 function optionalClock(v: BoardObject, field: Field): boolean { return v.versions[field] === undefined || (revision(v.versions[field]) && v.versions[field] <= v.revision); }
@@ -444,22 +450,22 @@ function isEffectTarget(value: unknown): value is EffectTarget {
 }
 /** Validate raw history before consumers narrow on its target. Unfamiliar fields stay on the saved record. */
 function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, actorKind: Actor['kind']): void {
-  if (!record(effect) || !isEffectTarget(effect.target)) throw new BoardError('Invalid structured history change.');
-  const fields: readonly string[] = effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
-  if (EFFECT_IDS[effect.target].some(key => !id(effect[key])) ||
-      ((effect.target === 'participant' || effect.target === 'reaction') && !board.participants[effect.participantId]) ||
-      (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) ||
-      (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !ASSET_ID_PATTERN.test(effect.assetId))) ||
-      !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) ||
-      !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) ||
-      !revision(effect.beforeVersion) || effect.beforeVersion > entryRevision ||
-      ((effect.target === 'field' || effect.target === 'connection-field') &&
-        (typeof effect.field !== 'string' || !fields.includes(effect.field) || !revision(effect.incarnation)))) {
+  if (!record(effect) || !isEffectTarget(effect['target'])) throw new BoardError('Invalid structured history change.');
+  const fields: readonly string[] = effect['target'] === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
+  if (EFFECT_IDS[effect['target']].some(key => !id(effect[key])) ||
+      ((effect['target'] === 'participant' || effect['target'] === 'reaction') && !board.participants[effect['participantId']]) ||
+      (effect['target'] === 'reaction' && !reactionEmoji(effect['emoji'])) ||
+      (effect['target'] === 'asset' && (typeof effect['assetId'] !== 'string' || !ASSET_ID_PATTERN.test(effect['assetId']))) ||
+      !record(effect['before']) || typeof effect['before']['exists'] !== 'boolean' || (effect['before']['exists'] && !Object.hasOwn(effect['before'], 'value')) ||
+      !record(effect['after']) || typeof effect['after']['exists'] !== 'boolean' || (effect['after']['exists'] && !Object.hasOwn(effect['after'], 'value')) ||
+      !revision(effect['beforeVersion']) || effect['beforeVersion'] > entryRevision ||
+      ((effect['target'] === 'field' || effect['target'] === 'connection-field') &&
+        (typeof effect['field'] !== 'string' || !fields.includes(effect['field']) || !revision(effect['incarnation'])))) {
     throw new BoardError('Invalid structured history change.');
   }
-  if (effect.reviewText !== undefined && (effect.reviewText !== true || actorKind !== 'agent' ||
-      effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
-      typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' || effect.before.value === effect.after.value)) {
+  if (effect['reviewText'] !== undefined && (effect['reviewText'] !== true || actorKind !== 'agent' ||
+      effect['target'] !== 'field' || effect['field'] !== 'text' || !revision(effect['incarnation']) ||
+      typeof effect['before']['value'] !== 'string' || typeof effect['after']['value'] !== 'string' || effect['before']['value'] === effect['after']['value'])) {
     throw new BoardError('Invalid agent text review.');
   }
 }
@@ -468,11 +474,11 @@ function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, 
  */
 export function parseBoard(source: string): Board {
   const b: unknown = JSON.parse(source);
-  if (!record(b) || b.format !== 'frames-board' || b.version !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
-  if (!id(b.id) || typeof b.title !== 'string' || !revision(b.revision) || !revision(b.orderRevision) || b.orderRevision > b.revision || !date(b.createdAt) || !date(b.updatedAt) || !id(b.ownerId) || !record(b.participants) || !record(b.assets) || !record(b.extensions) || !record(b.tombstones) || !Array.isArray(b.connections) || !Array.isArray(b.objects) || !Array.isArray(b.order) || !Array.isArray(b.history)) throw new BoardError('The saved board has an invalid document structure.');
+  if (!record(b) || b['format'] !== 'frames-board' || b['version'] !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
+  if (!id(b['id']) || typeof b['title'] !== 'string' || !revision(b['revision']) || !revision(b['orderRevision']) || b['orderRevision'] > b['revision'] || !date(b['createdAt']) || !date(b['updatedAt']) || !id(b['ownerId']) || !record(b['participants']) || !record(b['assets']) || !record(b['extensions']) || !record(b['tombstones']) || !Array.isArray(b['connections']) || !Array.isArray(b['objects']) || !Array.isArray(b['order']) || !Array.isArray(b['history'])) throw new BoardError('The saved board has an invalid document structure.');
   // Boards saved before discussions existed have none.
-  if (b.discussions === undefined) b.discussions = [];
-  if (!Array.isArray(b.discussions)) throw new BoardError('The saved board has an invalid document structure.');
+  if (b['discussions'] === undefined) b['discussions'] = [];
+  if (!Array.isArray(b['discussions'])) throw new BoardError('The saved board has an invalid document structure.');
   const board = b as Board;
   for (const [actorId, actor] of Object.entries(board.participants)) {
     if (!id(actorId) || !record(actor) || actor.id !== actorId || typeof actor.name !== 'string' || !actor.name || !['human', 'agent'].includes(actor.kind) || (actor.icon !== undefined && typeof actor.icon !== 'string')) throw new BoardError('Invalid participant attribution.');
@@ -794,8 +800,8 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     next.order = clone(order); next.orderRevision = revision;
   }
   const created = (v: Record<string, unknown>, fields: readonly string[]) => ({
-    versions: { ...(record(v.versions) ? clone(v.versions) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
-    provenance: { ...(record(v.provenance) ? clone(v.provenance) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
+    versions: { ...(record(v['versions']) ? clone(v['versions']) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
+    provenance: { ...(record(v['provenance']) ? clone(v['provenance']) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
   });
   const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message), authorId: actorId, createdAt: now });
   try {

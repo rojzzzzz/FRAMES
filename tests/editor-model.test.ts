@@ -6,7 +6,7 @@ import { applyRequest, BoardError, clone, createBoard, type Board, type ChangeRe
 import { must, object  } from './helpers';
 
 /** Runs per property. Raise it for a deep check: FRAMES_PROPERTY_RUNS=5000 npx vitest run tests/editor-model.test.ts */
-const RUNS = Math.max(1, Number(process.env.FRAMES_PROPERTY_RUNS) || 200);
+const RUNS = Math.max(1, Number(process.env['FRAMES_PROPERTY_RUNS']) || 200);
 const NOTES = ['n0', 'n1'];
 const ME = 'guest';
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));

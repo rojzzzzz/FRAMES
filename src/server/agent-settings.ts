@@ -45,9 +45,9 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
   const saved = await readSaved(project);
   let choices: AgentChoice[] = Object.entries(catalog).map(([id, kind]) => {
     const entry = record(saved[id]) ? saved[id] : {};
-    const name = typeof entry.name === 'string' && !nameFormatProblem(entry.name) ? entry.name : kind.name;
-    return { id, enabled: entry.enabled === true, name, model: typeof entry.model === 'string' && entry.model ? entry.model : DEFAULT_MODEL.id,
-      effort: typeof entry.effort === 'string' && entry.effort ? entry.effort : 'default', speed: entry.speed === 'fast' ? 'fast' : 'default' };
+    const name = typeof entry['name'] === 'string' && !nameFormatProblem(entry['name']) ? entry['name'] : kind.name;
+    return { id, enabled: entry['enabled'] === true, name, model: typeof entry['model'] === 'string' && entry['model'] ? entry['model'] : DEFAULT_MODEL.id,
+      effort: typeof entry['effort'] === 'string' && entry['effort'] ? entry['effort'] : 'default', speed: entry['speed'] === 'fast' ? 'fast' : 'default' };
   });
 
   const choice = (id: string) => choices.find(item => item.id === id)!;
@@ -93,25 +93,25 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
       check: id => check(id),
       update(input) {
         const next = pending.then(async () => {
-          if (!record(input) || !Array.isArray(input.agents)) return { problem: 'Send the agents to change.' };
+          if (!record(input) || !Array.isArray(input['agents'])) return { problem: 'Send the agents to change.' };
           const changed = choices.map(item => ({ ...item }));
-          for (const entry of input.agents as unknown[]) {
-            const target = record(entry) && typeof entry.id === 'string' && Object.hasOwn(catalog, entry.id) ? changed.find(item => item.id === entry.id) : undefined;
+          for (const entry of input['agents'] as unknown[]) {
+            const target = record(entry) && typeof entry['id'] === 'string' && Object.hasOwn(catalog, entry['id']) ? changed.find(item => item.id === entry['id']) : undefined;
             if (!record(entry) || !target) return { problem: 'Choose one of the listed agents.' };
-            if (typeof entry.enabled !== 'boolean') return { problem: 'Turn each agent on or off.' };
-            const problem = nameFormatProblem(entry.name);
-            if (problem || typeof entry.name !== 'string') return { problem: problem ?? 'Enter a name.' };
-            if (typeof entry.model !== 'string' || !(await models(target.id)).some(model => model.id === entry.model)) {
+            if (typeof entry['enabled'] !== 'boolean') return { problem: 'Turn each agent on or off.' };
+            const problem = nameFormatProblem(entry['name']);
+            if (problem || typeof entry['name'] !== 'string') return { problem: problem ?? 'Enter a name.' };
+            if (typeof entry['model'] !== 'string' || !(await models(target.id)).some(model => model.id === entry['model'])) {
               return { problem: `Choose one of the ${kindOf(target.id).product} models.` };
             }
-            const accepted = (await models(target.id)).find(model => model.id === entry.model)!;
+            const accepted = (await models(target.id)).find(model => model.id === entry['model'])!;
             // Reasoning and speed follow the model: left out they stay when the model accepts them, and reset when it does not.
-            const effort = entry.effort ?? (accepted.efforts?.includes(target.effort) ? target.effort : 'default');
+            const effort = entry['effort'] ?? (accepted.efforts?.includes(target.effort) ? target.effort : 'default');
             if (effort !== 'default' && (typeof effort !== 'string' || !accepted.efforts?.includes(effort))) return { problem: `Choose one of the ${kindOf(target.id).product} reasoning levels.` };
-            const speed = entry.speed ?? (accepted.fast ? target.speed : 'default');
+            const speed = entry['speed'] ?? (accepted.fast ? target.speed : 'default');
             if (speed !== 'default' && speed !== 'fast') return { problem: 'Choose a speed.' };
             if (speed === 'fast' && !accepted.fast) return { problem: `${kindOf(target.id).product} does not offer a fast speed.` };
-            Object.assign(target, { enabled: entry.enabled, name: entry.name, model: entry.model, effort, speed });
+            Object.assign(target, { enabled: entry['enabled'], name: entry['name'], model: entry['model'], effort, speed });
           }
           if (new Set(changed.map(item => nameKey(item.name))).size !== changed.length) return { problem: 'Give each agent a different name.' };
           await save(project, changed);
@@ -128,7 +128,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
 async function readSaved(project: string): Promise<Record<string, unknown>> {
   try {
     const saved: unknown = JSON.parse(await readFile(settingsFile(project), 'utf8'));
-    return record(saved) && record(saved.agents) ? saved.agents : {};
+    return record(saved) && record(saved['agents']) ? saved['agents'] : {};
   } catch (error) {
     // A missing or unreadable file starts with every agent off, the safe choice.
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) return {};

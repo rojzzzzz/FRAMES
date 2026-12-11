@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { cleanup, project, repository, waitForHost } from './helpers';
 
-it.skipIf(!process.env.FRAMES_TEST_FUNNEL)('removes its public route after forced launcher termination', async () => {
+it.skipIf(!process.env['FRAMES_TEST_FUNNEL'])('removes its public route after forced launcher termination', async () => {
   const folder = await project('Funnel lifetime ');
   const child = spawn(process.execPath, [join(repository, 'bin/frames.mjs'), '--no-open'], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const host = await waitForHost(child, () => { child.kill(); });

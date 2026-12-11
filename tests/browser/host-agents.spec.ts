@@ -80,8 +80,8 @@ test('turning on a Codex whose sandbox cannot start shows the cause and fix on i
   const bin = join(folder, 'bin');
   await mkdir(bin);
   await copyFile(process.execPath, join(bin, 'codex.exe'));
-  const path = process.env.PATH;
-  process.env.PATH = bin + delimiter + path;
+  const path = process.env['PATH'];
+  process.env['PATH'] = bin + delimiter + path;
   const host = await launch(folder, { noOpen: true });
   try {
     await page.goto(host.url);
@@ -97,6 +97,6 @@ test('turning on a Codex whose sandbox cannot start shows the cause and fix on i
     await expect(tile(page, 'Codex').getByRole('alert')).toHaveCount(0);
     await tile(page, 'Codex').getByRole('switch', { name: 'Enable Codex' }).click();
     await expect(tile(page, 'Codex').getByRole('alert')).toBeVisible();
-    if (process.env.FRAMES_SCREENSHOT) await edit.screenshot({ path: process.env.FRAMES_SCREENSHOT });
-  } finally { process.env.PATH = path; await host.stop(); await cleanup(folder); }
+    if (process.env['FRAMES_SCREENSHOT']) await edit.screenshot({ path: process.env['FRAMES_SCREENSHOT'] });
+  } finally { process.env['PATH'] = path; await host.stop(); await cleanup(folder); }
 });

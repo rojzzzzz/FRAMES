@@ -256,7 +256,7 @@ test('Codex starts and resumes its thread with the model the host chose at that 
     model = undefined;
     await session.run({ scenario: 'discussion' }, context);
     const [first, second] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, unknown>);
-    expect(must(first, 'first').model).toBe('gpt-6.2-astra');
+    expect(must(first, 'first')['model']).toBe('gpt-6.2-astra');
     expect(second).not.toHaveProperty('model');
   } finally { await cleanup(folder); }
 });

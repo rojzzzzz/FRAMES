@@ -11,7 +11,7 @@ export const MENTION_TIMEOUT_MS = 10 * 60_000;
 export const framesMcpForAgent = (tools: FramesMcpCommand, name: string): FramesMcpCommand => ({ command: tools.command, args: [...tools.args, '--name', name] });
 
 export function isMentionPayload(payload: unknown): payload is MentionPayload {
-  return record(payload) && record(payload.request) && typeof payload.request.taskId === 'string' && typeof payload.request.text === 'string';
+  return record(payload) && record(payload['request']) && typeof payload['request']['taskId'] === 'string' && typeof payload['request']['text'] === 'string';
 }
 
 /** Codex generates pictures with its own image generation; every other agent draws diagrams and charts as code and leaves photos and illustrations to Codex. The workflow is the `images` guide. */

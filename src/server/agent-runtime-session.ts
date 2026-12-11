@@ -58,14 +58,14 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
     async run(payload, { run = noRun }) {
       if (isMentionPayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
-        const origin = record(payload.origin) && typeof payload.origin.type === 'string' ? payload.origin.type : 'board';
+        const origin = record(payload.origin) && typeof payload.origin['type'] === 'string' ? payload.origin['type'] : 'board';
         const result = await sessionTurn(run, mentionPrompt(payload, await listGuides()), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin);
         if ('status' in result) return result;
         // Keep what the agent said: it may have answered the rest of the request.
         if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);
         return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${label} finished without a reply.`);
       }
-      const scenario = record(payload) && Object.keys(payload).length === 1 ? scenarios.find(item => item === payload.scenario) : undefined;
+      const scenario = record(payload) && Object.keys(payload).length === 1 ? scenarios.find(item => item === payload['scenario']) : undefined;
       if (!scenario) return failed('capability_unavailable', `Choose a supported ${label} smoke test.`);
       if (scenario === 'resume' && !token) return failed('session_unavailable', `Run the ${label} discussion test first.`);
       const path = join(project, fixture.name);

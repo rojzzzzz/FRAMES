@@ -17,7 +17,7 @@ function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
   return assets;
 }
 const imageIds = (images: Record<string, NewAsset>) => Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id]));
-export function newObject(board: Board, id: string, type: string, input: ObjectOptions, parent: string | null = input.parent ?? null): BoardObject {
+export function newObject(board: Board, id: string, type: BoardObject['type'], input: ObjectOptions, parent: string | null = input.parent ?? null): BoardObject {
   const now = new Date().toISOString();
   const object = createObject(id, type, { ...input, parent });
   return { ...object, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 },

@@ -5,7 +5,7 @@ import { cleanup, enableAgents, project } from '../helpers';
 import { menuItem } from './canvas';
 
 // Uses the host's Claude Code and Codex logins and publishes a Funnel link for the test's lifetime.
-test.skip(!process.env.FRAMES_TEST_FUNNEL || !process.env.FRAMES_LIVE_MENTIONS, 'Requires a signed-in Funnel host, Claude Code and Codex.');
+test.skip(!process.env['FRAMES_TEST_FUNNEL'] || !process.env['FRAMES_LIVE_MENTIONS'], 'Requires a signed-in Funnel host, Claude Code and Codex.');
 test('a remote guest mentions both real agents through the public link and sees their work', async () => {
   test.setTimeout(30 * 60_000);
   const folder = await project('Live mentions ');

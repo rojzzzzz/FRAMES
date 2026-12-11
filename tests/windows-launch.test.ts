@@ -10,7 +10,7 @@ const run = promisify(execFile);
 
 const windows = process.platform === 'win32';
 // Opening the real default browser leaves a tab and a cookie in the person's own profile, so it runs only when asked.
-const realBrowser = windows && process.env.FRAMES_TEST_BROWSER === '1';
+const realBrowser = windows && process.env['FRAMES_TEST_BROWSER'] === '1';
 
 it.skipIf(!windows)('frames.cmd reuses the running project', async () => {
   const folder = await project();
@@ -118,7 +118,7 @@ function windowsCommand(folder: string, startOnly = false) {
     windowsHide: true,
     windowsVerbatimArguments: true,
   };
-  const shell = process.env.ComSpec ?? 'cmd.exe';
+  const shell = process.env['ComSpec'] ?? 'cmd.exe';
   return { shell, args, options };
 }
 
@@ -132,7 +132,7 @@ function startWindowsHost(folder: string) {
 }
 
 function waitForWindowsBoardTab(url: string, title: string) {
-  const powershell = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const powershell = join(process.env['SystemRoot'] ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return run(powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(repository, 'tests', 'windows-board-tab.ps1'), url, title],
     { windowsHide: true, timeout: 25_000 });
 }

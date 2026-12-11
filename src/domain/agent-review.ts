@@ -30,8 +30,8 @@ export const reviewKey = (review: Pick<ReviewKey, 'revision' | 'id' | 'field'>):
 const revision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 /** Shared structural boundary for submitted and persisted review decisions. */
 function isResolution(value: unknown): value is Resolution {
-  return record(value) && id(value.taskId) && revision(value.revision) && id(value.id) &&
-    typeof value.field === 'string' && ['keep', 'apply', 'restore'].includes(value.choice as string) && revision(value.against);
+  return record(value) && id(value['taskId']) && revision(value['revision']) && id(value['id']) &&
+    typeof value['field'] === 'string' && ['keep', 'apply', 'restore'].includes(value['choice'] as string) && revision(value['against']);
 }
 const keyFor = (entry: HistoryEntry, id: string, field: string, against: number): ReviewKey =>
   ({ taskId: entry.taskId ?? entry.id, revision: entry.revision, id, field, against });

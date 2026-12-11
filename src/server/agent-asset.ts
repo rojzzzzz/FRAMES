@@ -43,7 +43,7 @@ async function projectFile(project: string, root: string, path: string) {
 }
 
 /** Where Codex saves the images it generates: `generated_images` in its home folder. */
-const generatedImagesFolder = () => join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'generated_images');
+const generatedImagesFolder = () => join(process.env['CODEX_HOME'] || join(homedir(), '.codex'), 'generated_images');
 const generatedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const within = (root: string, file: string) => {
   const from = relative(root, file);

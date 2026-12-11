@@ -93,3 +93,16 @@ function historyChangesAreTagged(effect: Effect, cell: Effect['before']) {
   }
 }
 void historyChangesAreTagged;
+
+function objectTypesRejectTypos(object: BoardObject, newObject: NewObject, record: Record<string, unknown>) {
+  // @ts-expect-error object type names are closed to misspellings
+  object.type = 'noet';
+  // @ts-expect-error creation type names are closed to misspellings
+  newObject.type = 'documnet';
+  // @ts-expect-error dynamic fields require bracket access
+  record.future;
+  record['future'];
+  object.type = 'note';
+  newObject.type = 'document';
+}
+void objectTypesRejectTypos;

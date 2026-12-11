@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 import { launch } from '../../src/server/host';
 import { cleanup, project } from '../helpers';
 
-test.skip(!process.env.FRAMES_TEST_FUNNEL, 'Requires a signed-in Funnel-capable host.');
+test.skip(!process.env['FRAMES_TEST_FUNNEL'], 'Requires a signed-in Funnel-capable host.');
 test('public Funnel participants edit, poll over time, disconnect and recover after host restart', async () => {
   test.setTimeout(180000);
   const folder = await project('Funnel ');
