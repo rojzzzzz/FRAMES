@@ -15,8 +15,70 @@ For a test-only fix, target its source file explicitly:
 npx stryker run --mutate src/domain/board.ts:42-48
 ```
 
-`npm run test:mutation:baseline` measures the complete domain and access table.
-It is expensive; record one baseline, then rerun only the lines being improved.
+`npm run test:mutation:baseline` measures the complete domain and access table
+locally. It is expensive; use the weekly workflow for the shared baseline and
+avoid additional full runs within the same week.
+
+## Change budgets
+
+Up to 50 added or edited target lines is a minor change (30 minutes); larger
+changes get 45 minutes. The clock starts when the command starts, including
+instrumentation, building and the initial test run. Deletion-only hunks do not
+increase the budget because they produce no mutants.
+
+After the initial run, the budget reporter uses Stryker's per-mutant timeouts
+(including runner overhead), plus one second per dispatch. It reserves two
+minutes for reports and selects as many mutants as would fit even if they all
+took the slowest timeout, running serially. Stryker still uses two workers.
+When sampling is needed, a SHA-256 ordering seeded by the source commit makes
+the selection reproducible without favoring cheap or non-static mutants.
+Omitted mutants appear as `Ignored` with reason `Outside time-budget sample`.
+They never count as killed or surviving. Known early results remain in the report.
+
+`budget.json`, `result.json` and the GitHub job summary identify sampled runs,
+their selected/eligible counts, budget, elapsed time and domain score. A sample
+score is evidence for the selection, not a complete domain baseline. If setup
+leaves no time for a scored mutant, the command explicitly reports no measured
+domain score. Build and runner errors still fail. CI's 50-minute job timeout
+is an emergency ceiling including dependency installation and artifact upload;
+it is separate from the mutation command's 30/45-minute budget.
+
+**not verified:** The timeout-based estimate includes reporting slack but has
+not been measured on minor and bigger GitHub PR runs. Worker startup, process
+restarts and machine load can consume extra time. Keep GR-24 in review until
+both real PR sizes finish within their budgets with a score.
+
+## Weekly baseline
+
+`Weekly mutation baseline` is scheduled Mondays at 06:00 UTC and also supports
+manual dispatch. A repository-wide gate permits at most one full attempt in a
+rolling seven days, including failed attempts and manual reruns. Gate-only
+skipped runs do not restart that interval. Workflow concurrency serializes the
+gate across branches.
+
+Every domain source file and `src/server/access.ts` is split into 100-line
+ownership ranges, with at most 12 jobs running in parallel and a six-hour limit
+per job. Each job instruments its complete file and assigns mutants by their
+starting line. This includes blocks and expressions spanning range boundaries;
+using Stryker's bounded line selectors would omit those mutants.
+
+The `budget` reporter adapts Stryker 10.1.1's plan objects synchronously before
+execution, converting out-of-shard or out-of-sample plans to ignored early
+results. A real-core integration test with a fake test runner checks this
+behavior. Run that test when upgrading Stryker.
+
+Each successful shard retains `incremental.json` as a separate 90-day artifact
+and restores its most recent nonexpired artifact next time. This avoids
+Actions cache eviction after seven days. Stryker decides whether prior mutant
+results remain reusable after source/test changes; the initial test run still
+runs. Each shard has its own incremental file.
+
+Only after all jobs succeed does the final job aggregate their owned mutants,
+reject missing/duplicate shards, duplicate mutants, mixed commits, samples or
+unfinished/error results, and calculate `src/domain`'s score independently of
+the access table. `mutation-domain-baseline` contains the score, commit, mutant
+count and run link in `baseline.json`; the run summary records the same evidence.
+Scores stay report-only until that complete baseline has been reviewed.
 
 The target mutation score is 80%. Until the baseline is recorded, scores are
 report-only: a low score exits successfully and CI uploads its report. Actual
@@ -58,13 +120,12 @@ been measured. The orchestrator stopped the full run after Stryker estimated
 for an estimated 82% of the work. These are planner estimates, not measured completion times or
 mutation scores. No static mutants or source files have been excluded.
 
-Run `npm ci` then `npm run test:mutation:baseline` on a machine with time for the
-full scope to record the baseline. Do not infer a score from the initial test run.
+Run the weekly workflow to record the baseline. Do not infer a score from the
+initial test run.
 
 **not verified:** PR runtime depends on the changed line ranges and which tests
 cover their files. The measured 6m15s initial run gives context for setup cost
 when related tests span the full scope; mutation execution adds time for the
 selected ranges. This is not a measured PR duration. Even a one-line edit may
 need many related tests, but it no longer mutates the rest of a large file.
-A PR with no added or edited target lines skips Stryker. The CI job has a
-45-minute timeout, so a broad change may still time out before producing a score.
+A PR with no added or edited target lines skips Stryker.
