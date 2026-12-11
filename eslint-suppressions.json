@@ -141,11 +141,6 @@
       "count": 1
     }
   },
-  "src/server/host.ts": {
-    "max-len": {
-      "count": 1
-    }
-  },
   "src/server/mention-context.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4

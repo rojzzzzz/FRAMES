@@ -27,14 +27,18 @@ export async function openBrowser(url: string, spawnProcess: typeof spawn = spaw
     child.once('error', reject); child.once('spawn', () => { child.unref(); resolve(); });
   });
 }
-export async function launch(projectPath: string, options: { port?: number; noOpen?: boolean; share?: boolean; funnel?: typeof startFunnel; opener?: (url: string) => Promise<void>; warn?: (message: string) => void } = {}) {
+export async function launch(projectPath: string, options: {
+  port?: number; noOpen?: boolean; share?: boolean; funnel?: typeof startFunnel;
+  opener?: (url: string) => Promise<void>; warn?: (message: string) => void;
+  processStartedAt?: (pid: number) => Promise<number | undefined>;
+} = {}) {
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
   const log = new HostLog(fileSink(project));
   const secret = await agentSecret(project);
   log.hide(secret);
-  const owned = await acquireHostLock(project, { log });
+  const owned = await acquireHostLock(project, { log, ...(options.processStartedAt && { processStartedAt: options.processStartedAt }) });
   const browser = async (url: string) => {
     if (options.noOpen) return;
     try { await (options.opener ?? openBrowser)(url); }

@@ -31,27 +31,23 @@ it('passes the real board URL to browser opening on both initial and repeated la
   } finally { await first?.stop(); await second?.stop(); await cleanup(a); await cleanup(b); }
 });
 
-it.skipIf(process.platform !== 'win32')('reopens saved work when Windows has reused a legacy host PID', async () => {
+it('reopens saved work when a legacy host PID was reused', async () => {
   const folder = await project();
-  let host: Awaited<ReturnType<typeof startHost>> | undefined;
-  const unrelated = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true });
-  const exited = once(unrelated, 'exit');
+  let host: Awaited<ReturnType<typeof launch>> | undefined;
   try {
-    host = await startHost(folder);
+    host = await launch(folder, { noOpen: true });
     const saved = await (await fetch(host.url + 'api/board')).json();
     await host.stop();
 
     const lock = join(folder, '.frames', 'server.lock');
-    await writeFile(lock, JSON.stringify({ pid: unrelated.pid, instanceId: crypto.randomUUID(), url: host.url }));
-    const beforeProcessStarted = new Date(Date.now() - 60_000);
+    await writeFile(lock, JSON.stringify({ pid: process.pid, instanceId: crypto.randomUUID(), url: host.url }));
+    // Fixed dates keep PID reuse independent of the test machine's process startup speed.
+    const beforeProcessStarted = new Date('2100-01-01T00:00:00Z');
     await utimes(lock, beforeProcessStarted, beforeProcessStarted);
 
-    host = await startHost(folder);
+    host = await launch(folder, { noOpen: true, processStartedAt: async () => Date.parse('2101-01-01T00:00:00Z') });
     expect(await (await fetch(host.url + 'api/board')).json()).toEqual(saved);
-    expect(unrelated.exitCode).toBeNull();
   } finally {
-    unrelated.kill();
-    await exited;
     await host?.stop();
     await cleanup(folder);
   }
