@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useCallback, useRef, useState, type ChangeEvent, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import { Handle as FlowHandle, Position, useReactFlow, useViewport, type Node, type NodeProps } from '@xyflow/react';
-import { clone, CONTAINER_TYPES, HTML_TYPE, isFillTransparency, MARKDOWN_TYPE, objectTypeName, shapeKind, type BoardObject, type Geometry, type Handle } from '../domain/board';
+import { clone, CONTAINER_TYPES, HTML_TYPE, MARKDOWN_TYPE, objectTypeName, shapeKind, type BoardObject, type Geometry, type Handle } from '../domain/board';
 import type { Editor } from './editor';
 import { normalizeRotation, resizeGeometry } from './geometry';
 import { ImageBody } from './image-crop';
@@ -12,7 +12,7 @@ import { Icon } from './icon';
 import { held, pressed, SHORTCUTS } from './shortcuts';
 import { StrokeBody } from './pen';
 import { hasEditableText, textProperties } from './text-formatting';
-import { boardPaint } from './theme';
+import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
 
 export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string | null; requestId: string }; review?: { objectId: string | null; requestId: string } }, 'boardObject'>;
@@ -99,11 +99,6 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   </>;
 }
 export const nodeTypes = { boardObject: CanvasObject };
-/** An object's fill on the canvas, faded by its saved transparency. */
-function fillPaint(style: BoardObject['style']) {
-  const paint = boardPaint(style.fill, 'fill'), transparency = isFillTransparency(style.fillTransparency) ? style.fillTransparency : 0;
-  return transparency && paint !== 'transparent' ? `color-mix(in srgb, ${paint} ${100 - transparency}%, transparent)` : paint;
-}
 /** A table's cells: each takes text after a double-click on it, and Tab moves between them while typing. */
 function TableBody({ object, editing }: { object: BoardObject; editing: boolean }) {
   const editor = useContext(EditorContext), startTyping = useContext(TypingContext), grid = useRef<HTMLDivElement>(null), [active, setActive] = useState<[number, number]>([0, 0]);

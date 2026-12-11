@@ -1,0 +1,9 @@
+EVIDENCE claude board_calls=[{"tool":"view_object","argChars":16,"resultChars":8035,"status":200,"latencyMs":3325}]
+EVIDENCE heart revision=4 reply="x=381, y=288" expected=heart-center-near-(380,295)
+RESULT pass claude mention-heart ok
+DIAGNOSTICS claude heart C:\Users\jerez\Downloads\FRAMES-ag-27b\.scratch\ag-27b\live.log.diagnostics\claude-heart
+EVIDENCE codex board_calls=[{"tool":"view_object","argChars":16,"resultChars":8035,"status":200,"latencyMs":2072}]
+EVIDENCE heart revision=4 reply="x=381, y=291" expected=heart-center-near-(380,295)
+RESULT pass codex mention-heart ok
+DIAGNOSTICS codex heart C:\Users\jerez\Downloads\FRAMES-ag-27b\.scratch\ag-27b\live.log.diagnostics\codex-heart
+SUMMARY pass=2 fail=0 skip=0

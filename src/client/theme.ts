@@ -1,7 +1,14 @@
 import type { CSSProperties } from 'react';
 import { BOARD_PALETTE } from '../domain/object-defaults';
+import { isFillTransparency, type BoardObject } from '../domain/board';
 
 export const LEGACY_INK = '#26382f';
+
+/** An object's fill on the canvas, faded by its saved transparency. */
+export function fillPaint(style: BoardObject['style']) {
+  const paint = boardPaint(style.fill, 'fill'), transparency = isFillTransparency(style.fillTransparency) ? style.fillTransparency : 0;
+  return transparency && paint !== 'transparent' ? `color-mix(in srgb, ${paint} ${100 - transparency}%, transparent)` : paint;
+}
 
 const themeFills = new Map<string, string>([
   [BOARD_PALETTE.paper, 'surface'],

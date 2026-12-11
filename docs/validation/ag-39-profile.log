@@ -1,0 +1,11 @@
+Base: da74352 (main after PR #201), compared with aee7b3c.
+Tested: MCP forwarding, host lookup and the supplied MCP executable/arguments were unchanged between those revisions.
+Tested: from the same local environment, MCP listed view_object and board_info returned HTTP 200. This ruled out a general network/sandbox connection block in the probe.
+Tested: a direct HTTP image read succeeded in 54,408 ms; the MCP forwarding path aborted at its 30,000 ms deadline. The host log recorded "sending an agent call to the host" and "retrying an agent call on the new host", both with timeout errors.
+Tested: later stage profiling found screenshot-ready time 2,179 ms followed by 6,610 ms of awaited browser teardown. Browser teardown, not fonts, dominated that request's final wait.
+Tested: baseline response times in a fresh process were 8,861 ms cold and 5,609 ms on the next call, including awaited teardown.
+Tested: final response times were 3,187 ms cold and 1,571 ms on the next call. Cleanup was separately drained at 9,972 ms and 2,040 ms respectively.
+Tested: these are two-call local profiles, not a throughput benchmark. Stage instrumentation used the same image card and renderer code, with browser cleanup drained between calls.
+Tested: the image viewer loads approximately 32 KB of JavaScript instead of approximately 641 KB for the interactive board. A 64 KiB total JavaScript-read budget guards that difference without wall-clock assertions.
+Tested: a gated browser-close test requires the captured image to return while teardown is still pending, then requires the cleanup drain to wait for teardown.
+Tested: the MCP adapter retains its original 30-second HTTP deadline. No agent permissions, sandbox settings or network settings were changed.

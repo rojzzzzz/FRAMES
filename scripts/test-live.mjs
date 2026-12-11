@@ -7,10 +7,11 @@
 // and a table to $GITHUB_STEP_SUMMARY when set.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { heartReplyProblem, liveOutcome } from './live-visual.ts';
 
 const rootPath = fileURLToPath(new URL('../', import.meta.url));
 if (!existsSync(join(rootPath, 'dist', 'server', 'claude-code.js'))) {
@@ -42,19 +43,15 @@ const note = (id, text, x) => ({ id, type: 'note', content: { text }, geometry: 
 const mentions = {
   heart: {
     async seed(store) {
-      // A small, unlabeled picture: the answer must come from pixels, not source metadata.
-      const source = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="160"><rect width="200" height="160" fill="white"/><circle cx="40" cy="110" r="15" fill="#49a9e8"/><path d="M140 65 C95 35 127 14 140 33 C153 14 185 35 140 65Z" fill="#ed2546"/></svg>';
-      const asset = await store.addAsset(Buffer.from(source), 'image/svg+xml', 'picture.svg');
-      await store.change({ id: 'seed', commands: [{ type: 'asset', asset }, { type: 'create', object: { id: 'picture', type: 'image', content: { text: 'picture.svg', assetId: asset.id }, geometry: { x: 100, y: 200, width: 400, height: 320, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#000000' } } }] });
+      // Raster pixels carry the answer; there is no vector source or text metadata to read instead.
+      const asset = await store.addAsset(await readFile(new URL('./fixtures/heart.png', import.meta.url)), 'image/png', 'picture.png');
+      await store.change({ id: 'seed', commands: [{ type: 'asset', asset }, { type: 'create', object: { id: 'picture', type: 'image', content: { text: 'picture.png', assetId: asset.id }, geometry: { x: 100, y: 200, width: 400, height: 320, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#000000' } } }] });
       return 'picture';
     },
     text: name => `@${name} where is the heart in this picture? Look at the rendered picture with view_object. Answer its center in board coordinates in exactly this form: x=NUMBER, y=NUMBER. Do not change the board.`,
-    check({ board, reply }) {
-      const match = reply.match(/x\s*=\s*(-?\d+(?:\.\d+)?)\s*,\s*y\s*=\s*(-?\d+(?:\.\d+)?)/i);
+    check({ board, reply, boardCalls }) {
       say(`EVIDENCE heart revision=${board.revision} reply=${JSON.stringify(reply)} expected=heart-center-near-(380,295)`);
-      if (!match) return `no position in answer: ${reply.slice(0, 200)}`;
-      const [, x, y] = match.map(Number);
-      return x >= 360 && x <= 400 && y >= 274 && y <= 316 && board.objects.length === 1 ? undefined : `position misses the heart: (${x}, ${y})`;
+      return heartReplyProblem(reply, board.objects.length, boardCalls);
     },
   },
   question: {
@@ -88,8 +85,7 @@ const context = { requestId: 'live', taskId: 'live', call: () => { throw new Err
 const outcomes = [];
 function record(key, scenario, failure) {
   const { name } = agents[key];
-  const result = failure ? { status: 'fail', code: failure.code ?? 'unexpected_result', detail: failure.detail } : { status: 'pass', code: 'ok', detail: '' };
-  if (result.status === 'fail' && limitReached(key)) { result.status = 'skip'; result.code = 'limit_reached'; }
+  const result = liveOutcome(failure, () => limitReached(key));
   outcomes.push({ agent: name, scenario, ...result });
   say(`RESULT ${result.status} ${key} ${scenario} ${result.code}${result.detail ? ' | ' + result.detail.replace(/\s+/g, ' ').slice(0, 300) : ''}`);
   return result.status === 'pass';
@@ -136,11 +132,29 @@ async function mention(key, scenario) {
     const task = tasks[0];
     const board = await read('api/board');
     const reply = board.discussions[0]?.messages.filter(item => item.authorId === agent.id).map(item => item.text).join('\n') ?? '';
+    // Draining also waits for run records, so their board-call evidence is complete before judging the answer.
+    await host.stop();
+    const runs = await readRuns(folder);
+    const boardCalls = runs.flatMap(run => run.boardCalls ?? []);
+    if (visual) say(`EVIDENCE ${key} board_calls=${JSON.stringify(boardCalls)}`);
     if (!task || task.status !== 'completed') return record(key, `mention-${scenario}`, { code: task?.error?.code ?? 'timeout', detail: task?.error?.message ?? 'The mention did not finish.' });
-    const problem = spec.check({ board, reply });
+    const problem = spec.check({ board, reply, boardCalls });
     record(key, `mention-${scenario}`, problem ? { code: 'unexpected_result', detail: problem } : undefined);
   } catch (error) { record(key, `mention-${scenario}`, { code: 'exception', detail: String(error?.message ?? error) }); }
-  finally { await host?.stop(); await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}); }
+  finally {
+    await host?.stop();
+    // Keep only sanitized diagnostics, never agent-secret, board contents or assets.
+    const destination = join(logFile + '.diagnostics', `${key}-${scenario}`);
+    for (const kind of ['logs', 'runs']) await cp(join(folder, '.frames', kind), join(destination, kind), { recursive: true }).catch(() => {});
+    say(`DIAGNOSTICS ${key} ${scenario} ${destination}`);
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+  }
+}
+
+async function readRuns(folder) {
+  const directory = join(folder, '.frames', 'runs');
+  const names = await readdir(directory).catch(() => []);
+  return Promise.all(names.filter(name => name.endsWith('.json')).map(async name => JSON.parse(await readFile(join(directory, name), 'utf8'))));
 }
 
 for (const key of wanted) {

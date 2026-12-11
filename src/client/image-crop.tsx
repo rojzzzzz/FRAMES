@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { FULL_IMAGE, OBJECT_SIZE_LIMITS, type BoardObject, type ImageCrop } from '../domain/board';
 import type { Editor } from './editor';
+import { imagePlacement } from '../domain/image-placement';
 
 const handles = [
   ['left', -1, 0], ['right', 1, 0], ['top', 0, -1], ['bottom', 0, 1],
@@ -16,11 +17,7 @@ export function ImageBody({ object, url, editor, active, close }: {
   const baseline = useRef(object);
   const gesture = useRef<{ x: number; y: number; crop: ImageCrop; sx: number; sy: number } | null>(null);
   const { width, height, rotation } = object.geometry;
-  const scale = natural.width && natural.height ? Math.min(width / (natural.width * saved.width), height / (natural.height * saved.height)) : 1;
-  const shownWidth = natural.width ? natural.width * saved.width * scale : width;
-  const shownHeight = natural.height ? natural.height * saved.height * scale : height;
-  const fullWidth = shownWidth / saved.width, fullHeight = shownHeight / saved.height;
-  const insetX = (width - shownWidth) / 2, insetY = (height - shownHeight) / 2;
+  const { shownWidth, shownHeight, fullWidth, fullHeight, insetX, insetY } = imagePlacement(width, height, natural, saved);
   const angle = rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
   useEffect(() => { if (active) { baseline.current = object; setDraft(saved); } }, [active]);
   useEffect(() => {

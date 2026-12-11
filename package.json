@@ -7,7 +7,7 @@
   "description": "A persistent project-local whiteboard for Windows.",
   "engines": { "node": ">=24" },
   "bin": { "frames": "bin/frames.mjs" },
-  "files": ["bin", "src", "scripts", "public", "dist", "index.html", "vite.config.ts", "tsconfig.json", "tsconfig.server.json", "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "docs"],
+  "files": ["bin", "src", "scripts", "public", "dist", "index.html", "image-preview.html", "vite.config.ts", "tsconfig.json", "tsconfig.server.json", "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "docs"],
   "scripts": {
     "build": "node scripts/notices.mjs && tsc --noEmit && tsc -p tsconfig.server.json && vite build && node scripts/package-notices.mjs",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs",
