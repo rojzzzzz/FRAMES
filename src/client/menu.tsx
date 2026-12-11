@@ -23,11 +23,12 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key === 'Tab') { e.preventDefault(); onClose(); return; }
     if ((e.target as HTMLElement).matches('input:not([type=color])')) return;
-    const step = ({ ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[e.key];
+    const steps: Partial<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 };
+    const step = steps[e.key];
     if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')], at = items.indexOf(document.activeElement as HTMLElement);
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + step + items.length) % items.length;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + (step ?? 0) + items.length) % items.length;
     items[next]?.focus();
   }
   return <div ref={menu} className="context-menu" role="menu" aria-label={label} style={{ left: position.x, top: position.y }} onKeyDown={keys} onContextMenu={e => e.preventDefault()}>{children}</div>;

@@ -24,11 +24,11 @@ const MENU_COLUMNS = 5;
 const SHAPE_OPTIONS = SHAPE_PICKER.map(kind => ({
   value: kind.id, name: kind.name, icon: <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>,
 }));
-const STICKER_PICKER = [
+const STICKER_PICKER = ([
   ['😀', 'Grinning face'], ['😂', 'Tears of joy'], ['😍', 'Heart eyes'], ['🤔', 'Thinking face'], ['😎', 'Sunglasses'],
   ['👍', 'Thumbs up'], ['👏', 'Clapping hands'], ['🙌', 'Raised hands'], ['🎉', 'Party popper'], ['❤️', 'Red heart'],
   ['⭐', 'Star'], ['🔥', 'Fire'], ['💡', 'Light bulb'], ['🚀', 'Rocket'], ['✅', 'Check mark'],
-].map(([emoji, name]) => ({ value: emoji, name, icon: <span className="picker-emoji">{emoji}</span> }));
+] satisfies [string, string][]).map(([emoji, name]) => ({ value: emoji, name, icon: <span className="picker-emoji">{emoji}</span> }));
 /** A toolbar picker grid, worked by pointer or arrow keys; Escape, Tab or a click elsewhere closes it. */
 function ToolPicker<T extends string>({ label, open, onClose, onPick, trigger, items }: {
   label: string; open: boolean; onClose: () => void; onPick: (value: T) => void; trigger: ReactNode;

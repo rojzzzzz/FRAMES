@@ -28,23 +28,30 @@ function splitRow(line: string): string[] {
 /** The cells of a table's text. Text that is not a Markdown table becomes the first cell of a small table. */
 export function readTable(text: string): Cells {
   const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length >= 2 && lines[0].trim().startsWith('|') && separator.test(lines[1].trim())) {
-    const header = splitRow(lines[0]).slice(0, TABLE_LIMITS.columns), columns = header.length;
+  const [first = '', second = ''] = lines;
+  if (lines.length >= 2 && first.trim().startsWith('|') && separator.test(second.trim())) {
+    const header = splitRow(first).slice(0, TABLE_LIMITS.columns), columns = header.length;
     return [header, ...lines.slice(2, TABLE_LIMITS.rows + 1).map(splitRow)].map(row => Array.from({ length: columns }, (_, i) => row[i] ?? ''));
   }
   if (!text.trim()) return blank(3, 3);
-  const cells = blank(2, 2); cells[0][0] = text; return cells;
+  return [[text, ''], ['', '']];
 }
 const escape = (cell: string) => cell.replace(/[\\|]/g, c => '\\' + c).replace(/\r?\n/g, '<br>');
 export function writeTable(cells: Cells): string {
   const row = (r: string[]) => `| ${r.map(escape).join(' | ')} |`;
-  return [row(cells[0]), row(cells[0].map(() => '---')), ...cells.slice(1).map(row)].join('\n');
+  const header = cells.at(0);
+  if (!header) return '';
+  return [row(header), row(header.map(() => '---')), ...cells.slice(1).map(row)].join('\n');
 }
 /** A copy of `cells` with one edit applied. A table always keeps at least one row and one column. */
 export function editTable(cells: Cells, edit: TableEdit): Cells {
-  const next = cells.map(r => [...r]), columns = cells[0].length;
+  const next = cells.map(r => [...r]), columns = cells[0]?.length ?? 0;
   switch (edit.type) {
-    case 'set': next[edit.row][edit.column] = edit.text; break;
+    case 'set': {
+      const row = next.at(edit.row);
+      if (row && edit.row >= 0) row[edit.column] = edit.text;
+      break;
+    }
     case 'insert-row': next.splice(edit.at, 0, Array<string>(columns).fill('')); break;
     case 'delete-row': if (next.length > 1) next.splice(edit.at, 1); break;
     case 'insert-column': for (const r of next) r.splice(edit.at, 0, ''); break;

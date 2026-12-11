@@ -36,7 +36,7 @@ function parse(source: string) {
   const { kept, links, footnotes } = markdownDefinitions(source);
   // Footnotes are numbered in the order the text first cites them.
   const numbers = new Map<string, number>(), ordered = new Map<string, string>();
-  for (const [, cited] of kept.join('\n').matchAll(/\[\^([^\]]+)\]/g)) {
+  for (const [, cited = ''] of kept.join('\n').matchAll(/\[\^([^\]]+)\]/g)) {
     const key = label(cited);
     if (footnotes.has(key) && !numbers.has(key)) { numbers.set(key, numbers.size + 1); ordered.set(key, footnotes.get(key)!); }
   }
@@ -47,56 +47,58 @@ function startsBlock(line: string, next?: string) {
   return fence.test(line) || heading.test(line) || rule.test(line) || quote.test(line) || /^( *)([-*+]|1[.)])\s+\S/.test(line) || (line.includes('|') && next !== undefined && delimiterRow.test(next));
 }
 function parseBlocks(lines: string[]): Block[] {
+  const at = (index: number) => lines[index] ?? '';
   const result: Block[] = [];
   for (let i = 0; i < lines.length;) {
-    const line = lines[i];
+    const line = at(i);
     if (!line.trim()) { i++; continue; }
     const open = line.match(fence)?.[1];
     if (open) {
       const code: string[] = [];
-      for (i++; i < lines.length; i++) { const close = lines[i].match(fence)?.[1]; if (close?.[0] === open[0] && close.length >= open.length && !lines[i].trim().slice(close.length)) { i++; break; } code.push(lines[i]); }
+      for (i++; i < lines.length; i++) { const close = at(i).match(fence)?.[1]; if (close && close[0] === open[0] && close.length >= open.length && !at(i).trim().slice(close.length)) { i++; break; } code.push(at(i)); }
       result.push({ kind: 'code', text: code.join('\n') }); continue;
     }
     const title = line.match(heading);
-    if (title) { result.push({ kind: 'heading', level: title[1].length, text: title[2] ?? '' }); i++; continue; }
+    if (title) { result.push({ kind: 'heading', level: (title.at(1) ?? '').length, text: title.at(2) ?? '' }); i++; continue; }
     if (rule.test(line)) { result.push({ kind: 'rule' }); i++; continue; }
     if (quote.test(line)) {
       const quoted: string[] = [];
-      for (; i < lines.length && lines[i].trim() && (quote.test(lines[i]) || !startsBlock(lines[i])); i++) quoted.push(lines[i].replace(quote, ''));
+      for (; i < lines.length && at(i).trim() && (quote.test(at(i)) || !startsBlock(at(i))); i++) quoted.push(at(i).replace(quote, ''));
       result.push({ kind: 'quote', blocks: parseBlocks(quoted) }); continue;
     }
     const item = line.match(bullet);
     if (item) { i = parseList(lines, i, result); continue; }
-    if (line.includes('|') && i + 1 < lines.length && delimiterRow.test(lines[i + 1])) {
-      const align = cells(lines[i + 1]).map(c => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : undefined) as Align);
+    if (line.includes('|') && i + 1 < lines.length && delimiterRow.test(at(i + 1))) {
+      const align = cells(at(i + 1)).map(c => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : undefined) as Align);
       const head = cells(line), rows: string[][] = [];
-      for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) rows.push(cells(lines[i]));
+      for (i += 2; i < lines.length && at(i).trim() && at(i).includes('|'); i++) rows.push(cells(at(i)));
       result.push({ kind: 'table', align, head, rows }); continue;
     }
     const text: string[] = [];
-    for (; i < lines.length && lines[i].trim() && (text.length === 0 || !startsBlock(lines[i], lines[i + 1])); i++) text.push(lines[i].trim());
+    for (; i < lines.length && at(i).trim() && (text.length === 0 || !startsBlock(at(i), at(i + 1))); i++) text.push(at(i).trim());
     result.push({ kind: 'paragraph', text: text.join('\n') });
   }
   return result;
 }
 function parseList(lines: string[], start: number, result: Block[]): number {
-  const first = lines[start].match(bullet)!, indent = first[1].length, ordered = /\d/.test(first[2]);
+  const at = (index: number) => lines[index] ?? '';
+  const first = at(start).match(bullet)!, markerText = first.at(2) ?? '', indent = (first.at(1) ?? '').length, ordered = /\d/.test(markerText);
   const items: string[][] = [];
   let i = start, tight = true, blank = false;
   for (; i < lines.length; i++) {
-    const line = lines[i], marker = line.match(bullet);
-    if (marker && marker[1].length <= indent + 1 && /\d/.test(marker[2]) === ordered) {
+    const line = at(i), marker = line.match(bullet);
+    if (marker && (marker.at(1) ?? '').length <= indent + 1 && /\d/.test(marker.at(2) ?? '') === ordered) {
       if (blank && items.length) tight = false;
       items.push([line.slice(marker[0].length)]); blank = false; continue;
     }
     if (!line.trim()) { blank = true; items.at(-1)!.push(''); continue; }
     const leading = line.length - line.trimStart().length;
-    if (leading > indent) { if (blank) tight = false; items.at(-1)!.push(line.slice(Math.min(leading, indent + first[2].length + 1))); blank = false; continue; }
+    if (leading > indent) { if (blank) tight = false; items.at(-1)!.push(line.slice(Math.min(leading, indent + markerText.length + 1))); blank = false; continue; }
     if (blank || startsBlock(line)) break;
     items.at(-1)!.push(line); // A lazy continuation of the item's paragraph.
   }
   while (items.length && items.at(-1)!.at(-1) === '') items.at(-1)!.pop();
-  result.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(first[2], 10) : 1, tight, items: items.map(parseBlocks) });
+  result.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(markerText, 10) : 1, tight, items: items.map(parseBlocks) });
   return i;
 }
 function cells(row: string): string[] {
@@ -153,7 +155,7 @@ function destination(text: string, from: number): { href: string; title?: string
   if (text[from] !== '(') return;
   const match = text.slice(from).match(/^\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/);
   if (!match) return;
-  return { href: match[1], title: match[2] ?? match[3], end: from + match[0].length };
+  return { href: match.at(1) ?? '', title: match.at(2) ?? match.at(3), end: from + match[0].length };
 }
 function inlines(text: string, context: Links & { image: (path: string) => string | undefined }): ReactNode[] {
   const out: ReactNode[] = [];
@@ -175,7 +177,7 @@ function inlines(text: string, context: Links & { image: (path: string) => strin
     }
     if (c === '<') {
       const auto = rest.match(/^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i);
-      if (auto) { push(link(auto[1], { href: auto[1] })); i += auto[0].length; continue; }
+      if (auto) { const href = auto.at(1) ?? ''; push(link(href, { href })); i += auto[0].length; continue; }
     }
     if (rest.startsWith('[^')) {
       const end = text.indexOf(']', i), number = end > 0 ? context.numbers.get(label(text.slice(i + 2, end))) : undefined;
@@ -217,7 +219,7 @@ function findClosing(text: string, delimiter: string, from: number): number {
   for (let i = from; i < text.length; i++) {
     if (text[i] === '\\') { i++; continue; }
     if (text[i] === '`') { const run = text.slice(i).match(/^`+/)![0], end = text.indexOf(run, i + run.length); if (end > 0) { i = end + run.length - 1; continue; } }
-    if (text.startsWith(delimiter, i) && /\S/.test(text[i - 1]) && (delimiter.length > 1 || text[i + 1] !== delimiter) &&
+    if (text.startsWith(delimiter, i) && /\S/.test(text[i - 1] ?? '') && (delimiter.length > 1 || text[i + 1] !== delimiter) &&
       !(delimiter[0] === '_' && /\w/.test(text[i + delimiter.length] ?? ''))) return i;
     if (delimiter.length === 1 && text.startsWith(delimiter.repeat(2), i)) i++;
   }

@@ -171,7 +171,7 @@ export function DocumentBody({ object, url, editing, editor, upload, onClose }: 
   </>;
   const rendered = uploading ? draft?.text : source;
   return <article className="document-body nowheel" aria-label={object.content.text} aria-busy={rendered === undefined}>
-    {rendered !== undefined ? <Markdown source={rendered} image={path => Object.hasOwn(images, path) ? url(images[path]) : undefined}/>
+    {rendered !== undefined ? <Markdown source={rendered} image={path => { const id = Object.hasOwn(images, path) ? images[path] : undefined; return id === undefined ? undefined : url(id); }}/>
       : load?.id === assetId && <p className="document-status">This document could not be read from the host. Reload to try again.</p>}
   </article>;
 }

@@ -250,7 +250,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
       if (refs.has(item.ref)) invalid('arguments/' + list + '/' + index + '/ref', 'Refs must be unique within a call.');
       refs.set(item.ref, object.id);
     }
-    return { ...object, parent: item.parent ?? null };
+    return object;
   });
   const pool = new Map([...board.objects, ...(section ? [section] : []), ...added].map(item => [item.id, item]));
   function resolve(key: string) {

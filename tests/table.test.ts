@@ -41,3 +41,11 @@ it('cuts tables larger than the limits when reading them', () => {
   const read = readTable(writeTable(cells));
   expect([read.length, read[0].length]).toEqual([TABLE_LIMITS.rows, TABLE_LIMITS.columns]);
 });
+
+it('writes no Markdown when a table has no rows', () => {
+  expect(writeTable([])).toBe('');
+});
+
+it('ignores a cell edit after its row disappears', () => {
+  expect(editTable([['Title'], ['Body']], { type: 'set', row: 2, column: 0, text: 'Gone' })).toEqual([['Title'], ['Body']]);
+});
