@@ -49,7 +49,8 @@ describe('planCleanup', () => {
   });
 });
 
-describe('with real git repositories', () => {
+// Each case runs many real git commands; under a full parallel run they exceed the 20 s default.
+describe('with real git repositories', { timeout: 90_000 }, () => {
   const roots: string[] = [];
   afterEach(() => { for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true }); });
   const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -102,5 +103,27 @@ describe('with real git repositories', () => {
     expect(existsSync(merged)).toBe(false);
     expect(git(main, 'branch', '--list', 'claude/merged')).toBe('');
     for (const kept of [unmerged, dirty, fresh, main]) expect(existsSync(kept)).toBe(true);
+  });
+  it('removes a branch merged on GitHub while local main is stale', async () => {
+    const { root, origin, main } = setup();
+    const merged = await newWorktree(main, 'claude/remote-merge', { install: false });
+    commit(merged, 'r.txt');
+    git(merged, 'push', '-u', 'origin', 'claude/remote-merge');
+    const other = join(root, 'other');
+    git(root, 'clone', origin, other);
+    git(other, 'merge', '--no-ff', '-m', 'merge', 'origin/claude/remote-merge');
+    git(other, 'push', 'origin', 'main', ':claude/remote-merge');
+
+    await cleanWorktrees(main, { remove: true });
+    expect(existsSync(merged)).toBe(false);
+    expect(git(main, 'branch', '--list', 'claude/remote-merge')).toBe('');
+  });
+
+  it('keeps a worktree whose folder is gone instead of failing the dry run', async () => {
+    const { main } = setup();
+    const gone = await newWorktree(main, 'claude/gone', { install: false });
+    rmSync(gone, { recursive: true, force: true });
+    const plan = await cleanWorktrees(main, { remove: false });
+    expect(plan.find((p) => p.branch === 'claude/gone')).toMatchObject({ remove: false, reason: 'folder missing' });
   });
 });
