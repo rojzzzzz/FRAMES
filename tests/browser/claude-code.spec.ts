@@ -5,7 +5,7 @@ import { must, cleanup, object, enableAgents, project, startHost  } from '../hel
 import { node } from './canvas';
 
 test('Claude Code delivers fixed requests to the board with native permissions', async ({ page }) => {
-  test.skip(process.env.FRAMES_LIVE_CLAUDE !== '1', 'Requires the host Claude Code login.');
+  test.skip(process.env['FRAMES_LIVE_CLAUDE'] !== '1', 'Requires the host Claude Code login.');
   test.setTimeout(360_000);
   const folder = await project('Claude smoke ');
   const fixture = join(folder, 'frames-claude-smoke.md');

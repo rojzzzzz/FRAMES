@@ -82,34 +82,34 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         // A Codex without this request answers with an error; the guides still reach the agent through `read_guide`.
         startThread();
       } else if (id === rpc.thread) {
-        const thread = record(response) && response.thread;
-        if (!record(thread) || typeof thread.id !== 'string' || (resumeId && resumeId !== thread.id)) {
+        const thread = record(response) && response['thread'];
+        if (!record(thread) || typeof thread['id'] !== 'string' || (resumeId && resumeId !== thread['id'])) {
           return stop(resumeId ? failed('session_unavailable', 'Codex could not resume the board session.') : runtimeError);
         }
-        threadId = thread.id;
+        threadId = thread['id'];
         started(response, run);
         send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }] } });
       } else if (id === rpc.turn) {
-        const turn = record(response) && response.turn;
-        if (!record(turn) || typeof turn.id !== 'string') return stop(runtimeError);
-        if (turnId && turnId !== turn.id) return stop(runtimeError);
-        turnId = turn.id;
+        const turn = record(response) && response['turn'];
+        if (!record(turn) || typeof turn['id'] !== 'string') return stop(runtimeError);
+        if (turnId && turnId !== turn['id']) return stop(runtimeError);
+        turnId = turn['id'];
       } else if (method === 'account/rateLimits/updated') {
         rateLimits(params, run);
-      } else if (threadId && record(params) && params.threadId === threadId) {
+      } else if (threadId && record(params) && params['threadId'] === threadId) {
         const { turn, item } = params;
-        if (turnId && params.turnId === turnId) tokens = watch(method, params, run, usageBefore) ?? tokens;
-        if (method === 'turn/started' && record(turn) && typeof turn.id === 'string') {
-          turnId ??= turn.id;
+        if (turnId && params['turnId'] === turnId) tokens = watch(method, params, run, usageBefore) ?? tokens;
+        if (method === 'turn/started' && record(turn) && typeof turn['id'] === 'string') {
+          turnId ??= turn['id'];
         }
-        if (method === 'item/completed' && turnId && params.turnId === turnId && record(item)
-          && item.type === 'agentMessage' && item.phase !== 'commentary' && typeof item.text === 'string') {
-          reply = item.text.trim();
+        if (method === 'item/completed' && turnId && params['turnId'] === turnId && record(item)
+          && item['type'] === 'agentMessage' && item['phase'] !== 'commentary' && typeof item['text'] === 'string') {
+          reply = item['text'].trim();
         }
-        if (method === 'turn/completed' && turnId && record(turn) && turn.id === turnId) {
-          if (turn.status === 'interrupted') return stop({ status: 'interrupted', explanation: 'Codex was interrupted.' });
-          if (turn.status !== 'completed') {
-            if (record(turn.error)) run.agentError(codexError(turn.error));
+        if (method === 'turn/completed' && turnId && record(turn) && turn['id'] === turnId) {
+          if (turn['status'] === 'interrupted') return stop({ status: 'interrupted', explanation: 'Codex was interrupted.' });
+          if (turn['status'] !== 'completed') {
+            if (record(turn['error'])) run.agentError(codexError(turn['error']));
             return stop(runtimeError);
           }
           result = { threadId, reply, ...(tokens ? { tokens } : {}) };
@@ -170,23 +170,23 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
         let message: unknown;
         try { message = JSON.parse(line); } catch { continue; }
         if (!record(message)) continue;
-        if (message.id === rpc.initialize) { send({ method: 'initialized' }); list(); }
-        if (message.id !== rpc.thread) continue;
-        const result = record(message.result) ? message.result : undefined;
-        if (!result || !Array.isArray(result.data)) return finish([]);
-        for (const model of result.data) {
-          if (record(model) && model.hidden !== true && typeof model.model === 'string') {
-            const efforts = Array.isArray(model.supportedReasoningEfforts)
-              ? model.supportedReasoningEfforts.flatMap(item => record(item) && typeof item.reasoningEffort === 'string' ? [item.reasoningEffort] : []) : [];
+        if (message['id'] === rpc.initialize) { send({ method: 'initialized' }); list(); }
+        if (message['id'] !== rpc.thread) continue;
+        const result = record(message['result']) ? message['result'] : undefined;
+        if (!result || !Array.isArray(result['data'])) return finish([]);
+        for (const model of result['data']) {
+          if (record(model) && model['hidden'] !== true && typeof model['model'] === 'string') {
+            const efforts = Array.isArray(model['supportedReasoningEfforts'])
+              ? model['supportedReasoningEfforts'].flatMap(item => record(item) && typeof item['reasoningEffort'] === 'string' ? [item['reasoningEffort']] : []) : [];
             // Codex calls its fast speed the `priority` service tier.
-            const fast = Array.isArray(model.serviceTiers) && model.serviceTiers.some(tier => record(tier) && tier.id === 'priority');
-            const choice: ModelChoice = { id: model.model, label: typeof model.displayName === 'string' ? model.displayName : model.model, ...(efforts.length ? { efforts } : {}), ...(fast ? { fast } : {}) };
+            const fast = Array.isArray(model['serviceTiers']) && model['serviceTiers'].some(tier => record(tier) && tier['id'] === 'priority');
+            const choice: ModelChoice = { id: model['model'], label: typeof model['displayName'] === 'string' ? model['displayName'] : model['model'], ...(efforts.length ? { efforts } : {}), ...(fast ? { fast } : {}) };
             // The model Codex picks when the host chooses none decides what the Default choice accepts.
-            if (model.isDefault === true) models.unshift({ ...choice, id: 'default', label: 'Default' });
+            if (model['isDefault'] === true) models.unshift({ ...choice, id: 'default', label: 'Default' });
             models.push(choice);
           }
         }
-        if (typeof result.nextCursor === 'string' && models.length < 100) list(result.nextCursor);
+        if (typeof result['nextCursor'] === 'string' && models.length < 100) list(result['nextCursor']);
         else finish(models);
       }
       if (buffer.length > 1024 * 1024) finish([]);
@@ -199,13 +199,13 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
 function attempt(params: unknown): string {
   if (!record(params)) return '';
   const shorten = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 120 ? line.slice(0, 119) + '…' : line; };
-  const command = Array.isArray(params.command) ? params.command.filter(part => typeof part === 'string').join(' ') : params.command;
+  const command = Array.isArray(params['command']) ? params['command'].filter(part => typeof part === 'string').join(' ') : params['command'];
   if (typeof command === 'string' && command.trim()) return ` to run \`${shorten(command)}\``;
-  if (record(params.fileChanges) && Object.keys(params.fileChanges).length) return ` to change ${shorten(Object.keys(params.fileChanges).join(', '))}`;
-  if (typeof params.grantRoot === 'string') return ` to change files in ${shorten(params.grantRoot)}`;
-  const tool = typeof params.tool === 'string' ? params.tool : typeof params.toolName === 'string' ? params.toolName : undefined;
+  if (record(params['fileChanges']) && Object.keys(params['fileChanges']).length) return ` to change ${shorten(Object.keys(params['fileChanges']).join(', '))}`;
+  if (typeof params['grantRoot'] === 'string') return ` to change files in ${shorten(params['grantRoot'])}`;
+  const tool = typeof params['tool'] === 'string' ? params['tool'] : typeof params['toolName'] === 'string' ? params['toolName'] : undefined;
   if (tool) return ` to use ${shorten(tool)}`;
-  return typeof params.reason === 'string' && params.reason.trim() ? ` (${shorten(params.reason)})` : '';
+  return typeof params['reason'] === 'string' && params['reason'].trim() ? ` (${shorten(params['reason'])})` : '';
 }
 
 /**
@@ -259,7 +259,7 @@ function runSandboxCheck(command: string, prefix: string[], cwd: string, timeout
 async function findCodex() {
   const windows = process.platform === 'win32';
   const target = process.arch === 'x64' ? 'x86_64-pc-windows-msvc' : process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : undefined;
-  for (const directory of (process.env.PATH ?? '').split(delimiter)) {
+  for (const directory of (process.env['PATH'] ?? '').split(delimiter)) {
     if (!isAbsolute(directory)) continue;
     const direct = join(directory, windows ? 'codex.exe' : 'codex');
     const candidates = [direct];
@@ -281,30 +281,30 @@ function started(response: unknown, run: RunLog) {
   if (!record(response)) return;
   const text = (value: unknown) => typeof value === 'string' ? value : undefined;
   run.applied({
-    model: text(response.model), effort: text(response.reasoningEffort), speed: text(response.serviceTier), approvalPolicy: text(response.approvalPolicy),
-    sandbox: record(response.sandbox) ? text(response.sandbox.type) : text(response.sandbox),
+    model: text(response['model']), effort: text(response['reasoningEffort']), speed: text(response['serviceTier']), approvalPolicy: text(response['approvalPolicy']),
+    sandbox: record(response['sandbox']) ? text(response['sandbox']['type']) : text(response['sandbox']),
   });
 }
 
 /** `account/rateLimits/updated`: how much of each usage window the account has used, and when it resets. */
 function rateLimits(params: unknown, run: RunLog) {
-  if (!record(params) || !record(params.rateLimits)) return;
+  if (!record(params) || !record(params['rateLimits'])) return;
   const number = (value: unknown) => typeof value === 'number' ? value : undefined;
   const windows = ['primary', 'secondary'].flatMap(window => {
-    const limit = params.rateLimits as Record<string, unknown>;
+    const limit = params['rateLimits'] as Record<string, unknown>;
     const entry = limit[window];
-    return record(entry) ? [{ window, usedPercent: number(entry.usedPercent), windowMinutes: number(entry.windowDurationMins), resetsAt: number(entry.resetsAt) }] : [];
+    return record(entry) ? [{ window, usedPercent: number(entry['usedPercent']), windowMinutes: number(entry['windowDurationMins']), resetsAt: number(entry['resetsAt']) }] : [];
   });
   if (windows.length) run.rateLimits(windows);
 }
 
 /** The agent's own error, as Codex sends it: `codexErrorInfo` is a name, or an object keyed by the name. */
 function codexError(error: Record<string, unknown>) {
-  const info = error.codexErrorInfo;
+  const info = error['codexErrorInfo'];
   const category = typeof info === 'string' ? info : record(info) ? Object.keys(info)[0] : undefined;
   const detail = record(info) && category && record(info[category]) ? info[category] : undefined;
-  const status = detail && (typeof detail.httpStatusCode === 'number' ? detail.httpStatusCode : undefined);
-  return { ...(category ? { category } : {}), ...(status ? { status } : {}), ...(typeof error.message === 'string' ? { message: error.message } : {}) };
+  const status = detail && (typeof detail['httpStatusCode'] === 'number' ? detail['httpStatusCode'] : undefined);
+  return { ...(category ? { category } : {}), ...(status ? { status } : {}), ...(typeof error['message'] === 'string' ? { message: error['message'] } : {}) };
 }
 
 /** Items that are Codex thinking or talking, not working: they are not steps. */
@@ -313,34 +313,34 @@ const NOT_STEPS = new Set(['agentMessage', 'userMessage', 'reasoning', 'plan', '
 /** What a notification of the running turn tells the run record: the first output, tokens, errors and each tool Codex used. */
 function watch(method: unknown, params: Record<string, unknown>, run: RunLog, before: TokenTotals = {}): TokenTotals | undefined {
   const number = (value: unknown) => typeof value === 'number' ? value : undefined;
-  if (typeof method === 'string' && method.startsWith('item/') && !(record(params.item) && params.item.type === 'userMessage')) run.mark('firstOutput');
+  if (typeof method === 'string' && method.startsWith('item/') && !(record(params['item']) && params['item']['type'] === 'userMessage')) run.mark('firstOutput');
   let totals: TokenTotals | undefined;
-  if (method === 'thread/tokenUsage/updated' && record(params.tokenUsage) && record(params.tokenUsage.total)) {
+  if (method === 'thread/tokenUsage/updated' && record(params['tokenUsage']) && record(params['tokenUsage']['total'])) {
     // Codex counts cached tokens inside the input tokens, and counts the whole thread: this turn's share is the rise since the last turn.
-    const total = params.tokenUsage.total;
+    const total = params['tokenUsage']['total'];
     totals = Object.fromEntries(Object.entries(total).flatMap(([name, value]) => typeof value === 'number' ? [[name, value]] : []));
     const turn = (name: string) => { const value = number(total[name]); return value === undefined ? undefined : value >= (before[name] ?? 0) ? value - (before[name] ?? 0) : value; };
     run.usage({
       inputTokens: turn('inputTokens'), cacheReadTokens: turn('cachedInputTokens'), cacheWriteTokens: turn('cacheWriteInputTokens'),
-      outputTokens: turn('outputTokens'), reasoningTokens: turn('reasoningOutputTokens'), contextWindow: number(params.tokenUsage.modelContextWindow),
+      outputTokens: turn('outputTokens'), reasoningTokens: turn('reasoningOutputTokens'), contextWindow: number(params['tokenUsage']['modelContextWindow']),
     });
   }
-  if (method === 'error' && record(params.error) && params.willRetry !== true) run.agentError(codexError(params.error));
-  if (method !== 'item/completed' || !record(params.item) || typeof params.item.type !== 'string' || NOT_STEPS.has(params.item.type)) return totals;
+  if (method === 'error' && record(params['error']) && params['willRetry'] !== true) run.agentError(codexError(params['error']));
+  if (method !== 'item/completed' || !record(params['item']) || typeof params['item']['type'] !== 'string' || NOT_STEPS.has(params['item']['type'])) return totals;
   const { item } = params;
-  if (item.type === 'mcpToolCall') {
+  if (item['type'] === 'mcpToolCall') {
     // FRAMES's own board tools reach the host, which records them with their sizes and errors.
-    if (item.server !== 'frames') run.step('native', `${String(item.server)}.${String(item.tool)}`);
-  } else if (item.type === 'commandExecution') {
-    const command = typeof item.command === 'string' ? item.command : undefined;
+    if (item['server'] !== 'frames') run.step('native', `${String(item['server'])}.${String(item['tool'])}`);
+  } else if (item['type'] === 'commandExecution') {
+    const command = typeof item['command'] === 'string' ? item['command'] : undefined;
     run.step('native', 'shell', command);
     const guide = command?.match(/guides[\\/]+skills[\\/]+([\w-]+)[\\/]+SKILL\.md/)?.[1];
     if (guide) run.step('guide', guide);
-  } else if (item.type === 'fileChange') {
-    const paths = Array.isArray(item.changes) ? item.changes.flatMap(change => record(change) && typeof change.path === 'string' ? [change.path] : []) : [];
+  } else if (item['type'] === 'fileChange') {
+    const paths = Array.isArray(item['changes']) ? item['changes'].flatMap(change => record(change) && typeof change['path'] === 'string' ? [change['path']] : []) : [];
     run.step('native', 'fileChange', paths.slice(0, 10).join(', ') || undefined);
   } else {
-    run.step('native', String(item.type));
+    run.step('native', String(item['type']));
   }
   return totals;
 }

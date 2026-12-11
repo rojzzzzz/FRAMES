@@ -128,7 +128,7 @@ async function matrix(url: string, boardId: string, page: { asset: string; app: 
     for (const caller of all) {
       const headers = await caller.headers();
       const me = (await send(url + '/api/me', { headers })).body as { id?: string };
-      if (probe.noOrigin) delete headers.Origin;
+      if (probe.noOrigin) delete headers['Origin'];
       const body = probe.bytes ?? (probe.body ? JSON.stringify(probe.body(me.id ?? '')) : undefined);
       // A page that is not the board cannot add the board's header either, so the probe's own is dropped for it.
       const extra = { ...probe.extra };
@@ -182,7 +182,7 @@ const expected: Record<string, number[]> = {
 it('answers every route for every kind of caller as it does today', async () => {
   const { url, boardId, page } = await serve({ publicOrigin });
   const { callers: names, table } = await matrix(url, boardId, page);
-  if (process.env.PRINT_ACCESS) console.log(names.join(' '), '\n' + Object.entries(table).map(([name, statuses]) => `  '${name}': [${statuses.join(', ')}],`).join('\n'));
+  if (process.env['PRINT_ACCESS']) console.log(names.join(' '), '\n' + Object.entries(table).map(([name, statuses]) => `  '${name}': [${statuses.join(', ')}],`).join('\n'));
   expect(table).toEqual(expected);
 });
 

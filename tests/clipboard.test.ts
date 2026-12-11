@@ -6,7 +6,7 @@ import { must, object  } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
 const asset = { id: 'a'.repeat(64), mediaType: 'image/png', size: 10, name: 'photo.png' };
-const at = (id: string, x: number, y: number, type = 'note', parent?: string): BoardObject => ({ ...object(id, type), content: { text: `${id} text` }, geometry: { x, y, width: 100, height: 80, rotation: 0 }, ...parent ? { parent } : {},
+const at = (id: string, x: number, y: number, type: BoardObject['type'] = 'note', parent?: string): BoardObject => ({ ...object(id, type), content: { text: `${id} text` }, geometry: { x, y, width: 100, height: 80, rotation: 0 }, ...parent ? { parent } : {},
   incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: 'host', createdAt: '2026-11-28T00:00:00.000Z', updatedBy: 'host', updatedAt: '2026-11-28T00:00:00.000Z' } });
 function setup(seed: (board: Board) => Board = b => b) {
   let authority = seed(createBoard('Clipboard', actor));

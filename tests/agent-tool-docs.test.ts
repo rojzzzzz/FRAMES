@@ -35,7 +35,7 @@ it('documents every input of each tool, and no input the tool does not take', ()
 });
 
 it('documents the limits the code enforces', () => {
-  const attachText = must(properties(AGENT_TOOLS.find(tool => tool.name === 'attach_asset')!).text, 'properties(AGENT_TOOLS.find(tool => tool.name === \'attach_asset\')!).text');
+  const attachText = must(properties(AGENT_TOOLS.find(tool => tool.name === 'attach_asset')!)['text'], 'properties(AGENT_TOOLS.find(tool => tool.name === \'attach_asset\')!).text');
   const rows = limitRows();
   const expected: Record<string, string> = {
     'Outline page': `${READ_LIMITS.outlinePage} entries`,
@@ -43,7 +43,7 @@ it('documents the limits the code enforces', () => {
     'IDs per `read_objects` call': `${READ_LIMITS.readIds}`,
     'Serialized JSON per `read_objects` page': `${READ_LIMITS.readPageBytes / 1_000_000} MB`,
     'Document source returned per object': `${count(READ_LIMITS.sourceChars)} characters`,
-    'Board commands per write call (including generated commands)': `${must(properties(AGENT_TOOLS.find(tool => tool.name === 'apply_changes')!).commands, 'properties(AGENT_TOOLS.find(tool => tool.name === \'apply_cha').maxItems}`,
+    'Board commands per write call (including generated commands)': `${must(properties(AGENT_TOOLS.find(tool => tool.name === 'apply_changes')!)['commands'], 'properties(AGENT_TOOLS.find(tool => tool.name === \'apply_cha').maxItems}`,
     'Characters per `read_document` call': `${count(READ_LIMITS.rangeChars)} by default; up to ${count(READ_LIMITS.sourceChars)}`,
     'Matches per `search_document` call': `${READ_LIMITS.searchMatches}`,
     'Inline text for `attach_asset`': `${count(attachText.maxLength!)} characters`,
@@ -56,11 +56,11 @@ const tool = (name: string) => AGENT_TOOLS.find(item => item.name === name)!;
 const row = (name: string, input: string) => section(name)!.split('\n').find(line => line.startsWith(`| \`${input}\` |`)) ?? '';
 
 it('documents the limits in the tool sections and the board_info example', async () => {
-  const query = (name: string) => must(properties(tool(name)).query, 'properties(tool(name)).query').maxLength!;
-  expect(row('read_objects', 'ids')).toContain(`1 to ${must(properties(tool('read_objects')).ids, 'properties(tool(\'read_objects\')).ids').maxItems} object or connector IDs`);
+  const query = (name: string) => must(properties(tool(name))['query'], 'properties(tool(name)).query').maxLength!;
+  expect(row('read_objects', 'ids')).toContain(`1 to ${must(properties(tool('read_objects'))['ids'], 'properties(tool(\'read_objects\')).ids').maxItems} object or connector IDs`);
   expect(row('search_board', 'query')).toContain(`1 to ${query('search_board')} characters`);
   expect(row('search_document', 'query')).toContain(`1 to ${query('search_document')} characters`);
-  expect(row('apply_changes', 'commands')).toContain(`Up to ${must(properties(tool('apply_changes')).commands, 'properties(tool(\'apply_changes\')).commands').maxItems} of`);
+  expect(row('apply_changes', 'commands')).toContain(`Up to ${must(properties(tool('apply_changes'))['commands'], 'properties(tool(\'apply_changes\')).commands').maxItems} of`);
   expect(docs).toContain(`up to ${MAX_DOCUMENT_IMAGES} images`);
   const folder = await project('Tool docs ');
   try {

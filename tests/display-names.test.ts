@@ -8,7 +8,7 @@ import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Boar
 const host = { id: 'host', name: 'Host', kind: 'human' as const };
 function initial(): Board {
   const board = createBoard('Project', host, '2026-11-28T10:00:00.000Z');
-  board.participants.guest = { id: 'guest', name: 'Collaborator 1', kind: 'human' };
+  board.participants['guest'] = { id: 'guest', name: 'Collaborator 1', kind: 'human' };
   return board;
 }
 const rename = (board: Board, participantId: string, name: string, actorId = participantId) =>
@@ -17,7 +17,7 @@ const rename = (board: Board, participantId: string, name: string, actorId = par
 describe('display names', () => {
   it('lets a participant change their own name and records the old one in history', () => {
     const board = rename(initial(), 'guest', 'Ana');
-    expect(board.participants.guest).toEqual({ id: 'guest', name: 'Ana', kind: 'human' });
+    expect(board.participants['guest']).toEqual({ id: 'guest', name: 'Ana', kind: 'human' });
     expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'participant', participantId: 'guest', before: { exists: true, value: 'Collaborator 1' }, after: { exists: true, value: 'Ana' } }] });
     expect(parseBoard(serializeBoard(board))).toEqual(board);
   });
@@ -39,11 +39,11 @@ describe('renaming in the editor', () => {
     const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
     try {
       editor.rename('guest', 'Ana');
-      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').name).toBe('Ana');
+      expect(must(editor.getSnapshot().board.participants['guest'], 'editor.getSnapshot().board.participants.guest').name).toBe('Ana');
       expect(editor.getSnapshot().status).toBe('unsaved');
       await editor.save();
       expect(editor.getSnapshot().status).toBe('saved');
-      expect(must(authority.participants.guest, 'authority.participants.guest').name).toBe('Ana');
+      expect(must(authority.participants['guest'], 'authority.participants.guest').name).toBe('Ana');
     } finally { editor.dispose(); }
   });
   it('names someone who has not saved anything yet', async () => {
@@ -54,9 +54,9 @@ describe('renaming in the editor', () => {
     });
     try {
       editor.rename('newcomer', 'Bea');
-      expect(must(editor.getSnapshot().board.participants.newcomer, 'editor.getSnapshot().board.participants.newcomer').name).toBe('Bea');
+      expect(must(editor.getSnapshot().board.participants['newcomer'], 'editor.getSnapshot().board.participants.newcomer').name).toBe('Bea');
       await editor.save();
-      expect(must(authority.participants.newcomer, 'authority.participants.newcomer').name).toBe('Bea');
+      expect(must(authority.participants['newcomer'], 'authority.participants.newcomer').name).toBe('Bea');
     } finally { editor.dispose(); }
   });
   it('drops a draft name someone else saved first, so other edits still save', async () => {
@@ -66,7 +66,7 @@ describe('renaming in the editor', () => {
       editor.rename('guest', 'Ana');
       authority = rename(authority, 'host', 'ana');
       expect(editor.receive(clone(authority))).toBe(true);
-      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').name).toBe('Collaborator 1');
+      expect(must(editor.getSnapshot().board.participants['guest'], 'editor.getSnapshot().board.participants.guest').name).toBe('Collaborator 1');
       expect(editor.hasUnsaved()).toBe(false);
     } finally { editor.dispose(); }
   });
@@ -109,7 +109,7 @@ describe('generated names', () => {
       await store.change(create('a'), 'first');
       await store.change({ id: crypto.randomUUID(), commands: [{ type: 'rename', participantId: 'first', name: 'collaborator 2' }] }, 'first');
       const { board } = await store.change(create('b'), 'second');
-      expect(must(board.participants.second, 'board.participants.second').name.toLowerCase()).not.toBe('collaborator 2');
+      expect(must(board.participants['second'], 'board.participants.second').name.toLowerCase()).not.toBe('collaborator 2');
     } finally { await cleanup(folder); }
   });
 });

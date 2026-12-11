@@ -15,8 +15,8 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 test('@Codex adds a hero image to an HTML page and the card shows it', async ({ page }) => {
   const folder = await project('Agent images ');
   const home = await project('Codex home ');
-  const previous = process.env.CODEX_HOME;
-  process.env.CODEX_HOME = home;
+  const previous = process.env['CODEX_HOME'];
+  process.env['CODEX_HOME'] = home;
   const store = await ProjectStore.open(folder);
   // Stands in for Codex: it "generates" a file where Codex saves images, then uses only the board tools.
   const codex: AgentAdapter = { async open() { return { async run(raw, { call }) {
@@ -55,7 +55,7 @@ test('@Codex adds a hero image to an HTML page and the card shows it', async ({ 
     await expect(image).toBeVisible();
     expect(await image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
   } finally {
-    if (previous === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previous;
+    if (previous === undefined) delete process.env['CODEX_HOME']; else process.env['CODEX_HOME'] = previous;
     server.closeAllConnections();
     server.close();
     await store.idle();

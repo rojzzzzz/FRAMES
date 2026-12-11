@@ -69,9 +69,9 @@ function fitPayload(view: AgentBoardView, payload: MentionPayload): MentionPaylo
     const origin = payload.origin as Record<string, unknown> | null;
     if (payload.attachments.items.length) shed(payload.attachments);
     else if (payload.selection.items.length) shed(payload.selection);
-    else if (typeof origin?.source === 'string' && origin.source) {
+    else if (typeof origin?.['source'] === 'string' && origin['source']) {
       // Each source character is at least one character of JSON, so this always makes progress.
-      payload.origin = { ...origin, source: capText(origin.source, Math.max(0, origin.source.length - over)), truncated: true };
+      payload.origin = { ...origin, source: capText(origin['source'], Math.max(0, origin['source'].length - over)), truncated: true };
     } else break;
   }
   return payload;

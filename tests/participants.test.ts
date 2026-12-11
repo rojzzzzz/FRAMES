@@ -22,8 +22,8 @@ describe('participant names', () => {
 
   it('refuses the rename through the board authority', () => {
     const board = createBoard('b', { id: 'host', name: 'Host', kind: 'human' });
-    must(board.participants.host, 'board.participants.host').name = NFC;
-    board.participants.guest = { id: 'guest', name: 'Guest', kind: 'human' };
+    must(board.participants['host'], 'board.participants.host').name = NFC;
+    board.participants['guest'] = { id: 'guest', name: 'Guest', kind: 'human' };
     expect(() => applyRequest(board, { id: 'r', commands: [{ type: 'rename', participantId: 'guest', name: NFD }] }, 'guest')).toThrow('already has that name');
   });
 });

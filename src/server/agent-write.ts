@@ -61,7 +61,7 @@ function validate(schema: Schema, value: unknown) {
 
 export async function writeAgentTool(store: ProjectStore, participantId: string, profileFor: (board: Board) => Pick<Actor, 'name' | 'kind'>,
   requestId: string, toolName: unknown, input: unknown, task: unknown) {
-  const taskId = task ?? (record(input) ? input.taskId : undefined);
+  const taskId = task ?? (record(input) ? input['taskId'] : undefined);
   const argumentsForReceipt = record(input) ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'taskId')) : input;
   const fingerprint = createHash('sha256').update(canonicalJson([toolName, taskId, argumentsForReceipt])).digest('hex');
 
@@ -80,11 +80,11 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
     validate(writeTools[name].inputSchema, input);
     if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid(task === undefined ? 'arguments/taskId' : 'taskId');
     const args = input as Record<string, unknown>;
-    const basedOn = args.basedOn as number;
+    const basedOn = args['basedOn'] as number;
     if (basedOn > board.revision) invalid('arguments/basedOn', 'basedOn is newer than the board.');
     const plan = await planWrite(name, args, board, store).catch(error => {
       // A planner may need an existing object to construct the structural commands.
-      const key = error instanceof WriteError && error.code === 'not_found' ? (error.details?.ids as string[] | undefined)?.[0] : undefined;
+      const key = error instanceof WriteError && error.code === 'not_found' ? (error.details?.['ids'] as string[] | undefined)?.[0] : undefined;
       const removedAt = key && Object.hasOwn(board.tombstones, key) ? board.tombstones[key] ?? 0 : 0;
       if (!key || removedAt <= basedOn) throw error;
       const conflict: AgentConflict = { id: key, field: 'object', basedOn, changedAt: removedAt,
@@ -110,11 +110,11 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
 
 async function planWrite(name: ToolName, args: Record<string, unknown>, board: Board, store: ProjectStore): Promise<WritePlan> {
   switch (name) {
-    case 'apply_changes': return { commands: args.commands as Command[] };
+    case 'apply_changes': return { commands: args['commands'] as Command[] };
     case 'update_objects': return updateObjects(board, args as unknown as UpdateInput);
     case 'attach_asset': return attachAsset(store, board, args);
     case 'edit_document': return editDocument(store, board, args);
-    case 'add_objects': return createObjects(board, args.objects as ObjectInput[], (args.connectors ?? []) as EdgeInput[]);
+    case 'add_objects': return createObjects(board, args['objects'] as ObjectInput[], (args['connectors'] ?? []) as EdgeInput[]);
     case 'create_diagram': return createDiagram(board, args as unknown as DiagramInput);
   }
 }

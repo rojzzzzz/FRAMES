@@ -30,7 +30,7 @@ describe('adopting the host browser into the Host participant', () => {
     const board = adoptBrowser(olderBoard(), browserId);
     expect(JSON.stringify(board)).not.toContain(browserId);
     expect(board.ownerId).toBe('owner');
-    expect(board.participants.owner).toMatchObject({ name: 'Ana', icon: 'stamps/bolt' });
+    expect(board.participants['owner']).toMatchObject({ name: 'Ana', icon: 'stamps/bolt' });
     expect(Object.keys(board.participants)).toEqual(['owner']);
     const byAna = board.objects.find(o => o.id === 'by-ana')!, byHost = board.objects.find(o => o.id === 'by-host')!;
     expect(byAna.provenance.createdBy).toBe('owner');
@@ -44,7 +44,7 @@ describe('adopting the host browser into the Host participant', () => {
   it('keeps a name the owner chose', () => {
     let board = olderBoard();
     board = applyRequest(board, { id: 'r', commands: [{ type: 'rename', participantId: 'owner', name: 'Roberto' }] }, 'owner');
-    expect(must(adoptBrowser(board, browserId).participants.owner, 'adoptBrowser(board, browserId).participants.owner').name).toBe('Roberto');
+    expect(must(adoptBrowser(board, browserId).participants['owner'], 'adoptBrowser(board, browserId).participants.owner').name).toBe('Roberto');
   });
 
   it('leaves the board alone for the owner, an unknown participant or an agent', () => {
@@ -110,7 +110,7 @@ describe('who the local address saves as', () => {
     expect(await me(await first.local('/api/me', `frames_browser=${token}`))).toBe('owner');
     const board = first.store.read();
     expect(Object.keys(board.participants)).toEqual(['owner']);
-    expect(board.participants.owner).toMatchObject({ name: 'Ana', icon: 'stamps/bolt' });
+    expect(board.participants['owner']).toMatchObject({ name: 'Ana', icon: 'stamps/bolt' });
     expect(board.objects.find(o => o.id === 'by-ana')!.provenance.createdBy).toBe('owner');
     await first.stop();
     const second = await host(undefined, first.folder);

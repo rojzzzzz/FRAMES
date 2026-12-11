@@ -4,7 +4,7 @@ import { applyRequest, clone, createBoard, type Board, type BoardObject, type Ch
 import { must, object  } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
-const at = (id: string, x: number, y: number, type = 'note'): BoardObject => ({ ...object(id, type), geometry: { x, y, width: 100, height: 80, rotation: 0 }, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: 'host', createdAt: '2026-11-28T00:00:00.000Z', updatedBy: 'host', updatedAt: '2026-11-28T00:00:00.000Z' } });
+const at = (id: string, x: number, y: number, type: BoardObject['type'] = 'note'): BoardObject => ({ ...object(id, type), geometry: { x, y, width: 100, height: 80, rotation: 0 }, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: 'host', createdAt: '2026-11-28T00:00:00.000Z', updatedBy: 'host', updatedAt: '2026-11-28T00:00:00.000Z' } });
 function setup(...objects: BoardObject[]) {
   let authority: Board = createBoard('Diagram', actor);
   if (objects.length) authority = applyRequest(authority, { id: 'initial', commands: objects.map(o => ({ type: 'create' as const, object: o })) }, actor.id);

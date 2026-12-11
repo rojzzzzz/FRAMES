@@ -5,10 +5,10 @@ import { must, cleanup, object, enableAgents, project, startHost  } from '../hel
 import { node } from './canvas';
 
 test('Codex delivers fixed requests to the board with native permissions', async ({ page }) => {
-  const mode = process.env.FRAMES_LIVE_CODEX;
+  const mode = process.env['FRAMES_LIVE_CODEX'];
   test.skip(mode !== 'write' && mode !== 'approval', 'Requires the host Codex login.');
   test.setTimeout(360_000);
-  const trustedRoot = process.env.FRAMES_CODEX_TRUSTED_PROJECT;
+  const trustedRoot = process.env['FRAMES_CODEX_TRUSTED_PROJECT'];
   if (mode === 'write' && !trustedRoot) throw new Error('Set FRAMES_CODEX_TRUSTED_PROJECT to a project you already trust in Codex.');
   const root = trustedRoot ? resolve(trustedRoot) : undefined;
   const folder = root ? await mkdtemp(join(root, 'Codex smoke ')) : await project('Codex smoke ');

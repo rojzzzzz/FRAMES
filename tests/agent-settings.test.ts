@@ -43,7 +43,7 @@ test('the host enables, renames and picks a model for an agent, which runs with 
 
     expect(saved).toMatchObject({ agents: [{ id: 'claude-code', enabled: false }, { id: 'codex', enabled: true, name: 'Ada', model: 'gpt-6.2-astra' }] });
     expect(agents.agents).toEqual(['Ada']);
-    expect(must(runs.codex, 'runs.codex')()).toEqual({ model: 'gpt-6.2-astra' });
+    expect(must(runs['codex'], 'runs.codex')()).toEqual({ model: 'gpt-6.2-astra' });
     expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({});
     const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'ada' });
     expect(await session.run({}, { requestId: 'r', taskId: 't', call: async () => ({ status: 200, body: {} }) })).toEqual({ status: 'completed', explanation: 'codex' });
@@ -154,7 +154,7 @@ test('the host picks reasoning and speed for an agent whose model accepts them, 
 
     expect(saved).toMatchObject({ agents: [{ id: 'claude-code', model: 'opus', effort: 'max', speed: 'fast', models: [{ id: 'default', efforts: ['low', 'medium', 'high'] }, { id: 'opus', efforts: ['low', 'medium', 'high', 'max'], fast: true }, { id: 'haiku' }] }, { id: 'codex', effort: 'default', speed: 'default' }] });
     expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({ model: 'opus', effort: 'max', fast: true });
-    expect(must(runs.codex, 'runs.codex')()).toEqual({});
+    expect(must(runs['codex'], 'runs.codex')()).toEqual({});
 
     const again = capable();
     await openAgentSettings(folder, again.agents);
@@ -185,7 +185,7 @@ test('an agent that cannot work reports why when checked, and an agent already o
   try {
     const { agents: kinds } = catalog();
     let checks = 0;
-    must(kinds.codex, 'kinds.codex').check = async () => { checks++; return 'The Codex sandbox cannot start.'; };
+    must(kinds['codex'], 'kinds.codex').check = async () => { checks++; return 'The Codex sandbox cannot start.'; };
     const agents = await openAgentSettings(folder, kinds);
     expect(checks).toBe(0);
     expect(await agents.settings!.check('codex')).toEqual({ problem: 'The Codex sandbox cannot start.' });

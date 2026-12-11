@@ -12,14 +12,14 @@ const setIcon = (board: Board, participantId: string, icon: unknown, actorId = p
   applyRequest(board, { id: crypto.randomUUID(), commands: [{ type: 'icon', participantId, icon } as never] }, actorId, '2026-12-04T10:05:00.000Z');
 function initial(): Board {
   const board = createBoard('Project', { id: 'host', name: 'Host', kind: 'human', icon: 'stamps/star' }, '2026-12-04T10:00:00.000Z');
-  board.participants.guest = { id: 'guest', name: 'Ana', kind: 'human', icon: 'stamps/bolt' };
+  board.participants['guest'] = { id: 'guest', name: 'Ana', kind: 'human', icon: 'stamps/bolt' };
   return board;
 }
 
 describe('participant icons', () => {
   it('lets a participant change their own icon, saved with the board and recorded in history', () => {
     const board = setIcon(initial(), 'guest', 'faces/wink');
-    expect(must(board.participants.guest, 'board.participants.guest').icon).toBe('faces/wink');
+    expect(must(board.participants['guest'], 'board.participants.guest').icon).toBe('faces/wink');
     expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'participant', participantId: 'guest', field: 'icon', before: { exists: true, value: 'stamps/bolt' }, after: { exists: true, value: 'faces/wink' } }] });
     expect(parseBoard(serializeBoard(board))).toEqual(board);
     expect(namesOf(board, 'guest')).toEqual(['Ana']);
@@ -70,7 +70,7 @@ describe('icons on the host', () => {
       const text = JSON.stringify(saved);
       await writeFile(file, text);
       const reopened = await ProjectStore.open(folder);
-      expect(must(reopened.read().participants.guest, 'reopened.read().participants.guest').icon).toBe('newpack/rocket');
+      expect(must(reopened.read().participants['guest'], 'reopened.read().participants.guest').icon).toBe('newpack/rocket');
       expect(await readFile(file, 'utf8')).toBe(text);
     } finally { await cleanup(folder); }
   });
@@ -95,7 +95,7 @@ describe('icons on the host', () => {
       for (let i = 1; i < ICONS.length; i++) await store.change(note(`n${i}`), `guest-${i}`);
       expect(new Set(Object.values(store.read().participants).map(p => p.icon)).size).toBe(ICONS.length);
       await store.change(note('last'), 'late');
-      expect(must(store.read().participants.late, 'store.read().participants.late').icon).toBeUndefined();
+      expect(must(store.read().participants['late'], 'store.read().participants.late').icon).toBeUndefined();
       await expect(store.change({ id: 'steal', commands: [{ type: 'icon', participantId: 'late', icon: 'faces/shy' }] }, 'late')).rejects.toThrow('already has that icon');
     } finally { await cleanup(folder); }
   });
@@ -108,9 +108,9 @@ describe('choosing an icon in the editor', () => {
     const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
     try {
       editor.setIcon('guest', 'faces/tongue');
-      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').icon).toBe('faces/tongue');
+      expect(must(editor.getSnapshot().board.participants['guest'], 'editor.getSnapshot().board.participants.guest').icon).toBe('faces/tongue');
       await editor.save();
-      expect(must(authority.participants.guest, 'authority.participants.guest').icon).toBe('faces/tongue');
+      expect(must(authority.participants['guest'], 'authority.participants.guest').icon).toBe('faces/tongue');
     } finally { editor.dispose(); }
   });
   it('drops a draft icon someone else saved first, so other edits still save', () => {
@@ -120,7 +120,7 @@ describe('choosing an icon in the editor', () => {
       editor.setIcon('guest', 'faces/tongue');
       authority = setIcon(authority, 'host', 'faces/tongue');
       expect(editor.receive(clone(authority))).toBe(true);
-      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').icon).toBe('stamps/bolt');
+      expect(must(editor.getSnapshot().board.participants['guest'], 'editor.getSnapshot().board.participants.guest').icon).toBe('stamps/bolt');
       expect(editor.hasUnsaved()).toBe(false);
     } finally { editor.dispose(); }
   });
@@ -133,7 +133,7 @@ describe('choosing an icon in the editor', () => {
       try {
         await editor.join('newcomer', 'Luis', 'faces/shy');
         expect(requests).toHaveLength(1);
-        expect(store.read().participants.newcomer).toMatchObject({ name: 'Luis', icon: 'faces/shy', kind: 'human' });
+        expect(store.read().participants['newcomer']).toMatchObject({ name: 'Luis', icon: 'faces/shy', kind: 'human' });
       } finally { editor.dispose(); }
     } finally { await cleanup(folder); }
   });
@@ -146,9 +146,9 @@ describe('choosing an icon in the editor', () => {
         await editorFor(store, 'early').join('early', 'Ana', 'stamps/bolt');
         await editor.join('late', 'Luis', 'stamps/bolt');
         expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
-        expect(store.read().participants.late).toMatchObject({ name: 'Luis', icon: 'stamps/spiral' });
-        expect(must(store.read().participants.early, 'store.read().participants.early').icon).toBe('stamps/bolt');
-        expect(must(editor.getSnapshot().board.participants.late, 'editor.getSnapshot().board.participants.late').icon).toBe('stamps/spiral');
+        expect(store.read().participants['late']).toMatchObject({ name: 'Luis', icon: 'stamps/spiral' });
+        expect(must(store.read().participants['early'], 'store.read().participants.early').icon).toBe('stamps/bolt');
+        expect(must(editor.getSnapshot().board.participants['late'], 'editor.getSnapshot().board.participants.late').icon).toBe('stamps/spiral');
       } finally { editor.dispose(); }
     } finally { await cleanup(folder); }
   });
@@ -163,8 +163,8 @@ describe('choosing an icon in the editor', () => {
         await editor.join('late', name, 'faces/shy');
         expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
         expect(editor.canUndo).toBe(false);
-        expect(store.read().participants.late).toMatchObject({ name, icon: 'faces/wink' });
-        expect(editor.getSnapshot().board.participants.late).toMatchObject({ name, icon: 'faces/wink' });
+        expect(store.read().participants['late']).toMatchObject({ name, icon: 'faces/wink' });
+        expect(editor.getSnapshot().board.participants['late']).toMatchObject({ name, icon: 'faces/wink' });
         expect(editor.hasUnsaved()).toBe(false);
       } finally { editor.dispose(); }
     } finally { await cleanup(folder); }

@@ -19,7 +19,7 @@ import { waitForVisualCleanup } from './agent-visual.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
 export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<void> {
-  if (process.env.FRAMES_OPEN_BROWSER === '0') return;
+  if (process.env['FRAMES_OPEN_BROWSER'] === '0') return;
   const executable = process.platform === 'win32' ? 'rundll32.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
   const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', url] : [url];
   await new Promise<void>((resolve, reject) => {

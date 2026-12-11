@@ -5,7 +5,7 @@ import { must, object  } from './helpers';
 /** Generators and helpers for property tests of the save path: `diff`, `applyRequest`, `overlay`. */
 
 /** Runs per property. Raise it for a deep check: FRAMES_PROPERTY_RUNS=20000 npx vitest run tests/board-properties.test.ts */
-export const RUNS = Math.max(1, Number(process.env.FRAMES_PROPERTY_RUNS) || 200);
+export const RUNS = Math.max(1, Number(process.env['FRAMES_PROPERTY_RUNS']) || 200);
 export const actor = { id: 'host-1', name: 'Host', kind: 'human' as const };
 const PAINTS = ['#f6e8a6', '#2f5f8f', '#26382f', '#ffffff', 'transparent'];
 const word = fc.stringMatching(/^[A-Za-z0-9 ]{0,24}$/);

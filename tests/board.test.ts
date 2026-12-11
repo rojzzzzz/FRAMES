@@ -23,11 +23,16 @@ describe('versioned semantic document', () => {
   });
   it('keeps unknown object types, shape kinds and fields when reopening a saved board', () => {
     const initial = applyRequest(fresh(), { id: 'create', commands: [
-      { type: 'create', object: object('future', 'future-widget') },
+      { type: 'create', object: object('future') },
       { type: 'create', object: { ...object('shape', 'shape'), content: { text: 'Outline', shape: 'future-outline' } } },
     ] }, actor.id);
-    const raw = { ...initial, history: initial.history.map(entry => ({
-      ...entry, effects: entry.effects.map(effect => ({ ...effect, futureEffect: { enabled: true } })),
+    // Future types enter through the saved-file boundary, never through a typed literal.
+    const future = { ...must(initial.objects[0], 'initial.objects[0]'), type: 'future-widget' };
+    const raw = { ...initial, objects: [future, ...initial.objects.slice(1)], history: initial.history.map(entry => ({
+      ...entry, effects: entry.effects.map(effect => ({ ...effect,
+        ...(effect.target === 'object' && effect.objectId === 'future' ? { after: { exists: true, value: future } } : {}),
+        futureEffect: { enabled: true },
+      })),
     })) };
     const opened = parseBoard(JSON.stringify(raw));
     const edited = applyRequest(opened, { id: 'rename', commands: [{ type: 'set-title', title: 'Still editable', expected: 0 }] }, actor.id);
@@ -88,7 +93,7 @@ describe('versioned semantic document', () => {
   it('keeps removed identities tombstoned and rejects incompatible or invalid saved data', () => {
     let board = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
     board = applyRequest(board, { id: 'delete', commands: [{ type: 'delete', objectId: 'note', expected: 1, incarnation: 1 }] }, actor.id);
-    expect(board.order).toEqual([]); expect(board.tombstones.note).toBe(2);
+    expect(board.order).toEqual([]); expect(board.tombstones['note']).toBe(2);
     expect(() => applyRequest(board, { id: 'reuse', commands: [{ type: 'create', object: object('note') }] }, actor.id)).toThrow('identity');
     for (const damage of [(b: any) => b.version = 2, (b: any) => b.order = ['missing'], (b: any) => b.revision = 500, (b: any) => b.history[0].effects[0].after = { exists: true }]) {
       const broken = clone(board); damage(broken); expect(() => parseBoard(JSON.stringify(broken))).toThrow();
@@ -125,15 +130,15 @@ it('reverses a saved deletion and reverses that undo without reusing an identity
   board = applyRequest(board, { id: 'delete', commands: [{ type: 'delete', objectId: 'note', expected: 1, incarnation: 1 }] }, actor.id);
   const undone = applyRequest(board, { id: 'undo', commands: [], revert: 2 }, actor.id);
   expect(undone.objects.map(o => o.id)).toEqual(['note']); expect(undone.order).toEqual(['note']);
-  expect(undone.tombstones.note).toBeUndefined();
+  expect(undone.tombstones['note']).toBeUndefined();
   const redone = applyRequest(undone, { id: 'redo', commands: [], revert: 3 }, actor.id);
-  expect(redone.objects).toHaveLength(0); expect(redone.tombstones.note).toBe(4);
+  expect(redone.objects).toHaveLength(0); expect(redone.tombstones['note']).toBe(4);
   expect(parseBoard(serializeBoard(redone))).toEqual(redone);
   expect(() => applyRequest(undone, { id: 'stale', commands: [], revert: 2 }, actor.id)).toThrow();
 });
 
 it('rejects undo after another participant changes the board', () => {
-  const initial = fresh(); initial.participants.other = { id: 'other', name: 'Other', kind: 'human' };
+  const initial = fresh(); initial.participants['other'] = { id: 'other', name: 'Other', kind: 'human' };
   const created = applyRequest(initial, { id: 'mine', commands: [{ type: 'create', object: object('mine') }] }, actor.id);
   const shared = applyRequest(created, { id: 'theirs', commands: [{ type: 'create', object: object('theirs') }] }, 'other');
   expect(() => applyRequest(shared, { id: 'stale-undo', commands: [], revert: created.revision }, actor.id)).toThrow('board changed');

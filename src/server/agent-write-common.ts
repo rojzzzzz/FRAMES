@@ -1,9 +1,9 @@
-import { BoardError, canvasGeometry, type Board, type Command, type Geometry, type ObjectStyle, type ShapeKind } from '../domain/board.ts';
+import { BoardError, canvasGeometry, type Board, type Command, type Geometry, type ObjectStyle, type ObjectType, type ShapeKind } from '../domain/board.ts';
 
 export const writeLimit = 500;
 
 type Placement = Partial<Pick<Geometry, 'x' | 'y' | 'width' | 'height'>> & { parent?: string | null };
-export type ObjectInput = Placement & { ref?: string; name?: string; type?: string; text?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
+export type ObjectInput = Placement & { ref?: string; name?: string; type?: ObjectType; text?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
 
 export type WritePlan = { commands: Command[]; result?: Record<string, unknown> };
 

@@ -8,9 +8,9 @@ import * as participantIcons from '../src/domain/participant-icons';
  * Replay one failing run:  FRAMES_SIM_SEED=7 npx vitest run tests/simulation.test.ts
  * Go deeper:               FRAMES_SIM_RUNS=500 FRAMES_SIM_STEPS=300 npx vitest run tests/simulation.test.ts
  */
-const steps = Math.max(1, Number(process.env.FRAMES_SIM_STEPS) || 80);
-const only = process.env.FRAMES_SIM_SEED === undefined ? undefined : Number(process.env.FRAMES_SIM_SEED);
-const runs = Math.max(1, Number(process.env.FRAMES_SIM_RUNS) || 30);
+const steps = Math.max(1, Number(process.env['FRAMES_SIM_STEPS']) || 80);
+const only = process.env['FRAMES_SIM_SEED'] === undefined ? undefined : Number(process.env['FRAMES_SIM_SEED']);
+const runs = Math.max(1, Number(process.env['FRAMES_SIM_RUNS']) || 30);
 const seeds = only === undefined ? Array.from({ length: runs }, (_, i) => i + 1) : [only];
 const outcomes: Outcome[] = [];
 

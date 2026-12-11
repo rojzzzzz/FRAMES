@@ -76,7 +76,7 @@ export function claudeCodeAgent(
           if (exec.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
           // The answer is the `result` event at the end of the event stream.
           const { result } = exec;
-          if (!result || result.session_id !== id) {
+          if (!result || result['session_id'] !== id) {
             if (exec.events) log.error('reading the answer of Claude Code', new SyntaxError('Claude Code sent no result event for this session.'));
             run.agentError({ category: 'no_result', message: exec.stderr });
             if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
@@ -84,10 +84,10 @@ export function claudeCodeAgent(
             return failure('session_unavailable', 'Claude Code could not resume the board session. The next request starts a new one.');
           }
           sessionId = id;
-          const reply = typeof result.result === 'string' ? result.result.trim() : '';
-          const denied = Array.isArray(result.permission_denials) && result.permission_denials.length > 0;
+          const reply = typeof result['result'] === 'string' ? result['result'].trim() : '';
+          const denied = Array.isArray(result['permission_denials']) && result['permission_denials'].length > 0;
           report(result, run);
-          if (!denied && (exec.error || result.is_error !== false || !reply)) {
+          if (!denied && (exec.error || result['is_error'] !== false || !reply)) {
             return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
           }
           return { reply, denied };
@@ -100,7 +100,7 @@ export function claudeCodeAgent(
 async function findClaude(log: HostLog) {
   const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
   // Resolve against the host PATH before switching to the project directory.
-  for (const directory of (process.env.PATH ?? '').split(delimiter)) {
+  for (const directory of (process.env['PATH'] ?? '').split(delimiter)) {
     if (!isAbsolute(directory)) continue;
     const candidate = join(directory, name);
     try {
@@ -136,7 +136,7 @@ function runClaude(
       const event = parseLine(line);
       if (!event) return;
       events++;
-      if (event.type === 'result') result = event;
+      if (event['type'] === 'result') result = event;
       // Reading the stream for the record must never stop the run it observes.
       try { onEvent(event); } catch (error) { log.error('reading an event of Claude Code', error, { opaque: true }); }
     };
@@ -175,24 +175,24 @@ function parseLine(line: string): Record<string, unknown> | undefined {
 
 /** What a line of the event stream tells the run record as it happens: the model, the first output and each tool Claude Code uses. */
 function observe(event: Record<string, unknown>, run: RunLog) {
-  if (event.type === 'system' && event.subtype === 'init' && typeof event.model === 'string') run.applied({ model: event.model });
-  if (event.type === 'rate_limit_event' && record(event.rate_limit_info) && record(event.rate_limit_info.unifiedWindows)) {
+  if (event['type'] === 'system' && event['subtype'] === 'init' && typeof event['model'] === 'string') run.applied({ model: event['model'] });
+  if (event['type'] === 'rate_limit_event' && record(event['rate_limit_info']) && record(event['rate_limit_info']['unifiedWindows'])) {
     const minutes: Record<string, number> = { five_hour: 300, seven_day: 10_080 };
-    run.rateLimits(Object.entries(event.rate_limit_info.unifiedWindows).flatMap(([window, state]) => record(state) ? [{
-      window, ...(typeof state.utilization === 'number' ? { usedPercent: Math.round(state.utilization * 100) } : {}),
-      ...(minutes[window] ? { windowMinutes: minutes[window] } : {}), ...(typeof state.resetsAt === 'number' ? { resetsAt: state.resetsAt } : {}),
+    run.rateLimits(Object.entries(event['rate_limit_info']['unifiedWindows']).flatMap(([window, state]) => record(state) ? [{
+      window, ...(typeof state['utilization'] === 'number' ? { usedPercent: Math.round(state['utilization'] * 100) } : {}),
+      ...(minutes[window] ? { windowMinutes: minutes[window] } : {}), ...(typeof state['resetsAt'] === 'number' ? { resetsAt: state['resetsAt'] } : {}),
     }] : []));
   }
-  if (event.type !== 'assistant' || !record(event.message) || !Array.isArray(event.message.content)) return;
+  if (event['type'] !== 'assistant' || !record(event['message']) || !Array.isArray(event['message']['content'])) return;
   run.mark('firstOutput');
-  for (const part of event.message.content as unknown[]) {
-    if (!record(part) || part.type !== 'tool_use' || typeof part.name !== 'string') continue;
-    const detail = describeInput(part.input);
+  for (const part of event['message']['content'] as unknown[]) {
+    if (!record(part) || part['type'] !== 'tool_use' || typeof part['name'] !== 'string') continue;
+    const detail = describeInput(part['input']);
     // FRAMES's own board tools reach the host, which records them with their sizes and errors.
-    if (part.name.startsWith('mcp__frames__')) continue;
-    if (part.name === 'ToolSearch') run.step('toolSearch', part.name);
-    else if (part.name === 'Skill' && record(part.input) && typeof part.input.skill === 'string') run.step('guide', part.input.skill.replace(/^.*:/, ''));
-    else run.step('native', part.name, detail);
+    if (part['name'].startsWith('mcp__frames__')) continue;
+    if (part['name'] === 'ToolSearch') run.step('toolSearch', part['name']);
+    else if (part['name'] === 'Skill' && record(part['input']) && typeof part['input']['skill'] === 'string') run.step('guide', part['input']['skill'].replace(/^.*:/, ''));
+    else run.step('native', part['name'], detail);
   }
 }
 
@@ -204,26 +204,26 @@ function describeInput(input: unknown): string | undefined {
 
 /** What the final `result` event reports: spend, speed, refused tools and, for a failed turn, Claude Code's own error. */
 function report(result: Record<string, unknown>, run: RunLog) {
-  const usage = record(result.usage) ? result.usage : {};
+  const usage = record(result['usage']) ? result['usage'] : {};
   const number = (value: unknown) => typeof value === 'number' ? value : undefined;
   run.usage({
-    inputTokens: number(usage.input_tokens), cacheReadTokens: number(usage.cache_read_input_tokens), cacheWriteTokens: number(usage.cache_creation_input_tokens),
-    outputTokens: number(usage.output_tokens), costUsd: number(result.total_cost_usd), turns: number(result.num_turns),
-    agentDurationMs: number(result.duration_ms), apiDurationMs: number(result.duration_api_ms),
+    inputTokens: number(usage['input_tokens']), cacheReadTokens: number(usage['cache_read_input_tokens']), cacheWriteTokens: number(usage['cache_creation_input_tokens']),
+    outputTokens: number(usage['output_tokens']), costUsd: number(result['total_cost_usd']), turns: number(result['num_turns']),
+    agentDurationMs: number(result['duration_ms']), apiDurationMs: number(result['duration_api_ms']),
   });
-  if (typeof result.fast_mode_state === 'string') {
-    run.applied({ speed: result.fast_mode_state, ...(typeof result.fast_mode_disabled_reason === 'string' ? { speedReason: result.fast_mode_disabled_reason } : {}) });
+  if (typeof result['fast_mode_state'] === 'string') {
+    run.applied({ speed: result['fast_mode_state'], ...(typeof result['fast_mode_disabled_reason'] === 'string' ? { speedReason: result['fast_mode_disabled_reason'] } : {}) });
   }
-  if (Array.isArray(result.permission_denials)) {
-    for (const denial of result.permission_denials as unknown[]) {
-      if (record(denial) && typeof denial.tool_name === 'string') run.step('denied', denial.tool_name, describeInput(denial.tool_input));
+  if (Array.isArray(result['permission_denials'])) {
+    for (const denial of result['permission_denials'] as unknown[]) {
+      if (record(denial) && typeof denial['tool_name'] === 'string') run.step('denied', denial['tool_name'], describeInput(denial['tool_input']));
     }
   }
-  if (result.is_error === true) {
+  if (result['is_error'] === true) {
     run.agentError({
-      ...(typeof result.subtype === 'string' && result.subtype !== 'success' ? { category: result.subtype } : {}),
-      ...(typeof result.api_error_status === 'number' || typeof result.api_error_status === 'string' ? { status: result.api_error_status } : {}),
-      ...(typeof result.result === 'string' ? { message: result.result } : {}),
+      ...(typeof result['subtype'] === 'string' && result['subtype'] !== 'success' ? { category: result['subtype'] } : {}),
+      ...(typeof result['api_error_status'] === 'number' || typeof result['api_error_status'] === 'string' ? { status: result['api_error_status'] } : {}),
+      ...(typeof result['result'] === 'string' ? { message: result['result'] } : {}),
     });
   }
 }

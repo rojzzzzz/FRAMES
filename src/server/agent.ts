@@ -47,12 +47,12 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   if (identity.problem !== undefined) return failure(400, 'invalid_arguments', `X-Frames-Agent: ${identity.problem}`, { path: 'X-Frames-Agent' });
   const { participantId, profile } = identity;
 
-  if (!record(call) || typeof call.requestId !== 'string' || !requestId.test(call.requestId)) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
+  if (!record(call) || typeof call['requestId'] !== 'string' || !requestId.test(call['requestId'])) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
   const view = agentBoardView(board, storeSources(store));
-  if (call.tool === 'view_object') {
-    const problem = readArguments('view_object', call.arguments);
+  if (call['tool'] === 'view_object') {
+    const problem = readArguments('view_object', call['arguments']);
     if (problem) return reply(problem);
-    const id = (call.arguments as { id: string }).id;
+    const id = (call['arguments'] as { id: string }).id;
     const object = board.objects.find(item => item.id === id);
     if (!object) return failure(404, 'not_found', 'No board object named ' + id + '.');
     if (object.type !== 'image' && object.type !== 'document') return failure(400, 'invalid_arguments', 'Send an image or document ID.', { path: 'arguments/id' });
@@ -62,24 +62,24 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
       return failure(503, 'render_unavailable', 'Could not render this card. Ensure Microsoft Edge is installed on the host and try again.');
     }
   }
-  if (call.tool === 'board_info') {
-    const problem = boardInfoProblem(call.arguments);
+  if (call['tool'] === 'board_info') {
+    const problem = boardInfoProblem(call['arguments']);
     if (problem) return reply(problem);
     return success({ boardId: board.id, title: board.title, revision: board.revision, hint: view.hint(), you: { participantId, name: profile.name }, limits });
   }
 
-  if (call.tool === 'board_outline') return reply(boardOutline(view, call.arguments));
-  if (call.tool === 'read_objects') return reply(await readObjects(view, call.arguments));
-  if (call.tool === 'search_board') return reply(await searchBoard(view, call.arguments));
-  if (call.tool === 'read_document') return reply(await readDocument(view, call.arguments));
-  if (call.tool === 'search_document') return reply(await searchDocument(view, call.arguments));
+  if (call['tool'] === 'board_outline') return reply(boardOutline(view, call['arguments']));
+  if (call['tool'] === 'read_objects') return reply(await readObjects(view, call['arguments']));
+  if (call['tool'] === 'search_board') return reply(await searchBoard(view, call['arguments']));
+  if (call['tool'] === 'read_document') return reply(await readDocument(view, call['arguments']));
+  if (call['tool'] === 'search_document') return reply(await searchDocument(view, call['arguments']));
 
-  if (call.tool === 'read_guide') return readGuideTool(call.arguments);
+  if (call['tool'] === 'read_guide') return readGuideTool(call['arguments']);
 
   try {
     const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),
-      call.requestId, call.tool, call.arguments, call.taskId);
-    if (result.outcome === 'conflicted') return failure(409, 'stale', 'The board has newer changes. Read it again before retrying.', result);
+      call['requestId'], call['tool'], call['arguments'], call['taskId']);
+    if (result['outcome'] === 'conflicted') return failure(409, 'stale', 'The board has newer changes. Read it again before retrying.', result);
     return success(result);
   } catch (error) {
     if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);

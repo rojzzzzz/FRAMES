@@ -12,14 +12,14 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const hosts: { stop: () => Promise<void> }[] = [];
 const folders: string[] = [];
 const codexHome = { value: '' };
-const originalHome = process.env.CODEX_HOME;
+const originalHome = process.env['CODEX_HOME'];
 beforeEach(async () => {
   codexHome.value = await project('Codex home ');
   folders.push(codexHome.value);
-  process.env.CODEX_HOME = codexHome.value;
+  process.env['CODEX_HOME'] = codexHome.value;
 });
 afterEach(async () => {
-  if (originalHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = originalHome;
+  if (originalHome === undefined) delete process.env['CODEX_HOME']; else process.env['CODEX_HOME'] = originalHome;
   for (const host of hosts.splice(0)) await host.stop();
   for (const folder of folders.splice(0)) await cleanup(folder);
 });

@@ -38,7 +38,7 @@ export async function windowsProcessStartedAt(pid: number): Promise<number | und
 }
 
 async function powershellProcessStartedAt(pid: number) {
-  const powershell = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const powershell = join(process.env['SystemRoot'] ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   try {
     const { stdout } = await run(powershell, [
       '-NoProfile', '-NonInteractive', '-Command',
