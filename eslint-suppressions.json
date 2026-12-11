@@ -93,7 +93,7 @@
   },
   "src/domain/board.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 20
+      "count": 19
     },
     "max-len": {
       "count": 3

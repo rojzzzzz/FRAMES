@@ -24,7 +24,8 @@ export function adoptBrowser(board: Board, browserId: string): Board {
   if (!browser || browser.kind !== 'human' || browserId === board.ownerId) return board;
   const { [browserId]: _gone, ...participants } = board.participants;
   const merged = repoint({ ...board, participants }, browserId, board.ownerId) as Board;
-  const owner = merged.participants[board.ownerId];
+  // A valid board has its owner; the early return prevents removing that participant.
+  const owner = merged.participants[board.ownerId]!;
   const commands: ChangeRequest['commands'] = [];
   if (owner.name === DEFAULT_HOST_NAME && browser.name !== owner.name) commands.push({ type: 'rename', participantId: owner.id, name: browser.name });
   if (browser.icon !== undefined && browser.icon !== owner.icon) commands.push({ type: 'icon', participantId: owner.id, icon: browser.icon, ifFree: true });

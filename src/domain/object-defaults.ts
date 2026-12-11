@@ -9,7 +9,8 @@ export const BOARD_PALETTE = {
   amber: '#fff0c4',
 } as const;
 
-export const OBJECT_DEFAULTS: Record<string, Pick<BoardObject, 'style'> & { text: string }> = {
+type ObjectDefault = Pick<BoardObject, 'style'> & { text: string };
+export const OBJECT_DEFAULTS: Record<string, ObjectDefault> & { shape: ObjectDefault } = {
   note: { text: '', style: { fill: BOARD_PALETTE.mint, stroke: 'transparent', color: BOARD_PALETTE.ink } },
   text: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
   shape: { text: '', style: { fill: BOARD_PALETTE.lilac, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
