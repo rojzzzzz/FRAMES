@@ -52,9 +52,8 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     const { ownerId, participants } = await readBoard(host.url);
     expect(participants[ownerId]).toMatchObject({ id: ownerId, name: 'Host', kind: 'human' });
 
-    const note = object();
     const suppliedAt = '2000-01-01T00:00:00.000Z';
-    note.provenance = { createdBy: 'client', createdAt: suppliedAt, updatedBy: 'client', updatedAt: suppliedAt };
+    const note = { ...object(), provenance: { createdBy: 'client', createdAt: suppliedAt, updatedBy: 'client', updatedAt: suppliedAt } };
     const beforeCreate = Date.now();
     await submit(host.url, { id: 'create-note', commands: [{ type: 'create', object: note }] });
     const created = await readBoard(host.url);

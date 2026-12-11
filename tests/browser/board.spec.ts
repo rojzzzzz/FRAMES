@@ -86,16 +86,21 @@ test('distinguishes unsaved, saving and confirmed state and retains local work t
 test('preserves unfamiliar metadata through running-product edits and restart', async ({ page }) => {
   const folder = await project('Extensions '); await mkdir(join(folder, '.frames'));
   const actor = { id: 'host-fixture', name: 'Host', kind: 'human' as const, future: { retain: true } };
-  const base = createBoard('Extension board', actor); base.extensions = { 'unknown.vendor/v7': { values: [false, 0, null, 'ñ'] } }; base.unknownRoot = { retain: true };
-  const note = object('extension-note'); note.content.future = { citation: 'source' }; note.geometry.future = { originalUnits: 'px' }; note.style.future = [1, 2, 3]; note.provenance = { future: { authorTrail: ['x'] } };
+  const base = { ...createBoard('Extension board', actor), extensions: { 'unknown.vendor/v7': { values: [false, 0, null, 'ñ'] } }, unknownRoot: { retain: true } };
+  const originalNote = object('extension-note');
+  const note = { ...originalNote, content: { ...originalNote.content, future: { citation: 'source' } },
+    geometry: { ...originalNote.geometry, future: { originalUnits: 'px' } }, style: { ...originalNote.style, future: [1, 2, 3] },
+    provenance: { future: { authorTrail: ['x'] } } };
   const seed = applyRequest(base, { id: 'seed', commands: [{ type: 'create', object: note }] }, actor.id); await writeFile(join(folder, '.frames', 'board.json'), serializeBoard(seed));
   let host = await startHost(folder);
   try {
     await page.goto(host.url); await saved(page); await node(page, note.id).click();
     await node(page, note.id).dblclick(); await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await resizeTo(page, host.url, note.id, 330, 180);
     const confirmed = await board(page, host.url), result = must(confirmed.objects[0], 'confirmed.objects[0]');
-    expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed.unknownRoot).toEqual(seed.unknownRoot); expect(confirmed.participants[actor.id]).toEqual({ ...seed.participants[actor.id], icon: 'stamps/star' });
-    expect(result.content.future).toEqual(note.content.future); expect(result.geometry.future).toEqual(note.geometry.future); expect(result.style.future).toEqual(note.style.future); expect(result.provenance.future).toEqual({ authorTrail: ['x'] });
+    expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed).toHaveProperty('unknownRoot', base.unknownRoot); expect(confirmed.participants[actor.id]).toEqual({ ...seed.participants[actor.id], icon: 'stamps/star' });
+    expect(result.content).toHaveProperty('future', note.content.future);
+    expect(result.geometry).toHaveProperty('future', note.geometry.future); expect(result.style).toHaveProperty('future', note.style.future);
+    expect(result.provenance).toHaveProperty('future', { authorTrail: ['x'] });
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page); expect(await board(page, host.url)).toEqual(confirmed);
   } finally { await host.stop(); await cleanup(folder); }
 });

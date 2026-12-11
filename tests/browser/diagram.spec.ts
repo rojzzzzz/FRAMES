@@ -88,11 +88,11 @@ test('rich objects keep unfamiliar fields and attribution through browser edits'
   await writeFile(join(folder, '.frames', 'assets', `${sha}.svg`), svg);
   const actor = { id: 'host-fixture', name: 'Host', kind: 'human' as const };
   const seed = applyRequest(createBoard('Rich board', actor), { id: 'seed', commands: [
-    { type: 'asset', asset: { id: sha, mediaType: 'image/svg+xml', size: svg.length, name: 'architecture.svg', future: { colorProfile: 'srgb' } } },
-    { type: 'create', object: { ...object('section', 'section'), geometry: { x: 0, y: 0, width: 900, height: 600, rotation: 0 }, vendor: { lane: 2 } } },
-    { type: 'create', object: { ...object('image', 'image'), parent: 'section', content: { text: 'architecture.svg', assetId: sha, citation: 'figure 1' } } },
+    { type: 'asset', asset: { id: sha, mediaType: 'image/svg+xml', size: svg.length, name: 'architecture.svg', ...{ future: { colorProfile: 'srgb' } } } },
+    { type: 'create', object: { ...object('section', 'section'), geometry: { x: 0, y: 0, width: 900, height: 600, rotation: 0 }, ...{ vendor: { lane: 2 } } } },
+    { type: 'create', object: { ...object('image', 'image'), parent: 'section', content: { text: 'architecture.svg', assetId: sha, ...{ citation: 'figure 1' } } } },
     { type: 'create', object: { ...object('note'), geometry: { x: 500, y: 100, width: 240, height: 180, rotation: 0 }, parent: 'section' } },
-    { type: 'connect', connection: { id: 'link', ends: { source: { objectId: 'image', handle: 'right' }, target: { objectId: 'note', handle: 'left' }, routing: 'future' }, label: 'shows', style: { stroke: '#26382f', arrow: 'end', dash: [4, 2] }, future: { weight: 3 } } }
+    { type: 'connect', connection: { id: 'link', ends: { source: { objectId: 'image', handle: 'right' }, target: { objectId: 'note', handle: 'left' }, ...{ routing: 'future' } }, label: 'shows', style: { stroke: '#26382f', arrow: 'end', ...{ dash: [4, 2] } }, ...{ future: { weight: 3 } } } }
   ] }, actor.id);
   await writeFile(join(folder, '.frames', 'board.json'), serializeBoard(seed));
   const host = await startHost(folder);
@@ -102,10 +102,10 @@ test('rich objects keep unfamiliar fields and attribution through browser edits'
     await page.locator('.react-flow__edge-textbg').click({ button: 'right' });
     await page.getByRole('menu').getByRole('menuitemradio', { name: 'Both' }).click(); await page.keyboard.press('Escape'); await saved(page);
     const confirmed = await board(page, host.url), at = (id: string) => confirmed.objects.find(o => o.id === id)!;
-    expect(must(confirmed.assets[sha], 'confirmed.assets[sha]').future).toEqual({ colorProfile: 'srgb' });
+    expect(must(confirmed.assets[sha], 'confirmed.assets[sha]')).toHaveProperty('future', { colorProfile: 'srgb' });
     expect(at('section').geometry.x).toBeCloseTo(140, -1);
     expect(at('section')).toMatchObject({ vendor: { lane: 2 }, provenance: { createdBy: actor.id, createdAt: seed.updatedAt } });
-    expect(at('image').content.citation).toBe('figure 1');
+    expect(at('image').content).toHaveProperty('citation', 'figure 1');
     expect(confirmed.connections[0]).toMatchObject({ future: { weight: 3 }, ends: { routing: 'future' }, style: { arrow: 'both', dash: [4, 2] }, label: 'shows', provenance: { createdAt: seed.updatedAt } });
     expect(must(confirmed.connections[0], 'confirmed.connections[0]').provenance.updatedAt).not.toBe(seed.updatedAt);
   } finally { await host.stop(); await cleanup(folder); }

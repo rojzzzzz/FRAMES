@@ -1,3 +1,4 @@
+import './board-types';
 import { describe, it, expect } from 'vitest';
 import { applyRequest, clone, createBoard, diff, parseBoard, serializeBoard, setLocal } from '../src/domain/board';
 import { bounds, resizeGeometry } from '../src/client/geometry';
@@ -6,9 +7,29 @@ import { must, object  } from './helpers';
 const actor = { id: 'host-1', name: 'Host', kind: 'human' as const, extensions: { unknown: true } };
 const fresh = () => createBoard('Project café', actor);
 describe('versioned semantic document', () => {
+  it('opens a newer saved board and retains unknown properties through an edit and save', () => {
+    const initial = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
+    const saved = {
+      ...initial, futureBoard: { enabled: true },
+      objects: initial.objects.map(note => ({ ...note, futureObject: 7, content: { ...note.content, futureContent: ['new'] } })),
+      history: initial.history.map(entry => ({ ...entry, futureHistory: 'retain' })),
+    };
+    const opened = parseBoard(JSON.stringify(saved));
+    const edited = applyRequest(opened, { id: 'rename', commands: [{ type: 'set-title', title: 'Edited board', expected: 0 }] }, actor.id);
+    const reopened = parseBoard(serializeBoard(edited));
+    expect(reopened).toMatchObject({ title: 'Edited board', futureBoard: { enabled: true } });
+    expect(reopened.objects[0]).toMatchObject({ futureObject: 7, content: { futureContent: ['new'] } });
+    expect(reopened.history[0]).toMatchObject({ futureHistory: 'retain' });
+  });
   it('preserves extension metadata and original identity while journaling content, transforms and layers', () => {
-    const base = fresh(); base.extensions = { vendor: { future: [null, 0, false, 'ñ'] } }; base.unknownTop = { keep: true }; const sha = 'b'.repeat(64); base.assets = { [sha]: { id: sha, mediaType: 'image/png', size: 9, name: 'original.png', path: `assets/${sha}.png`, provenance: { createdBy: actor.id, createdAt: base.createdAt }, future: 7 } };
-    const note = object('note-1'); note.content.future = { citation: 'preserve' }; note.geometry.future = [1, 2]; note.style.future = { token: 'warm' }; note.provenance = { unknownCreatorMetadata: { origin: 9 } };
+    const base = { ...fresh(), extensions: { vendor: { future: [null, 0, false, 'ñ'] } }, unknownTop: { keep: true } };
+    const sha = 'b'.repeat(64);
+    base.assets = { [sha]: { id: sha, mediaType: 'image/png', size: 9, name: 'original.png', path: `assets/${sha}.png`,
+      provenance: { createdBy: actor.id, createdAt: base.createdAt }, ...{ future: 7 } } };
+    const originalNote = object('note-1');
+    const note = { ...originalNote, content: { ...originalNote.content, future: { citation: 'preserve' } },
+      geometry: { ...originalNote.geometry, future: [1, 2] }, style: { ...originalNote.style, future: { token: 'warm' } },
+      provenance: { unknownCreatorMetadata: { origin: 9 } } };
     let board = applyRequest(base, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id);
     const original = must(clone(board.objects[0]), 'clone(board.objects[0])');
     board = applyRequest(board, { id: 'edit', commands: [
@@ -17,9 +38,11 @@ describe('versioned semantic document', () => {
       { type: 'order', order: ['shape-1', 'note-1'], expected: board.orderRevision }
     ] }, actor.id);
     expect(parseBoard(serializeBoard(board))).toEqual(board);
-    expect(board.extensions).toEqual(base.extensions); expect(board.unknownTop).toEqual(base.unknownTop); expect(board.assets).toEqual(base.assets);
-    expect(must(board.objects[0], 'board.objects[0]').content.future).toEqual(note.content.future); expect(must(board.objects[0], 'board.objects[0]').geometry.future).toEqual(note.geometry.future);
-    expect(must(board.objects[0], 'board.objects[0]').style.future).toEqual(note.style.future); expect(must(board.objects[0], 'board.objects[0]').provenance.unknownCreatorMetadata).toEqual({ origin: 9 });
+    expect(board.extensions).toEqual(base.extensions); expect(board).toHaveProperty('unknownTop', base.unknownTop); expect(board.assets).toEqual(base.assets);
+    expect(must(board.objects[0], 'board.objects[0]').content).toHaveProperty('future', note.content.future);
+    expect(must(board.objects[0], 'board.objects[0]').geometry).toHaveProperty('future', note.geometry.future);
+    expect(must(board.objects[0], 'board.objects[0]').style).toHaveProperty('future', note.style.future);
+    expect(must(board.objects[0], 'board.objects[0]').provenance).toHaveProperty('unknownCreatorMetadata', { origin: 9 });
     expect(must(board.objects[0], 'board.objects[0]').provenance.createdAt).toBe(original.provenance.createdAt); expect(must(board.objects[0], 'board.objects[0]').id).toBe(original.id);
     expect(board.history[1]).toMatchObject({ actorId: actor.id, revision: 2, effects: [{ target: 'field', before: { value: 'Original · 日本語' }, after: { value: 'Human text · café' } }, {}, { target: 'order' }] });
     expect(board.order).toEqual(['shape-1', 'note-1']);

@@ -13,7 +13,7 @@ const withAssets = () => apply(createBoard('Research', actor), { type: 'asset', 
 
 describe('Markdown documents', () => {
   it('keep their source file, images, layout, attribution and extension data after reopening', () => {
-    const saved = apply(withAssets(), { type: 'create', object: { ...document(), future: { pinned: true } } });
+    const saved = apply(withAssets(), { type: 'create', object: { ...document(), ...{ future: { pinned: true } } } });
     const board = parseBoard(serializeBoard(saved));
     expect(board.assets[md]).toMatchObject({ mediaType: 'text/markdown', name: 'findings.md', path: `assets/${md}.md` });
     expect(board.objects[0]).toMatchObject({
