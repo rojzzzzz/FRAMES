@@ -1,0 +1,89 @@
+{
+  "tasks": [
+    {
+      "requestId": "ask",
+      "taskId": "ask",
+      "agentId": "agent-54264452a073391d3518e672f98d3768",
+      "agentName": "Codex",
+      "status": "failed",
+      "error": {
+        "code": "runtime_error",
+        "message": "Codex could not complete the request. Check the host CLI and sign-in."
+      }
+    }
+  ],
+  "images": 0,
+  "reply": [
+    "Codex could not complete the request. Check the host CLI and sign-in."
+  ],
+  "runs": [
+    {
+      "version": 1,
+      "agent": "Codex",
+      "product": "Codex",
+      "taskId": "ask",
+      "request": {
+        "origin": "board",
+        "instructionChars": 2148,
+        "contextChars": 599
+      },
+      "settings": {
+        "asked": {},
+        "applied": {
+          "model": "gpt-6.2-sol",
+          "effort": "high",
+          "speed": "default",
+          "approvalPolicy": "on-request",
+          "sandbox": "readOnly"
+        }
+      },
+      "times": {
+        "queued": "2026-12-11T23:35:23.908Z",
+        "started": "2026-12-11T23:35:23.924Z",
+        "process": "2026-12-11T23:35:24.075Z",
+        "firstOutput": "2026-12-11T23:35:39.427Z",
+        "ended": "2026-12-11T23:36:27.612Z"
+      },
+      "durationMs": 63688,
+      "usage": {
+        "inputTokens": 124415,
+        "cacheReadTokens": 99840,
+        "cacheWriteTokens": 0,
+        "outputTokens": 307,
+        "reasoningTokens": 0,
+        "contextWindow": 475000
+      },
+      "rateLimits": [
+        {
+          "window": "primary",
+          "usedPercent": 28,
+          "windowMinutes": 300,
+          "resetsAt": "2026-12-12T03:33:25.000Z"
+        },
+        {
+          "window": "secondary",
+          "usedPercent": 63,
+          "windowMinutes": 10080,
+          "resetsAt": "2026-12-17T15:07:03.000Z"
+        }
+      ],
+      "boardCalls": [],
+      "nativeTools": [
+        {
+          "name": "codex_apps.codex_document_control.list_document_sessions"
+        },
+        {
+          "name": "node_repl.js"
+        }
+      ],
+      "toolSearches": 0,
+      "guides": [],
+      "approvals": [],
+      "outcome": {
+        "status": "failed",
+        "code": "runtime_error",
+        "explanationChars": 69
+      }
+    }
+  ]
+}

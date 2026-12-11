@@ -21,6 +21,8 @@ test('@Codex adds a hero image to an HTML page and the card shows it', async ({ 
   // Stands in for Codex: it "generates" a file where Codex saves images, then uses only the board tools.
   const codex: AgentAdapter = { async open() { return { async run(raw, { call }) {
     const { request, origin, board } = raw as MentionPayload & { origin: { id: string } };
+    await mkdir(join(folder, '.frames', 'codex-threads'), { recursive: true });
+    await writeFile(join(folder, '.frames', 'codex-threads', 'thread-1'), store.boardId);
     const saved = join(home, 'generated_images', 'thread-1');
     await mkdir(saved, { recursive: true });
     await writeFile(join(saved, 'image-1.png'), png);
