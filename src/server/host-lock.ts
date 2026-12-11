@@ -1,19 +1,17 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { replaceFile } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
+import { windowsProcessStartedAt } from './windows-process.ts';
 
 type Lock = { pid: number; instanceId: string; url?: string; guarded?: true };
 type HostLock =
   | { reused: true; url: string }
   | { reused: false; instanceId: string; ready: (url: string) => Promise<void>; release: () => Promise<void> };
 
-const run = promisify(execFile);
 // Launchers write the lock in one call, so one left unreadable this long was cut short by a crash.
 const ABANDONED_AFTER_MS = 2000;
 
@@ -65,31 +63,6 @@ export async function findRunningHost(project: string) {
   if (entry) return liveHost(entry.lock);
 }
 
-/** Windows did not say in time when a process started, so its host cannot be judged running or gone. */
-export class ProcessStartTimeout extends Error {
-  constructor(pid: number, limitMs: number) {
-    super(`Windows did not say when process ${pid} started within ${limitMs / 1000} seconds, so FRAMES cannot tell whether an older host is still running. Start FRAMES again.`);
-    this.name = 'ProcessStartTimeout';
-  }
-}
-
-const START_TIME_LIMIT_MS = 10_000;
-
-/** Milliseconds since the epoch at which the process started, or undefined when it cannot be told. */
-async function windowsProcessStartedAt(pid: number) {
-  if (process.platform !== 'win32') return;
-  const powershell = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  try {
-    const { stdout } = await run(powershell, [
-      '-NoProfile', '-NonInteractive', '-Command',
-      `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`,
-    ], { windowsHide: true, timeout: START_TIME_LIMIT_MS });
-    return /^\d+$/.test(stdout.trim()) ? Number(stdout) : undefined;
-  } catch (error) {
-    if ((error as { killed?: boolean }).killed) throw new ProcessStartTimeout(pid, START_TIME_LIMIT_MS);
-  }
-}
-
 type HostLockOptions = { processStartedAt?: (pid: number) => Promise<number | undefined>; log?: HostLog };
 
 async function legacyProcessEnded(pid: number, lockWrittenAt: number, processStartedAt: NonNullable<HostLockOptions['processStartedAt']>) {
@@ -100,7 +73,10 @@ async function legacyProcessEnded(pid: number, lockWrittenAt: number, processSta
   }
   // A legacy host must have started by the time it wrote the lock.
   const startedAt = await processStartedAt(pid);
-  return startedAt !== undefined && startedAt > lockWrittenAt;
+  if (startedAt === undefined) {
+    throw new Error(`Windows could not read when process ${pid} started, so FRAMES cannot tell whether an older host is still running. Close the older host and start FRAMES again.`);
+  }
+  return startedAt > lockWrittenAt;
 }
 
 function tryGuard(file: string) {

@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { acquireHostLock, ProcessStartTimeout } from '../src/server/host-lock';
+import { acquireHostLock } from '../src/server/host-lock';
 import { cleanup, project } from './helpers';
 
 // Antivirus and file indexers can open a file without sharing delete access,
@@ -103,7 +103,7 @@ it('waits for a launcher that is still writing server.lock', async () => {
     const file = join(folder, '.frames', 'server.lock');
     await mkdir(join(folder, '.frames'), { recursive: true });
     await writeFile(file, '{"pid":12');
-    const acquiring = acquireHostLock(folder);
+    const acquiring = acquireHostLock(folder, { processStartedAt: async () => 0 });
     await delay(300);
     await writeFile(file, JSON.stringify({ pid: process.pid, instanceId: 'older-launcher' }));
     await expect(acquiring).rejects.toThrow(/already has a FRAMES host starting/);
@@ -133,13 +133,30 @@ it('takes over a legacy lock whose PID now belongs to a process that started aft
   }
 });
 
-it('says the process start time took too long instead of reporting a running host', async () => {
+it.each([-1000, 0])('keeps a legacy host lock when its process started %i ms relative to the lock', async offset => {
+  const folder = await project();
+  const written = await legacyLock(folder);
+  const file = join(folder, '.frames', 'server.lock');
+  const original = await readFile(file, 'utf8');
+  try {
+    await expect(acquireHostLock(folder, { processStartedAt: async () => written + offset }))
+      .rejects.toThrow('This project already has a FRAMES host starting or running.');
+    expect(await readFile(file, 'utf8')).toBe(original);
+  } finally {
+    await cleanup(folder);
+  }
+});
+
+it('explains when an older host cannot be distinguished from a reused PID and preserves its lock', async () => {
   const folder = await project();
   await legacyLock(folder);
+  const file = join(folder, '.frames', 'server.lock');
+  const original = await readFile(file, 'utf8');
   try {
     await expect(acquireHostLock(folder, {
-      processStartedAt: async () => { throw new ProcessStartTimeout(process.pid, 2000); },
-    })).rejects.toThrow(/did not say when process \d+ started within 2 seconds.*Start FRAMES again/is);
+      processStartedAt: async () => undefined,
+    })).rejects.toThrow(`Windows could not read when process ${process.pid} started, so FRAMES cannot tell whether an older host is still running. Close the older host and start FRAMES again.`);
+    expect(await readFile(file, 'utf8')).toBe(original);
   } finally {
     await cleanup(folder);
   }
