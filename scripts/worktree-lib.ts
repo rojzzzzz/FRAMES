@@ -24,7 +24,12 @@ export function parseWorktrees(porcelain: string): Worktree[] {
   });
 }
 
-export function planCleanup(input: { worktrees: Worktree[]; mergedBranches: Set<string>; unchanged: Set<string>; dirtyPaths: Set<string>; missingPaths?: Set<string>; mainPath: string; currentPath: string }): Verdict[] {
+export type CleanupInput = {
+  worktrees: Worktree[]; mergedBranches: Set<string>; unchanged: Set<string>; dirtyPaths: Set<string>;
+  missingPaths?: Set<string>; mainPath: string; currentPath: string;
+};
+
+export function planCleanup(input: CleanupInput): Verdict[] {
   const { worktrees, mergedBranches, unchanged, dirtyPaths, missingPaths = new Set<string>(), mainPath, currentPath } = input;
   return worktrees.map(({ path, branch, locked }) => {
     const keep = (reason: string): Verdict => ({ path, branch, remove: false, reason });
