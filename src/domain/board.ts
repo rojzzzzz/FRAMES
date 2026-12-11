@@ -13,8 +13,8 @@ function isImageCrop(value: unknown): value is ImageCrop | null {
     x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000000001 && y + height <= 1.000000001;
 }
 /** `icon` identifies a unique pack icon or an uploaded board asset. */
-export type Actor = { id: string; name: string; kind: 'human' | 'agent'; icon?: string | undefined; [key: string]: unknown };
-export type Geometry = { x: number; y: number; width: number; height: number; rotation: number; [key: string]: unknown };
+export type Actor = { id: string; name: string; kind: 'human' | 'agent'; icon?: string | undefined };
+export type Geometry = { x: number; y: number; width: number; height: number; rotation: number };
 export const MAX_COORDINATE = 1e7;
 export const PAINT_PATTERN = /^(#[0-9a-fA-F]{6}|transparent)$/;
 export const CONNECTOR_PAINT_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -25,7 +25,12 @@ export const OBJECT_SIZE_LIMITS = {
 export const TEXT_STYLES = ['default', 'regular', 'bold', 'italic', 'bold-italic'] as const;
 export type TextStyle = (typeof TEXT_STYLES)[number];
 export const TEXT_ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const;
-export type ObjectStyle = { fill: string; stroke: string; color: string; [key: string]: unknown };
+/** Optional saved style values stay unknown until their individual guards accept them. */
+export type ObjectStyle = {
+  fill: string; stroke: string; color: string;
+  textStyle?: unknown; textSize?: unknown; textAlign?: unknown; textOpacity?: unknown;
+  strokePattern?: unknown; strokeWidth?: unknown; fillTransparency?: unknown;
+};
 const PAINT_FIELDS = ['fill', 'stroke', 'color'] as const;
 export const STROKE_PATTERNS = ['solid', 'dashed', 'dotted'] as const;
 export type StrokePattern = (typeof STROKE_PATTERNS)[number];
@@ -80,18 +85,17 @@ export const CONTAINER_TYPES = ['group', 'section'];
 export const SHAPE_KINDS = ['rectangle', 'circle', 'pill', 'diamond', 'rounded', 'hexagon', 'parallelogram', 'cylinder', 'horizontal-cylinder', 'document', 'cloud', 'person', 'table'] as const;
 export type ShapeKind = typeof SHAPE_KINDS[number];
 /** Shapes saved before kinds existed, or of a kind this version does not know, keep the rounded square shapes always had. */
-export function shapeKind(object: { content: { [key: string]: unknown } }): ShapeKind {
+export function shapeKind(object: { content: { text: string; shape?: unknown } }): ShapeKind {
   const kind = object.content.shape;
   return (SHAPE_KINDS as readonly unknown[]).includes(kind) ? kind as ShapeKind : 'rounded';
 }
 export type StrokePoint = [x: number, y: number];
 export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
-  id: string; type: string; name?: string; nameNumber?: number; content: { text: string; [key: string]: unknown };
+  id: string; type: string; name?: string; nameNumber?: number; content: { text: string; assetId?: unknown; images?: unknown; shape?: unknown; crop?: unknown; points?: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
-  versions: Record<'text' | 'geometry' | 'style', number> & Record<string, number>;
-  provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string; [key: string]: unknown };
-  [key: string]: unknown;
+  versions: Record<'text' | 'geometry' | 'style', number> & Partial<Record<Field, number>>;
+  provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string };
 };
 /** Custom names may be cleared to restore the automatic name. */
 const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
@@ -122,18 +126,17 @@ export function objectName(board: Board, object: BoardObject): string {
   return `${kind.slice(0, 1).toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
 }
 export type Handle = 'top' | 'right' | 'bottom' | 'left';
-type Endpoint = { objectId: string; handle: Handle; [key: string]: unknown };
-type ConnectionEnds = { source: Endpoint; target: Endpoint; [key: string]: unknown };
-type ConnectionStyle = { stroke: string; arrow: 'none' | 'end' | 'both'; [key: string]: unknown };
+type Endpoint = { objectId: string; handle: Handle };
+type ConnectionEnds = { source: Endpoint; target: Endpoint };
+type ConnectionStyle = { stroke: string; arrow: 'none' | 'end' | 'both' };
 export type ConnectionField = 'ends' | 'label' | 'style';
 export const CONNECTION_FIELDS = ['ends', 'label', 'style'] as const;
 export type Connection = {
   id: string; ends: ConnectionEnds; label: string; style: ConnectionStyle; incarnation: number; revision: number;
-  versions: Record<ConnectionField, number> & Record<string, number>;
+  versions: Record<ConnectionField, number>;
   provenance: BoardObject['provenance'];
-  [key: string]: unknown;
 };
-export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'> & Record<string, unknown>;
+export type NewConnection = Pick<Connection, 'id' | 'ends' | 'label' | 'style'>;
 export const MARKDOWN_TYPE = 'text/markdown';
 export const HTML_TYPE = 'text/html';
 export const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', [MARKDOWN_TYPE]: 'md', [HTML_TYPE]: 'html' };
@@ -142,8 +145,8 @@ export const isImageType = (mediaType: string) => mediaType.startsWith('image/')
 export const isDocumentType = (mediaType: string) => mediaType === MARKDOWN_TYPE || mediaType === HTML_TYPE;
 export const ASSET_TYPES_MESSAGE = 'Add PNG, JPEG, GIF, WebP or SVG images, or Markdown or HTML documents, up to 25 MB.';
 export const MAX_ASSET_BYTES = 25_000_000;
-export type Asset = { id: string; mediaType: string; size: number; name: string; path: string; provenance: { createdBy: string; createdAt: string; [key: string]: unknown }; [key: string]: unknown };
-export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & Record<string, unknown>;
+export type Asset = { id: string; mediaType: string; size: number; name: string; path: string; provenance: { createdBy: string; createdAt: string } };
+export type NewAsset = Pick<Asset, 'id' | 'mediaType' | 'size' | 'name'> & { path?: string; provenance?: unknown };
 export const assetPath = (asset: Pick<Asset, 'id' | 'mediaType'>) => `assets/${asset.id}.${ASSET_TYPES[asset.mediaType]}`;
 /** Identical bytes share a record and must agree on how those bytes are served. */
 export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, conflictStatus = 400): Asset | undefined {
@@ -158,18 +161,17 @@ type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
 /** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
 export type Message = {
   id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string | undefined; reactions?: Reaction[];
-  authorId: string; createdAt: string; [key: string]: unknown;
+  authorId: string; createdAt: string;
 };
-export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo'> & Record<string, unknown>;
+export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo'>;
 const MAX_MESSAGE_SELECTION = 100;
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
 export type Discussion = {
-  id: string; origin: { objectId: string; incarnation: number; type: string; [key: string]: unknown } | typeof BOARD_DISCUSSION_ORIGIN;
+  id: string; origin: { objectId: string; incarnation: number; type: string } | typeof BOARD_DISCUSSION_ORIGIN;
   createdBy: string; createdAt: string; messages: Message[];
   /** Who archived an object discussion and when; absent while it is active. */
   archived?: { by: string; at: string };
-  [key: string]: unknown;
 };
 type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
@@ -178,7 +180,6 @@ export type Effect = {
   target: EffectTarget; objectId?: string; connectionId?: string; assetId?: string;
   discussionId?: string; messageId?: string; participantId?: string; emoji?: ReactionEmoji; field?: Field | ConnectionField | 'icon';
   before: Cell; after: Cell; beforeVersion: number; incarnation?: number; reviewText?: true;
-  [key: string]: unknown;
 };
 export type AgentConflict = {
   id: string; field: string; basedOn: number; changedAt: number; current: unknown; proposed: unknown;
@@ -192,16 +193,16 @@ export type AgentChange = {
 export type Resolution = { taskId: string; revision: number; id: string; field: string; choice: 'keep' | 'apply' | 'restore'; against: number };
 export type HistoryEntry = Partial<AgentChange> & {
   id: string; revision: number; actorId: string; timestamp: string; kind: 'change';
-  effects: Effect[]; taskId?: string; resolution?: Resolution; [key: string]: unknown;
+  effects: Effect[]; taskId?: string; resolution?: Resolution; reverts?: number;
 };
 export type Board = {
   format: 'frames-board'; version: 1; id: string; title: string;
   revision: number; orderRevision: number; createdAt: string; updatedAt: string; ownerId: string;
   participants: Record<string, Actor>; objects: BoardObject[]; order: string[];
   connections: Connection[]; assets: Record<string, Asset>; discussions: Discussion[]; tombstones: Record<string, number>;
-  history: HistoryEntry[]; extensions: Record<string, unknown>; [key: string]: unknown;
+  history: HistoryEntry[]; extensions: Record<string, unknown>;
 };
-export type NewObject = Pick<BoardObject, 'id' | 'type' | 'content' | 'geometry' | 'style'> & Record<string, unknown>;
+export type NewObject = Pick<BoardObject, 'id' | 'type' | 'content' | 'geometry' | 'style' | 'name' | 'nameNumber' | 'parent'>;
 export type Command =
   | { type: 'set-title'; title: string; expected: number }
   | { type: 'create'; object: NewObject }
@@ -336,7 +337,7 @@ function newAsset(v: unknown): v is NewAsset {
     (v.path === undefined || v.path === assetPath(v as NewAsset));
 }
 function fullAsset(key: string, v: unknown, b: Board): v is Asset {
-  return newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && date(v.provenance.createdAt);
+  return record(v) && newAsset(v) && v.id === key && v.path === assetPath(v) && !/[\\/]/.test(v.name) && record(v.provenance) && id(v.provenance.createdBy) && Object.hasOwn(b.participants, v.provenance.createdBy) && date(v.provenance.createdAt);
 }
 const messageLengthMessage = `Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`;
 const discussionIdentity = 'Invalid or reused discussion identity.';
@@ -417,15 +418,18 @@ function clocks(v: Record<string, any>, b: Board, fields: readonly string[]): bo
   return last <= b.revision && revision(v.incarnation) && v.incarnation <= last && fields.every(k => revision(versions[k]) && versions[k] <= last) && provenance(v.provenance, b);
 }
 function fullConnection(v: unknown, b: Board): v is Connection { return isNewConnection(v) && clocks(v, b, CONNECTION_FIELDS); }
-function optionalClock(v: BoardObject, field: string): boolean { return v.versions[field] === undefined || (revision(v.versions[field]) && v.versions[field] <= v.revision); }
+function optionalClock(v: BoardObject, field: Field): boolean { return v.versions[field] === undefined || (revision(v.versions[field]) && v.versions[field] <= v.revision); }
 function fullObject(v: unknown, b: Board): v is BoardObject {
   return isNewObject(v) && clocks(v, b, ['text', 'geometry', 'style']) && optionalClock(v as BoardObject, 'parent') && optionalClock(v as BoardObject, 'name');
 }
 /** The identities each kind of history effect must carry. */
-const EFFECT_IDS: Record<EffectTarget, readonly string[]> = {
+const EFFECT_IDS: Record<EffectTarget, readonly (keyof Effect)[]> = {
   title: [], order: [], asset: [], object: ['objectId'], field: ['objectId'], connection: ['connectionId'], 'connection-field': ['connectionId'],
   discussion: ['discussionId'], message: ['discussionId', 'messageId'], reaction: ['discussionId', 'messageId', 'participantId'], participant: ['participantId'],
 };
+/** Read an extensible saved document through the closed, known board interface.
+ * Keep unfamiliar data on the original records so editing and saving do not discard newer fields.
+ */
 export function parseBoard(source: string): Board {
   const b: unknown = JSON.parse(source);
   if (!record(b) || b.format !== 'frames-board' || b.version !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');

@@ -32,7 +32,7 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
   const width = Math.max(1, Math.round(geometry.width * scale)), height = Math.max(1, Math.round(geometry.height * scale));
   const snapshot: Board = { ...board,
     objects: [{ ...object, parent: null, geometry: { ...geometry, x: 0, y: 0, rotation: 0 } }],
-    connections: [], discussions: [], agentChanges: [], order: [object.id] };
+    connections: [], discussions: [], order: [object.id] };
   const assetId = String(object.content.assetId);
   if (!Object.hasOwn(board.assets, assetId)) throw Object.assign(new Error('The card file is missing.'), { code: 'ENOENT' });
   const asset = store.registeredAsset(assetId);

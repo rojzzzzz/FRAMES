@@ -15,7 +15,7 @@ describe('image assets', () => {
   const asset = { id: sha, mediaType: 'image/png', size: 68, name: 'C:\\Users\\someone\\Desktop\\diagram.png' };
   const image = { ...object('image', 'image'), content: { text: 'Architecture', assetId: sha } };
   it('registers an asset with a portable relative reference that images can use', () => {
-    const board = parseBoard(serializeBoard(apply(createBoard('Diagram', actor), { type: 'asset', asset: { ...asset, future: true } }, { type: 'create', object: image })));
+    const board = parseBoard(serializeBoard(apply(createBoard('Diagram', actor), { type: 'asset', asset: { ...asset, ...{ future: true } } }, { type: 'create', object: image })));
     expect(board.assets[sha]).toEqual({ id: sha, mediaType: 'image/png', size: 68, name: 'diagram.png', path: `assets/${sha}.png`, future: true, provenance: { createdBy: actor.id, createdAt: board.updatedAt } });
     expect(must(board.objects[0], 'board.objects[0]').content).toEqual({ text: 'Architecture', assetId: sha });
     expect(apply(board, { type: 'asset', asset })).toMatchObject({ assets: board.assets });
@@ -68,7 +68,7 @@ describe('groups and sections', () => {
 
 describe('connectors', () => {
   it('binds a connector to object identities so it survives moves and reopening', () => {
-    let board = apply(twoNotes(), { type: 'connect', connection: { ...link('a-b', 'a', 'b'), future: { keep: 1 } } });
+    let board = apply(twoNotes(), { type: 'connect', connection: { ...link('a-b', 'a', 'b'), ...{ future: { keep: 1 } } } });
     const a = board.objects.find(o => o.id === 'a')!;
     board = apply(board, { type: 'set', objectId: 'a', field: 'geometry', value: { x: 900 }, expected: a.versions.geometry, incarnation: a.incarnation });
     const reopened = parseBoard(serializeBoard(board));
