@@ -7,8 +7,8 @@ export function weeklyMutationShards(files: readonly { file: string; lines: numb
   }));
 }
 
-export function weeklyRunAllowed(previousStarts: readonly number[], now: number): boolean {
-  return previousStarts.every(start => now - start >= 7 * 86_400_000);
+export function weeklyRunAllowed(previous: readonly { conclusion: string | null; completedAt: number | null }[], now: number): boolean {
+  return previous.every(run => run.conclusion !== 'success' || (run.completedAt !== null && now - run.completedAt >= 7 * 86_400_000));
 }
 
 type WeeklyResult = {

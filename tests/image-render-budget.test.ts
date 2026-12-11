@@ -25,7 +25,8 @@ it('renders an image with at most 64 KiB of client JavaScript, without a timing 
     const asset = await store.addAsset(await readFile(new URL('../scripts/fixtures/heart.png', import.meta.url)), 'image/png', 'picture.png');
     await store.change({ id: 'seed', commands: [{ type: 'asset', asset },
       { type: 'create', object: { ...object('picture', 'image'), content: { text: 'picture.png', assetId: asset.id } } }] });
-    expect(await callAgentTool(store, 'Probe', { requestId: 'look', tool: 'view_object', arguments: { id: 'picture' } })).toMatchObject({ status: 200 });
+    const result = await callAgentTool(store, 'Probe', { requestId: 'look', tool: 'view_object', arguments: { id: 'picture' } });
     expect(budget.bytes).toBeLessThanOrEqual(64 * 1024);
+    expect(result).toMatchObject({ status: 200 });
   } finally { await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);

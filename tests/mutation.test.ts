@@ -10,11 +10,25 @@ const script = resolve('scripts/mutation.mjs');
 const build = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('vite', () => ({ build }));
 const folders: string[] = [];
-afterEach(async () => { await Promise.all(folders.splice(0).map(folder => rm(folder, { recursive: true, force: true }))); });
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await Promise.all(folders.splice(0).map(folder => rm(folder, { recursive: true, force: true })));
+});
 
-it('configures the external builder to leave node_modules available for Stryker dependency linking', async () => {
+it('builds the browser from original source into the sandbox without creating its dependency link early', async () => {
+  const sourceRoot = resolve('.scratch/original-source');
+  vi.stubEnv('FRAMES_MUTATION_SOURCE_ROOT', sourceRoot);
   await import(resolve('scripts/mutation-build.mjs'));
-  expect(build).toHaveBeenCalledWith({ configLoader: 'native', cacheDir: '.scratch/vite-cache' });
+  expect(build).toHaveBeenCalledWith({ root: sourceRoot, configFile: join(sourceRoot, 'vite.config.ts'),
+    configLoader: 'native', cacheDir: resolve('.scratch/vite-cache'), build: { outDir: resolve('dist/client'), emptyOutDir: true } });
+});
+
+it('captures the source checkout before Stryker enters its sandbox, including direct CLI runs', () => {
+  const config = pathToFileURL(resolve('stryker.config.mjs')).href;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `await import(${JSON.stringify(config)}); console.log(process.env.FRAMES_MUTATION_SOURCE_ROOT);`], { encoding: 'utf8' });
+  expect(result.status).toBe(0);
+  expect(resolve(result.stdout.trim())).toBe(resolve('.'));
 });
 
 async function fakeStrykerHook() {

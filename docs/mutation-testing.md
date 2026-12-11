@@ -51,10 +51,11 @@ both real PR sizes finish within their budgets with a score.
 ## Weekly baseline
 
 `Weekly mutation baseline` is scheduled Mondays at 06:00 UTC and also supports
-manual dispatch. A repository-wide gate permits at most one full attempt in a
-rolling seven days, including failed attempts and manual reruns. Gate-only
-skipped runs do not restart that interval. Workflow concurrency serializes the
-gate across branches.
+manual dispatch. A repository-wide gate permits at most one successfully
+completed baseline in a rolling seven days, measured from completion. Failed,
+cancelled and gate-only skipped attempts can be retried immediately. Earlier
+successful baseline jobs still count when their workflow is manually rerun.
+Workflow concurrency serializes the gate across branches.
 
 Every domain source file and `src/server/access.ts` is split into 100-line
 ownership ranges, with at most 12 jobs running in parallel and a six-hour limit
@@ -90,11 +91,17 @@ cannot conceal surviving domain mutants. A score counts
 killed and timed-out mutants as detected, and surviving and uncovered mutants
 as missed; ignored, compile-error and runtime-error mutants do not count.
 
-Stryker builds the server and client inside its sandbox before testing because
-the existing tests also start the host. This skips license generation, which
-needs the sandbox's dependency link (Stryker creates that link after the build).
-The native Vite config loader and a cache under `.scratch/vite-cache` leave
-`node_modules` absent until Stryker can create that link.
+Stryker builds the server from instrumented sandbox source before testing
+because the existing tests also start the host. The client is built from the
+original checkout into the sandbox's `dist/client`: browser pages run outside
+Stryker's test-runner realm and cannot activate its mutants. Instrumentation
+would only add tracking code to those pages and inflate their bundle sizes.
+`stryker.config.mjs` records that original source root before Stryker enters its
+sandbox, including direct CLI runs. Both build outputs stay inside the sandbox.
+This skips license generation, which needs the sandbox's dependency link
+(Stryker creates that link after the build). The native Vite config loader and
+a cache under the sandbox's `.scratch/vite-cache` leave `node_modules` absent
+until Stryker can create that link.
 Vitest's related-test selection and per-test coverage
 limit which tests run for each mutant. Two workers bound local resource use.
 The initial run has a 15-minute limit because it runs the related tests serially
