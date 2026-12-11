@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { applyRequest, clone, createBoard, diff, parseBoard, serializeBoard, setLocal } from '../src/domain/board';
 import { bounds, resizeGeometry } from '../src/client/geometry';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const actor = { id: 'host-1', name: 'Host', kind: 'human' as const, extensions: { unknown: true } };
 const fresh = () => createBoard('Project café', actor);
@@ -10,7 +10,7 @@ describe('versioned semantic document', () => {
     const base = fresh(); base.extensions = { vendor: { future: [null, 0, false, 'ñ'] } }; base.unknownTop = { keep: true }; const sha = 'b'.repeat(64); base.assets = { [sha]: { id: sha, mediaType: 'image/png', size: 9, name: 'original.png', path: `assets/${sha}.png`, provenance: { createdBy: actor.id, createdAt: base.createdAt }, future: 7 } };
     const note = object('note-1'); note.content.future = { citation: 'preserve' }; note.geometry.future = [1, 2]; note.style.future = { token: 'warm' }; note.provenance = { unknownCreatorMetadata: { origin: 9 } };
     let board = applyRequest(base, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id);
-    const original = clone(board.objects[0]);
+    const original = must(clone(board.objects[0]), 'clone(board.objects[0])');
     board = applyRequest(board, { id: 'edit', commands: [
       { type: 'set', objectId: 'note-1', field: 'text', expected: original.versions.text, incarnation: original.incarnation, value: 'Human text · café' },
       { type: 'set', objectId: 'note-1', field: 'geometry', expected: original.versions.geometry, incarnation: original.incarnation, value: { x: -20, y: 340, width: 350, height: 210, rotation: 45 } },
@@ -18,21 +18,21 @@ describe('versioned semantic document', () => {
     ] }, actor.id);
     expect(parseBoard(serializeBoard(board))).toEqual(board);
     expect(board.extensions).toEqual(base.extensions); expect(board.unknownTop).toEqual(base.unknownTop); expect(board.assets).toEqual(base.assets);
-    expect(board.objects[0].content.future).toEqual(note.content.future); expect(board.objects[0].geometry.future).toEqual(note.geometry.future);
-    expect(board.objects[0].style.future).toEqual(note.style.future); expect(board.objects[0].provenance.unknownCreatorMetadata).toEqual({ origin: 9 });
-    expect(board.objects[0].provenance.createdAt).toBe(original.provenance.createdAt); expect(board.objects[0].id).toBe(original.id);
+    expect(must(board.objects[0], 'board.objects[0]').content.future).toEqual(note.content.future); expect(must(board.objects[0], 'board.objects[0]').geometry.future).toEqual(note.geometry.future);
+    expect(must(board.objects[0], 'board.objects[0]').style.future).toEqual(note.style.future); expect(must(board.objects[0], 'board.objects[0]').provenance.unknownCreatorMetadata).toEqual({ origin: 9 });
+    expect(must(board.objects[0], 'board.objects[0]').provenance.createdAt).toBe(original.provenance.createdAt); expect(must(board.objects[0], 'board.objects[0]').id).toBe(original.id);
     expect(board.history[1]).toMatchObject({ actorId: actor.id, revision: 2, effects: [{ target: 'field', before: { value: 'Original · 日本語' }, after: { value: 'Human text · café' } }, {}, { target: 'order' }] });
     expect(board.order).toEqual(['shape-1', 'note-1']);
     expect(applyRequest(board, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id)).toEqual(board);
   });
   it('rejects a stale field atomically while accepting independent content and geometry', () => {
-    const base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id), note = base.objects[0];
+    const base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id), note = must(base.objects[0], 'base.objects[0]');
     const geometry = { type: 'set' as const, objectId: note.id, field: 'geometry' as const, expected: note.versions.geometry, incarnation: note.incarnation, value: { x: 400 } };
     const changed = applyRequest(base, { id: 'human', commands: [{ type: 'set', objectId: note.id, field: 'text', expected: note.versions.text, incarnation: note.incarnation, value: 'Newer human work' }] }, actor.id);
     const independent = applyRequest(changed, { id: 'move', commands: [geometry] }, actor.id);
-    expect(independent.objects[0].content.text).toBe('Newer human work'); expect(independent.objects[0].geometry.x).toBe(400);
+    expect(must(independent.objects[0], 'independent.objects[0]').content.text).toBe('Newer human work'); expect(must(independent.objects[0], 'independent.objects[0]').geometry.x).toBe(400);
     const before = clone(independent);
-    expect(() => applyRequest(independent, { id: 'stale', commands: [{ ...geometry, expected: independent.objects[0].versions.geometry, value: { y: 800 } }, { type: 'set', objectId: note.id, field: 'text', expected: 1, incarnation: note.incarnation, value: 'Stale overwrite' }] }, actor.id)).toThrow('newer');
+    expect(() => applyRequest(independent, { id: 'stale', commands: [{ ...geometry, expected: must(independent.objects[0], 'independent.objects[0]').versions.geometry, value: { y: 800 } }, { type: 'set', objectId: note.id, field: 'text', expected: 1, incarnation: note.incarnation, value: 'Stale overwrite' }] }, actor.id)).toThrow('newer');
     expect(independent).toEqual(before);
   });
   it('keeps removed identities tombstoned and rejects incompatible or invalid saved data', () => {
@@ -46,17 +46,17 @@ describe('versioned semantic document', () => {
   });
   it('keeps legacy typography extensions when editing an unrelated color', () => {
     let base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
-    base.objects[0].style.textSize = 'large';
-    base.objects[0].style.textStyle = { vendor: 'handwritten' };
+    must(base.objects[0], 'base.objects[0]').style.textSize = 'large';
+    must(base.objects[0], 'base.objects[0]').style.textStyle = { vendor: 'handwritten' };
     base = parseBoard(serializeBoard(base));
     const local = clone(base);
-    local.objects[0] = setLocal(local.objects[0], 'style', { color: '#2f5f8f' });
+    local.objects[0] = setLocal(must(local.objects[0], 'local.objects[0]'), 'style', { color: '#2f5f8f' });
     const saved = applyRequest(base, { id: 'color', commands: diff(base, local) }, actor.id);
-    expect(saved.objects[0].style).toMatchObject({ color: '#2f5f8f', textSize: 'large', textStyle: { vendor: 'handwritten' } });
+    expect(must(saved.objects[0], 'saved.objects[0]').style).toMatchObject({ color: '#2f5f8f', textSize: 'large', textStyle: { vendor: 'handwritten' } });
   });
   it('diffs only semantic fields and keeps unknown fields out of client updates', () => {
     const base = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('note') }] }, actor.id);
-    const local = clone(base); local.objects[0] = setLocal(local.objects[0], 'geometry', { rotation: 30 });
+    const local = clone(base); local.objects[0] = setLocal(must(local.objects[0], 'local.objects[0]'), 'geometry', { rotation: 30 });
     const commands = diff(base, local); expect(commands).toHaveLength(1); expect(commands[0]).toMatchObject({ type: 'set', field: 'geometry', value: { rotation: 30 } });
     expect(Object.keys((commands[0] as any).value)).toEqual(['x', 'y', 'width', 'height', 'rotation']);
   });
@@ -93,12 +93,12 @@ it('rejects undo after another participant changes the board', () => {
 
 it('undoes and redoes a saved field change', () => {
   const created = applyRequest(fresh(), { id: 'create-field', commands: [{ type: 'create', object: object('note') }] }, actor.id);
-  const note = created.objects[0];
+  const note = must(created.objects[0], 'created.objects[0]');
   const edited = applyRequest(created, { id: 'edit-field', commands: [{ type: 'set', objectId: note.id, field: 'text', value: 'New text', expected: note.versions.text, incarnation: note.incarnation }] }, actor.id);
   const undone = applyRequest(edited, { id: 'undo-field', commands: [], revert: edited.revision }, actor.id);
-  expect(undone.objects[0].content.text).toBe(note.content.text);
+  expect(must(undone.objects[0], 'undone.objects[0]').content.text).toBe(note.content.text);
   const redone = applyRequest(undone, { id: 'redo-field', commands: [], revert: undone.revision }, actor.id);
-  expect(redone.objects[0].content.text).toBe('New text');
+  expect(must(redone.objects[0], 'redone.objects[0]').content.text).toBe('New text');
 });
 
 it('undoes multiple successive edits in reverse order and redoes them', () => {
@@ -114,9 +114,9 @@ it('undoes multiple successive edits in reverse order and redoes them', () => {
 
 it('rejects a stale parent change after restoring a legacy object', () => {
   let board = applyRequest(fresh(), { id: 'legacy-create', commands: [{ type: 'create', object: object('legacy') }] }, actor.id);
-  delete board.objects[0].versions.parent;
-  const stale = { type: 'set' as const, objectId: 'legacy', field: 'parent' as const, value: null, expected: board.objects[0].incarnation, incarnation: board.objects[0].incarnation };
-  board = applyRequest(board, { id: 'legacy-delete', commands: [{ type: 'delete', objectId: 'legacy', expected: board.objects[0].revision, incarnation: board.objects[0].incarnation }] }, actor.id);
+  delete must(board.objects[0], 'board.objects[0]').versions.parent;
+  const stale = { type: 'set' as const, objectId: 'legacy', field: 'parent' as const, value: null, expected: must(board.objects[0], 'board.objects[0]').incarnation, incarnation: must(board.objects[0], 'board.objects[0]').incarnation };
+  board = applyRequest(board, { id: 'legacy-delete', commands: [{ type: 'delete', objectId: 'legacy', expected: must(board.objects[0], 'board.objects[0]').revision, incarnation: must(board.objects[0], 'board.objects[0]').incarnation }] }, actor.id);
   board = applyRequest(board, { id: 'legacy-restore', commands: [], revert: board.revision }, actor.id);
   expect(() => applyRequest(board, { id: 'stale-parent', commands: [stale] }, actor.id)).toThrow('newer');
 });
@@ -128,14 +128,14 @@ it('undoes an image while keeping its registered asset for redo', () => {
   const undone = applyRequest(created, { id: 'undo-photo', commands: [], revert: created.revision }, actor.id);
   expect(undone.objects).toHaveLength(0); expect(undone.assets[asset.id]).toBeDefined();
   const redone = applyRequest(undone, { id: 'redo-photo', commands: [], revert: undone.revision }, actor.id);
-  expect(redone.objects[0].content.assetId).toBe(asset.id);
+  expect(must(redone.objects[0], 'redone.objects[0]').content.assetId).toBe(asset.id);
 });
 
 it('names the object a rejected change was about', () => {
   const board = applyRequest(fresh(), { id: 'create', commands: [{ type: 'create', object: object('a') }, { type: 'create', object: object('b') }] }, actor.id);
   const [, b] = board.objects;
-  const stale = { type: 'set' as const, objectId: 'b', field: 'text' as const, value: 'Late', expected: b.versions.text - 1, incarnation: b.incarnation };
+  const stale = { type: 'set' as const, objectId: 'b', field: 'text' as const, value: 'Late', expected: must(b, 'b').versions.text - 1, incarnation: must(b, 'b').incarnation };
   expect(() => applyRequest(board, { id: 'stale', commands: [stale] }, actor.id)).toThrow(expect.objectContaining({ status: 409, id: 'b' }));
-  const cycle = { type: 'set' as const, objectId: 'b', field: 'parent' as const, value: 'b', expected: b.versions.parent, incarnation: b.incarnation };
+  const cycle = { type: 'set' as const, objectId: 'b', field: 'parent' as const, value: 'b', expected: must(must(b, 'b').versions.parent, 'parent version'), incarnation: must(b, 'b').incarnation };
   expect(() => applyRequest(board, { id: 'cycle', commands: [cycle] }, actor.id)).toThrow(expect.objectContaining({ id: 'b' }));
 });

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, moveTo, node, saved } from './canvas';
 import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
@@ -40,12 +40,12 @@ test('collaborators discuss an object live, address each other, and keep the dis
 
     await expect(messages(first)).toHaveCount(2);
     await expect(messages(first).nth(1).locator('.mention')).toHaveText(`@${firstName}`);
-    const saved1 = await board(first, host.url), discussion = saved1.discussions[0];
+    const saved1 = await board(first, host.url), discussion = must(saved1.discussions[0], 'saved1.discussions[0]');
     expect(discussion.origin.objectId).toBe(id);
     const [opening, reply] = discussion.messages;
-    expect(reply).toMatchObject({ text: `@${firstName} I do`, mentions: [opening.authorId] });
-    expect(reply.authorId).not.toBe(opening.authorId);
-    const secondName = saved1.participants[reply.authorId].name;
+    expect(reply).toMatchObject({ text: `@${firstName} I do`, mentions: [must(opening, 'opening').authorId] });
+    expect(must(reply, 'reply').authorId).not.toBe(must(opening, 'opening').authorId);
+    const secondName = must(saved1.participants[must(reply, 'reply').authorId], 'saved1.participants[reply.authorId]').name;
     await expect(messages(first).nth(1)).toContainText(secondName);
     await send(first, 'Great');
     await expect(messages(second)).toHaveCount(3);
@@ -285,7 +285,7 @@ test('/clear empties a discussion for the person who confirms it and nobody else
     await expect(messages(tab)).toHaveCount(0);
     await expect(panel(first).getByRole('combobox', { name: 'Message' })).toBeFocused();
     await expect(messages(second)).toHaveCount(2);
-    expect((await board(first, host.url)).discussions[0].messages.map(m => m.text)).toEqual(['Ready to launch?', 'Checking now']);
+    expect(must((await board(first, host.url)).discussions[0], '(await board(first, host.url)).discussions[0]').messages.map(m => m.text)).toEqual(['Ready to launch?', 'Checking now']);
 
     // A later answer to a cleared message is new, and still quotes what it answers.
     const opening = messages(second).filter({ hasText: 'Ready to launch?' });

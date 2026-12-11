@@ -6,7 +6,7 @@ import type { Board } from '../../src/domain/board';
 import { SHAPE_PICKER as SHAPE_KINDS } from '../../src/client/shapes';
 import { moveTo, resizeTo } from './canvas';
 import { writeTable } from '../../src/client/table';
-import { cleanup, project, repository, startHost } from '../helpers';
+import { must, cleanup, project, repository, startHost  } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
@@ -32,8 +32,8 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
     }
     await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 820 } }); await saved(page);
     for (let i = 0; i + 1 < ids.length; i++) {
-      const from = center((await node(page, ids[i]).locator('.react-flow__handle[data-handleid="right"]').boundingBox())!);
-      const to = center((await node(page, ids[i + 1]).locator('.react-flow__handle[data-handleid="left"]').boundingBox())!);
+      const from = center((await node(page, must(ids[i], 'ids[i]')).locator('.react-flow__handle[data-handleid="right"]').boundingBox())!);
+      const to = center((await node(page, must(ids[i + 1], 'ids[i + 1]')).locator('.react-flow__handle[data-handleid="left"]').boundingBox())!);
       await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up();
     }
     await page.locator('.react-flow__pane').click({ position: { x: 1300, y: 820 } }); await saved(page);
@@ -44,8 +44,8 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     for (const [i, kind] of SHAPE_KINDS.entries()) {
-      await expect(node(page, ids[i]).locator('.canvas-object')).toHaveAttribute('data-shape', kind.id);
-      await expect(node(page, ids[i]).getByRole('textbox', { name: kind.id === 'table' ? 'Row 1, column 1' : 'Shape text', exact: true })).toHaveValue(kind.name);
+      await expect(node(page, must(ids[i], 'ids[i]')).locator('.canvas-object')).toHaveAttribute('data-shape', kind.id);
+      await expect(node(page, must(ids[i], 'ids[i]')).getByRole('textbox', { name: kind.id === 'table' ? 'Row 1, column 1' : 'Shape text', exact: true })).toHaveValue(kind.name);
     }
     await expect(page.locator('.react-flow__edge')).toHaveCount(12);
     await page.screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-library.png') });

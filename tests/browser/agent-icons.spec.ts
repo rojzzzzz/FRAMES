@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch } from '../../src/server/host';
-import { cleanup, project } from '../helpers';
+import { must, cleanup, project  } from '../helpers';
 import { menuItem, moveTo, node, saved } from './canvas';
 
 const SHOTS = process.env.FRAMES_SHOTS;
@@ -30,7 +30,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`agents show their lo
     await expect(logo('Claude Code')).toHaveAttribute('data-icon', 'agents/claude-code');
     await expect(logo('Codex')).toHaveAttribute('data-icon', 'agents/codex');
     for (const [name, file] of [['Claude Code', 'claude-code'], ['Codex', 'codex']]) {
-      expect(await logo(name).evaluate(el => getComputedStyle(el).backgroundImage)).toContain(`/assets/${file}-`);
+      expect(await logo(must(name, 'name')).evaluate(el => getComputedStyle(el).backgroundImage)).toContain(`/assets/${file}-`);
     }
     // The host's own icon stays the first human one.
     await expect(options.filter({ hasText: 'Host' }).locator('.participant-icon')).toHaveAttribute('data-icon', 'stamps/star');

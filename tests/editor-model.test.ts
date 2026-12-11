@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { Editor } from '../src/client/editor';
 import { initialSync, transition, heldOf, isBusy, type Sync, type SyncEvent } from '../src/client/editor-sync';
 import { applyRequest, BoardError, clone, createBoard, type Board, type ChangeRequest } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 /** Runs per property. Raise it for a deep check: FRAMES_PROPERTY_RUNS=5000 npx vitest run tests/editor-model.test.ts */
 const RUNS = Math.max(1, Number(process.env.FRAMES_PROPERTY_RUNS) || 200);
@@ -40,10 +40,10 @@ class Connection {
   settleOldest(fate: Fate, index = 0) {
     const [call] = this.inflight.splice(index % this.inflight.length, 1);
     const lost = new Error('Connection lost');
-    if (fate === 'refuse') { this.refused.add(call.request.id); call.reject(new BoardError('The host rejected this change. Correct it and save again.', 400)); return; }
-    if (fate === 'lose-request') { this.late.push(call.request); call.reject(lost); return; }
-    try { this.apply(call.request); } catch (cause) { call.reject(cause); return; }
-    if (fate === 'lose-response') call.reject(lost); else call.resolve(clone(this.host));
+    if (fate === 'refuse') { this.refused.add(must(call, 'call').request.id); must(call, 'call').reject(new BoardError('The host rejected this change. Correct it and save again.', 400)); return; }
+    if (fate === 'lose-request') { this.late.push(must(call, 'call').request); must(call, 'call').reject(lost); return; }
+    try { this.apply(must(call, 'call').request); } catch (cause) { must(call, 'call').reject(cause); return; }
+    if (fate === 'lose-response') must(call, 'call').reject(lost); else must(call, 'call').resolve(clone(this.host));
   }
   /** A request the editor gave up on arrives at the host after all. */
   arriveLate() {
@@ -88,7 +88,7 @@ const commands = [
     r.joins.push(record);
     r.editor.join(ME, name).then(() => {
       // The menu closes here: the host must hold the name by now.
-      expect(r.connection.host.participants[ME].name).toBe(name); record.result = 'accepted';
+      expect(must(r.connection.host.participants[ME], 'r.connection.host.participants[ME]').name).toBe(name); record.result = 'accepted';
     }, () => { record.result = 'refused'; });
   })),
   fc.constant(gated('undo', r => r.editor.canUndo, (m, r) => { void r.editor.reverse('undo'); for (const id of NOTES) m.undone.add(id); })),

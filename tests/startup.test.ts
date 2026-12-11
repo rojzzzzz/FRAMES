@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { launch } from '../src/server/host';
-import { cleanup, object, project, startHost } from './helpers';
+import { must, cleanup, object, project, startHost  } from './helpers';
 
 it('starts from a project with spaces/Unicode, reuses its live host, then reopens its saved work after termination', async () => {
   const folder = await project('Windows project café '); let host: Awaited<ReturnType<typeof startHost>> | undefined;
@@ -76,9 +76,9 @@ it('reclaims a killed host and reuses one replacement across simultaneous launch
     const writers = replacements.filter(host => !host.output().includes('already running'));
     expect(writers).toHaveLength(1);
     const [writer] = writers;
-    expect(replacements.map(host => host.url)).toEqual(Array(4).fill(writer.url));
-    expect(JSON.parse(await readFile(lockPath, 'utf8')).pid).toBe(writer.child.pid);
-    expect(await (await fetch(writer.url + 'api/board')).json()).toEqual(saved);
+    expect(replacements.map(host => host.url)).toEqual(Array(4).fill(must(writer, 'writer').url));
+    expect(JSON.parse(await readFile(lockPath, 'utf8')).pid).toBe(must(writer, 'writer').child.pid);
+    expect(await (await fetch(must(writer, 'writer').url + 'api/board')).json()).toEqual(saved);
   } finally {
     await original?.stop();
     await Promise.all(replacements.map(host => host.stop()));

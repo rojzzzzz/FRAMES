@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board } from '../src/domain/board';
 import { agentTasks } from '../src/domain/agent-task';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const human = { id: 'host', name: 'Host', kind: 'human' as const }, agent = { id: 'agent', name: 'Claude', kind: 'agent' as const };
 
@@ -10,7 +10,7 @@ function asked(): Board {
   let board = createBoard('Tasks', human);
   board.participants[agent.id] = agent;
   board = applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, human.id);
-  const note = board.objects[0];
+  const note = must(board.objects[0], 'board.objects[0]');
   board = applyRequest(board, { id: 'edit', commands: [{ type: 'set', objectId: 'note', field: 'text', value: 'Human title', expected: note.versions.text, incarnation: note.incarnation }] }, human.id);
   return applyRequest(board, { id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'request', text: 'Retitle this, @Claude', mentions: ['agent'] } } }] }, human.id);
 }

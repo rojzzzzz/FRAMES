@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
 import { menuItem, moveTo, resizeTo } from './canvas';
-import { cleanup, object, project, repository, startHost } from '../helpers';
+import { must, cleanup, object, project, repository, startHost  } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const evidence = join(repository, 'docs', 'evidence', 'F04');
@@ -78,9 +78,9 @@ test('distinguishes unsaved, saving and confirmed state and retains local work t
     await page.route('**/api/commands', async route => { if (fail) { fail = false; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Disk unavailable. Retry to save your changes.' }) }); } else await route.continue(); });
     await node(page, id).dblclick(); await node(page, id).getByRole('textbox').fill('Still local after failure'); await page.keyboard.press('Control+s');
     await expect(page.locator('.board-status')).toHaveText('Not saved'); await expect(node(page, id).getByRole('textbox')).toHaveValue('Still local after failure');
-    expect((await board(page, host.url)).objects[0].content.text).toBe('Waiting for confirmation');
+    expect(must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').content.text).toBe('Waiting for confirmation');
     await page.getByRole('button', { name: 'Retry', exact: true }).click(); await saved(page);
-    expect((await board(page, host.url)).objects[0].content.text).toBe('Still local after failure');
+    expect(must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').content.text).toBe('Still local after failure');
   } finally { release(); await host.stop(); await cleanup(folder); }
 });
 test('preserves unfamiliar metadata through running-product edits and restart', async ({ page }) => {
@@ -93,7 +93,7 @@ test('preserves unfamiliar metadata through running-product edits and restart', 
   try {
     await page.goto(host.url); await saved(page); await node(page, note.id).click();
     await node(page, note.id).dblclick(); await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await resizeTo(page, host.url, note.id, 330, 180);
-    const confirmed = await board(page, host.url), result = confirmed.objects[0];
+    const confirmed = await board(page, host.url), result = must(confirmed.objects[0], 'confirmed.objects[0]');
     expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed.unknownRoot).toEqual(seed.unknownRoot); expect(confirmed.participants[actor.id]).toEqual({ ...seed.participants[actor.id], icon: 'stamps/star' });
     expect(result.content.future).toEqual(note.content.future); expect(result.geometry.future).toEqual(note.geometry.future); expect(result.style.future).toEqual(note.style.future); expect(result.provenance.future).toEqual({ authorTrail: ['x'] });
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page); expect(await board(page, host.url)).toEqual(confirmed);

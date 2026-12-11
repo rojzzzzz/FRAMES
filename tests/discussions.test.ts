@@ -1,6 +1,6 @@
-﻿import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const host = { id: 'host', name: 'Host', kind: 'human' as const }, guest = { id: 'guest', name: 'Collaborator 1', kind: 'human' as const };
 function boardWithNote(): Board {
@@ -27,15 +27,15 @@ describe('discussions on board objects', () => {
     expect(parseBoard(serializeBoard(board))).toEqual(board);
   });
   it('keeps the discussion and its origin identity when the origin is moved or removed', () => {
-    let board = start(boardWithNote()), note = board.objects[0];
+    let board = start(boardWithNote()), note = must(board.objects[0], 'board.objects[0]');
     board = applyRequest(board, { id: 'move', commands: [{ type: 'set', objectId: 'note', field: 'geometry', value: { x: 900 }, expected: note.versions.geometry, incarnation: note.incarnation }] }, host.id);
-    note = board.objects[0];
+    note = must(board.objects[0], 'moved note');
     board = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, guest.id);
     expect(board.objects).toEqual([]);
-    expect(board.discussions[0].origin).toEqual({ objectId: 'note', incarnation: 1, type: 'note' });
-    expect(board.discussions[0].messages).toHaveLength(1);
+    expect(must(board.discussions[0], 'board.discussions[0]').origin).toEqual({ objectId: 'note', incarnation: 1, type: 'note' });
+    expect(must(board.discussions[0], 'board.discussions[0]').messages).toHaveLength(1);
     board = applyRequest(board, { id: 'after', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'm2', text: 'Still here', mentions: [] } }] }, guest.id);
-    expect(parseBoard(serializeBoard(board)).discussions[0].messages.map(m => m.text)).toEqual(['What does this mean?', 'Still here']);
+    expect(must(parseBoard(serializeBoard(board)).discussions[0], 'parseBoard(serializeBoard(board)).discussions[0]').messages.map(m => m.text)).toEqual(['What does this mean?', 'Still here']);
   });
   it('rejects discussions without an origin, empty or oversized messages, unknown mentions and reused identities', () => {
     const board = start(boardWithNote());
@@ -60,7 +60,7 @@ it('merges two first posts from stale clients into the same board discussion', (
   }] });
   let board = applyRequest(boardWithNote(), post('m1', 'Launch?'), host.id);
   board = applyRequest(board, post('m2', 'Ready'), guest.id);
-  const note = board.objects[0];
+  const note = must(board.objects[0], 'board.objects[0]');
   board = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, guest.id);
   expect(parseBoard(serializeBoard(board)).discussions).toMatchObject([{
     id: 'thread-m1', origin: { objectId: null },
@@ -73,7 +73,7 @@ it('saves the specific message a reply answers and rejects an unknown target', (
   const reply = (replyTo: string) => applyRequest(board, { id: 'answer', commands: [{
     type: 'reply', discussionId: 'thread', message: { id: 'm2', text: 'Here is why', mentions: [], replyTo },
   }] }, guest.id);
-  expect(parseBoard(serializeBoard(reply('m1'))).discussions[0].messages[1]).toMatchObject({ replyTo: 'm1', authorId: guest.id });
+  expect(must(parseBoard(serializeBoard(reply('m1'))).discussions[0], 'parseBoard(serializeBoard(reply(\'m1\'))).discussions[0]').messages[1]).toMatchObject({ replyTo: 'm1', authorId: guest.id });
   expect(() => reply('missing')).toThrow('message');
 });
 
@@ -85,9 +85,9 @@ it('keeps independent reactions from stale collaborators and removes only the ac
     ] }, actor);
   const first = react(board, host.id, true, 'first');
   const both = react(first, guest.id, true, 'second');
-  expect(both.discussions[0].messages[0].reactions).toEqual([{ emoji: '👍', participantIds: ['host', 'guest'] }]);
+  expect(must(must(both.discussions[0], 'both.discussions[0]').messages[0], 'nested array entry').reactions).toEqual([{ emoji: '👍', participantIds: ['host', 'guest'] }]);
   const removed = react(both, host.id, false, 'remove');
-  expect(parseBoard(serializeBoard(removed)).discussions[0].messages[0].reactions)
+  expect(must(must(parseBoard(serializeBoard(removed)).discussions[0], 'parseBoard(serializeBoard(removed)).discussions[0]').messages[0], 'nested array entry').reactions)
     .toEqual([{ emoji: '👍', participantIds: ['guest'] }]);
   expect(() => react(removed, guest.id, false, 'spoof', host.id)).toThrow();
 });
@@ -100,11 +100,11 @@ describe('archiving and deleting object discussions', () => {
     expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'discussion', discussionId: 'thread', before: { exists: true }, after: { exists: true } }] });
     expect(parseBoard(serializeBoard(board))).toEqual(board);
     board = applyRequest(board, { id: 'restore', commands: [{ type: 'archive', discussionId: 'thread', archived: false }] }, host.id);
-    expect(board.discussions[0].archived).toBeUndefined();
+    expect(must(board.discussions[0], 'board.discussions[0]').archived).toBeUndefined();
     expect(parseBoard(serializeBoard(board))).toEqual(board);
   });
   it('deletes an object discussion for everyone, also after its object was removed, and never reuses its identities', () => {
-    let board = start(boardWithNote()), note = board.objects[0];
+    let board = start(boardWithNote()), note = must(board.objects[0], 'board.objects[0]');
     board = applyRequest(board, { id: 'remove', commands: [{ type: 'delete', objectId: 'note', expected: note.revision, incarnation: note.incarnation }] }, host.id);
     board = applyRequest(board, { id: 'forget', commands: [{ type: 'delete-discussion', discussionId: 'thread' }] }, guest.id);
     expect(board.discussions).toEqual([]);

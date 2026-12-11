@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { messageParts } from '../src/client/discussion';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 import { ProjectStore } from '../src/server/store';
 import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
 
@@ -39,11 +39,11 @@ describe('renaming in the editor', () => {
     const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
     try {
       editor.rename('guest', 'Ana');
-      expect(editor.getSnapshot().board.participants.guest.name).toBe('Ana');
+      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').name).toBe('Ana');
       expect(editor.getSnapshot().status).toBe('unsaved');
       await editor.save();
       expect(editor.getSnapshot().status).toBe('saved');
-      expect(authority.participants.guest.name).toBe('Ana');
+      expect(must(authority.participants.guest, 'authority.participants.guest').name).toBe('Ana');
     } finally { editor.dispose(); }
   });
   it('names someone who has not saved anything yet', async () => {
@@ -54,9 +54,9 @@ describe('renaming in the editor', () => {
     });
     try {
       editor.rename('newcomer', 'Bea');
-      expect(editor.getSnapshot().board.participants.newcomer.name).toBe('Bea');
+      expect(must(editor.getSnapshot().board.participants.newcomer, 'editor.getSnapshot().board.participants.newcomer').name).toBe('Bea');
       await editor.save();
-      expect(authority.participants.newcomer.name).toBe('Bea');
+      expect(must(authority.participants.newcomer, 'authority.participants.newcomer').name).toBe('Bea');
     } finally { editor.dispose(); }
   });
   it('drops a draft name someone else saved first, so other edits still save', async () => {
@@ -66,7 +66,7 @@ describe('renaming in the editor', () => {
       editor.rename('guest', 'Ana');
       authority = rename(authority, 'host', 'ana');
       expect(editor.receive(clone(authority))).toBe(true);
-      expect(editor.getSnapshot().board.participants.guest.name).toBe('Collaborator 1');
+      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').name).toBe('Collaborator 1');
       expect(editor.hasUnsaved()).toBe(false);
     } finally { editor.dispose(); }
   });
@@ -88,15 +88,15 @@ describe('mentions after a rename', () => {
     board = applyRequest(board, { id: 'discuss', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'm1', text: 'Can @Collaborator 1 check?', mentions: ['guest'] } } }] }, host.id, '2026-11-28T10:02:00.000Z');
     board = rename(board, 'guest', 'Ana');
     board = applyRequest(board, { id: 'reply', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'm2', text: '@Ana or @Collaborator 1?', mentions: ['guest'] } }] }, host.id, '2026-11-28T10:06:00.000Z');
-    const [first, second] = board.discussions[0].messages;
-    expect(messageParts(first, board)).toEqual([{ text: 'Can ' }, { text: '@Ana', mention: 'guest' }, { text: ' check?' }]);
-    expect(messageParts(second, board)).toEqual([{ text: '@Ana', mention: 'guest' }, { text: ' or ' }, { text: '@Ana', mention: 'guest' }, { text: '?' }]);
+    const [first, second] = must(board.discussions[0], 'board.discussions[0]').messages;
+    expect(messageParts(must(first, 'first'), board)).toEqual([{ text: 'Can ' }, { text: '@Ana', mention: 'guest' }, { text: ' check?' }]);
+    expect(messageParts(must(second, 'second'), board)).toEqual([{ text: '@Ana', mention: 'guest' }, { text: ' or ' }, { text: '@Ana', mention: 'guest' }, { text: '?' }]);
   });
   it('resolves a mention typed before the person renamed, even when it was saved after', () => {
     let board = applyRequest(initial(), { id: 'note', commands: [{ type: 'create', object: object('note') }] }, host.id, '2026-11-28T10:01:00.000Z');
     board = rename(board, 'guest', 'Ana');
     board = applyRequest(board, { id: 'discuss', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'm1', text: 'Hi @Collaborator 1', mentions: ['guest'] } } }] }, host.id, '2026-11-28T10:09:00.000Z');
-    expect(messageParts(board.discussions[0].messages[0], board)).toEqual([{ text: 'Hi ' }, { text: '@Ana', mention: 'guest' }]);
+    expect(messageParts(must(must(board.discussions[0], 'board.discussions[0]').messages[0], 'nested array entry'), board)).toEqual([{ text: 'Hi ' }, { text: '@Ana', mention: 'guest' }]);
   });
 });
 
@@ -109,7 +109,7 @@ describe('generated names', () => {
       await store.change(create('a'), 'first');
       await store.change({ id: crypto.randomUUID(), commands: [{ type: 'rename', participantId: 'first', name: 'collaborator 2' }] }, 'first');
       const { board } = await store.change(create('b'), 'second');
-      expect(board.participants.second.name.toLowerCase()).not.toBe('collaborator 2');
+      expect(must(board.participants.second, 'board.participants.second').name.toLowerCase()).not.toBe('collaborator 2');
     } finally { await cleanup(folder); }
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, center, drag, saved } from './canvas';
 
 test('Select box-selects and Hand pans without moving the note', async ({ page }) => {
@@ -157,7 +157,7 @@ test('zoom stays clickable beside the toolbar and a shortcut cannot interrupt a 
     await page.mouse.move(from.x + 32, from.y + 24);
     await page.mouse.up();
     await saved(page);
-    expect((await board(page, host.url)).objects[0].geometry.width).toBeGreaterThan(initialWidth);
+    expect(must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').geometry.width).toBeGreaterThan(initialWidth);
 
     await page.keyboard.press('h');
     await expect(toolbar.getByRole('button', { name: 'Hand', exact: true })).toHaveAttribute('aria-pressed', 'true');

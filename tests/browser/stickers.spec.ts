@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, moveTo, node, resizeTo, rotateTo, saved } from './canvas';
 
 test('choosing an emoji places a selected sticker on the board', async ({ page }) => {
@@ -40,7 +40,7 @@ test('moving, scaling, rotating, copying and deleting stickers survives a host r
     await saved(page);
 
     const [original] = (await board(page, host.url)).objects;
-    const { id, geometry } = original;
+    const { id, geometry } = must(original, 'original');
     const sticker = node(page, id);
     const glyph = sticker.getByText('👍', { exact: true });
     const fontSize = () => glyph.evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize));
@@ -50,9 +50,9 @@ test('moving, scaling, rotating, copying and deleting stickers survives a host r
     expect(await fontSize()).toBeGreaterThan(initialFontSize);
     await rotateTo(page, id, 30);
     const [edited] = (await board(page, host.url)).objects;
-    expect(edited.geometry).toMatchObject({ width: 192, height: 160, rotation: 30 });
-    expect(edited.geometry.x).toBeCloseTo(geometry.x + 100, 0);
-    expect(edited.geometry.y).toBeCloseTo(geometry.y - 80, 0);
+    expect(must(edited, 'edited').geometry).toMatchObject({ width: 192, height: 160, rotation: 30 });
+    expect(must(edited, 'edited').geometry.x).toBeCloseTo(geometry.x + 100, 0);
+    expect(must(edited, 'edited').geometry.y).toBeCloseTo(geometry.y - 80, 0);
 
     await sticker.click();
     await expect(sticker.getByRole('button', { name: 'Rotate object' })).toBeVisible();
@@ -62,7 +62,7 @@ test('moving, scaling, rotating, copying and deleting stickers survives a host r
     const [kept, copied] = (await board(page, host.url)).objects;
     expect(kept).toEqual(edited);
     expect(copied).toMatchObject({ type: 'sticker', content: { text: '👍' }, geometry: { width: 192, height: 160, rotation: 30 } });
-    await menuItem(page, node(page, copied.id), 'Delete');
+    await menuItem(page, node(page, must(copied, 'copied').id), 'Delete');
     await saved(page);
     expect((await board(page, host.url)).objects).toEqual([edited]);
 

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import type { Board, ChangeRequest } from '../../src/domain/board';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { moveTo } from './canvas';
 import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
@@ -41,8 +41,8 @@ test('two browsers edit immediately and converge with distinct attribution that 
     const created = await readBoard(first, host.url);
     const firstNote = created.objects.find(object => object.id === firstId)!;
     const secondNote = created.objects.find(object => object.id === secondId)!;
-    const firstActor = created.participants[firstNote.provenance.createdBy];
-    const secondActor = created.participants[secondNote.provenance.createdBy];
+    const firstActor = must(created.participants[firstNote.provenance.createdBy], 'created.participants[firstNote.provenance.createdBy]');
+    const secondActor = must(created.participants[secondNote.provenance.createdBy], 'created.participants[secondNote.provenance.createdBy]');
     expect(firstActor.name).not.toBe(secondActor.name);
 
     await host.stop();
@@ -201,7 +201,7 @@ test('a host restart retries a save whose acknowledgement fails after the connec
     await expect(status(page)).toHaveAttribute('data-state', 'saved');
     expect(attempts).toBe(2);
     const board = await readBoard(page, host.url);
-    expect(board.objects[0].content.text).toBe('Saved during the interruption');
+    expect(must(board.objects[0], 'board.objects[0]').content.text).toBe('Saved during the interruption');
     expect(board.history).toHaveLength(3);
   } finally {
     release();

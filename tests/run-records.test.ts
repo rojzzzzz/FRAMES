@@ -4,7 +4,7 @@ import { join, sep } from 'node:path';
 import { utimes } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 import { RunRecords } from '../src/server/run-records';
-import { cleanup, project } from './helpers';
+import { must, cleanup, project  } from './helpers';
 
 const start = Date.parse('2026-12-10T10:00:00.000Z');
 /** A clock the test moves by hand, so every time in a record is a value the test chose. */
@@ -41,7 +41,7 @@ test('a finished run is one file holding what was asked, applied, spent and done
     const [name, ...others] = await readdir(runs(folder));
     expect(others).toEqual([]);
     expect(name).toBe('2026-12-10T10-00-00-000Z-claude-code-ask-1.json');
-    expect(await read(folder, name)).toEqual({
+    expect(await read(folder, must(name, 'name'))).toEqual({
       version: 1,
       agent: 'Claude Code',
       product: 'Claude Code',
@@ -83,7 +83,7 @@ test('a failed run keeps the code FRAMES showed and the agent\'s own error', asy
 
     const [name] = await readdir(runs(folder));
     expect(name).toBe('2026-12-10T10-00-00-000Z-codex-ask_2.json');
-    expect(await read(folder, name)).toMatchObject({
+    expect(await read(folder, must(name, 'name'))).toMatchObject({
       agent: 'Codex', taskId: 'ask:2', durationMs: 2000,
       outcome: {
         status: 'failed', code: 'runtime_error', explanationChars: 69,
@@ -124,9 +124,9 @@ test('a record never holds the agent secret, a token or what a file tool wrote',
     await run.finish({ status: 'failed', code: 'runtime_error', explanation: `Failed with ${secret}` });
 
     const [name] = await readdir(runs(folder));
-    const text = await readFile(join(runs(folder), name), 'utf8');
+    const text = await readFile(join(runs(folder), must(name, 'name')), 'utf8');
     for (const forbidden of [secret, 'ghp_abcdef123456', 'sk-ant-api03']) expect(text).not.toContain(forbidden);
-    expect(await read(folder, name)).toMatchObject({
+    expect(await read(folder, must(name, 'name'))).toMatchObject({
       nativeTools: [
         { name: 'Bash', detail: 'curl -H "Authorization: Bearer [hidden]" https://example.test/[hidden]' },
         { name: 'Bash', detail: 'curl -H "X-Api-Key: [hidden]" --password [hidden] https://example.test' },
@@ -158,7 +158,7 @@ test('an agent that reports an impossible reset time still leaves a record', asy
     run.rateLimits([{ window: 'primary', usedPercent: 10, resetsAt: 1e20 }]);
     await expect(run.finish({ status: 'completed', explanation: 'ok' })).resolves.toBeUndefined();
     const [name] = await readdir(runs(folder));
-    expect(await read(folder, name)).toMatchObject({ rateLimits: [{ window: 'primary', usedPercent: 10 }], outcome: { status: 'completed' } });
+    expect(await read(folder, must(name, 'name'))).toMatchObject({ rateLimits: [{ window: 'primary', usedPercent: 10 }], outcome: { status: 'completed' } });
   } finally { await cleanup(folder); }
 });
 
@@ -201,9 +201,9 @@ test('commands, headers, JSON and paths in a step are written without credential
     run.step('stopped', 'Bash', `rm ${join(folder, 'notes.md')}`);
     await run.finish({ status: 'completed', explanation: 'ok' });
     const [name] = await readdir(runs(folder));
-    const record = await read(folder, name) as { nativeTools: { detail: string }[]; approvals: { attempt: string }[] };
+    const record = await read(folder, must(name, 'name')) as { nativeTools: { detail: string }[]; approvals: { attempt: string }[] };
     expect(record.nativeTools.map(tool => tool.detail)).toEqual(cases.map(([, expected]) => expected));
-    expect(record.approvals[0].attempt).toBe(`rm <project>${sep}notes.md`);
+    expect(must(record.approvals[0], 'record.approvals[0]').attempt).toBe(`rm <project>${sep}notes.md`);
   } finally { await cleanup(folder); }
 });
 
@@ -216,7 +216,7 @@ test('a run keeps at most 500 of each list and counts the rest', async () => {
     for (let stop = 0; stop < 501; stop++) run.step('denied', 'Bash', `command ${stop}`);
     await run.finish({ status: 'completed', explanation: 'ok' });
     const [name] = await readdir(runs(folder));
-    const record = await read(folder, name) as { boardCalls: unknown[]; nativeTools: { detail: string }[]; approvals: unknown[]; omitted: unknown };
+    const record = await read(folder, must(name, 'name')) as { boardCalls: unknown[]; nativeTools: { detail: string }[]; approvals: unknown[]; omitted: unknown };
     expect([record.boardCalls.length, record.nativeTools.length, record.approvals.length]).toEqual([500, 500, 500]);
     expect(record.nativeTools.at(-1)?.detail).toBe('file-499.md');
     expect(record.omitted).toEqual({ boardCalls: 5, nativeTools: 2, approvals: 1 });

@@ -1,3 +1,4 @@
+import { must } from './helpers';
 import { it, expect } from 'vitest';
 import { SHAPE_KINDS, shapeKind } from '../src/domain/board';
 import { SHAPE_PICKER, shapeOutline } from '../src/client/shapes';
@@ -6,9 +7,9 @@ import { SHAPE_PICKER, shapeOutline } from '../src/client/shapes';
 function points(paths: string[]) {
   const found: [number, number][] = [];
   for (const d of paths) for (const [, command, args] of d.matchAll(/([MLCQAZ])([^MLCQAZ]*)/g)) {
-    const n = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
-    if (command === 'A') for (let i = 0; i + 7 <= n.length; i += 7) found.push([n[i + 5], n[i + 6]]);
-    else for (let i = 0; i + 2 <= n.length; i += 2) found.push([n[i], n[i + 1]]);
+    const n = must(args, 'args').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if (command === 'A') for (let i = 0; i + 7 <= n.length; i += 7) found.push([must(n[i + 5], 'n[i + 5]'), must(n[i + 6], 'n[i + 6]')]);
+    else for (let i = 0; i + 2 <= n.length; i += 2) found.push([must(n[i], 'n[i]'), must(n[i + 1], 'n[i + 1]')]);
   }
   return found;
 }
@@ -22,13 +23,13 @@ it('offers every kind the board knows, in picker order', () => {
   expect(SHAPE_PICKER.map(k => k.id)).toEqual([...SHAPE_KINDS]);
 });
 it.each([...SHAPE_KINDS])('%s fills its box and stretches with it', kind => {
-  for (const [width, height] of [[240, 180], [480, 90], [64, 300]]) {
-    const outline = shapeOutline(kind, width, height), paths = [outline.body, outline.details], box = extent(paths);
+  for (const [width, height] of [[240, 180], [480, 90], [64, 300]] satisfies [number, number][]) {
+    const outline = shapeOutline(kind, must(width, 'width'), must(height, 'height')), paths = [outline.body, outline.details], box = extent(paths);
     expect(outline.body).toMatch(/^M/);
-    for (const [x, y] of points(paths)) { expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(width); expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(height); }
+    for (const [x, y] of points(paths)) { expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(must(width, 'width')); expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(must(height, 'height')); }
     // The outline reaches each side of the box, within the stroke inset.
     expect(box.left).toBeLessThan(3); expect(box.top).toBeLessThan(3);
-    expect(box.right).toBeGreaterThan(width - 3); expect(box.bottom).toBeGreaterThan(height - 3);
+    expect(box.right).toBeGreaterThan(must(width, 'width') - 3); expect(box.bottom).toBeGreaterThan(must(height, 'height') - 3);
   }
 });
 it('draws shapes saved before the library, or of an unknown kind, as rounded squares, as shapes always looked', () => {

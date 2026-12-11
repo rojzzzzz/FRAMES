@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
 test('renames from the menu and discussion header, clears names and reloads', async ({ page }) => {
  const folder = await project('Object names '); const host = await startHost(folder);
@@ -7,7 +7,7 @@ test('renames from the menu and discussion header, clears names and reloads', as
   await page.goto(host.url);
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   await saved(page);
-  const id = (await board(page, host.url)).objects[0].id;
+  const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
   await menuItem(page, node(page, id), 'Rename');
   await page.getByRole('textbox', { name: 'Object name', exact: true }).fill('Launch');
   await page.getByRole('textbox', { name: 'Object name', exact: true }).press('Enter'); await saved(page);
@@ -30,7 +30,7 @@ test('the rename dialog closes with Save and with Cancel, from the menu and the 
   await page.goto(host.url);
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   await saved(page);
-  const id = (await board(page, host.url)).objects[0].id;
+  const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
   const dialog = page.getByRole('dialog', { name: 'Rename object' });
   await menuItem(page, node(page, id), 'Rename');
   await dialog.getByRole('button', { name: 'Cancel' }).click();

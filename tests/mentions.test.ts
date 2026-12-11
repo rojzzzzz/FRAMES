@@ -3,7 +3,7 @@ import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { callAgentTool } from '../src/server/agent';
 import { mentionPrompt } from '../src/server/mention-prompt';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 async function withBoard(run: (store: ProjectStore) => Promise<void>) {
   const folder = await project('Mentions ');
@@ -49,7 +49,7 @@ test('a selection over the budget sends bodies within it and lists the rest as o
     ...ids.map((id, i) => ({ type: 'create' as const, object: note(id, `Picked ${i} ` + 'x'.repeat(1000)) })),
     { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Compare these', mentions: [], selection: ids } } },
   ] });
-  expect(store.read().discussions[0].messages[0].selection).toEqual(ids);
+  expect(must(must(store.read().discussions[0], 'store.read().discussions[0]').messages[0], 'nested array entry').selection).toEqual(ids);
   const { selection } = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
   expect(selection.truncated).toBe(true);
   expect(selection.items.length).toBeGreaterThan(0);
@@ -85,8 +85,8 @@ test('an attached Markdown artifact arrives with its source, capped and listed p
   const items = attachments.items as { id: string; source: string; truncated?: boolean }[];
   expect(items.map(item => item.id)).toEqual(docs.slice(0, MENTION_LIMITS.attachments));
   expect(items[0]).toMatchObject({ truncated: true });
-  expect(items[0].source).toHaveLength(MENTION_LIMITS.attachmentChars);
-  expect(items[1].source).toBe('# Notes 1\n' + 'y'.repeat(10));
+  expect(must(items[0], 'items[0]').source).toHaveLength(MENTION_LIMITS.attachmentChars);
+  expect(must(items[1], 'items[1]').source).toBe('# Notes 1\n' + 'y'.repeat(10));
   expect(attachments).toMatchObject({ truncated: true, omitted: [{ id: docs.at(-1), type: 'document' }] });
 }));
 
@@ -132,7 +132,7 @@ test('a mention whose sources escape to more than the payload limit sheds attach
     { type: 'discuss', discussion: { id: 'thread', objectId: origin, message: { id: 'ask', text: 'Compare these', mentions: [], selection: docs } } },
   ] });
   const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
-  const context = mentionPrompt(payload).split('<frames-context>\n')[1].split('\n</frames-context>')[0];
+  const context = must(must(mentionPrompt(payload).split('<frames-context>\n')[1], 'mentionPrompt(payload).split(\'<frames-context>\\n\')[1]').split('\n</frames-context>')[0], 'mentionPrompt(payload).split(\'<frames-context>\\n\')[1].split(\'\\n</frames-context>\')[0]');
   expect(context.length).toBeLessThanOrEqual(MENTION_LIMITS.payloadChars);
   expect(payload.attachments).toMatchObject({ items: [], truncated: true });
   expect(payload.attachments.omitted.map(entry => entry.id)).toEqual(docs);

@@ -2,7 +2,7 @@ import { it, expect } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { copyObjects, readClip, writeClip } from '../src/client/clipboard';
 import { applyRequest, clone, createBoard, type Board, type BoardObject } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
 const asset = { id: 'a'.repeat(64), mediaType: 'image/png', size: 10, name: 'photo.png' };
@@ -32,9 +32,9 @@ it('pastes a section with its contents and inner connectors as new objects, offs
     for (const o of added) expect(['section', 'group', 'a', 'b', 'outside']).not.toContain(o.id);
     const [section, group, a, b] = added;
     expect(section).toMatchObject({ parent: null, geometry: { x: 24, y: 24 } });
-    expect([group.parent, a.parent, b.parent]).toEqual([section.id, group.id, group.id]);
-    expect([a.geometry.x, a.geometry.y]).toEqual([10, 10]);
-    expect(board.connections.slice(2)).toEqual([expect.objectContaining({ label: 'calls', style: { stroke: '#26382f', arrow: 'both' }, ends: { source: { objectId: a.id, handle: 'right' }, target: { objectId: b.id, handle: 'left' } } })]);
+    expect([must(group, 'group').parent, must(a, 'a').parent, must(b, 'b').parent]).toEqual([must(section, 'section').id, must(group, 'group').id, must(group, 'group').id]);
+    expect([must(a, 'a').geometry.x, must(a, 'a').geometry.y]).toEqual([10, 10]);
+    expect(board.connections.slice(2)).toEqual([expect.objectContaining({ label: 'calls', style: { stroke: '#26382f', arrow: 'both' }, ends: { source: { objectId: must(a, 'a').id, handle: 'right' }, target: { objectId: must(b, 'b').id, handle: 'left' } } })]);
     expect(board.connections).toHaveLength(3);
     expect(byId.get('section')!.geometry).toMatchObject({ x: 0, y: 0 });
     expect(board.order.slice(-4)).toEqual(added.map(o => o.id));

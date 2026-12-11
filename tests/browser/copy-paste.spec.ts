@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
-import { cleanup, object, project, startHost } from '../helpers';
+import { must, cleanup, object, project, startHost  } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
@@ -46,11 +46,11 @@ test('copy, paste and duplicate keep contents, connectors and the same picture t
     const copies = current.objects.filter(o => !seed.objects.some(s => s.id === o.id));
     expect(copies.map(o => [o.type, o.content.text])).toEqual([['section', 'Flow'], ['group', ''], ['note', 'Request'], ['shape', 'Response']]);
     const [section, group, a, b] = copies;
-    expect(section.geometry).toMatchObject({ x: 64, y: 64 }); expect([group.parent, a.parent, b.parent]).toEqual([section.id, group.id, group.id]);
-    expect(b.content.shape).toBe('cloud');
-    expect(current.connections.map(c => [c.ends.source.objectId, c.ends.target.objectId, c.label])).toEqual([['a', 'b', 'asks'], [a.id, b.id, 'asks']]);
+    expect(must(section, 'section').geometry).toMatchObject({ x: 64, y: 64 }); expect([must(group, 'group').parent, must(a, 'a').parent, must(b, 'b').parent]).toEqual([must(section, 'section').id, must(group, 'group').id, must(group, 'group').id]);
+    expect(must(b, 'b').content.shape).toBe('cloud');
+    expect(current.connections.map(c => [c.ends.source.objectId, c.ends.target.objectId, c.label])).toEqual([['a', 'b', 'asks'], [must(a, 'a').id, must(b, 'b').id, 'asks']]);
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
-    await expect(page.locator('.react-flow__node.selected')).toHaveAttribute('data-id', section.id);
+    await expect(page.locator('.react-flow__node.selected')).toHaveAttribute('data-id', must(section, 'section').id);
 
     // A picture left on the clipboard by another app never replaces a FRAMES copy of an image.
     await clipboardPicture(page);

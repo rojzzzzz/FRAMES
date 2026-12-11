@@ -1,7 +1,7 @@
-﻿import { expect, test } from './fixtures';
+import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
 import { joinGuest, guestContext, guestPage, startSharedHost } from './shared-host';
 
@@ -33,7 +33,7 @@ test('collaborators run the same HTML card independently and restore their own s
     await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl)]);
     await upload(page, 'counter.html', counter);
     const savedBoard = await board(page, host.url);
-    const { id } = savedBoard.objects[0];
+    const { id } = must(savedBoard.objects[0], 'savedBoard.objects[0]');
     const card = node(page, id), other = node(peer, id);
     const counterIn = (target: Page) => node(target, id).frameLocator('iframe').getByRole('button', { name: /^Count:/ });
     const run = async (target: Page) => {
@@ -73,7 +73,7 @@ test('collaborators run the same HTML card independently and restore their own s
     await menuItem(page, card.getByText('counter.html', { exact: true }), 'Duplicate');
     await expect.poll(async () => (await board(page, host.url)).objects.length).toBe(2);
     const copy = (await board(page, host.url)).objects.find(object => object.id !== id)!;
-    expect(copy.content.assetId).toBe(savedBoard.objects[0].content.assetId);
+    expect(copy.content.assetId).toBe(must(savedBoard.objects[0], 'savedBoard.objects[0]').content.assetId);
     await node(page, copy.id).getByRole('button', { name: 'Run', exact: true }).click();
     await expect(node(page, copy.id).frameLocator('iframe').getByRole('button', { name: 'Count: 0' })).toBeVisible();
   } finally {
@@ -104,7 +104,7 @@ test('a running app has an opaque origin and sends no requests from the document
     });
     await page.goto(host.url);
     await upload(page, 'offline.html', source);
-    const { id } = (await board(page, host.url)).objects[0];
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const card = node(page, id), app = card.frameLocator('iframe');
     await card.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(app.getByText('Board isolated', { exact: true })).toBeVisible();
@@ -131,7 +131,7 @@ test('a browser without enforced Connection Allowlist only shows the availabilit
     });
     await page.goto(host.url);
     await upload(page, 'counter.html', counter);
-    const { id } = (await board(page, host.url)).objects[0];
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const card = node(page, id), app = card.frameLocator('iframe');
     await card.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(app.getByText(/open the board in an up-to-date browser/)).toBeVisible();
@@ -151,7 +151,7 @@ test('reloading during a burst of app writes restores the latest state', async (
   try {
     await page.goto(host.url);
     await upload(page, 'counter.html', counter);
-    const { id } = (await board(page, host.url)).objects[0];
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const card = node(page, id), app = card.frameLocator('iframe');
     await card.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(app.getByRole('button', { name: 'Count: 0' })).toBeVisible();

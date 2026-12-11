@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { applyRequest, createBoard, parseBoard, serializeBoard, type Board, type Command } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const actor = { id: 'host-1', name: 'Host', kind: 'human' as const };
 const apply = (board: Board, ...commands: Command[]) => applyRequest(board, { id: crypto.randomUUID(), commands }, actor.id);
@@ -17,7 +17,7 @@ describe('image assets', () => {
   it('registers an asset with a portable relative reference that images can use', () => {
     const board = parseBoard(serializeBoard(apply(createBoard('Diagram', actor), { type: 'asset', asset: { ...asset, future: true } }, { type: 'create', object: image })));
     expect(board.assets[sha]).toEqual({ id: sha, mediaType: 'image/png', size: 68, name: 'diagram.png', path: `assets/${sha}.png`, future: true, provenance: { createdBy: actor.id, createdAt: board.updatedAt } });
-    expect(board.objects[0].content).toEqual({ text: 'Architecture', assetId: sha });
+    expect(must(board.objects[0], 'board.objects[0]').content).toEqual({ text: 'Architecture', assetId: sha });
     expect(apply(board, { type: 'asset', asset })).toMatchObject({ assets: board.assets });
   });
   it('rejects images without a registered image and invalid file assets', () => {
@@ -42,14 +42,14 @@ describe('groups and sections', () => {
     const board = parseBoard(serializeBoard(nested()));
     expect(board.objects.map(o => [o.id, o.parent ?? null])).toEqual([['section', null], ['group', 'section'], ['note', 'group']]);
     const note = board.objects.find(o => o.id === 'note')!;
-    const moved = apply(board, { type: 'set', objectId: 'note', field: 'parent', value: 'section', expected: note.versions.parent, incarnation: note.incarnation });
+    const moved = apply(board, { type: 'set', objectId: 'note', field: 'parent', value: 'section', expected: must(note.versions.parent, 'note.versions.parent'), incarnation: note.incarnation });
     expect(moved.objects.find(o => o.id === 'note')).toMatchObject({ parent: 'section', provenance: { updatedBy: actor.id } });
     const out = apply(moved, { type: 'set', objectId: 'note', field: 'parent', value: null, expected: moved.revision, incarnation: note.incarnation });
     expect(out.objects.find(o => o.id === 'note')!.parent).toBeNull();
   });
   it('only places objects in existing containers without cycles or orphans', () => {
     const board = nested(), at = (id: string) => board.objects.find(o => o.id === id)!;
-    const parent = (objectId: string, value: unknown) => ({ type: 'set' as const, objectId, field: 'parent' as const, value, expected: at(objectId).versions.parent, incarnation: at(objectId).incarnation });
+    const parent = (objectId: string, value: unknown) => ({ type: 'set' as const, objectId, field: 'parent' as const, value, expected: must(at(objectId).versions.parent, 'parent version'), incarnation: at(objectId).incarnation });
     expect(() => apply(board, parent('group', 'note'))).toThrow('group or section');
     expect(() => apply(board, parent('section', 'group'))).toThrow('group or section');
     expect(() => apply(board, parent('note', 'missing'))).toThrow('group or section');
@@ -60,7 +60,7 @@ describe('groups and sections', () => {
   it('reads earlier boards without container fields as top-level objects', () => {
     const board = apply(createBoard('Diagram', actor), { type: 'create', object: object('note') }), legacy = JSON.parse(serializeBoard(board));
     delete legacy.objects[0].versions.parent; delete legacy.objects[0].parent;
-    const reopened = parseBoard(JSON.stringify(legacy)), note = reopened.objects[0];
+    const reopened = parseBoard(JSON.stringify(legacy)), note = must(reopened.objects[0], 'reopened.objects[0]');
     const grouped = apply(reopened, { type: 'create', object: container('group', 'group') }, { type: 'set', objectId: 'note', field: 'parent', value: 'group', expected: note.incarnation, incarnation: note.incarnation });
     expect(grouped.objects.find(o => o.id === 'note')!.parent).toBe('group');
   });
@@ -78,7 +78,7 @@ describe('connectors', () => {
   it('rejects connectors to missing objects and removal of a still-connected object', () => {
     const board = apply(twoNotes(), { type: 'connect', connection: link('a-b', 'a', 'b') });
     expect(() => apply(board, { type: 'connect', connection: link('a-x', 'a', 'missing') })).toThrow();
-    const b = board.objects.find(o => o.id === 'b')!, connection = board.connections[0];
+    const b = board.objects.find(o => o.id === 'b')!, connection = must(board.connections[0], 'board.connections[0]');
     expect(() => apply(board, { type: 'delete', objectId: 'b', expected: b.revision, incarnation: b.incarnation })).toThrow();
     const removed = apply(board, { type: 'disconnect', connectionId: 'a-b', expected: connection.revision, incarnation: connection.incarnation }, { type: 'delete', objectId: 'b', expected: b.revision, incarnation: b.incarnation });
     expect(removed.connections).toEqual([]); expect(removed.tombstones['a-b']).toBe(removed.revision);
@@ -86,7 +86,7 @@ describe('connectors', () => {
   });
   it('edits connector style, label and bindings with field revisions and attribution', () => {
     const board = apply(apply(twoNotes(), { type: 'create', object: object('c') }), { type: 'connect', connection: link('a-b', 'a', 'b') });
-    const connection = board.connections[0];
+    const connection = must(board.connections[0], 'board.connections[0]');
     const edited = apply(board,
       { type: 'set-connection', connectionId: 'a-b', field: 'ends', value: { target: { objectId: 'c', handle: 'top' } }, expected: connection.versions.ends, incarnation: connection.incarnation },
       { type: 'set-connection', connectionId: 'a-b', field: 'style', value: { arrow: 'both' }, expected: connection.versions.style, incarnation: connection.incarnation },

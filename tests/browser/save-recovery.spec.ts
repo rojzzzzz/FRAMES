@@ -2,7 +2,7 @@ import { test, expect } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChangeRequest } from '../../src/domain/board';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 
 const invalidLength = 200_001;
 
@@ -31,7 +31,7 @@ test('recovers from a rejected save and a temporary failure without reloading or
     await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); await expect(page.getByRole('alert')).toHaveCount(0);
     let disk = JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'));
     expect(disk.objects[0].id).toBe(id); expect(disk.objects[0].content.text).toBe('Shortened and saved without reloading');
-    expect(disk.history.length).toBe(baseline.history.length + 1); expect(requests.at(-1)!.id).not.toBe(requests[0].id);
+    expect(disk.history.length).toBe(baseline.history.length + 1); expect(requests.at(-1)!.id).not.toBe(must(requests[0], 'requests[0]').id);
 
     let unreachable = true;
     await page.route('**/api/commands', async route => { if (unreachable) { unreachable = false; await route.abort('failed'); } else await route.continue(); });
@@ -41,7 +41,7 @@ test('recovers from a rejected save and a temporary failure without reloading or
     await note.dblclick(); await input.fill('Later edit retained when the host answers');
     await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved');
     expect(requests[beforeFailure + 1]).toEqual(requests[beforeFailure]);
-    expect(requests[beforeFailure + 2].id).not.toBe(requests[beforeFailure].id);
+    expect(must(requests[beforeFailure + 2], 'requests[beforeFailure + 2]').id).not.toBe(must(requests[beforeFailure], 'requests[beforeFailure]').id);
     disk = JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'));
     expect(disk.objects[0].content.text).toBe('Later edit retained when the host answers');
     expect(disk.history.length).toBe(baseline.history.length + 3); expect(navigations).toBe(0);

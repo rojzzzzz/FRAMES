@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, moveTo, node, resizeTo, saved } from './canvas';
 
 // Bytes that line-ending or text conversion would change.
@@ -28,7 +28,7 @@ test('a Markdown document dropped with its image is read and downloaded byte for
     await saved(page);
     const added = await board(page, host.url), documentObject = added.objects.find(o => o.id === id)!;
     expect(added.objects.map(o => o.type)).toEqual(['document']);
-    const sourceAsset = added.assets[documentObject.content.assetId as string], images = documentObject.content.images as Record<string, string>;
+    const sourceAsset = must(added.assets[documentObject.content.assetId as string], 'added.assets[documentObject.content.assetId as string]'), images = documentObject.content.images as Record<string, string>;
     expect(sourceAsset).toMatchObject({ mediaType: 'text/markdown', name: 'battery.md' });
     expect(Object.keys(images)).toEqual(['figures/chart.png']);
     expect(await readFile(`${folder}/.frames/${sourceAsset.path}`)).toEqual(research);
@@ -70,7 +70,7 @@ test('a collaborator can edit Markdown in place and the new version survives a r
   try {
     await Promise.all([page.goto(host.url), other.goto(host.url)]);
     await addMarkdown(page, original);
-    const before = (await board(page, host.url)).objects[0];
+    const before = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const doc = node(other, before.id);
     await doc.getByRole('heading', { name: 'Original' }).dblclick();
     const input = doc.getByRole('textbox', { name: 'Markdown source' });
@@ -90,7 +90,7 @@ test('a collaborator can edit Markdown in place and the new version survives a r
     await host.stop(); host = await startHost(folder);
     await other.goto(host.url);
     await expect(doc.getByRole('heading', { name: 'Revised' })).toBeVisible();
-    const after = await board(other, host.url), edited = after.objects[0];
+    const after = await board(other, host.url), edited = must(after.objects[0], 'after.objects[0]');
     const { id: editorId } = await (await other.request.get(host.url + 'api/me')).json();
     expect(edited).toMatchObject({ id: before.id, incarnation: before.incarnation, provenance: { updatedBy: editorId } });
     expect(after.history.at(-1)).toMatchObject({ actorId: editorId, effects: expect.arrayContaining([
@@ -114,7 +114,7 @@ test('clicking away saves an empty Markdown document', async ({ page, browser })
   try {
     await Promise.all([page.goto(host.url), other.goto(host.url)]);
     await addMarkdown(page, '# Original\n');
-    const { id } = (await board(page, host.url)).objects[0];
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const doc = node(page, id), otherDoc = node(other, id);
     await expect(otherDoc.getByRole('heading', { name: 'Original' })).toBeVisible();
     await doc.getByRole('heading', { name: 'Original' }).dblclick();
@@ -135,7 +135,7 @@ test('overlapping Markdown edits retain the saved version and expose the stale d
   try {
     await Promise.all([page.goto(host.url), other.goto(host.url)]);
     await addMarkdown(page, '# Original\n');
-    const { id } = (await board(page, host.url)).objects[0];
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const first = node(page, id), second = node(other, id);
     await first.getByRole('heading', { name: 'Original' }).dblclick();
     await second.getByRole('heading', { name: 'Original' }).dblclick();
@@ -169,7 +169,7 @@ test('a second Markdown draft can begin before the first save is confirmed', asy
   try {
     await page.goto(host.url);
     await addMarkdown(page, '# Original\n');
-    const { id } = (await board(page, host.url)).objects[0], doc = node(page, id);
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]'), doc = node(page, id);
     const input = doc.getByRole('textbox', { name: 'Markdown source' });
     await page.route('**/api/commands', async route => {
       const response = await route.fetch();
@@ -209,9 +209,9 @@ test('an uploaded HTML report keeps its layout, shares its canvas card, and down
     await (await chooser).setFiles({ name: 'release.html', mimeType: '', buffer: html });
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
     await saved(page);
-    const added = await board(page, host.url), doc = added.objects[0];
+    const added = await board(page, host.url), doc = must(added.objects[0], 'added.objects[0]');
     expect(doc.type).toBe('document');
-    expect(added.assets[String(doc.content.assetId)]).toMatchObject({ mediaType: 'text/html', name: 'release.html' });
+    expect(must(added.assets[String(doc.content.assetId)], 'added.assets[String(doc.content.assetId)]')).toMatchObject({ mediaType: 'text/html', name: 'release.html' });
 
     const card = node(peer, doc.id), report = card.frameLocator('iframe');
     await expect(report.getByRole('heading', { name: 'Release report' })).toBeVisible();
@@ -261,7 +261,7 @@ test('a dropped HTML preview isolates the board while keeping the document card 
     await transfer.dispose();
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
     await saved(page);
-    const { id, geometry } = (await board(page, host.url)).objects[0];
+    const { id, geometry } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const doc = node(page, id), frame = doc.locator('iframe'), preview = doc.frameLocator('iframe');
     await expect(preview.getByRole('heading', { name: 'Static preview' })).toHaveCSS('color', 'rgb(34, 51, 68)');
     expect(await frame.evaluate((iframe: HTMLIFrameElement) => iframe.contentDocument)).toBeNull();
@@ -274,7 +274,7 @@ test('a dropped HTML preview isolates the board while keeping the document card 
 
     await page.getByRole('button', { name: 'Fit board' }).click();
     await moveTo(page, host.url, id, { x: geometry.x + 70 });
-    const moved = (await board(page, host.url)).objects[0].geometry.x;
+    const moved = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').geometry.x;
     expect(Math.abs(moved - geometry.x - 70)).toBeLessThan(2);
   } finally { await host.stop(); await cleanup(folder); }
 });
@@ -285,7 +285,7 @@ test('images dropped or pasted onto a Markdown document added without them show 
   try {
     await Promise.all([page.goto(host.url), other.goto(host.url)]);
     await addMarkdown(page, '# Findings\n\n![Capacity chart](figures/chart.png)\n\n![Cycle chart](Cycles.PNG)\n');
-    const { id } = (await board(page, host.url)).objects[0];
+    const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     await expect(node(other, id).getByText('[Capacity chart]')).toBeVisible();
 
     const box = (await node(page, id).boundingBox())!;
@@ -311,8 +311,8 @@ test('images dropped or pasted onto a Markdown document added without them show 
 
     const attached = await board(page, host.url);
     expect(attached.objects.map(o => o.type)).toEqual(['document']);
-    expect(Object.keys(attached.objects[0].content.images as object).sort()).toEqual(['Cycles.PNG', 'figures/chart.png']);
-    const imageId = (attached.objects[0].content.images as Record<string, string>)['figures/chart.png'];
+    expect(Object.keys(must(attached.objects[0], 'attached.objects[0]').content.images as object).sort()).toEqual(['Cycles.PNG', 'figures/chart.png']);
+    const imageId = must((must(attached.objects[0], 'attached.objects[0]').content.images as Record<string, string>)['figures/chart.png'], '(attached.objects[0].content.images as Record<string, string>)[\'figures/chart.png\']');
     expect(attached.assets[imageId]).toMatchObject({ mediaType: 'image/png', name: 'chart.png' });
     const chart = node(other, id).getByRole('img', { name: 'Capacity chart' });
     await expect(chart).toHaveJSProperty('complete', true);

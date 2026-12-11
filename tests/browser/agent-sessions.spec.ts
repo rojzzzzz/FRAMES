@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { deterministicAgent } from '../deterministic-agent';
-import { cleanup, object, project } from '../helpers';
+import { must, cleanup, object, project  } from '../helpers';
 import { node } from './canvas';
 
 test('a dedicated session queues requests and keeps their results attached to the origin', async ({ page }) => {
@@ -58,7 +58,7 @@ test('a dedicated session queues requests and keeps their results attached to th
     const message = panel.getByRole('combobox', { name: 'Message' });
     await message.fill('A person can edit while the agent runs');
     await message.press('Enter');
-    await expect.poll(() => store.read().discussions[0].messages.map(message => message.text)).toContain('A person can edit while the agent runs');
+    await expect.poll(() => must(store.read().discussions[0], 'store.read().discussions[0]').messages.map(message => message.text)).toContain('A person can edit while the agent runs');
     await expect(first).toContainText('Active');
     release();
     await expect(first).toContainText('Completed');

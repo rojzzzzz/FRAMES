@@ -6,7 +6,7 @@ import { guideLocations, installGuides, listGuides, readGuide } from '../src/ser
 import { mentionPayload } from '../src/server/mention-context';
 import { mentionPrompt } from '../src/server/mention-prompt';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 /** The instruction part of a mention prompt on a board discussion was this long before guides existed. */
 const INSTRUCTIONS_BEFORE_GUIDES = 2166;
@@ -95,7 +95,7 @@ test('the mention prompt lists each guide by name and one line, and is shorter t
     const prompt = mentionPrompt({ ...payload, origin: null }, guides);
     for (const guide of guides) expect(prompt).toContain(`${guide.name}: ${guide.description}`);
     expect(prompt).toContain('read_guide');
-    expect(prompt.split('<frames-context>')[0].length).toBeLessThan(INSTRUCTIONS_BEFORE_GUIDES);
+    expect(must(prompt.split('<frames-context>')[0], 'prompt.split(\'<frames-context>\')[0]').length).toBeLessThan(INSTRUCTIONS_BEFORE_GUIDES);
     // The workflow itself lives in the guide.
     expect(prompt).not.toContain('read_document to read just that range');
     for (const word of ['search_document', 'read_document', 'nextOffset']) expect(prompt).not.toContain(word);

@@ -1,3 +1,4 @@
+import { must } from './helpers';
 import { it, expect } from 'vitest';
 import { editTable, readTable, TABLE_LIMITS, writeTable } from '../src/client/table';
 
@@ -39,7 +40,7 @@ it('inserts and deletes rows and columns, always keeping one of each', () => {
 it('cuts tables larger than the limits when reading them', () => {
   const wide = Array.from({ length: 100 }, (_, i) => `c${i}`), cells = [wide, ...Array.from({ length: 500 }, () => wide)];
   const read = readTable(writeTable(cells));
-  expect([read.length, read[0].length]).toEqual([TABLE_LIMITS.rows, TABLE_LIMITS.columns]);
+  expect([read.length, must(read[0], 'read[0]').length]).toEqual([TABLE_LIMITS.rows, TABLE_LIMITS.columns]);
 });
 
 it('writes no Markdown when a table has no rows', () => {

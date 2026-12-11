@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProjectStore } from '../src/server/store';
 import { ICONS } from '../src/domain/participant-icons';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 import { Editor } from '../src/client/editor';
 import { applyRequest, clone, createBoard, parseBoard, serializeBoard, type Board, type ChangeRequest } from '../src/domain/board';
 
@@ -19,7 +19,7 @@ function initial(): Board {
 describe('participant icons', () => {
   it('lets a participant change their own icon, saved with the board and recorded in history', () => {
     const board = setIcon(initial(), 'guest', 'faces/wink');
-    expect(board.participants.guest.icon).toBe('faces/wink');
+    expect(must(board.participants.guest, 'board.participants.guest').icon).toBe('faces/wink');
     expect(board.history.at(-1)).toMatchObject({ actorId: 'guest', effects: [{ target: 'participant', participantId: 'guest', field: 'icon', before: { exists: true, value: 'stamps/bolt' }, after: { exists: true, value: 'faces/wink' } }] });
     expect(parseBoard(serializeBoard(board))).toEqual(board);
     expect(namesOf(board, 'guest')).toEqual(['Ana']);
@@ -38,11 +38,11 @@ describe('icons on the host', () => {
     const folder = await project('Icons ');
     try {
       const store = await ProjectStore.open(folder);
-      expect(store.read().participants[store.ownerId].icon).toBe('stamps/star');
+      expect(must(store.read().participants[store.ownerId], 'store.read().participants[store.ownerId]').icon).toBe('stamps/star');
       await store.change(note('a'), 'guest-1');
       await store.change({ id: 'pick', commands: [{ type: 'icon', participantId: 'guest-1', icon: 'stamps/comet' }] }, 'guest-1');
       await store.change(note('b'), 'guest-2');
-      expect(store.read().participants['guest-2'].icon).toBe('stamps/bolt');
+      expect(must(store.read().participants['guest-2'], 'store.read().participants[\'guest-2\']').icon).toBe('stamps/bolt');
       const reopened = (await ProjectStore.open(folder)).read();
       expect(Object.values(reopened.participants).map(p => p.icon)).toEqual(['stamps/star', 'stamps/comet', 'stamps/bolt']);
     } finally { await cleanup(folder); }
@@ -70,7 +70,7 @@ describe('icons on the host', () => {
       const text = JSON.stringify(saved);
       await writeFile(file, text);
       const reopened = await ProjectStore.open(folder);
-      expect(reopened.read().participants.guest.icon).toBe('newpack/rocket');
+      expect(must(reopened.read().participants.guest, 'reopened.read().participants.guest').icon).toBe('newpack/rocket');
       expect(await readFile(file, 'utf8')).toBe(text);
     } finally { await cleanup(folder); }
   });
@@ -95,7 +95,7 @@ describe('icons on the host', () => {
       for (let i = 1; i < ICONS.length; i++) await store.change(note(`n${i}`), `guest-${i}`);
       expect(new Set(Object.values(store.read().participants).map(p => p.icon)).size).toBe(ICONS.length);
       await store.change(note('last'), 'late');
-      expect(store.read().participants.late.icon).toBeUndefined();
+      expect(must(store.read().participants.late, 'store.read().participants.late').icon).toBeUndefined();
       await expect(store.change({ id: 'steal', commands: [{ type: 'icon', participantId: 'late', icon: 'faces/shy' }] }, 'late')).rejects.toThrow('already has that icon');
     } finally { await cleanup(folder); }
   });
@@ -108,9 +108,9 @@ describe('choosing an icon in the editor', () => {
     const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
     try {
       editor.setIcon('guest', 'faces/tongue');
-      expect(editor.getSnapshot().board.participants.guest.icon).toBe('faces/tongue');
+      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').icon).toBe('faces/tongue');
       await editor.save();
-      expect(authority.participants.guest.icon).toBe('faces/tongue');
+      expect(must(authority.participants.guest, 'authority.participants.guest').icon).toBe('faces/tongue');
     } finally { editor.dispose(); }
   });
   it('drops a draft icon someone else saved first, so other edits still save', () => {
@@ -120,7 +120,7 @@ describe('choosing an icon in the editor', () => {
       editor.setIcon('guest', 'faces/tongue');
       authority = setIcon(authority, 'host', 'faces/tongue');
       expect(editor.receive(clone(authority))).toBe(true);
-      expect(editor.getSnapshot().board.participants.guest.icon).toBe('stamps/bolt');
+      expect(must(editor.getSnapshot().board.participants.guest, 'editor.getSnapshot().board.participants.guest').icon).toBe('stamps/bolt');
       expect(editor.hasUnsaved()).toBe(false);
     } finally { editor.dispose(); }
   });
@@ -147,8 +147,8 @@ describe('choosing an icon in the editor', () => {
         await editor.join('late', 'Luis', 'stamps/bolt');
         expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
         expect(store.read().participants.late).toMatchObject({ name: 'Luis', icon: 'stamps/spiral' });
-        expect(store.read().participants.early.icon).toBe('stamps/bolt');
-        expect(editor.getSnapshot().board.participants.late.icon).toBe('stamps/spiral');
+        expect(must(store.read().participants.early, 'store.read().participants.early').icon).toBe('stamps/bolt');
+        expect(must(editor.getSnapshot().board.participants.late, 'editor.getSnapshot().board.participants.late').icon).toBe('stamps/spiral');
       } finally { editor.dispose(); }
     } finally { await cleanup(folder); }
   });

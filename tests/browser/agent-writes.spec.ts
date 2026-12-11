@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { cleanup, project, repository, startHost } from '../helpers';
+import { must, cleanup, project, repository, startHost  } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
 
 test('late public tool writes preserve newer browser work and replay their conflicts after restart', async ({ page: first, browser }) => {
@@ -78,7 +78,7 @@ test('late public tool writes preserve newer browser work and replay their confl
       const attempts = reopened.history.filter(entry => entry.id === 'late');
       expect(attempts).toHaveLength(1);
       expect(attempts[0]).toMatchObject({ taskId: 'delayed-task', revision: 4, basedOn: 1, conflicts: late.body.conflicts });
-      expect(reopened.participants[attempts[0].actorId]).toMatchObject({ name: 'Delayed planner', kind: 'agent' });
+      expect(reopened.participants[must(attempts[0], 'attempts[0]').actorId]).toMatchObject({ name: 'Delayed planner', kind: 'agent' });
     }
   } finally {
     await second.close();

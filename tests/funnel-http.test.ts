@@ -7,7 +7,7 @@ import { connectAgents } from '../src/server/agent-sessions';
 import type { MentionPayload } from '../src/server/mention-context';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 function recordingAgent(runs: MentionPayload[]) {
   return connectAgents({ Codex: { async open() { return { async run(payload) { runs.push(payload as MentionPayload); return { status: 'completed', explanation: 'Done.' }; } }; } } });
@@ -50,7 +50,7 @@ it('lets a public participant save and catch up, without exposing host files or 
     expect(mention.status).toBe(200);
     await server.idleAgentTasks();
     expect(runs).toHaveLength(1);
-    expect(runs[0].request.from).toBe(board.participants[guest.id].name);
+    expect(must(runs[0], 'runs[0]').request.from).toBe(board.participants[guest.id].name);
     expect((await fetch(url + '/api/agent/tools', { headers: { ...headers, Authorization: 'Bearer test-secret' } })).status).toBe(403);
     for (const path of ['/.frames/agent-secret', '/README.md', '/%2e%2e%2fpackage.json']) expect((await fetch(url + path, { headers })).status).toBe(404);
     expect((await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, Origin: 'https://other.example', 'Content-Type': 'application/json' }, body: '{}' })).status).toBe(403);
@@ -143,7 +143,7 @@ it('lets a guest with a cookie write only after joining, and lets the join itsel
     expect(png.status).toBe(201);
     const join = await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, ...json }, body: JSON.stringify({ id: 'join', commands: [{ type: 'rename', participantId: me, name: 'Ana' }] }) });
     expect(join.status).toBe(200);
-    expect(store.read().participants[me].name).toBe('Ana');
+    expect(must(store.read().participants[me], 'store.read().participants[me]').name).toBe('Ana');
     const saved = await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, ...json }, body: JSON.stringify({ id: 'after', commands: [{ type: 'create', object: object('n') }] }) });
     expect(saved.status).toBe(200);
     expect((await fetch(url + '/api/cleared', { method: 'POST', headers: { ...headers, ...json }, body: '[]' })).status).toBe(200);

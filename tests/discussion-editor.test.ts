@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { applyRequest, clone, createBoard, type Board } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const host = { id: 'host', name: 'Host', kind: 'human' as const };
 function initial(): Board {
@@ -62,12 +62,12 @@ it('archives, restores and deletes an object conversation through the normal sav
   const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, 'guest'); return clone(authority); });
   try {
     editor.archive('note', true);
-    expect(editor.getSnapshot().board.discussions[0].archived).toBeDefined();
+    expect(must(editor.getSnapshot().board.discussions[0], 'editor.getSnapshot().board.discussions[0]').archived).toBeDefined();
     await editor.save();
-    expect(authority.discussions[0].archived).toMatchObject({ by: 'guest' });
+    expect(must(authority.discussions[0], 'authority.discussions[0]').archived).toMatchObject({ by: 'guest' });
     editor.post('note', 'Picking this up again');
     await editor.save();
-    expect(authority.discussions[0].archived).toBeUndefined();
+    expect(must(authority.discussions[0], 'authority.discussions[0]').archived).toBeUndefined();
     expect(texts(authority)).toEqual(['Start', 'Picking this up again']);
     editor.deleteDiscussion('note');
     expect(editor.getSnapshot().board.discussions).toEqual([]);

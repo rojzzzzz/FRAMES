@@ -12,7 +12,7 @@ import { noRun, type Usage } from '../src/server/run-records';
 import { createBoardServer } from '../src/server/http';
 import { connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 const folders: string[] = [];
 afterEach(async () => { for (const folder of folders.splice(0)) await cleanup(folder); });
@@ -58,8 +58,8 @@ async function mention(folder: string, name: string, adapter: (tools: { hostFile
   const runs = join(folder, '.frames', 'runs');
   const files = await readdir(runs);
   expect(files).toHaveLength(1);
-  const record = JSON.parse(await readFile(join(runs, files[0]), 'utf8')) as Record<string, any>;
-  return { secret, file: files[0], record, text: await readFile(join(runs, files[0]), 'utf8') };
+  const record = JSON.parse(await readFile(join(runs, must(files[0], 'files[0]')), 'utf8')) as Record<string, any>;
+  return { secret, file: files[0], record, text: await readFile(join(runs, must(files[0], 'files[0]')), 'utf8') };
 }
 
 const claudeFake = (hostFile: string, calls: string, scenario: { bulkMegabytes?: number; [key: string]: unknown }) => `
@@ -110,9 +110,9 @@ test('a Claude Code mention leaves a complete record', async () => {
     ],
     usage: { inputTokens: 12, cacheReadTokens: 30000, cacheWriteTokens: 4000, outputTokens: 250, costUsd: 0.1234, turns: 4, agentDurationMs: 7000, apiDurationMs: 6500 },
     boardCalls: [
-      { tool: 'board_outline', argChars: 2, resultChars: calls[0].resultChars, status: 200, latencyMs: expect.any(Number) },
-      { tool: 'read_objects', argChars: 10, resultChars: calls[1].resultChars, status: 400, errorCode: 'invalid_arguments', latencyMs: expect.any(Number) },
-      { tool: 'read_guide', argChars: 17, resultChars: calls[2].resultChars, status: 200, latencyMs: expect.any(Number) },
+      { tool: 'board_outline', argChars: 2, resultChars: must(calls[0], 'calls[0]').resultChars, status: 200, latencyMs: expect.any(Number) },
+      { tool: 'read_objects', argChars: 10, resultChars: must(calls[1], 'calls[1]').resultChars, status: 400, errorCode: 'invalid_arguments', latencyMs: expect.any(Number) },
+      { tool: 'read_guide', argChars: 17, resultChars: must(calls[2], 'calls[2]').resultChars, status: 200, latencyMs: expect.any(Number) },
     ],
     nativeTools: [{ name: 'Write', detail: 'notes.md' }],
     toolSearches: 1,
@@ -122,8 +122,8 @@ test('a Claude Code mention leaves a complete record', async () => {
   });
   expect(record.request.instructionChars + record.request.contextChars).toBeGreaterThan(2000);
   const { queued, started, process, firstOutput, ended } = record.times as Record<string, string>;
-  expect([queued, started, process, firstOutput, ended].map(time => Date.parse(time))).toEqual([...[queued, started, process, firstOutput, ended].map(time => Date.parse(time))].sort((a, b) => a - b));
-  expect(record.durationMs).toBe(Date.parse(ended) - Date.parse(started));
+  expect([queued, started, process, firstOutput, ended].map(time => Date.parse(must(time, 'time')))).toEqual([...[queued, started, process, firstOutput, ended].map(time => Date.parse(must(time, 'time')))].sort((a, b) => a - b));
+  expect(record.durationMs).toBe(Date.parse(must(ended, 'ended')) - Date.parse(must(started, 'started')));
   expect(text).not.toContain(secret);
   expect(text).not.toContain('SECRET DOCUMENT TEXT');
 });

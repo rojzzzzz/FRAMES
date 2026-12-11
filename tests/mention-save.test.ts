@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { createBoardServer } from '../src/server/http';
 import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, project } from './helpers';
+import { must, cleanup, project  } from './helpers';
 
 test('saving a mention returns and exposes its task while document context is still loading', async () => {
   const folder = await project('Slow mention ');
@@ -41,7 +41,7 @@ test('saving a mention returns and exposes its task while document context is st
     expect(run).not.toHaveBeenCalled();
     release();
     await expect.poll(() => run.mock.calls.length).toBe(1);
-    expect(run.mock.calls[0][0]).toMatchObject({ attachments: { items: [{ source: '# Selected notes' }] } });
+    expect(must(run.mock.calls[0], 'run.mock.calls[0]')[0]).toMatchObject({ attachments: { items: [{ source: '# Selected notes' }] } });
     await expect.poll(async () => (await (await fetch(url + `api/agent-task-progress?board=${store.boardId}&scope=board`)).json())[0].status).toBe('completed');
   } finally {
     release(); read.mockRestore(); syncBuiltinESMExports();

@@ -9,7 +9,7 @@ import { adoptBrowser } from '../src/domain/host-identity';
 import { namesOf } from '../src/domain/participants';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore, writeAtomic } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 const token = '3f2b8c1e-7d4a-4e5b-9a6c-1d2e3f4a5b6c';
 const browserId = `browser-${createHash('sha256').update(token).digest('hex')}`;
@@ -35,8 +35,8 @@ describe('adopting the host browser into the Host participant', () => {
     const byAna = board.objects.find(o => o.id === 'by-ana')!, byHost = board.objects.find(o => o.id === 'by-host')!;
     expect(byAna.provenance.createdBy).toBe('owner');
     expect(byHost.provenance.createdBy).toBe('owner');
-    expect(board.discussions[0].messages[0]).toMatchObject({ authorId: 'owner', mentions: ['owner'] });
-    expect(board.discussions[0].messages[0].reactions).toEqual([{ emoji: '👍', participantIds: ['owner'] }]);
+    expect(must(board.discussions[0], 'board.discussions[0]').messages[0]).toMatchObject({ authorId: 'owner', mentions: ['owner'] });
+    expect(must(must(board.discussions[0], 'board.discussions[0]').messages[0], 'nested array entry').reactions).toEqual([{ emoji: '👍', participantIds: ['owner'] }]);
     expect(namesOf(board, 'owner')).toEqual(expect.arrayContaining(['Ana', 'Host', 'Collaborator 1']));
     expect(parseBoard(serializeBoard(board)).history.length).toBe(board.history.length);
   });
@@ -44,7 +44,7 @@ describe('adopting the host browser into the Host participant', () => {
   it('keeps a name the owner chose', () => {
     let board = olderBoard();
     board = applyRequest(board, { id: 'r', commands: [{ type: 'rename', participantId: 'owner', name: 'Roberto' }] }, 'owner');
-    expect(adoptBrowser(board, browserId).participants.owner.name).toBe('Roberto');
+    expect(must(adoptBrowser(board, browserId).participants.owner, 'adoptBrowser(board, browserId).participants.owner').name).toBe('Roberto');
   });
 
   it('leaves the board alone for the owner, an unknown participant or an agent', () => {
@@ -101,7 +101,7 @@ describe('who the local address saves as', () => {
     expect(browserId).not.toBe(store.ownerId);
     const spoof = await guest('/api/commands', `frames_browser=${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'g', commands: [{ type: 'rename', participantId: store.ownerId, name: 'Mine' }] }) });
     expect(spoof.status).toBeGreaterThanOrEqual(400);
-    expect(store.read().participants[store.ownerId].name).toBe('Host');
+    expect(must(store.read().participants[store.ownerId], 'store.read().participants[store.ownerId]').name).toBe('Host');
     await cleanup(folder);
   });
 

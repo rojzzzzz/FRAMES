@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { applyRequest, clone, createBoard, parseBoard } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 it('saves a reversible image crop without replacing its original asset', async () => {
   const actor = { id: 'host', name: 'Host', kind: 'human' as const };
@@ -14,14 +14,14 @@ it('saves a reversible image crop without replacing its original asset', async (
     await editor.save();
     expect(editor.getSnapshot().status).toBe('saved');
     const reopened = parseBoard(JSON.stringify(authority));
-    expect(reopened.objects[0].content.crop).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 });
-    expect(reopened.objects[0].content.assetId).toBe(asset.id);
+    expect(must(reopened.objects[0], 'reopened.objects[0]').content.crop).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 });
+    expect(must(reopened.objects[0], 'reopened.objects[0]').content.assetId).toBe(asset.id);
     await editor.reverse('undo');
-    expect(authority.objects[0].content.crop ?? null).toBeNull();
+    expect(must(authority.objects[0], 'authority.objects[0]').content.crop ?? null).toBeNull();
     await editor.reverse('redo');
-    expect(authority.objects[0].content.crop).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 });
+    expect(must(authority.objects[0], 'authority.objects[0]').content.crop).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 });
     editor.update('picture', 'crop', null); await editor.save();
-    expect(authority.objects[0].content.crop).toBeNull();
+    expect(must(authority.objects[0], 'authority.objects[0]').content.crop).toBeNull();
   } finally { editor.dispose(); }
 });
 
@@ -39,6 +39,6 @@ it.each([
   try {
     editor.update('picture', 'crop', crop); await editor.save();
     expect(editor.getSnapshot().status).toBe('error');
-    expect(authority.objects[0].content.crop).toBeUndefined();
+    expect(must(authority.objects[0], 'authority.objects[0]').content.crop).toBeUndefined();
   } finally { editor.dispose(); }
 });

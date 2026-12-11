@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyRequest, createBoard, parseBoard, serializeBoard, type Board, type Command } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const actor = { id: 'host-1', name: 'Host', kind: 'human' as const };
 const apply = (board: Board, ...commands: Command[]) => applyRequest(board, { id: crypto.randomUUID(), commands }, actor.id);
@@ -32,20 +32,20 @@ describe('Markdown documents', () => {
   });
   it('can have images attached after being added, which survive reopening', () => {
     const added = apply(withAssets(), { type: 'create', object: document({ images: {} }) });
-    const created = added.objects[0];
-    const attached = apply(added, { type: 'set', objectId: 'report', field: 'images', value: { 'img/figure.png': png }, expected: created.versions.images, incarnation: created.incarnation });
-    const reopened = parseBoard(serializeBoard(attached)).objects[0];
+    const created = must(added.objects[0], 'added.objects[0]');
+    const attached = apply(added, { type: 'set', objectId: 'report', field: 'images', value: { 'img/figure.png': png }, expected: must(created.versions.images, 'created.versions.images'), incarnation: created.incarnation });
+    const reopened = must(parseBoard(serializeBoard(attached)).objects[0], 'parseBoard(serializeBoard(attached)).objects[0]');
     expect(reopened.content).toEqual({ text: 'findings.md', assetId: md, images: { 'img/figure.png': png } });
     expect(reopened.versions.images).toBe(attached.revision);
-    expect(() => apply(attached, { type: 'set', objectId: 'report', field: 'images', value: {}, expected: created.versions.images, incarnation: created.incarnation })).toThrow('newer changes');
+    expect(() => apply(attached, { type: 'set', objectId: 'report', field: 'images', value: {}, expected: must(created.versions.images, 'created.versions.images'), incarnation: created.incarnation })).toThrow('newer changes');
   });
   it('only take attached images registered on this board', () => {
-    const added = apply(withAssets(), { type: 'create', object: document({ images: {} }) }), created = added.objects[0];
-    const attach = (value: unknown) => () => apply(added, { type: 'set', objectId: 'report', field: 'images', value, expected: created.versions.images, incarnation: created.incarnation });
+    const added = apply(withAssets(), { type: 'create', object: document({ images: {} }) }), created = must(added.objects[0], 'added.objects[0]');
+    const attach = (value: unknown) => () => apply(added, { type: 'set', objectId: 'report', field: 'images', value, expected: must(created.versions.images, 'created.versions.images'), incarnation: created.incarnation });
     expect(attach({ 'a.png': 'c'.repeat(64) })).toThrow('document');
     expect(attach({ 'notes.md': md })).toThrow('document');
     expect(attach(['a.png'])).toThrow('document');
-    const withNote = apply(withAssets(), { type: 'create', object: object('note') }), note = withNote.objects[0];
+    const withNote = apply(withAssets(), { type: 'create', object: object('note') }), note = must(withNote.objects[0], 'withNote.objects[0]');
     expect(() => apply(withNote, { type: 'set', objectId: note.id, field: 'images', value: {}, expected: note.incarnation, incarnation: note.incarnation })).toThrow('document');
   });
   it('cannot be shown as an image', () => {

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 import { type Locator } from '@playwright/test';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, moveTo, node, resizeTo, saved, zoomIn } from './canvas';
 
 function screenEndpoints(path: Locator) {
@@ -34,7 +34,7 @@ test('one Pen drag previews a vector stroke and saves one board object on releas
     const { objects } = await board(page, host.url);
     expect(objects).toHaveLength(1);
     expect(objects[0]).toMatchObject({ type: 'stroke', geometry: { rotation: 0 } });
-    const savedCurve = node(page, objects[0].id).locator('svg path[d*="Q"]');
+    const savedCurve = node(page, must(objects[0], 'objects[0]').id).locator('svg path[d*="Q"]');
     await expect(savedCurve).toBeVisible();
     expect(await screenEndpoints(savedCurve)).toEqual([[250, 280], [470, 250]]);
     await expect(page.getByRole('button', { name: 'Pen', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -53,13 +53,13 @@ test('a Pen stroke can be edited, copied, deleted and reopened after a host rest
     await page.mouse.move(600, 420, { steps: 8 });
     await page.mouse.up(); await saved(page);
     const [stroke] = (await board(page, host.url)).objects;
-    const item = node(page, stroke.id), curve = item.locator('svg path[stroke-linecap="round"]');
+    const item = node(page, must(stroke, 'stroke').id), curve = item.locator('svg path[stroke-linecap="round"]');
     const originalPath = await curve.getAttribute('d');
 
     await page.keyboard.press('v');
     await item.click(); await expect(item).toHaveClass(/\bselected\b/);
-    await moveTo(page, host.url, stroke.id, { x: 480, y: 280 });
-    await resizeTo(page, host.url, stroke.id, 270, 160);
+    await moveTo(page, host.url, must(stroke, 'stroke').id, { x: 480, y: 280 });
+    await resizeTo(page, host.url, must(stroke, 'stroke').id, 270, 160);
     await expect(curve).not.toHaveAttribute('d', originalPath!);
     const oldWidth = (await item.boundingBox())!.width;
     const resizedPath = await curve.getAttribute('d');
@@ -72,18 +72,18 @@ test('a Pen stroke can be edited, copied, deleted and reopened after a host rest
     await expect(curve).toHaveAttribute('stroke', '#a23c2c'); await saved(page);
     await item.click(); await page.keyboard.press('Control+C'); await page.keyboard.press('Control+V'); await saved(page);
     const [edited, copy] = (await board(page, host.url)).objects;
-    expect(Math.abs(edited.geometry.x - 480)).toBeLessThanOrEqual(1);
-    expect(Math.abs(edited.geometry.y - 280)).toBeLessThanOrEqual(1);
-    expect(edited.geometry).toMatchObject({ width: 270, height: 160 });
-    expect(copy).toMatchObject({ type: 'stroke', content: edited.content, style: edited.style, geometry: { ...edited.geometry, x: edited.geometry.x + 24, y: edited.geometry.y + 24 } });
-    expect(copy.id).not.toBe(edited.id);
+    expect(Math.abs(must(edited, 'edited').geometry.x - 480)).toBeLessThanOrEqual(1);
+    expect(Math.abs(must(edited, 'edited').geometry.y - 280)).toBeLessThanOrEqual(1);
+    expect(must(edited, 'edited').geometry).toMatchObject({ width: 270, height: 160 });
+    expect(copy).toMatchObject({ type: 'stroke', content: must(edited, 'edited').content, style: must(edited, 'edited').style, geometry: { ...must(edited, 'edited').geometry, x: must(edited, 'edited').geometry.x + 24, y: must(edited, 'edited').geometry.y + 24 } });
+    expect(must(copy, 'copy').id).not.toBe(must(edited, 'edited').id);
 
     await host.stop(); host = await startHost(folder);
     await page.goto(host.url); await saved(page);
     expect((await board(page, host.url)).objects).toEqual([edited, copy]);
     await expect(curve).toHaveAttribute('stroke', '#a23c2c');
-    await expect(node(page, copy.id).locator('svg path[stroke-linecap="round"]')).toHaveAttribute('d', resizedPath!);
-    await menuItem(page, node(page, copy.id), 'Delete'); await saved(page);
+    await expect(node(page, must(copy, 'copy').id).locator('svg path[stroke-linecap="round"]')).toHaveAttribute('d', resizedPath!);
+    await menuItem(page, node(page, must(copy, 'copy').id), 'Delete'); await saved(page);
     expect((await board(page, host.url)).objects).toEqual([edited]);
   } finally { await host.stop(); await cleanup(folder); }
 });
@@ -114,7 +114,7 @@ test('Pen appearance applies to new strokes and remains editable after drawing',
     const [stroke] = (await board(page, host.url)).objects;
     await page.keyboard.press('v');
     await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await node(page, stroke.id).click();
+    await node(page, must(stroke, 'stroke').id).click();
     await expect(pattern).toHaveValue('dashed');
     await pattern.selectOption('dotted');
     await size.selectOption('8');
@@ -123,7 +123,7 @@ test('Pen appearance applies to new strokes and remains editable after drawing',
 
     await host.stop(); host = await startHost(folder);
     await page.goto(host.url); await saved(page);
-    const path = node(page, stroke.id).locator('.stroke-outline path');
+    const path = node(page, must(stroke, 'stroke').id).locator('.stroke-outline path');
     await expect(path).toHaveAttribute('stroke-width', '8');
     await expect(path).toHaveAttribute('stroke-dasharray', '0 16');
     await expect(path).toHaveAttribute('stroke', '#a23c2c');

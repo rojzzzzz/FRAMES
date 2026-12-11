@@ -7,7 +7,9 @@ import './style.css';
 /** A visual read needs image pixels and the board's paints and crop layout, not the interactive application. */
 async function showImage() {
   const { objects } = await (await fetch('/api/board')).json() as { objects: BoardObject[] };
-  const object = objects[0], { width, height } = object.geometry;
+  const object = objects[0];
+  if (!object) throw new Error('Image preview has no board object.');
+  const { width, height } = object.geometry;
   const crop = (object.content.crop ?? { x: 0, y: 0, width: 1, height: 1 }) as ImageCrop;
   const image = new Image();
   image.src = '/api/assets/' + String(object.content.assetId);

@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
-import { cleanup, object, project, startHost } from '../helpers';
+import { must, cleanup, object, project, startHost  } from '../helpers';
 
 test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page }) => {
   const folder = await project('Minimum-size object ');
@@ -20,7 +20,7 @@ test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page
     try {
       const savedGeometry = async () => {
         const board: Board = await (await page.request.get(host.url + 'api/board')).json();
-        return board.objects[0].geometry;
+        return must(board.objects[0], 'board.objects[0]').geometry;
       };
       await page.goto(host.url);
       const canvasObject = page.locator(`.react-flow__node[data-id="${note.id}"]`);

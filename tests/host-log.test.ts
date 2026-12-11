@@ -8,7 +8,7 @@ import { ProjectStore, writeAtomic } from '../src/server/store';
 import { acquireHostLock } from '../src/server/host-lock';
 import { fileSink, HostLog, type HostLogLine } from '../src/server/host-log';
 import { launch } from '../src/server/host';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 const lines = () => { const seen: HostLogLine[] = []; return { seen, log: new HostLog(line => { seen.push(line); }) }; };
 const json = { 'Content-Type': 'application/json' };
@@ -35,7 +35,7 @@ it('writes one JSON line per error with time, level, what was being done and the
   log.error('saving the board', Object.assign(new Error('disk full'), { code: 'ENOSPC' }));
   expect(seen).toHaveLength(1);
   expect(seen[0]).toMatchObject({ level: 'error', doing: 'saving the board', message: 'disk full', code: 'ENOSPC' });
-  expect(new Date(seen[0].time).toISOString()).toBe(seen[0].time);
+  expect(new Date(must(seen[0], 'seen[0]').time).toISOString()).toBe(must(seen[0], 'seen[0]').time);
   expect(log.lastError).toEqual(seen[0]);
 });
 
@@ -150,7 +150,7 @@ it('keeps logging when the old log cannot be replaced', async () => {
 it('hides key, token, secret and password values', () => {
   const { seen, log } = lines();
   log.error('a', new Error('password=hunter2 and api_key: abc'));
-  expect(seen[0].message).toBe('password=[hidden] and api_key=[hidden]');
+  expect(must(seen[0], 'seen[0]').message).toBe('password=[hidden] and api_key=[hidden]');
 });
 
 it('ignores .frames/logs in git', async () => {
@@ -211,7 +211,7 @@ it('logs a failed Share link in host.log', async () => {
   try {
     const host = await launch(folder, { noOpen: true, share: true, warn: () => {}, funnel: () => Promise.reject(new Error('Sign in to Tailscale.')) });
     await host.stop();
-    const line = JSON.parse((await readFile(join(folder, '.frames', 'logs', 'host.log'), 'utf8')).trim().split(String.fromCharCode(10))[0]);
+    const line = JSON.parse(must((await readFile(join(folder, '.frames', 'logs', 'host.log'), 'utf8')).trim().split(String.fromCharCode(10))[0], '(await readFile(join(folder, \'.frames\', \'logs\', \'host.log\'), \'utf8\')).trim().split(String.fromCharCo'));
     expect(line).toMatchObject({ level: 'error', doing: 'sharing the board publicly', message: 'Sign in to Tailscale.' });
   } finally { await cleanup(folder); }
 });

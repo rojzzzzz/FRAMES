@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { applyRequest, clone, createBoard, setLocal, setConnectionLocal, REACTION_EMOJIS, type Board, type ChangeRequest, type Command } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 /** Generators and helpers for property tests of the save path: `diff`, `applyRequest`, `overlay`. */
 
@@ -62,7 +62,7 @@ export function applyEdits(base: Board, list: Edit[], prefix = 'e'): Board {
   list.forEach((e, i) => {
     const key = `${prefix}${i}`, objects = local.objects, links = local.connections, threads = local.discussions;
     if (e.kind === 'title') local.title = e.title;
-    else if (e.kind === 'rename') local.participants[actor.id] = { ...local.participants[actor.id], name: e.name };
+    else if (e.kind === 'rename') local.participants[actor.id] = { ...must(local.participants[actor.id], 'actor'), name: e.name };
     else if (e.kind === 'text' || e.kind === 'move' || e.kind === 'paint') {
       const target = at(objects, e.pick); if (!target) return;
       const next = e.kind === 'text' ? setLocal(target, 'text', e.text) : e.kind === 'move' ? setLocal(target, 'geometry', { ...target.geometry, x: e.x, y: e.y }) : setLocal(target, 'style', { color: PAINTS[e.paint] === 'transparent' ? '#26382f' : PAINTS[e.paint] });
@@ -96,9 +96,9 @@ export function applyEdits(base: Board, list: Edit[], prefix = 'e'): Board {
       const target = at(threads, e.pick); target?.messages.push({ id: `m-${key}`, text: e.text, mentions: [], authorId: '', createdAt: '2026-01-02T00:00:00.000Z' });
     } else if (e.kind === 'react') {
       const target = at(threads, e.pick)?.messages[0]; if (!target) return;
-      const emoji = REACTION_EMOJIS[e.emoji], kept = (target.reactions ?? []).map(r => ({ ...r, participantIds: [...r.participantIds] }));
+      const emoji = must(REACTION_EMOJIS[e.emoji], 'REACTION_EMOJIS[e.emoji]'), kept = (target.reactions ?? []).map(r => ({ ...r, participantIds: [...r.participantIds] }));
       const own = kept.find(r => r.emoji === emoji);
-      if (!own) kept.push({ emoji, participantIds: [actor.id] });
+      if (!own) kept.push({ emoji: must(emoji, 'emoji'), participantIds: [actor.id] });
       else if (own.participantIds.includes(actor.id)) own.participantIds = own.participantIds.filter(p => p !== actor.id);
       else own.participantIds.push(actor.id);
       const result = kept.filter(r => r.participantIds.length);
@@ -153,7 +153,7 @@ function wreck(value: unknown, path: number[], replacement: unknown): unknown {
   if (typeof value !== 'object' || value === null || path.length === 0) return replacement;
   const copy: any = Array.isArray(value) ? [...value] : { ...value }, keys = Object.keys(copy);
   if (!keys.length) return replacement;
-  const key = keys[path[0] % keys.length];
+  const key = must(keys[must(path[0], 'path[0]') % keys.length], 'keys[path[0] % keys.length]');
   if (path.length === 1 || typeof copy[key] !== 'object') copy[key] = replacement; else copy[key] = wreck(copy[key], path.slice(1), replacement);
   return copy;
 }

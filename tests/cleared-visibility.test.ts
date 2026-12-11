@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board } from '../src/domain/board';
 import { hiddenMessages } from '../src/client/discussion';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const human = { id: 'host', name: 'Host', kind: 'human' as const }, agent = { id: 'agent', name: 'Claude', kind: 'agent' as const };
 const result = 'answer';
@@ -11,7 +11,7 @@ function answered(): Board {
   let board = createBoard('Cleared', human);
   board.participants[agent.id] = agent;
   board = applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, human.id);
-  const note = board.objects[0];
+  const note = must(board.objects[0], 'board.objects[0]');
   board = applyRequest(board, { id: 'edit', commands: [{ type: 'set', objectId: 'note', field: 'text', value: 'Human title', expected: note.versions.text, incarnation: note.incarnation }] }, human.id);
   board = applyRequest(board, { id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'request', text: 'Retitle this, @Claude', mentions: ['agent'] } } }] }, human.id);
   board = applyRequest(board, { id: result, taskId: 'request', commands: [{ type: 'reply', discussionId: 'thread', message: { id: result, text: 'Proposed', mentions: [] } }] }, agent.id);
@@ -25,6 +25,6 @@ const cleared = new Set(['request', result]);
 it('keeps a cleared request in view while its agent change is undecided, and hides it once decided', () => {
   const board = answered();
   expect(hiddenMessages(board, cleared)).toEqual(new Set([result]));
-  const decided = applyRequest(board, { id: 'keep', commands: [], resolve: { taskId: 'request', revision: board.revision, id: 'note', field: 'text', choice: 'keep', against: board.objects[0].versions.text } }, human.id);
+  const decided = applyRequest(board, { id: 'keep', commands: [], resolve: { taskId: 'request', revision: board.revision, id: 'note', field: 'text', choice: 'keep', against: must(board.objects[0], 'board.objects[0]').versions.text } }, human.id);
   expect(hiddenMessages(decided, cleared)).toEqual(cleared);
 });
