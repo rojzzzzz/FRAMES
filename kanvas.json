@@ -1652,7 +1652,7 @@
     {
       "id": "CR-04",
       "title": "Review shared access, portability and restart recovery",
-      "state": "proposed",
+      "state": "todo",
       "group": "CR",
       "deps": ["WB-03", "DT-01", "DT-02"],
       "at": "2026-12-03T00:52:33Z",
@@ -2658,7 +2658,7 @@
     {
       "id": "DF-03",
       "title": "Let moderators remove past members from the board roster",
-      "state": "proposed",
+      "state": "todo",
       "group": "DF",
       "deps": ["DF-02"],
       "at": "2026-12-05T02:47:30Z",
@@ -4243,7 +4243,7 @@
     {
       "id": "AN-03",
       "title": "Guide: build interactive HTML apps on the board",
-      "state": "proposed",
+      "state": "todo",
       "group": "AN",
       "deps": ["AN-01", "RS-01"],
       "at": "2026-12-07T21:25:56Z",
@@ -4386,17 +4386,28 @@
     {
       "id": "AG-27",
       "title": "Let agents see images and documents as they look on the board",
-      "state": "proposed",
+      "state": "done",
       "group": "AG",
       "deps": ["AG-26"],
       "at": "2026-12-07T22:08:47Z",
       "by": "claude-code",
-      "desc": "Today agents read an image's metadata but never its pixels (\"Image bytes are omitted\"), and they read a document's source but not how it looks. To point at something in a picture they must see it.\n- A tool returns an image card, or a rendered Markdown/HTML card, as an image the agent can look at, sized so it doesn't waste context.\n- It also returns a grid or coordinate mapping between the picture and the board, taking crop and scale into account. That lets the agent say 'the heart is at 42%, 31% of the image', and FRAMES turns that into a board position.\nDone when an agent, asked 'where is the heart in this picture?', answers with a position that lands on the heart when drawn on the board."
+      "desc": "Today agents read an image's metadata but never its pixels (\"Image bytes are omitted\"), and they read a document's source but not how it looks. To point at something in a picture they must see it.\n- A tool returns an image card, or a rendered Markdown/HTML card, as an image the agent can look at, sized so it doesn't waste context.\n- It also returns a grid or coordinate mapping between the picture and the board, taking crop and scale into account. That lets the agent say 'the heart is at 42%, 31% of the image', and FRAMES turns that into a board position.\nDone when an agent, asked 'where is the heart in this picture?', answers with a position that lands on the heart when drawn on the board.",
+      "notes": [
+        {
+          "at": "2026-12-10T20:14:09Z",
+          "by": "claude-code",
+          "text": "PR #201 merged (Sol 6.1 agent; reviewed by the orchestrator; CI npm test passed with Edge only). You approved playwright-core as a runtime dependency.\n\nWhat changes: agents get a view_object tool. It shows them an image card, or a Markdown/HTML card as it looks on the board, as a small picture (at most 1,024 px per side) with a mapping from points in the picture to board positions, taking crop, scale, rotation and sections into account. Rendering uses the Edge already installed on the host, in a throwaway profile that can't reach the network or change the board.\n\n- live: real Claude Code and Codex, asked \"where is the heart in this picture?\", answered (381, 290) and (381, 291.5); the heart is at about (380, 295). Run record: docs/validation/ag-27-live.log. This run was before the Edge-startup fix, which only changed how Edge starts in tests and how HTML cards wait to load.\n- tested: crop, rotation and section mapping, Markdown and HTML rendering, empty Markdown, argument errors and MCP image delivery; 663 tests passed locally and CI passed.\n- tested: the earlier Edge failure was caused by the test isolation (a fake home folder), not by anything users have. Evidence: docs/validation/ag-27-edge.log.\n- not verified: a live run after the final fix. To check: npm run build, then npm run test:live -- --visual claude codex (Codex was out of usage when this finished)."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T15:24:05Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "AG-28",
       "title": "Let agents annotate images and documents in follow-up mentions",
-      "state": "proposed",
+      "state": "todo",
       "group": "AG",
       "deps": ["AG-27"],
       "at": "2026-12-07T22:08:47Z",
@@ -4431,7 +4442,7 @@
     {
       "id": "AG-29",
       "title": "Show the right fix when the Codex sandbox cannot start",
-      "state": "proposed",
+      "state": "done",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
@@ -4441,31 +4452,62 @@
           "at": "2026-12-08T02:59:24Z",
           "by": "claude-code",
           "text": "WR-01 shipped the encoding check and restored Codex’s, so this task is now only the C:\\tools\\npm escaping bug."
+        },
+        {
+          "at": "2026-12-10T16:07:05Z",
+          "by": "claude-code",
+          "text": "PR #202, merged as fd53dc1. CI `npm test` passed.\n\n- The tile's message is now exactly `npm config set prefix C:\\tools\\npm`: **tested**. tests/codex.test.ts spells out the expected text with String.raw. It failed against the old code (the old text had a tab after `C:` and a line break inside `npm`) and passes with the fix.\n- No other server string has the same escaping bug: **tested** by the reviewer's grep of src/.\n- The tile in the running app: **not verified**, because it needs Codex installed under a path over 260 characters. To check, install Codex through WinGet, open the host menu and read the Codex tile. Keep this in review until that's done, or accept the test."
         }
-      ]
+      ],
+      "started": {
+        "at": "2026-12-10T15:59:22Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "AG-30",
       "title": "Run Claude Code mentions with only FRAMES's own setup",
-      "state": "proposed",
+      "state": "done",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
-      "desc": "Priority 2 from RS-01. Every Claude mention loads the host's own MCP servers, plugins and skills: about 65k tokens per turn. With `--strict-mcp-config --setting-sources project` the 8-mention bench passed the same 8/8, in 119 s instead of 205 s, for $1.27 instead of $3.36. The FRAMES guides still load.\n\nTrade-off to accept: mentions no longer see the host's personal Claude settings, MCP servers or skills; the project's own settings still apply.\n\nDone when mentions run with these flags, a test checks the arguments, and the bench shows numbers at least as good as RS-01's lean runs."
+      "desc": "Priority 2 from RS-01. Every Claude mention loads the host's own MCP servers, plugins and skills: about 65k tokens per turn. With `--strict-mcp-config --setting-sources project` the 8-mention bench passed the same 8/8, in 119 s instead of 205 s, for $1.27 instead of $3.36. The FRAMES guides still load.\n\nTrade-off to accept: mentions no longer see the host's personal Claude settings, MCP servers or skills; the project's own settings still apply.\n\nDone when mentions run with these flags, a test checks the arguments, and the bench shows numbers at least as good as RS-01's lean runs.",
+      "notes": [
+        {
+          "at": "2026-12-10T16:35:20Z",
+          "by": "claude-code",
+          "text": "PR #203, merged as 8b7d3c1. The CI `npm test` check passed. Comparison: docs/reviews/rs-01/runs/ag30.md.\n\n- Board mentions run with `--strict-mcp-config --setting-sources project,local`. `project,local` replaces `project` so a project's settings.local.json still applies. **Tested:** the test checks these flags, `--allowedTools mcp__frames`, and that a turn without board tools gets neither flag.\n- Bench, **live** (run6-ag30): 8/8 passed, 112 s, $1.34, 41k context tokens per turn. Lean runs were 119–121 s and $1.27–1.29. Run 5 (`project` only) took 132 s; most of that gap was one slow first scenario (25 s instead of 10 s). The time bar is met. The cost bar is not met: about 5% more than lean. Please decide whether that is acceptable.\n- FRAMES guides still load: **live**, S6 opened the images guide.\n- **Not verified:** Fast mode with these flags, because Fast is off on this account. A setting from settings.local.json reaching a live mention.\n- Risk, written in docs/agent-tools.md: settings only in ~/.claude/settings.json (`env` such as ANTHROPIC_API_KEY or Bedrock/Vertex, and `apiKeyHelper`) no longer reach mentions. Hosts that sign in that way must set them in the shell environment. A normal Claude login works: the bench ran on one."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T16:12:32Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "AG-31",
       "title": "Record every agent run",
-      "state": "proposed",
+      "state": "done",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
-      "desc": "Priority 3 from RS-01. Today FRAMES keeps only the final reply. Claude and Codex both report model, effort, Fast, tokens, cost, tool calls and error causes, and FRAMES throws them away.\n\nKeep one file per agent task in `.frames/runs/` (git-ignored host state) with: settings asked and applied, times, tokens and cost, every board tool call (tool, sizes, error code, latency), native tools used, guides opened, approvals or denials, and the outcome with the agent's own error. RS-01 lists the exact fields and where each comes from.\n\nDone when a Claude and a fake-Codex mention each leave a complete record, and the RS-01 bench can read records instead of wrapping processes."
+      "desc": "Priority 3 from RS-01. Today FRAMES keeps only the final reply. Claude and Codex both report model, effort, Fast, tokens, cost, tool calls and error causes, and FRAMES throws them away.\n\nKeep one file per agent task in `.frames/runs/` (git-ignored host state) with: settings asked and applied, times, tokens and cost, every board tool call (tool, sizes, error code, latency), native tools used, guides opened, approvals or denials, and the outcome with the agent's own error. RS-01 lists the exact fields and where each comes from.\n\nDone when a Claude and a fake-Codex mention each leave a complete record, and the RS-01 bench can read records instead of wrapping processes.",
+      "notes": [
+        {
+          "at": "2026-12-10T17:28:58Z",
+          "by": "claude-code",
+          "text": "PR #204, merged as d2f57e2. CI `npm test` passed. Docs: docs/agent-tools.md \"Run records\". Samples: docs/reviews/ag-31/.\n\n- Every agent task writes one JSON file to `.frames/runs/` (git-ignored; the newest 200 are kept). It holds the settings asked for and applied, times, tokens and cost, rate limits, each board call (tool, sizes, status, latency), native tools, guides, approvals, and the outcome with the agent's error category. **Tested:** a fake-Claude and a fake-Codex mention each leave a complete record; also a failing turn, pruning, caps and two agents at once.\n- Privacy: secrets, home paths and the project root are scrubbed. Free-form agent error text isn't stored, only its category and size. **Tested**, each shape spelled out.\n- Claude now runs with stream-json through spawn, so stdout is never held whole. **Tested** with 72 MB of output.\n- The RS-01 bench reads the records instead of wrapping processes. **Live:** Claude S1 and S6. In S6 the record showed Fast asked for but applied `off`, with the reason `extra_usage_disabled`.\n- **Not verified:** a successful live Codex record. Codex hit its usage limit; that record holds Codex's own `usageLimitExceeded` error. To check after the reset: `BENCH_AGENT=codex node docs/reviews/rs-01/bench.mjs <out> S1-rewrite`.\n- Follow-ups: a late read call from an agent's earlier task can land in its next task's record (read tools have no taskId). A Claude run killed by timeout has no usage. Claude doesn't report the effort it applied, so AG-32 should show \"not reported\"."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T16:48:50Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "AG-32",
       "title": "Tell the host why an agent stopped, or ignored a setting",
-      "state": "proposed",
+      "state": "todo",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
@@ -4524,16 +4566,27 @@
     {
       "id": "AG-33",
       "title": "Live Codex pass when its usage resets",
-      "state": "proposed",
+      "state": "done",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
-      "desc": "Priority 7 from RS-01. Codex usage is exhausted until 10 Dec 2026, 08:50, so these are still unverified: image generation (AG-25), a Codex mention opening a guide (AN-01), and the RS-01 bench run on Codex. Also compare Codex's approval stops with `approvalPolicy: \"never\"` on `thread/start`, which would deny like Claude does instead of stopping the mention.\n\nDone when the bench has a Codex run in docs/reviews and each of these items is marked passed or has a follow-up."
+      "desc": "Priority 7 from RS-01. Codex usage is exhausted until 10 Dec 2026, 08:50, so these are still unverified: image generation (AG-25), a Codex mention opening a guide (AN-01), and the RS-01 bench run on Codex. Also compare Codex's approval stops with `approvalPolicy: \"never\"` on `thread/start`, which would deny like Claude does instead of stopping the mention.\n\nDone when the bench has a Codex run in docs/reviews and each of these items is marked passed or has a follow-up.",
+      "notes": [
+        {
+          "at": "2026-12-10T15:56:31Z",
+          "by": "claude-code",
+          "text": "PR #199, merged as eb82fa3. CI `npm test` passed. Write-up: docs/reviews/rs-01/runs/codex-live.md.\n\n- RS-01 bench on Codex: passed 8/8, **live** (docs/reviews/rs-01/runs/run4-codex/). About 124 s per mention. Every run used gpt-6.1-terra at high effort, because FRAMES sends no model or effort.\n- A Codex mention opens a guide (AN-01): passed, **live**. It called read_guide for large-documents and images without being told to (S3, S4, S6, S7).\n- Image generation (AG-25): failed as shipped, **live**. A message from Codex of about 3.3 MB passes FRAMES's 1 MiB limit, so the mention ends. With the limit raised in a local build, it passed **live** (run4-codex-image/). How the page looks on the board is **not verified**. Follow-up: AG-37.\n- approvalPolicy \"never\": compared, **live**, in a plain App Server conversation, not a board mention (codex-approval/). Today the mention stops in 17 s. With \"never\" it finishes in 41 s with the command denied. Follow-up: AG-38."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T15:33:02Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "AG-34",
       "title": "Load the FRAMES board tools up front in Claude Code",
-      "state": "proposed",
+      "state": "todo",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
@@ -4542,7 +4595,7 @@
     {
       "id": "AG-35",
       "title": "Only attach generated images from this board's Codex runs",
-      "state": "proposed",
+      "state": "todo",
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
@@ -4551,7 +4604,7 @@
     {
       "id": "AG-36",
       "title": "Try the standing mention rules as system instructions",
-      "state": "proposed",
+      "state": "todo",
       "group": "AG",
       "deps": ["AG-31"],
       "at": "2026-12-08T02:41:15Z",
@@ -4767,22 +4820,54 @@
     {
       "id": "GR-09",
       "title": "Stricter TypeScript, one setting at a time",
-      "state": "todo",
+      "state": "done",
       "group": "GR",
       "deps": ["GR-08"],
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "TypeScript runs in strict mode, but not with the settings that catch a missing array entry or an optional field set to undefined.\n\nDone when `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noFallthroughCasesInSwitch` are on in both tsconfig files with zero errors. One PR per setting."
+      "desc": "TypeScript runs in strict mode, but not with the settings that catch a missing array entry or an optional field set to undefined.\n\nDone when `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noFallthroughCasesInSwitch` are on in both tsconfig files with zero errors. One PR per setting.",
+      "notes": [
+        {
+          "at": "2026-12-10T15:36:17Z",
+          "by": "claude-code",
+          "text": "Part 1 of 3 merged: PR #197 turns on noFallthroughCasesInSwitch (no source changes needed; CI npm test passed). Remaining, measured by the agent: exactOptionalPropertyTypes 53 errors in 30 files; noUncheckedIndexedAccess 763 errors in 106 files (probably needs splitting by folder). Paused: no new agents for now."
+        },
+        {
+          "at": "2026-12-10T21:23:15Z",
+          "by": "claude-code",
+          "text": "Part 2 of 3 merged: PR #205 turns on exactOptionalPropertyTypes (32 files; types now say where undefined is really passed, no casts; CI passed after rerunning the host-lock timing failure, see GR-25). Open questions in the PR about normalizing explicit-undefined fields are deferred; behaviour unchanged. Remaining: noUncheckedIndexedAccess, about 763 errors in 106 files."
+        },
+        {
+          "at": "2026-12-11T17:24:56Z",
+          "by": "claude-code",
+          "text": "All three settings are on: noUncheckedIndexedAccess (PRs #206 domain, #208 server, #209 client, #211 tests + tsconfig switch), with exactOptionalPropertyTypes and noFallthroughCasesInSwitch already on. tsconfig.server.json extends tsconfig.json, so both files carry them.\n\n- tested: `npm test` passes in CI on #211 (head a6b3be5): typecheck of src and tests with zero errors, lint, 728 passed / 2 skipped locally with two workers.\n- tested: #211 adds no new `!` or casts; missing test values go through a `must()` helper that throws. Matcher counts kept (toEqual 53/53, toBe 110→114, toMatchObject 29/29). 74 obsolete lint suppressions removed.\n- not verified (live): type-only change apart from image-preview.ts now throwing a clear error when the board has no object; no live run done.\n- Note: tests/package-contents.test.ts timed out again at 20 s under default parallel workers (also seen in GR-25); may deserve its own task."
+        }
+      ],
+      "started": {
+        "at": "2026-12-11T01:35:08Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-10",
       "title": "Tighten the board's types so typos don't compile",
-      "state": "proposed",
+      "state": "doing",
       "group": "GR",
       "deps": ["GR-09", "GR-05"],
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "Every board type (`Board`, `BoardObject`, `Connection`, `Effect`, `Message`…) accepts any extra property, so `object.nmae` compiles. A history change is one shape with optional fields instead of one shape per kind, and an object's type is any string.\n\nDone when only the code that reads a saved file accepts unknown properties (so newer boards still open), the in-memory types are exact, history changes are a tagged union, object types are a union, and `noPropertyAccessFromIndexSignature` is on. Type tests show a misspelled field fails to compile."
+      "desc": "Every board type (`Board`, `BoardObject`, `Connection`, `Effect`, `Message`…) accepts any extra property, so `object.nmae` compiles. A history change is one shape with optional fields instead of one shape per kind, and an object's type is any string.\n\nDone when only the code that reads a saved file accepts unknown properties (so newer boards still open), the in-memory types are exact, history changes are a tagged union, object types are a union, and `noPropertyAccessFromIndexSignature` is on. Type tests show a misspelled field fails to compile.",
+      "notes": [
+        {
+          "at": "2026-12-11T17:46:52Z",
+          "by": "claude-code",
+          "text": "Part 1 merged in PR #212: board types are exact (no index signatures), parseBoard keeps unknown saved data, 22 @ts-expect-error typo checks in tests/board-types.ts.\n- tested: npm test in CI; new test opens a newer saved board and keeps its unknown fields through edit and save.\n- not verified: live app.\nRemaining: history changes as a tagged union, object types as a union, noPropertyAccessFromIndexSignature on. Stays in doing until those land."
+        }
+      ],
+      "started": {
+        "at": "2026-12-11T17:33:31Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-11",
@@ -4837,11 +4922,27 @@
     {
       "id": "GR-13",
       "title": "Keep a log of host errors",
-      "state": "todo",
+      "state": "done",
       "group": "GR",
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "The host logs almost nothing. A mention that fails to start its agent, a failed connection of an agent and some lock errors disappear without a trace, so a problem the host sees can't be diagnosed afterwards. AG-31 records agent runs; this covers the rest of the host.\n\nDone when host errors go to one place, `.frames/logs/host.log` (JSON lines, size-limited, git-ignored), each with what was being done; `/api/health` reports the last error, failed saves and the agent queue; and tests that inject a failure check the log line."
+      "desc": "The host logs almost nothing. A mention that fails to start its agent, a failed connection of an agent and some lock errors disappear without a trace, so a problem the host sees can't be diagnosed afterwards. AG-31 records agent runs; this covers the rest of the host.\n\nDone when host errors go to one place, `.frames/logs/host.log` (JSON lines, size-limited, git-ignored), each with what was being done; `/api/health` reports the last error, failed saves and the agent queue; and tests that inject a failure check the log line.",
+      "notes": [
+        {
+          "at": "2026-12-08T21:43:49Z",
+          "by": "claude-code",
+          "text": "Plan: Sonnet subagent adds .frames/logs/host.log (JSON lines, size-limited), health reports last error/failed saves/queue; separate reviewer before merge"
+        },
+        {
+          "at": "2026-12-08T22:20:08Z",
+          "by": "claude-code",
+          "text": "Host errors now go to one place, .frames/logs/host.log (JSON lines, rotated at ~1 MB, git-ignored in every project), and /api/health shows the last error, failed board saves and the agent queue. PR #193, merged after a separate review.\n- Logged: failed board saves, agent start/run/connection failures, host lock errors, request errors, share-link failures, failed mention dispatch, model listing/checks, Claude Code answer parsing and PATH lookup, MCP bridge failures, browser open, launch failure.\n- Tested: each injected failure writes its log line; card text and the agent secret never reach the log or /api/health; a log file held open by another program doesn't silence logging; rotation respects the size limit.\n- Not verified: a real agent failing in the running app. To check: break an agent (e.g. sign out), mention it, then read .frames/logs/host.log.\n- To check: /api/health is new and readable only by the host. failedSaves counts board saves only."
+        }
+      ],
+      "started": {
+        "at": "2026-12-08T21:43:49Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-14",
@@ -4871,40 +4972,104 @@
     {
       "id": "GR-15",
       "title": "Simulate many collaborators and agents deterministically",
-      "state": "todo",
+      "state": "done",
       "group": "GR",
       "deps": ["GR-14"],
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "Races between people (CR-21, two people taking the same icon) and between people and agents only show up by chance in browser tests.\n\nDone when a test harness runs several Editors and a fake agent against one board store through a seeded fake network and seeded file errors (like Windows antivirus holding the file), checks the board's rules after every step, and checks everyone ends with the same board. A failure prints its seed and replays exactly. Runs in under a minute in CI."
+      "desc": "Races between people (CR-21, two people taking the same icon) and between people and agents only show up by chance in browser tests.\n\nDone when a test harness runs several Editors and a fake agent against one board store through a seeded fake network and seeded file errors (like Windows antivirus holding the file), checks the board's rules after every step, and checks everyone ends with the same board. A failure prints its seed and replays exactly. Runs in under a minute in CI.",
+      "notes": [
+        {
+          "at": "2026-12-08T21:43:50Z",
+          "by": "claude-code",
+          "text": "Plan: Sonnet subagent builds a seeded multi-Editor + fake agent simulation over one store; separate reviewer before merge"
+        },
+        {
+          "at": "2026-12-08T22:32:36Z",
+          "by": "claude-code",
+          "text": "A repeatable simulation now runs three real editors and a fake agent against one board over a flaky network and a disk that fails like Windows antivirus, checking the board's rules after every step and that everyone ends with the same board. PR #195, merged after a separate review. Any failure prints a seed: `FRAMES_SIM_SEED=<n> npx vitest run tests/simulation.test.ts`.\n- Tested: default run ~10 s; a deep run of 120 seeds × 150 steps passes. A planted copy of the old two-people-one-icon bug (CR-21) makes it fail. Browsers must recover from passing errors on their own; reloads are counted and capped.\n- Known bug, pinned and tracked as GR-22: deleting something while someone adds into it (seed 71: object in a deleted section; seed 22: connector ending at a deleted object).\n- Not verified: Windows' own retry when a file is locked during a save (faults are injected one step earlier).\n- To decide: after offline stretches, about one browser in three ends in the \"draft has newer changes\" conflict and must reload. Probably moves and groupings arriving out of order; not confirmed. Intended?"
+        }
+      ],
+      "started": {
+        "at": "2026-12-08T21:43:50Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-16",
       "title": "One schema for the agent tools, checked against the docs",
-      "state": "todo",
+      "state": "done",
       "group": "GR",
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "Each agent tool is described three times: the schema agents see (`AGENT_TOOLS` in `src/server/agent.ts`), the hand-written argument checks (`src/server/agent-read-arguments.ts` and the write tools), and `docs/agent-tools.md`. They can disagree without any test failing.\n\nDone when one schema produces both the published schema and the argument checks, and a test fails when a tool lacks its docs section, when documented limits differ from the code, or when a file linked from CONTEXT.md no longer exists."
+      "desc": "Each agent tool is described three times: the schema agents see (`AGENT_TOOLS` in `src/server/agent.ts`), the hand-written argument checks (`src/server/agent-read-arguments.ts` and the write tools), and `docs/agent-tools.md`. They can disagree without any test failing.\n\nDone when one schema produces both the published schema and the argument checks, and a test fails when a tool lacks its docs section, when documented limits differ from the code, or when a file linked from CONTEXT.md no longer exists.",
+      "notes": [
+        {
+          "at": "2026-12-08T21:43:50Z",
+          "by": "claude-code",
+          "text": "Plan: Sonnet subagent derives schema and argument checks from one definition, test against docs/agent-tools.md and CONTEXT.md links; separate reviewer before merge"
+        },
+        {
+          "at": "2026-12-08T22:21:10Z",
+          "by": "claude-code",
+          "text": "Each agent tool is now defined once (src/server/agent-schema.ts); that definition produces both the schema agents see and the checks on their arguments. Tests fail when docs/agent-tools.md or the links in CONTEXT.md stop matching the code. PR #194, merged after a separate review.\n- Tested: the schemas agents see equal the pre-change snapshot; ~110 error messages for bad arguments, spelled out in the tests, pass unchanged on the old and new code; breaking a docs section, limit or link fails the tests.\n- Docs now cover the missing `regex` input of search_document, each write tool's limits and the 80-character cursor limit, and say that read_guide's 64-character name limit is advisory and that the two search tools count text length differently.\n- Not verified: a live agent run. Nothing is meant to change for agents; calling a read tool with bad arguments would show it."
+        }
+      ],
+      "started": {
+        "at": "2026-12-08T21:43:50Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-17",
       "title": "Mutation testing on the board rules and access table",
-      "state": "todo",
+      "state": "done",
       "group": "GR",
       "deps": ["GR-11", "GR-07"],
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "Passing tests don't show the tests would catch a bug. RS-01 found a test that asserted the broken AG-21 text.\n\nDone when Stryker runs on `src/domain` and the route access table, only on changed files in each PR, with a recorded baseline score and a minimum of 80% for `src/domain`."
+      "desc": "Passing tests don't show the tests would catch a bug. RS-01 found a test that asserted the broken AG-21 text.\n\nDone when Stryker runs on `src/domain` and the route access table, only on changed files in each PR, with a recorded baseline score and a minimum of 80% for `src/domain`.",
+      "notes": [
+        {
+          "at": "2026-12-10T21:11:51Z",
+          "by": "claude-code",
+          "text": "PR #200 merged (Sol 6.1 agent; reviewed by the orchestrator; CI npm test and the new Mutation tests check passed).\n\nWhat changes: `npm run test:mutation` runs Stryker on the board rules (src/domain) and the route access table. In each PR it mutates only the lines that PR added or changed, and the \"Mutation tests\" CI job uploads the report. The board rules get their own score, so access-table results can't hide weak board-rule tests. Until a baseline is recorded, a low score is reported but doesn't fail the PR; `--enforce` makes it blocking. `npm run test:mutation:baseline` measures everything. See docs/mutation-testing.md.\n\n- tested: changed-line selection, the separate domain score, report-only and --enforce exits, and runner errors failing, with Stryker replaced by a fake in tests. CI passed.\n- tested: Stryker's first full test pass on this repo succeeded: 615 tests in 6m15s, 4,874 mutants.\n- not verified: the baseline score and the 80% minimum for src/domain. The full run was stopped because Stryker estimated about 26 hours with 2 workers; 1,598 static mutants (33%) were about 82% of that time. Please keep this in review until you choose how to get the baseline (full run overnight, without static mutants, or board.ts first).\n- not verified: the local full npm test failed in 11 timing/process tests while other agents ran on the machine; CI passed."
+        },
+        {
+          "at": "2026-12-10T21:15:36Z",
+          "by": "claude-code",
+          "text": "Your decision: no mutation run over 30 minutes for a minor change or 45 minutes for a bigger one; a full run at most once a week. Proposed as GR-24."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T15:06:16Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-18",
       "title": "Replay recorded agent runs in tests, and check real agents nightly",
-      "state": "todo",
+      "state": "done",
       "group": "GR",
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
-      "desc": "The Claude Code and Codex tests that use real agents are skipped in every normal run, so a change in either CLI's output is noticed only when a mention fails for someone.\n\nDone when recorded Claude JSON results and Codex App Server messages (RS-01's `tap.mjs` already captured some) replay through the two adapters in the normal suite, including errors such as usage limits, and a nightly job on a Windows machine with both agents signed in runs a few bench mentions and reports failures."
+      "desc": "The Claude Code and Codex tests that use real agents are skipped in every normal run, so a change in either CLI's output is noticed only when a mention fails for someone.\n\nDone when recorded Claude JSON results and Codex App Server messages (RS-01's `tap.mjs` already captured some) replay through the two adapters in the normal suite, including errors such as usage limits, and a nightly job on a Windows machine with both agents signed in runs a few bench mentions and reports failures.",
+      "notes": [
+        {
+          "at": "2026-12-08T21:57:48Z",
+          "by": "claude-code",
+          "text": "Plan: Sonnet subagent replays recorded Claude/Codex output through both adapters in the normal suite, adds a nightly live job; separate reviewer before merge"
+        },
+        {
+          "at": "2026-12-08T22:48:49Z",
+          "by": "claude-code",
+          "text": "Recorded Claude Code and Codex output now replays through the real adapters in every test run, including usage limits, sign-in failures and broken output; `npm run test:live [claude] [codex]` runs real mentions with the board tools; a nightly workflow is ready for a signed-in Windows runner. PR #196, merged after a separate review.\n- Tested: 11 replay tests; the replays check what the adapters send and fail loudly on anything unexpected.\n- Live: `npm run test:live claude` passed 4/4 (a reply, a follow-up turn, a question mention, a rewrite mention). The live runs caught and fixed two bugs in the new check itself.\n- Not verified: Codex live (this account is out of credits until Dec 10; it reported \"skip limit_reached\"), the nightly workflow (no runner registered; setup steps in the PR), and the hand-built recordings (labelled as such).\n- Please keep this in review until the nightly job has run once on a runner and Codex has passed live after Dec 10.\n- To decide: a Codex usage limit reaches the person as the generic \"Codex could not complete the request. Check the host CLI and sign-in.\" Want a clearer message (e.g. \"Codex has reached its usage limit\")? That would be a small new task."
+        }
+      ],
+      "started": {
+        "at": "2026-12-08T21:57:48Z",
+        "by": "claude-code"
+      }
     },
     {
       "id": "GR-19",
@@ -4919,7 +5084,7 @@
     {
       "id": "GR-20",
       "title": "Model board history before retrying single-task undo",
-      "state": "proposed",
+      "state": "todo",
       "group": "GR",
       "deps": ["GR-11", "GR-14"],
       "at": "2026-12-08T15:20:55Z",
@@ -4981,7 +5146,7 @@
     {
       "id": "WR-06",
       "title": "Enforce the agent rules that a script can check",
-      "state": "proposed",
+      "state": "todo",
       "group": "WR",
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
@@ -4990,11 +5155,162 @@
     {
       "id": "WR-07",
       "title": "Measure the agent rules with replays of past bugs",
-      "state": "proposed",
+      "state": "todo",
       "group": "WR",
       "at": "2026-12-08T15:20:55Z",
       "by": "claude-code",
       "desc": "Some rules need judgment: build test-first, get a second review, read DESIGN.md, cut helper text, flag a task that contradicts an ADR. Today there's no way to tell whether changing AGENTS.md makes agents better or worse.\n\nDone when a small eval suite runs headless Claude Code in a fixture worktree and grades with hidden tests: past bug reports (CR-25, CR-28, CR-34, CR-38, FN-05) replayed on the commit before each fix and graded by the merged fix's tests; a task that conflicts with ADR 0003; a task whose live check can't run; a UI copy task judged against DESIGN.md. It reports a pass rate to compare before and after each AGENTS.md change."
+    },
+    {
+      "id": "GR-22",
+      "title": "Deleting a section while someone adds into it",
+      "state": "done",
+      "group": "GR",
+      "deps": ["GR-15"],
+      "at": "2026-12-08T22:14:12Z",
+      "by": "claude-code",
+      "desc": "When someone deletes something while another person or an agent adds into it, the host keeps the new item but the deleter's browser shows it attached to something that no longer exists. Moving or dropping it then throws (canvasGeometry assumes the parent exists); thrown during render it can blank the screen, since there is no error boundary. Found by the GR-15 simulation and pinned there as known cases (seed 71: object in a deleted section; seed 22: connector ending at a deleted object).\n\nDecided:\n- An object added into a section deleted at the same time is moved out of it (onto the section's parent, same spot on the canvas), so nothing is lost.\n- A connector added to an object deleted at the same time is removed.\n- The browser never crashes on a missing parent.\n\nDone when both cases end the same way for everyone (host and all browsers); the GR-15 simulation runs strict with both known cases removed; and a test shows moving such an object no longer throws.",
+      "notes": [
+        {
+          "at": "2026-12-08T22:16:50Z",
+          "by": "claude-code",
+          "text": "Your decision recorded: objects are moved out of the deleted section."
+        },
+        {
+          "at": "2026-12-08T22:32:36Z",
+          "by": "claude-code",
+          "text": "The GR-15 simulation found a second variant: a connector added to an object that is deleted at the same time (seed 22; seed 71 is the section case). Moving out doesn't apply to a connector: should it be removed, or should the delete keep the object?"
+        },
+        {
+          "at": "2026-12-08T22:35:01Z",
+          "by": "claude-code",
+          "text": "Your decision recorded: the connector is removed."
+        },
+        {
+          "at": "2026-12-10T15:36:12Z",
+          "by": "claude-code",
+          "text": "PR #198 merged (Sol 6.1 agent; reviewed by the orchestrator, CI npm test passed).\n\nWhat changes: when someone deletes a section while another person or an agent adds something into it, the new object is moved out of the section and stays where it was on the canvas. A connector added to an object that is being deleted is removed. Both results are saved for everyone. Moving an object whose section is missing no longer crashes the editor.\n\n- tested: new editor tests for a child added into a section being deleted (top-level and nested), a connector added to an object being deleted, and an object with a missing parent. The simulation seeds 71 and 22 that used to show the broken board now pass, and the \"known orphan\" workaround in tests/simulation.ts is gone.\n- tested: the simulation's limit on reloads went from 1.5 to 1.6 per seed at 80 steps, because the former orphan runs now run to the end and count. Look at this one if you want it kept at 1.5.\n- not verified: a real browser and a real agent. To check, open the same board in two browsers, delete a section in one while adding a note into it in the other, and the note should end up outside, at the same place.\n- not verified: the full local npm test had 5 timing failures while several tasks ran on the machine; CI passed."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T15:06:17Z",
+        "by": "claude-code"
+      }
+    },
+    {
+      "id": "GR-23",
+      "title": "Coming back online should not end in a conflict",
+      "state": "done",
+      "group": "GR",
+      "deps": ["GR-15"],
+      "at": "2026-12-08T22:35:02Z",
+      "by": "claude-code",
+      "desc": "After a stretch offline, about one browser in three ends in the \"draft has newer changes\" conflict and has to reload, which throws away nothing but interrupts the person. Found by the GR-15 simulation; the likely cause (moves and groupings arriving out of order) is not confirmed.\n\nDone when the cause is confirmed with a replayable seed; if it's a bug, browsers coming back online save their draft without the conflict unless someone really changed the same thing, and the GR-15 simulation checks it (a cap on conflict reloads after offline stretches). If the conflict turns out to be right, the task ends with that explanation and no code change.",
+      "notes": [
+        {
+          "at": "2026-12-10T15:23:38Z",
+          "by": "claude-code",
+          "text": "No code change: the conflict after coming back online is correct behaviour (Sol 6.1 agent, diagnosis only).\n\n- tested: the GR-15 simulation, seed 3 with 80 steps (FRAMES_SIM_SEED=3 FRAMES_SIM_STEPS=80 npm test), reproduces it. While offline, a browser moves an object into a section. That change carries the whole layer order, and an agent added a new object in the meantime. Accepting the browser's draft would drop the agent's object from the order, so the conflict protects newer work. Seed 3 also shows a draft putting back an object the agent had deleted. Seeds 1 to 10 were replayed and all agreed.\n- not verified: a real browser and a real agent were not run; the finding comes from the deterministic simulation.\n- not verified: the full npm test was not completed. On an unchanged checkout, access-table and startup timing tests failed while several other tasks ran on the machine (the known local flake).\n\nDecision for you: accept this and close GR-23, or approve a new task to merge independent layer-order changes (for example, add a newly created object to the order instead of replacing the whole list). That would be a behaviour change."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T15:06:18Z",
+        "by": "claude-code"
+      }
+    },
+    {
+      "id": "AG-37",
+      "title": "Show Codex's generated images on the page",
+      "state": "todo",
+      "group": "AG",
+      "at": "2026-12-10T15:46:55Z",
+      "by": "claude-code",
+      "desc": "Found by AG-33 (docs/reviews/rs-01/runs/codex-live.md). When Codex generates an image, the App Server sends it as base64 in one `item/completed` line of about 3.3 MB. `runCodexTurn` ends the turn when a line passes 1 MiB (src/server/codex-app-server.ts, `codexModels` has the same cap). FRAMES then shows \"Codex could not complete the request. Check the host CLI and sign-in.\", and the image never reaches the page.\n\nWith the cap raised to 16 MiB in a local build, the same mention passed live: Codex generated the image, attached it with attach_asset and put it in the page.\n\nDo: accept long App Server lines (or skip the image payload without buffering it all), and when a turn fails, tell the person the real cause instead of the sign-in message. Test with a fake App Server that sends a 3 MB line.\n\nDone when that test passes and \"@Codex add a hero image to this page\" puts the image on the page in a live run, with the run record linked."
+    },
+    {
+      "id": "AG-38",
+      "title": "Let Codex mentions finish when a command is denied",
+      "state": "todo",
+      "group": "AG",
+      "at": "2026-12-10T15:46:57Z",
+      "by": "claude-code",
+      "desc": "Found by AG-33. Today a Codex mention that needs approval for a command stops as `permission_required` (17 s), with nothing done. With `approvalPolicy: \"never\"` on `thread/start`, the sandbox denies the command, Codex says so, and the mention finishes (41 s). No file was written outside the project in either case. That experiment used a plain App Server conversation, not a board mention (docs/reviews/rs-01/runs/codex-approval/).\n\nDo: send `approvalPolicy: \"never\"` on `thread/start` and `thread/resume`.\n\nDone when a test with a fake App Server sees the field on both calls, and a live board mention that hits a denied command still finishes with its board edits, image generation included, with the run record linked."
+    },
+    {
+      "id": "AG-39",
+      "title": "Agents can see pictures in a live run on main",
+      "state": "done",
+      "group": "AG",
+      "deps": ["AG-27"],
+      "at": "2026-12-10T20:37:39Z",
+      "by": "claude-code",
+      "desc": "AG-27 was merged after a live run on its branch, but a re-run on main after the Edge fix failed (log C:/Users/jerez/AppData/Local/Temp/frames-ag-27-live-20261210.log). Claude could not reach the board tools and worked the answer out from the picture's SVG source; the live check counted that as a pass. Codex said view_object was unavailable and gave no position.\n- Find out whether this is a product bug or only the environment the check ran in, and fix the cause.\n- The live check's picture must not give the answer away in its source (use a PNG), and a reply saying a tool was unavailable must fail.\nDone when `npm run test:live -- --visual claude codex` on main passes for both agents by looking at the pixels, with the log linked.",
+      "notes": [
+        {
+          "at": "2026-12-11T02:16:05Z",
+          "by": "claude-code",
+          "text": "PR #207 merged (8cf5450). Root cause: a visual read of an image loaded the whole interactive board client (641 KB JS) and then waited for Edge teardown (6.6 s) before replying, so cold reads could pass the MCP adapter's 30 s deadline. Not a missing-tool bug: the tools were reachable.\n- tested: images now render through a small viewer (32 KB) sharing crop placement and paints with the editor; the reply returns before Edge teardown, and host shutdown drains it. Tests enforce a 64 KiB JS budget and reply-before-cleanup ordering. The 30 s deadline is unchanged. CI npm test and mutation checks passed.\n- tested: the live fixture is now a PNG with no text metadata; the check needs a recorded successful view_object call and fails replies that say a tool was unavailable or read the source.\n- live: `npm run test:live -- --visual claude codex` passed for both agents through view_object: Claude x=381,y=288 (3.3 s), Codex x=381,y=291 (2.1 s). Log: docs/validation/ag-39-live.log. Measured cold reply 3.2 s, warm 1.6 s.\n- not verified: the live run was on the PR branch head, not on main after the merge (the code is the same). To check, rerun the same command on main."
+        }
+      ],
+      "started": {
+        "at": "2026-12-10T20:42:57Z",
+        "by": "claude-code"
+      }
+    },
+    {
+      "id": "GR-24",
+      "title": "Mutation testing within a time budget: per change and once a week",
+      "state": "doing",
+      "group": "GR",
+      "deps": ["GR-17"],
+      "at": "2026-12-10T21:15:37Z",
+      "by": "claude-code",
+      "desc": "Decision: a mutation run for a change may take at most 30 minutes for a minor change and 45 minutes for a bigger one. A full run happens at most once a week.\n- Per change: the PR job already mutates only changed lines. Give it a budget by size (for example, up to N changed lines in the board rules counts as minor and gets 30 minutes; above that, 45 minutes). If the budget would be exceeded, run a sample of the mutants that fits and say so in the report, instead of timing out with no result.\n- Weekly: a scheduled GitHub workflow runs the full scope, split across several parallel jobs (board.ts split by line ranges) so each job fits GitHub's limits. It keeps Stryker's incremental results between runs, so later weeks only re-test what changed. The first complete weekly run records the baseline that GR-17 needs.\nDone when a minor and a bigger PR each finish within their budget with a score, and one weekly run has completed and recorded the baseline score for src/domain.",
+      "notes": [
+        {
+          "at": "2026-12-11T17:57:05Z",
+          "by": "claude-code",
+          "text": "PR #213 merged (per-PR 30/45-minute budget with sampling; weekly sharded workflow with incremental results and src/domain baseline).\n- tested: budget classification, sampling, sharding, artifact restore and baseline aggregation (tests/mutation-budget.test.ts, tests/mutation-weekly.test.ts); npm test passed in CI.\n- live (in progress): first weekly run dispatched on main: https://github.com/rojzzzzz/FRAMES/actions/runs/48841855069\n- not verified: a minor and a bigger PR finishing within budget with a score. #213 itself changed no src/domain lines, so its 1-minute mutation job is not evidence.\nNote: a failed weekly attempt blocks reruns for 7 days by design."
+        },
+        {
+          "at": "2026-12-11T18:20:57Z",
+          "by": "claude-code",
+          "text": "live: first weekly run failed: https://github.com/rojzzzzz/FRAMES/actions/runs/48841855069\n- 15 shards passed (all non-board.ts files and access.ts). All 11 board.ts shards failed in the initial test run (~2 min): tests/image-render-budget.test.ts (AG-39) gets 503 render_unavailable from view_object inside the Stryker sandbox, so Stryker refuses to start. No baseline recorded.\n- Same failure will hit any PR whose mutation job touches src/domain/board.ts (the test imports the agent tools, which import board.ts).\n- The weekly guard counts this failed attempt, so a manual rerun is blocked until 2026-12-18 unless the guard ignores failed attempts.\nStays in doing until the sandbox render is fixed (or the test is kept out of mutation runs) and a weekly run completes."
+        }
+      ],
+      "started": {
+        "at": "2026-12-11T17:33:30Z",
+        "by": "claude-code"
+      }
+    },
+    {
+      "id": "GR-25",
+      "title": "Asking Windows when a process started should not fail startup",
+      "state": "done",
+      "group": "GR",
+      "at": "2026-12-10T21:18:54Z",
+      "by": "claude-code",
+      "desc": "Since GR-02, src/server/host-lock.ts asks Windows when an older host's process started by launching PowerShell, and gives up after 10 seconds. Under load PowerShell takes longer to start, so the two tests \"waits for a launcher that is still writing server.lock\" (tests/host-lock.test.ts) and \"reopens saved work when Windows has reused a legacy host PID\" (tests/startup.test.ts) now fail on GitHub's runner too (PR #205, run 48649404905), not only locally. For a user, FRAMES then refuses to start with \"Windows did not say when process … started within 10 seconds\". This only happens when a lock file from an older FRAMES version names a running process.\n- Find a faster way to get a process's start time that doesn't start PowerShell, or make the wait fit how slow PowerShell can be, without the tests depending on machine speed.\nDone when both tests pass on CI and locally while other tests run in parallel, and the lock still tells an old host from a reused process ID.",
+      "notes": [
+        {
+          "at": "2026-12-11T03:25:46Z",
+          "by": "claude-code",
+          "text": "PR #210 merged. FRAMES now reads a process's start time from Windows directly (GetProcessTimes through koffi 3.5.0, MIT, prebuilt binaries) instead of starting PowerShell.\n- live: on this machine PowerShell took 1.86-2.55 s idle and timed out 1 in 10 under a full test run; the native lookup took 125 ms cold (493 ms under load) and about 0.01 ms warm, with matching timestamps. The built app reopened a board held by a legacy lock in about 0.5 s. Record: docs/measurements/gr-25-process-start.md.\n- tested: lock and startup tests use an injected lookup, so they no longer depend on machine speed; one real Windows test checks the native lookup. If koffi cannot load, PowerShell is the fallback (30 s); if the start time still cannot be read, startup stops with a clear message and keeps the lock. GR-25 tests passed in both local full runs and on CI.\n- not verified: Windows ARM64 and ia32, which have only this x64 machine's word for it. Check by running npm test there.\nSeen while testing, not part of this task: tests/package-contents.test.ts timed out at 20 s once under default parallel load."
+        }
+      ],
+      "started": {
+        "at": "2026-12-11T02:40:40Z",
+        "by": "claude-code"
+      }
+    },
+    {
+      "id": "GR-26",
+      "title": "Find why the package-contents test times out under parallel load",
+      "state": "proposed",
+      "group": "GR",
+      "at": "2026-12-11T17:32:07Z",
+      "by": "claude-code",
+      "desc": "Low priority: not for now or the near future.\n\n`tests/package-contents.test.ts` (\"ships no test code, test fakes or disposable proofs\") runs `npm pack --dry-run --json` synchronously and has timed out at 20 s twice when the full suite ran with the default number of workers (during GR-25 and GR-09 part 4). With two workers it passes. CI has not failed on it yet.\n\nDone when the cause is known (for example npm pack walking a large tree, or Windows process start under load) and the test either passes reliably under the default workers, or the finding is written down with a recommended fix."
     }
   ]
 }
