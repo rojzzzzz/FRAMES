@@ -161,7 +161,7 @@ export class Editor {
     const cells = readTable(o.content.text), next = editTable(cells, edit), { width, height } = OBJECT_SIZE_LIMITS;
     const clamp = (v: number, limit: { min: number; max: number }) => Math.min(limit.max, Math.max(limit.min, Math.round(v)));
     this.update(o.id, 'text', writeTable(next));
-    this.update(o.id, 'geometry', { width: clamp(o.geometry.width * (next[0]?.length ?? 0) / (cells[0]?.length ?? 0), width), height: clamp(o.geometry.height * next.length / cells.length, height) });
+    this.update(o.id, 'geometry', { width: clamp(o.geometry.width * (next[0]?.length ?? 1) / (cells[0]?.length ?? 1), width), height: clamp(o.geometry.height * next.length / cells.length, height) });
   }
   /** Wraps objects that share a container in a new group or section placed behind them. Returns its ID. */
   group(ids: string[], type: 'group' | 'section' = 'group'): string | undefined {
