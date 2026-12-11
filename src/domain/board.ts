@@ -116,10 +116,10 @@ export function referencedObject(board: Board, id: string): BoardObject | undefi
 export function objectName(board: Board, object: BoardObject): string {
   if (object.name) return object.name;
   const file = board.assets[String(object.content.assetId)];
-  const text = (isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]).replace(/\s+/g, ' ').trim();
+  const text = (isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1).join('')).replace(/\s+/g, ' ').trim();
   if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
   const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypeName(object.type);
-  return `${kind[0].toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
+  return `${kind.slice(0, 1).toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
 }
 export type Handle = 'top' | 'right' | 'bottom' | 'left';
 type Endpoint = { objectId: string; handle: Handle; [key: string]: unknown };
@@ -392,8 +392,10 @@ export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
 const imageMessage = 'An image must use an image registered on this board.';
 const documentMessage = 'A document must use a Markdown or HTML file registered on this board. Markdown images must also be registered.';
 export const MAX_DOCUMENT_IMAGES = 500;
-const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (mediaType: string) => boolean) =>
-  typeof assetId === 'string' && Object.hasOwn(board.assets, assetId) && accepts(board.assets[assetId].mediaType);
+const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (mediaType: string) => boolean) => {
+  const asset = typeof assetId === 'string' && Object.hasOwn(board.assets, assetId) ? board.assets[assetId] : undefined;
+  return asset !== undefined && accepts(asset.mediaType);
+};
 /** Why an image or document does not use files registered on `board`, or undefined when it does or holds no files. */
 export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObject, 'type' | 'content'>): string | undefined {
   if (o.type === 'image' && !registered(board, o.content.assetId, isImageType)) return imageMessage;
@@ -472,10 +474,11 @@ export function parseBoard(source: string): Board {
   }
   const receipts = new Set<string>();
   for (const [index, entry] of board.history.entries()) {
-    if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !board.participants[entry.actorId] || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
+    const actor = record(entry) && id(entry.actorId) ? board.participants[entry.actorId] : undefined;
+    if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !actor || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
     receipts.add(entry.id);
     if (entry.basedOn !== undefined && (!revision(entry.basedOn) || entry.basedOn >= entry.revision ||
-        board.participants[entry.actorId].kind !== 'agent' || !record(entry.agentReceipt) ||
+        actor.kind !== 'agent' || !record(entry.agentReceipt) ||
         typeof entry.agentReceipt.fingerprint !== 'string' || !record(entry.agentReceipt.result))) throw new BoardError('Invalid agent history receipt.');
     if (entry.conflicts !== undefined && (!revision(entry.basedOn) || !Array.isArray(entry.conflicts) ||
         !entry.conflicts.length || !entry.conflicts.every(conflict => record(conflict) && id(conflict.id) &&
@@ -489,7 +492,7 @@ export function parseBoard(source: string): Board {
     for (const effect of entry.effects) {
       const fields: readonly string[] = record(effect) && effect.target === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
       if (!record(effect) || !(EFFECT_TARGETS as readonly unknown[]).includes(effect.target) || EFFECT_IDS[effect.target].some(key => !id(effect[key])) || (['participant', 'reaction'].includes(effect.target) && !board.participants[effect.participantId as string]) || (effect.target === 'reaction' && !reactionEmoji(effect.emoji)) || (effect.target === 'asset' && (typeof effect.assetId !== 'string' || !ASSET_ID_PATTERN.test(effect.assetId))) || !record(effect.before) || typeof effect.before.exists !== 'boolean' || (effect.before.exists && !Object.hasOwn(effect.before, 'value')) || !record(effect.after) || typeof effect.after.exists !== 'boolean' || (effect.after.exists && !Object.hasOwn(effect.after, 'value')) || !revision(effect.beforeVersion) || effect.beforeVersion > entry.revision || (effect.target.endsWith('field') && (typeof effect.field !== 'string' || !fields.includes(effect.field)))) throw new BoardError('Invalid structured history change.');
-      if (effect.reviewText !== undefined && (effect.reviewText !== true || board.participants[entry.actorId].kind !== 'agent' ||
+      if (effect.reviewText !== undefined && (effect.reviewText !== true || actor.kind !== 'agent' ||
         effect.target !== 'field' || effect.field !== 'text' || !revision(effect.incarnation) ||
         typeof effect.before.value !== 'string' || typeof effect.after.value !== 'string' ||
         effect.before.value === effect.after.value)) throw new BoardError('Invalid agent text review.');
@@ -813,14 +816,16 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         participantId: actorId, emoji: command.emoji, before: before ? { exists: true, value: true } : { exists: false },
         after: command.active ? { exists: true, value: true } : { exists: false }, beforeVersion: 0 });
     } else if (command.type === 'archive') {
-      const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index];
+      // Validation requires an existing discussion and rejects duplicate operations on it.
+      const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index]!;
       if (!discussion.archived === !command.archived) continue;
       const { archived: _, ...rest } = discussion;
       const updated: Discussion = command.archived ? { ...rest, archived: { by: actorId, at: now } } : rest;
       entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: summary(discussion) }, after: { exists: true, value: summary(updated) }, beforeVersion: 0 });
       next.discussions[index] = updated;
     } else if (command.type === 'delete-discussion') {
-      const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index];
+      // Validation requires an existing discussion and rejects duplicate operations on it.
+      const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index]!;
       entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: summary(discussion) }, after: { exists: false }, beforeVersion: 0 });
       next.discussions.splice(index, 1);
       // Its identities stay taken, as for removed objects.
@@ -829,13 +834,15 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
       entry.effects.push({ target: 'title', before: { exists: true, value: next.title }, after: { exists: true, value: command.title }, beforeVersion: titleVersion(board) });
       next.title = command.title;
     } else if (command.type === 'rename') {
-      const actor = next.participants[actorId];
+      // applyRequest requires this participant; commands never remove participants.
+      const actor = next.participants[actorId]!;
       entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
       next.participants[actorId] = { ...actor, name: command.name };
     } else if (command.type === 'icon') {
       // Only an `ifFree` icon gets here taken: the participant keeps the one they hold.
       if (isTaken(next.participants, command.icon, actorId)) continue;
-      const actor = next.participants[actorId];
+      // applyRequest requires this participant; commands never remove participants.
+      const actor = next.participants[actorId]!;
       entry.effects.push({ target: 'participant', participantId: actorId, field: 'icon', before: actor.icon === undefined ? { exists: false } : { exists: true, value: actor.icon }, after: { exists: true, value: command.icon }, beforeVersion: 0 });
       next.participants[actorId] = { ...actor, icon: command.icon };
     } else if (command.type === 'order') order(command.order);

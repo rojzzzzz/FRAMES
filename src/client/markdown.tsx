@@ -24,7 +24,7 @@ type Block =
   | { kind: 'quote'; blocks: Block[] }
   | { kind: 'list'; ordered: boolean; start: number; tight: boolean; items: Block[][] }
   | { kind: 'table'; align: Align[]; head: string[]; rows: string[][] };
-type Links = { links: Map<string, { href: string; title?: string }>; footnotes: Map<string, string>; numbers: Map<string, number> };
+type Links = { links: Map<string, { href: string; title?: string | undefined }>; footnotes: Map<string, string>; numbers: Map<string, number> };
 
 const heading = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 const rule = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
@@ -149,7 +149,7 @@ function closing(text: string, from: number): number {
   }
   return -1;
 }
-function destination(text: string, from: number): { href: string; title?: string; end: number } | undefined {
+function destination(text: string, from: number): { href: string; title?: string | undefined; end: number } | undefined {
   if (text[from] !== '(') return;
   const match = text.slice(from).match(/^\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/);
   if (!match) return;
@@ -160,7 +160,7 @@ function inlines(text: string, context: Links & { image: (path: string) => strin
   let plain = '';
   const push = (node: ReactNode) => { if (plain) out.push(plain); plain = ''; out.push(node); };
   const nested = (inner: string) => inlines(inner, context);
-  const link = (children: ReactNode, target: { href: string; title?: string }) => {
+  const link = (children: ReactNode, target: { href: string; title?: string | undefined }) => {
     const href = safeHref(target.href);
     return href ? <a key={out.length} href={href} title={target.title} target="_blank" rel="noopener noreferrer">{children}</a> : <Fragment key={out.length}>{children}</Fragment>;
   };
@@ -185,7 +185,7 @@ function inlines(text: string, context: Links & { image: (path: string) => strin
       const picture = c === '!', open = i + (picture ? 2 : 1), end = closing(text, open);
       if (end > 0) {
         const inner = text.slice(open, end), direct = destination(text, end + 1);
-        let target: { href: string; title?: string } | undefined = direct, after = direct?.end ?? end + 1;
+        let target: { href: string; title?: string | undefined } | undefined = direct, after = direct?.end ?? end + 1;
         if (!direct) {
           const reference = text.slice(end + 1).match(/^\[([^\]]*)\]/);
           target = context.links.get(label(reference && reference[1] ? reference[1] : inner));

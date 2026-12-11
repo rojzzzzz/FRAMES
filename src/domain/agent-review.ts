@@ -103,7 +103,8 @@ export function decide(board: Board, key: ReviewKey, choice: Resolution['choice'
 /** Host enforcement uses the same decision builder as the browser. Command revisions are also checked by applyRequest. */
 export function checkResolution(board: Board, request: ChangeRequest, actorId: string): void {
   const decision = request.resolve;
-  if (!isResolution(decision) || board.participants[actorId].kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
+  // applyRequest validates the acting participant before checking a resolution.
+  if (!isResolution(decision) || board.participants[actorId]!.kind !== 'human') throw new BoardError('Invalid decision on an agent change.');
   const expected = decide(board, decision, decision.choice, request.id).commands[0];
   const [command, ...rest] = request.commands;
   if (expected === undefined ? command !== undefined : rest.length || command?.type !== expected.type ||
@@ -118,16 +119,19 @@ export function checkResolution(board: Board, request: ChangeRequest, actorId: s
 export function checkSavedResolution(board: Board, entry: HistoryEntry): void {
   if (entry.resolution === undefined) return;
   const decision = entry.resolution, origin = isResolution(decision) && decision.revision < entry.revision ? board.history[decision.revision - 1] : undefined;
-  if (!origin || board.participants[entry.actorId].kind !== 'human' || !reviewForDecision(origin, decision) ||
+  // parseBoard validates the history participant before checking its saved resolution.
+  if (!origin || board.participants[entry.actorId]!.kind !== 'human' || !reviewForDecision(origin, decision) ||
     board.history.slice(0, entry.revision - 1).some(e => e.resolution && sameDecision(e.resolution, decision))) throw new BoardError('Invalid decision on an agent change.');
 }
 
 /** Applied agent text changes involving human work need a persisted before/after review. */
 export function needsTextReview(board: Board, actorId: string, object: BoardObject, updated: BoardObject, field: Field): boolean {
-  return board.participants[actorId].kind === 'agent' && field === 'text' && object.content.text !== updated.content.text && (
+  // applyRequest validates the acting participant before applying any field changes.
+  return board.participants[actorId]!.kind === 'agent' && field === 'text' && object.content.text !== updated.content.text && (
     board.participants[object.provenance.createdBy]?.kind === 'human' ||
     board.participants[object.provenance.updatedBy]?.kind === 'human' ||
-    board.history.some(change => board.participants[change.actorId].kind === 'human' && change.effects.some(effect =>
+    // Saved history only names participants validated by parseBoard.
+    board.history.some(change => board.participants[change.actorId]!.kind === 'human' && change.effects.some(effect =>
       effect.target === 'field' && effect.objectId === object.id && effect.incarnation === object.incarnation))
   );
 }
@@ -149,7 +153,7 @@ function conflictTarget(board: Board, conflict: Pick<AgentConflict, 'id' | 'fiel
     const field = conflict.field as ConnectionField;
     return { exists: true, version: connection.versions[field], value: connection[field], command: 'set-connection', incarnation: connection.incarnation };
   }
-  return { exists: false, version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id] : 0, value: null };
+  return { exists: false, version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id] ?? 0 : 0, value: null };
 }
 const sameDecision = (a: Resolution, b: Pick<Resolution, 'revision' | 'id' | 'field'>) => a.revision === b.revision && a.id === b.id && a.field === b.field;
 /** Whether a held-back proposal can be applied by itself. Older attachment conflicts can refer to an unregistered file. */
