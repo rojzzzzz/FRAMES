@@ -6,12 +6,12 @@ Make the best decision that will elevate all three: the user experience (UX), de
 
 Never work on `main` directly. For every task:
 
-1. Create a new git worktree on its own branch from the latest `main`.
+1. Create the worktree with `npm run worktree:new -- claude/<id>-<slug>`: it fetches, branches from `origin/main` (never local `main`), puts the worktree beside the checkout and runs `npm ci`.
 2. Do the work there and commit it.
 3. Run `npm test`, not `vitest` alone: it also builds and typechecks `tests/`. Paste its last lines in the PR body.
 4. Push the branch and open a pull request into `main` with `gh pr create`.
 5. Have the diff reviewed by someone other than its author: in a fresh subagent, run `mattpocock-skills:code-review` against `origin/main`, or, where that skill is not installed, give the subagent the diff and the task's description to review. Fix what it finds, push, and rerun `npm test`.
-6. Merge with `gh pr merge` once the required `npm test` check passes, then remove the worktree.
+6. Merge with `gh pr merge` once the required `npm test` check passes, then run `npm run worktree:clean` to list worktrees whose branch is merged, and `npm run worktree:clean -- --remove` to remove them (it keeps dirty, detached, unmerged and just-started ones).
 
 ## Saying what was verified
 

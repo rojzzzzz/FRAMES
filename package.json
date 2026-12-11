@@ -18,6 +18,8 @@
     "test:mutation": "node scripts/mutation.mjs",
     "build:mutation": "tsc -p tsconfig.server.json && node scripts/mutation-build.mjs",
     "test:mutation:baseline": "node scripts/mutation.mjs --all",
+    "worktree:new": "node scripts/worktree-new.mjs",
+    "worktree:clean": "node scripts/worktree-clean.mjs",
     "test:live": "node scripts/test-live.mjs",
     "test:isolation": "node scripts/verify-test-isolation.mjs",
     "test:browser": "npm run build && playwright test",
