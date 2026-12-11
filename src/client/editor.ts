@@ -161,7 +161,7 @@ export class Editor {
     const cells = readTable(o.content.text), next = editTable(cells, edit), { width, height } = OBJECT_SIZE_LIMITS;
     const clamp = (v: number, limit: { min: number; max: number }) => Math.min(limit.max, Math.max(limit.min, Math.round(v)));
     this.update(o.id, 'text', writeTable(next));
-    this.update(o.id, 'geometry', { width: clamp(o.geometry.width * next[0].length / cells[0].length, width), height: clamp(o.geometry.height * next.length / cells.length, height) });
+    this.update(o.id, 'geometry', { width: clamp(o.geometry.width * (next[0]?.length ?? 0) / (cells[0]?.length ?? 0), width), height: clamp(o.geometry.height * next.length / cells.length, height) });
   }
   /** Wraps objects that share a container in a new group or section placed behind them. Returns its ID. */
   group(ids: string[], type: 'group' | 'section' = 'group'): string | undefined {
@@ -350,7 +350,9 @@ export class Editor {
   layer(id: string, direction: -1 | 1) {
     const order = [...this.state.board.order], index = order.indexOf(id), destination = index + direction;
     if (index < 0 || destination < 0 || destination >= order.length) return;
-    [order[index], order[destination]] = [order[destination], order[index]];
+    const current = order.at(index), neighbour = order.at(destination);
+    if (current === undefined || neighbour === undefined) return;
+    [order[index], order[destination]] = [neighbour, current];
     this.changed({ ...this.state.board, order: containersBehind(this.state.board, order) });
   }
   get canUndo() { return this.canReverse && this.undoRevisions.length > 0; }

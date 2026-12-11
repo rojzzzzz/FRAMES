@@ -33,8 +33,14 @@ export function compare(field: string, current: unknown, proposed: unknown): { c
   // Longest common subsequence of words; whitespace runs always count as shared.
   const same = (x: string, y: string) => x === y || (!x.trim() && !y.trim());
   const table = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) {
-    table[i][j] = same(a[i], b[j]) ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  // A missing suffix has no shared words, including the final row and column.
+  const score = (i: number, j: number) => table[i]?.[j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--) {
+    const row = table.at(i);
+    if (!row) continue;
+    for (let j = b.length - 1; j >= 0; j--) {
+      row[j] = same(a[i] ?? '', b[j] ?? '') ? score(i + 1, j + 1) + 1 : Math.max(score(i + 1, j), score(i, j + 1));
+    }
   }
   const left: Part[] = [], right: Part[] = [];
   const push = (parts: Part[], text: string, changed: boolean) => {
@@ -43,9 +49,11 @@ export function compare(field: string, current: unknown, proposed: unknown): { c
   };
   let i = 0, j = 0;
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && same(a[i], b[j])) { push(left, a[i++], false); push(right, b[j++], false); }
-    else if (j < b.length && (i >= a.length || table[i][j + 1] >= table[i + 1][j])) push(right, b[j++], true);
-    else push(left, a[i++], true);
+    const current = a.at(i), proposed = b.at(j);
+    if (current !== undefined && proposed !== undefined && same(current, proposed)) { push(left, current, false); push(right, proposed, false); i++; j++; }
+    else if (proposed !== undefined && (current === undefined || score(i, j + 1) >= score(i + 1, j))) { push(right, proposed, true); j++; }
+    else if (current !== undefined) { push(left, current, true); i++; }
+    else break;
   }
   return { current: joined(left), proposed: joined(right) };
 }

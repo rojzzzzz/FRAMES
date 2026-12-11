@@ -248,7 +248,8 @@ function MessageReactions({ message, me, who, onReact }: {
 /** The `@` query being typed at the caret, and where it starts. */
 function mentionQuery(value: string, caret: number): { start: number; query: string } | undefined {
   const match = /(?:^|\s)@([^@\n]{0,40})$/.exec(value.slice(0, caret));
-  return match ? { start: caret - match[1].length - 1, query: match[1] } : undefined;
+  const query = match?.[1];
+  return query !== undefined ? { start: caret - query.length - 1, query } : undefined;
 }
 
 function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
@@ -281,7 +282,7 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
   }
   function keys(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); return; }
-    if (options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(options[Math.min(active, options.length - 1)]); return; }
+    if (options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); const actor = options.at(Math.min(active, options.length - 1)); if (actor) pick(actor); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   }
   return <form className="discussion-composer" onSubmit={e => { e.preventDefault(); send(); }}>

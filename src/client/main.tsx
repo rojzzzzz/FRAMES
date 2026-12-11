@@ -327,13 +327,17 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
   /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
-  function objectMenu(ids: string[], cell?: [number, number], origin = ids[0]) {
+  function objectMenu(ids: string[], cell?: [number, number], origin = ids[0] ?? null) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
     const colourable = objects.filter(o => !['text', 'image', 'document', 'group', 'sticker'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
     const strokesOnly = colourable.every(o => o.type === 'stroke');
     const run = (action: () => void) => () => { action(); setMenu(null); };
     /** Moves one layer, unless the neighbour it would pass is also being moved: selected objects keep their order among themselves. */
-    const step = (id: string, direction: -1 | 1) => { const order = editor.getSnapshot().board.order; if (!ids.includes(order[order.indexOf(id) + direction])) editor.layer(id, direction); };
+    const step = (id: string, direction: -1 | 1) => {
+      const order = editor.getSnapshot().board.order, at = order.indexOf(id) + direction;
+      const neighbour = at < 0 ? undefined : order.at(at);
+      if (neighbour === undefined || !ids.includes(neighbour)) editor.layer(id, direction);
+    };
     const table = single && single.type === 'shape' && shapeKind(single) === 'table' && cell ? readTable(single.content.text) : undefined;
     const name = (actor: string) => <><ParticipantIcon actor={board.participants[actor]}/>{board.participants[actor]?.name ?? 'Someone'}</>;
     return <>
@@ -359,7 +363,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         <MenuItem onSelect={run(() => editor.editCells(single.id, { type: 'insert-column', at: cell[1] }))}>Insert column left</MenuItem>
         <MenuItem onSelect={run(() => editor.editCells(single.id, { type: 'insert-column', at: cell[1] + 1 }))}>Insert column right</MenuItem>
         <MenuItem disabled={table.length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
-        <MenuItem disabled={table[0].length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
+        <MenuItem disabled={(table[0]?.length ?? 0) < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
       {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
         onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); }}/>

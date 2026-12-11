@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board } from '../src/domain/board';
 import type { AgentTaskProgress } from '../src/domain/agent-task';
-import { discussionThread, type ThreadMessage } from '../src/client/discussion';
+import { discussionThread, originRemoval, type ThreadMessage } from '../src/client/discussion';
 
 const human = { id: 'host', name: 'Host', kind: 'human' as const }, agent = { id: 'agent', name: 'Claude', kind: 'agent' as const };
 const none: ReadonlySet<string> = new Set(), idle: ReadonlyMap<string, AgentTaskProgress> = new Map();
@@ -93,4 +93,8 @@ it('shows a cleared request and its answer to someone who opens that request', (
   const opened = discussionThread(b, null, { cleared, progress: idle, requestId: 'request' });
   expect(ids(opened.roots)).toEqual(['request']);
   expect(opened.roots[0].agent?.answer?.message.id).toBe('answer');
+});
+
+it('has no removal notice when an object has no discussion', () => {
+  expect(originRemoval(board(), undefined)).toBeUndefined();
 });

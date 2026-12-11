@@ -8,7 +8,7 @@ import { ParticipantIcon, iconUrl } from './participant-icon';
 import { AgentTiles, agentsProblem, saveAgentSettings, useAgentSettings } from './agent-settings';
 
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
-const iconLabel = (icon: string) => { const name = icon.split('/')[1]; return name[0].toUpperCase() + name.slice(1); };
+const iconLabel = (icon: string) => { const name = icon.split('/')[1] ?? ''; return name.slice(0, 1).toUpperCase() + name.slice(1); };
 
 /**
  * What a browser new to the board sees first: it enters once it picks a name nobody uses, with a free pack icon or an uploaded image.
@@ -132,10 +132,11 @@ export function JoinMenu({ board, me, host = false, onJoin, onCancel }: { board:
         <div className="join-tabs" role="tablist" aria-label="Icon pack" onKeyDown={e => {
           const last = ICON_PACKS.length - 1, at = ICON_PACKS.findIndex(p => p.id === pack);
           const next = e.key === 'ArrowRight' ? (at + 1) % ICON_PACKS.length : e.key === 'ArrowLeft' ? (at + last) % ICON_PACKS.length : e.key === 'Home' ? 0 : e.key === 'End' ? last : -1;
-          if (next < 0) return;
+          const target = next < 0 ? undefined : ICON_PACKS.at(next);
+          if (!target) return;
           e.preventDefault();
-          setPack(ICON_PACKS[next].id);
-          document.getElementById(`join-tab-${ICON_PACKS[next].id}`)?.focus();
+          setPack(target.id);
+          document.getElementById(`join-tab-${target.id}`)?.focus();
         }}>
           {ICON_PACKS.map(p => <button key={p.id} id={`join-tab-${p.id}`} type="button" role="tab" aria-selected={pack === p.id} aria-controls="join-picks" tabIndex={pack === p.id ? 0 : -1} onClick={() => setPack(p.id)}>{p.name}</button>)}
         </div>

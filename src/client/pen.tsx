@@ -38,19 +38,24 @@ export function PenFormatting({ appearance, onChange }: {
 
 /** Round the turns using midpoints, keeping the first and last samples as the endpoints. */
 function strokePath(points: StrokePoint[]) {
-  if (points.length < 2) return '';
-  const [x, y] = points[0];
+  const first = points.at(0), last = points.at(-1);
+  if (points.length < 2 || !first || !last) return '';
+  const [x, y] = first;
   const segments = [`M${x},${y}`];
   for (let i = 1; i < points.length - 1; i++) {
-    const [x, y] = points[i], [nextX, nextY] = points[i + 1];
+    const point = points.at(i), next = points.at(i + 1);
+    if (!point || !next) continue;
+    const [x, y] = point, [nextX, nextY] = next;
     segments.push(`Q${x},${y} ${(x + nextX) / 2},${(y + nextY) / 2}`);
   }
-  segments.push(`L${points.at(-1)!.join(',')}`);
+  segments.push(`L${last.join(',')}`);
   return segments.join(' ');
 }
 
 function fitStroke(points: StrokePoint[], strokeWidth: number) {
-  let [left, top] = points[0], right = left, bottom = top;
+  const first = points.at(0);
+  if (!first) return undefined;
+  let [left, top] = first, right = left, bottom = top;
   for (const [x, y] of points) {
     left = Math.min(left, x); right = Math.max(right, x);
     top = Math.min(top, y); bottom = Math.max(bottom, y);
@@ -142,7 +147,7 @@ export function PenDrawing({ surface, flow, appearance, onDraw }: {
       cancel(e);
       if (points.length < 2) return;
       const stroke = fitStroke(points, appearance.strokeWidth);
-      onDraw(stroke.geometry, stroke.points, appearance);
+      if (stroke) onDraw(stroke.geometry, stroke.points, appearance);
     }
     const blur = () => cancel();
     canvas.addEventListener('pointerdown', down, true);

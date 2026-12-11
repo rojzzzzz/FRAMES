@@ -15,7 +15,7 @@ import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint } from './theme';
 import { usePreferences } from './preferences';
 
-export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string; source?: { objectId: string | null; requestId: string } | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
+export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string | undefined; source?: { objectId: string | null; requestId: string } | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
 export const TypingContext = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 export const DiscussionContext = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
@@ -112,7 +112,7 @@ function TableBody({ object, editing }: { object: BoardObject; editing: boolean 
     const field = grid.current?.querySelector<HTMLTextAreaElement>(`[data-row="${active[0]}"][data-column="${active[1]}"] textarea`);
     if (editing && field && document.activeElement !== field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
   }, [editing, active]);
-  return <div ref={grid} className="table-grid" style={{ gridTemplateColumns: `repeat(${cells[0].length}, minmax(0, 1fr))` }}
+  return <div ref={grid} className="table-grid" style={{ gridTemplateColumns: `repeat(${(cells[0]?.length ?? 0)}, minmax(0, 1fr))` }}
     onDoubleClick={e => { const cell = cellAt(e.target); if (cell) setActive(cell); }}
     onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null) && (e.relatedTarget as HTMLElement | null)?.closest('[data-text-formatting-for]')?.getAttribute('data-text-formatting-for') !== object.id) startTyping(id => id === object.id ? null : id); }}>
     {cells.map((row, r) => row.map((value, c) => <div key={`${r}:${c}`} className={`table-cell ${r === 0 ? 'is-header' : ''} ${r === cells.length - 1 ? 'is-last-row' : ''} ${c === row.length - 1 ? 'is-last-column' : ''}`} data-row={r} data-column={c}>

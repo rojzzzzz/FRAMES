@@ -10,7 +10,7 @@ export const BOARD_PALETTE = {
 } as const;
 
 type ObjectDefault = Pick<BoardObject, 'style'> & { text: string };
-export const OBJECT_DEFAULTS: Record<string, ObjectDefault> & { shape: ObjectDefault } = {
+export const OBJECT_DEFAULTS: Record<string, ObjectDefault> & { shape: ObjectDefault; text: ObjectDefault } = {
   note: { text: '', style: { fill: BOARD_PALETTE.mint, stroke: 'transparent', color: BOARD_PALETTE.ink } },
   text: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
   shape: { text: '', style: { fill: BOARD_PALETTE.lilac, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
@@ -31,7 +31,7 @@ export function objectSize(type: string, input: ObjectOptions = {}) {
 }
 
 /** Semantic creation defaults, independent of browser state, identity and attribution. */
-export function createObject(id: string, type: string, input: ObjectOptions = {}): NewObject {
+export function createObject(id: string, type: string, input: ObjectOptions = {}): NewObject & { parent: string | null } {
   const defaults = OBJECT_DEFAULTS[type] ?? OBJECT_DEFAULTS.shape;
   const size = objectSize(type, input);
   return { id, type, parent: input.parent ?? null, ...(input.name !== undefined ? { name: input.name } : {}),

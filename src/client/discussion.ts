@@ -25,14 +25,18 @@ export type MessagePart = { text: string; mention?: string };
 /** A message split into plain text and the mentions it saved, each shown with the person's current name. */
 export function messageParts(message: Message, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {
   // A message may address someone by any name they have had, so each mentioned person is matched under all of them.
-  const addressable = message.mentions.filter(id => board.participants[id]).flatMap(id => namesOf(board, id).map(name => ({ ...board.participants[id], name })));
+  const participant = (id: string): Actor | undefined => board.participants[id];
+  const addressable = message.mentions.flatMap(id => {
+    const actor = participant(id);
+    return actor ? namesOf(board, id).map(name => ({ ...actor, name })) : [];
+  });
   const parts: MessagePart[] = [];
   let plain = '', i = 0;
   while (i < message.text.length) {
     const actor = mentionAt(message.text, i, addressable);
     if (!actor) { plain += message.text[i++]; continue; }
     if (plain) parts.push({ text: plain }); plain = '';
-    parts.push({ text: `@${board.participants[actor.id].name}`, mention: actor.id }); i += actor.name.length + 1;
+    parts.push({ text: `@${participant(actor.id)?.name ?? actor.name}`, mention: actor.id }); i += actor.name.length + 1;
   }
   if (plain) parts.push({ text: plain });
   return parts;
@@ -155,7 +159,8 @@ export function generatedObjectSources(board: Board) {
 }
 
 /** Who removed a discussion's origin, when, and the text it held, from the board history; undefined while it is on the board. */
-export function originRemoval(board: Board, discussion: Discussion): { by: string; at: string; text: string } | undefined {
+export function originRemoval(board: Board, discussion: Discussion | undefined): { by: string; at: string; text: string } | undefined {
+  if (!discussion) return undefined;
   const { objectId, incarnation } = discussion.origin;
   if (board.objects.some(o => o.id === objectId)) return undefined;
   for (const entry of [...board.history].reverse()) for (const effect of entry.effects) {

@@ -32,7 +32,7 @@
   },
   "src/client/discussion.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
+      "count": 2
     }
   },
   "src/client/editor.ts": {
@@ -59,9 +59,6 @@
     }
   },
   "src/client/markdown.tsx": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    },
     "max-len": {
       "count": 1
     }

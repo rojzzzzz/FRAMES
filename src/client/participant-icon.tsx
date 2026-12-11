@@ -16,6 +16,6 @@ export function ParticipantIcon({ actor, size = 'small', preview }: { actor: Act
   const url = preview ?? (assetId ? assetUrl(assetId) : iconUrl(actor?.icon));
   return <span className={`participant-icon ${size}`} aria-hidden="true" data-icon={url ? actor?.icon : undefined}
     data-image={preview || assetId ? true : undefined}
-    data-initial={url ? undefined : [...(actor?.name.trim() || '?')][0].toLocaleUpperCase()}
+    data-initial={url ? undefined : ([...(actor?.name.trim() || '?')].at(0) ?? '?').toLocaleUpperCase()}
     style={url ? { '--icon-image': `url("${url}")` } as CSSProperties : undefined}/>;
 }
