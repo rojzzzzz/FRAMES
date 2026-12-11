@@ -24,7 +24,7 @@ export function weeklyBaseline(expected: readonly string[], results: readonly We
   const commit = results[0]?.seed;
   const mutants = results.flatMap(result => result.mutants);
   if (!commit || results.some(result => result.seed !== commit || result.sampled)
-    || mutants.some(mutant => !['Killed', 'Survived', 'Timeout', 'NoCoverage', 'Ignored', 'CompileError'].includes(mutant.status))) {
+    || mutants.some(mutant => !['Killed', 'Survived', 'Timeout', 'NoCoverage', 'Ignored', 'CompileError', 'RuntimeError'].includes(mutant.status))) {
     throw new Error('Incomplete weekly run');
   }
   const identities = mutants.map(mutant => JSON.stringify([mutant.fileName, mutant.location, mutant.mutatorName, mutant.replacement]));
