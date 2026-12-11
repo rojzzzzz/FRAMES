@@ -2,16 +2,28 @@
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { userInfo } from 'node:os';
-import type { Route } from 'playwright-core';
+import type { Browser, Route } from 'playwright-core';
 import { canvasGeometry, HTML_TYPE, type Board, type BoardObject } from '../domain/board.ts';
 import { htmlPreview, dataAddress } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
+import { fileSink, HostLog } from './host-log.ts';
 
 const client = new URL('../../dist/client/', import.meta.url);
 // Compiled server files live in dist/server, source files in src/server.
 const clientRoot = import.meta.url.endsWith('.ts') ? client : new URL('../client/', import.meta.url);
 const origin = 'http://frames-render.invalid';
 const maxSide = 1024;
+const closingBrowsers = new Set<Promise<void>>();
+
+/** Host shutdown drains teardown; delivering an already captured image never waits for Edge profile deletion. */
+export async function waitForVisualCleanup() { await Promise.all(closingBrowsers); }
+
+function closeBrowser(browser: Browser, project: string) {
+  const closed = browser.close()
+    .catch(error => { new HostLog(fileSink(project)).error('closing the visual renderer', error); })
+    .finally(() => { closingBrowsers.delete(closed); });
+  closingBrowsers.add(closed);
+}
 
 /** An upright card thumbnail. Fractions of its bounds map to the rotated board card. */
 export async function viewObject(store: ProjectStore, board: Board, object: BoardObject) {
@@ -47,7 +59,7 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
     await page.route('**/*', async (route: Route) => {
       const url = new URL(route.request().url());
       if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
-      if (url.pathname === '/api/board') return route.fulfill({ json: snapshot });
+      if (url.pathname === '/api/board') return route.fulfill({ json: object.type === 'image' ? { objects: snapshot.objects } : snapshot });
       if (url.pathname === '/api/me') return route.fulfill({ json: { id: store.ownerId, host: true } });
       if (url.pathname === '/api/host') return route.fulfill({ json: {} });
       if (url.pathname === '/api/agent-settings') return route.fulfill({ json: { agents: [] } });
@@ -68,7 +80,7 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
       try { return await route.fulfill({ body: await readFile(new URL(path, clientRoot)), contentType: types[extname(path)] ?? 'application/octet-stream' }); }
       catch { return route.abort(); }
     });
-    await page.goto(origin);
+    await page.goto(origin + (object.type === 'image' ? '/image-preview.html' : '/'));
     const card = page.locator('.canvas-object');
     await card.waitFor();
     await card.evaluate((element, size) => {
@@ -102,5 +114,5 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
       mapping: { units: 'thumbnail fractions from 0 to 1, including any letterboxing', formula: 'board = origin + x * xAxis + y * yAxis',
         origin: { x: geometry.x + geometry.width / 2 - (xAxis.x + yAxis.x) / 2, y: geometry.y + geometry.height / 2 - (xAxis.y + yAxis.y) / 2 }, xAxis, yAxis },
       ...(object.type === 'image' ? { crop: object.content.crop ?? { x: 0, y: 0, width: 1, height: 1 } } : {}) };
-  } finally { await browser.close(); }
+  } finally { closeBrowser(browser, store.project); }
 }

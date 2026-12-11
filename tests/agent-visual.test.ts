@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { userInfo } from 'node:os';
 import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
+import { waitForVisualCleanup } from '../src/server/agent-visual';
 import { cleanup, object, project } from './helpers';
 
 // The inspection browser also keeps its data in Playwright's temporary profile.
@@ -44,7 +45,7 @@ it('shows the cropped image and maps thumbnail fractions onto a rotated card ins
     expect(pixel.center).toEqual([255, 0, 0, 255]);
     // The fixture's amber fill remains visible in the letterbox, as on the board.
     expect(pixel.margin).toEqual([246, 232, 166, 255]);
-  } finally { await browser.close(); await cleanup(folder); }
+  } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);
 
 it.each(['text/markdown', 'text/html'])('shows the rendered %s card, including pictures', async mediaType => {
@@ -68,7 +69,7 @@ it.each(['text/markdown', 'text/html'])('shows the rendered %s card, including p
       return [...context.getImageData(60, 90, 1, 1).data];
     }, image.data);
     expect(pixel).toEqual([255, 0, 0, 255]);
-  } finally { await browser.close(); await cleanup(folder); }
+  } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);
 
 it('rejects invalid arguments, missing objects and cards that cannot be viewed', async () => {
@@ -79,7 +80,7 @@ it('rejects invalid arguments, missing objects and cards that cannot be viewed',
     for (const [args, status, code] of [[{}, 400, 'invalid_arguments'], [{ id: 'absent' }, 404, 'not_found'], [{ id: 'note' }, 400, 'invalid_arguments']] as const) {
       expect(await callAgentTool(store, 'Planner', { requestId: 'look', tool: 'view_object', arguments: args })).toMatchObject({ status, body: { error: { code } } });
     }
-  } finally { await cleanup(folder); }
+  } finally { await waitForVisualCleanup(); await cleanup(folder); }
 });
 
 it('shows an empty Markdown card without waiting forever for content', async () => {
@@ -91,7 +92,7 @@ it('shows an empty Markdown card without waiting forever for content', async () 
       { type: 'create', object: { ...object('doc', 'document'), content: { text: 'empty.md', assetId: asset.id, images: {} } } }] });
     const result = await callAgentTool(store, 'Planner', { requestId: 'look', tool: 'view_object', arguments: { id: 'doc' } });
     expect(result).toMatchObject({ status: 200, body: { image: { mimeType: 'image/png', width: 240, height: 180 } } });
-  } finally { await cleanup(folder); }
+  } finally { await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);
 
 it('reports a missing registration when a visual read holds an older board snapshot', async () => {

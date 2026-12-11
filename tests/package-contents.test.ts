@@ -11,6 +11,8 @@ describe('package contents', () => {
     const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { encoding: 'utf8', shell: process.platform === 'win32' });
     const shipped: string[] = JSON.parse(out)[0].files.map((file: { path: string }) => file.path);
     expect(shipped.length).toBeGreaterThan(50);
+    expect(shipped).toContain('image-preview.html');
+    expect(shipped).toContain('dist/client/image-preview.html');
     expect(shipped.filter(path => /^(tests|proofs)\//.test(path) || /(^|\/)(deterministic-agent|[^/]*\.(test|spec)\.[cm]?[jt]sx?)/.test(path) || /^(vitest|playwright)\.config\./.test(path))).toEqual([]);
   });
 });

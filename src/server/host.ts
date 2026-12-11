@@ -15,6 +15,7 @@ import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
 import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
 import { fileSink, HostLog } from './host-log.ts';
+import { waitForVisualCleanup } from './agent-visual.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
 export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<void> {
@@ -77,6 +78,7 @@ export async function launch(projectPath: string, options: { port?: number; noOp
       await closed;
       await server.idleAgentTasks();
       await store.idle();
+      await waitForVisualCleanup();
     };
     drain = drainServer;
     const address = server.address();
