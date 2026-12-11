@@ -147,8 +147,8 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
       const items: unknown[] = [];
       // Leave space for the response envelope and cursor, including the maximum revision.
       let remaining = READ_LIMITS.readPageBytes - 128;
-      for (let index = offset; index < ids.length; index += 1) {
-        const id = ids[index];
+      for (const [at, id] of ids.slice(offset).entries()) {
+        const index = offset + at;
         const object = objects.get(id);
         const item = object ? await body(object) : connections.get(id)!;
         if ('missingSource' in item) {
@@ -228,8 +228,8 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
       };
       const entries: (OutlineEntry & { match: string })[] = [];
       const candidates = [...ordered().map(object => ({ object })), ...board.connections.map(connection => ({ connection }))];
-      for (let index = offset; index < candidates.length; index += 1) {
-        const candidate = candidates[index];
+      for (const [at, candidate] of candidates.slice(offset).entries()) {
+        const index = offset + at;
         const match = 'object' in candidate ? await objectMatch(candidate.object) : matchExcerpt(candidate.connection.label, pattern);
         if (match === undefined) continue;
         if (entries.length === size) return paging.page(scope, 'entries', entries, index);
@@ -242,7 +242,7 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
 
 export type AgentBoardView = ReturnType<typeof agentBoardView>;
 
-const firstLine = (value: string) => value.split(/[\r\n\u2028\u2029]/, 1)[0];
+const firstLine = (value: string) => value.split(/[\r\n\u2028\u2029]/, 1).join('');
 
 function objectEntry(board: Board, item: BoardObject): OutlineEntry {
   return {

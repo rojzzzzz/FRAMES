@@ -81,7 +81,7 @@ type Sink = { now: () => number; scrub: (text: string, max?: number) => string; 
  */
 export class RunRecords {
   private readonly options: { keep?: number; secrets?: readonly string[]; now?: () => number; log?: HostLog };
-  private readonly roots: RegExp[];
+  private readonly roots: [RegExp, RegExp];
 
   constructor(private readonly project: string, options: { keep?: number; secrets?: readonly string[]; now?: () => number; log?: HostLog } = {}) {
     this.options = options;

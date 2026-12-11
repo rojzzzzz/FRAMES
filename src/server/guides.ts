@@ -15,10 +15,11 @@ const namePattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 function parse(text: string, folder: string): (Guide & { content: string }) | undefined {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
   if (!match) return;
-  const field = (key: string) => new RegExp(`^${key}:[ \t]*(.+?)[ \t]*$`, 'm').exec(match[1])?.[1];
+  const [, frontmatter = '', body = ''] = match;
+  const field = (key: string) => new RegExp(`^${key}:[ \t]*(.+?)[ \t]*$`, 'm').exec(frontmatter)?.[1];
   const name = field('name'), description = field('description');
   if (!name || !description || name !== folder) return;
-  return { name, description, content: match[2].trim() };
+  return { name, description, content: body.trim() };
 }
 
 async function load(name: string, source: string) {

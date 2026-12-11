@@ -184,11 +184,12 @@ export function createBoardServer(
           if (!bytes) return reply(413, { error: 'Files can be up to 25 MB.' });
           let name = 'file';
           try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'file')); } catch { /* Keep the default name. */ }
-          return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), name));
+          return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase(), name));
         }
         case 'html-app':
         case 'html-app-save': {
-          const [, objectId, incarnation, assetId] = match!;
+          const objectId = match?.at(1), incarnation = match?.at(2), assetId = match?.at(3);
+          if (objectId === undefined || incarnation === undefined || assetId === undefined) return reply(404, { error: 'Not found.' });
           const asset = store.htmlCardAsset(objectId, incarnation, assetId);
           if (!asset) return reply(404, { error: 'Not found.' });
           const scope = { project: store.project, boardId: store.boardId, participantId: participantId!, objectId, incarnation: asset.incarnation, assetId };
@@ -205,12 +206,14 @@ export function createBoardServer(
           return response.end();
         }
         case 'asset': {
-          const asset = store.registeredAsset(match![1]);
-          const preview = Boolean(match![2]);
+          const assetId = match?.at(1), previewPart = match?.at(2);
+          if (assetId === undefined) return reply(404, { error: 'Not found.' });
+          const asset = store.registeredAsset(assetId);
+          const preview = Boolean(previewPart);
           if (!asset || (preview && asset.mediaType !== HTML_TYPE)) return reply(404, { error: 'Not found.' });
           const data = await readFile(asset.file);
           if (preview) {
-            const rendered = htmlPreview(data, await cardImages(url.searchParams.get('card') ?? '', match![1]));
+            const rendered = htmlPreview(data, await cardImages(url.searchParams.get('card') ?? '', assetId));
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(rendered),
               'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': htmlPreviewPolicy });
             return response.end(rendered);

@@ -61,7 +61,10 @@ function markdownItems(source: string): OutlineItem[] {
     if (marker) { fence = fence === undefined ? marker : line.trimStart().startsWith(fence) && marker.length >= fence.length ? undefined : fence; return; }
     if (fence !== undefined) return;
     const heading = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
-    if (heading) items.push({ tag: 'h' + heading[1].length, line: index + 1, endLine: last, text: clip(heading[2]) });
+    if (heading) {
+      const [, marks = '', text = ''] = heading;
+      items.push({ tag: 'h' + marks.length, line: index + 1, endLine: last, text: clip(text) });
+    }
   });
   items.forEach((item, at) => {
     const level = Number(item.tag.slice(1));

@@ -64,7 +64,7 @@ export class ProjectStore {
     return asset;
   }
   /** The file holding a registered asset, or undefined when the board does not reference it. */
-  registeredAsset(assetId: string) {
+  registeredAsset(assetId: string): { file: string; mediaType: string; name: string } | undefined {
     const asset = this.current.assets[assetId];
     return asset && { file: join(this.project, '.frames', asset.path), mediaType: asset.mediaType, name: asset.name };
   }
