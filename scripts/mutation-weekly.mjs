@@ -9,16 +9,16 @@ if (command === 'plan') {
     `repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/mutation-weekly.yml/runs?per_page=100`], { encoding: 'utf8' }));
   const previous = runs.flatMap(page => page.workflow_runs).flatMap(run => {
     if (run.name !== 'Weekly mutation baseline' || Date.parse(run.updated_at) < since) return [];
-    // Include earlier attempts of this run; rerunning a workflow must not bypass the weekly limit.
+    // Include earlier attempts: a completed baseline still counts when its workflow is rerun.
     const pages = JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp',
       `repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${run.id}/jobs?filter=all&per_page=100`], { encoding: 'utf8' }));
     return pages.flatMap(page => page.jobs)
-      .filter(job => job.name.startsWith('Mutation shard (') && job.conclusion !== 'skipped')
-      .map(job => Date.parse(job.started_at ?? run.updated_at));
+      .filter(job => job.name === 'baseline')
+      .map(job => ({ conclusion: job.conclusion, completedAt: job.completed_at ? Date.parse(job.completed_at) : null }));
   });
   if (!weeklyRunAllowed(previous, Date.now())) {
     appendFileSync(process.env.GITHUB_OUTPUT, 'run=false\n');
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Full mutation run skipped: an attempt already started in the last seven days.\n');
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Full mutation run skipped: a baseline already completed successfully in the last seven days.\n');
   } else {
     const files = [...globSync('src/domain/**/*.ts'), 'src/server/access.ts'].sort();
     const shards = weeklyMutationShards(files.map(file => ({ file: file.replaceAll('\\', '/'), lines: readFileSync(file, 'utf8').split(/\r?\n/).length })));

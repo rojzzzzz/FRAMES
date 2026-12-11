@@ -16,7 +16,7 @@ it('splits every source file into exhaustive nonoverlapping 100-line ownership r
     ]);
 });
 
-it('does not let skipped gates postpone the weekly run, but blocks another full attempt including manual reruns', async () => {
+it('lets failed, cancelled and gate-only attempts retry, but blocks a completed baseline including manual reruns', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'frames-weekly-gate-'));
   try {
     await mkdir(join(cwd, 'src/domain'), { recursive: true });
@@ -28,29 +28,37 @@ it('does not let skipped gates postpone the weekly run, but blocks another full 
       child.execFileSync = (command, args) => {
         if (command !== 'gh') throw new Error('Unexpected command');
         return JSON.stringify(args.some(arg => arg.includes('/jobs'))
-          ? [{ jobs: process.env.FULL_RUN === '1' ? [{ name: 'Mutation shard (board-1)', conclusion: 'success', started_at: new Date().toISOString() }] : [] }]
+          ? [{ jobs: [
+            { name: 'Mutation shard (board-1)', conclusion: process.env.OUTCOME, started_at: new Date().toISOString() },
+            { name: 'baseline', conclusion: process.env.OUTCOME, completed_at: new Date().toISOString() }
+          ] }]
           : [{ workflow_runs: [{ id: 1, name: 'Weekly mutation baseline', created_at: '2020-01-01', updated_at: new Date().toISOString() }] }]);
       }; syncBuiltinESMExports();`);
-    const run = async (full: string) => {
+    const run = async (outcome: string) => {
       await writeFile(join(cwd, 'output'), '');
       execFileSync(process.execPath, ['--import', pathToFileURL(hook).href, resolve('scripts/mutation-weekly.mjs'), 'plan'], {
         cwd, env: { ...process.env, GITHUB_RUN_ID: '1', GITHUB_REPOSITORY: 'test/repo',
-          GITHUB_OUTPUT: join(cwd, 'output'), GITHUB_STEP_SUMMARY: join(cwd, 'summary'), FULL_RUN: full },
+          GITHUB_OUTPUT: join(cwd, 'output'), GITHUB_STEP_SUMMARY: join(cwd, 'summary'), OUTCOME: outcome },
       });
       return readFile(join(cwd, 'output'), 'utf8');
     };
-    expect(await run('0')).toContain('run=true');
-    expect(await run('1')).toBe('run=false\n');
+    expect(await run('failure')).toContain('run=true');
+    expect(await run('cancelled')).toContain('run=true');
+    expect(await run('skipped')).toContain('run=true');
+    expect(await run('success')).toBe('run=false\n');
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
 });
 
-it('allows a full run only when no earlier attempt began within seven days', () => {
+it('limits only successfully completed baselines within seven days', () => {
   const now = Date.UTC(2026, 11, 11);
   expect(weeklyRunAllowed([], now)).toBe(true);
-  expect(weeklyRunAllowed([now - 7 * 86_400_000], now)).toBe(true);
-  expect(weeklyRunAllowed([now - 7 * 86_400_000 + 1], now)).toBe(false);
+  expect(weeklyRunAllowed([{ conclusion: 'success', completedAt: now - 7 * 86_400_000 }], now)).toBe(true);
+  expect(weeklyRunAllowed([{ conclusion: 'success', completedAt: now - 7 * 86_400_000 + 1 }], now)).toBe(false);
+  expect(weeklyRunAllowed([{ conclusion: 'failure', completedAt: now }], now)).toBe(true);
+  expect(weeklyRunAllowed([{ conclusion: 'cancelled', completedAt: now }], now)).toBe(true);
+  expect(weeklyRunAllowed([{ conclusion: null, completedAt: null }], now)).toBe(true);
 });
 
 it('restores incremental results from a retained artifact after the seven-day Actions cache window', async () => {
