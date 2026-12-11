@@ -17,7 +17,8 @@ jobs:
     name: Mutation tests
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
-    timeout-minutes: 45
+    # The runner reserves reporting time inside its 30/45-minute mutation budget.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1,0 +1,95 @@
+name: Weekly mutation baseline
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: mutation-weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: windows-latest
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: plan
+        run: node scripts/mutation-weekly.mjs plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.run == 'true'
+        with:
+          name: mutation-plan
+          path: reports/mutation/shards.json
+
+  mutation:
+    name: Mutation shard (${{ matrix.id }})
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Artifacts survive the seven-day cache eviction window between weekly runs.
+      - run: node scripts/mutation-weekly.mjs restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MUTATION_SHARD_ID: ${{ matrix.id }}
+      - run: npm run test:mutation -- --shard "$env:MUTATION_SHARD"
+        env:
+          MUTATION_SHARD: ${{ matrix.selector }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-incremental-${{ matrix.id }}
+          path: reports/mutation/incremental.json
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-${{ matrix.id }}
+          path: reports/mutation/
+          if-no-files-found: error
+
+  baseline:
+    needs: [plan, mutation]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: mutation-plan
+          path: reports/mutation/
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-src-*
+          path: reports/mutation/shards/
+      - run: node scripts/mutation-weekly.mjs baseline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-domain-baseline
+          path: reports/mutation/baseline.json
