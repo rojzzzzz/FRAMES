@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
 import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
@@ -40,7 +40,7 @@ test('the bell counts new mentions without a reload, lists them and opens each a
     await expect(bell(ana)).toHaveAccessibleName('Notifications, 2 unread');
     await expect(bell(luis)).toHaveAccessibleName('Notifications');
     const messages = (await board(ana, host.url)).discussions.flatMap(d => d.messages);
-    const luisName = (await board(ana, host.url)).participants[messages[0].authorId].name;
+    const luisName = must((await board(ana, host.url)).participants[must(messages[0], 'messages[0]').authorId], '(await board(ana, host.url)).participants[messages[0].authorId]').name;
 
     await bell(ana).click();
     await expect(items(ana)).toHaveCount(2);

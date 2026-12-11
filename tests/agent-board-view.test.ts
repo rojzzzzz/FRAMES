@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board, type Command } from '../src/domain/board';
 import { agentBoardView, READ_LIMITS, type DocumentSources } from '../src/server/agent-board-view';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const host = { id: 'host-1', name: 'Host', kind: 'human' as const };
 const apply = (board: Board, ...commands: Command[]) => applyRequest(board, { id: crypto.randomUUID(), commands }, host.id);
@@ -29,9 +29,9 @@ it('caps a document source at the read limit, or a smaller one the caller asks f
   const view = agentBoardView(board, sources);
   const [long, short] = board.objects;
 
-  expect(await view.body(long)).toMatchObject({ id: 'doc-0', title: 'doc-0.md', asset: { id: assetId(1) }, source: 's'.repeat(READ_LIMITS.sourceChars), truncated: true });
-  expect(await view.body(long, { sourceChars: 20 })).toMatchObject({ source: 's'.repeat(20), truncated: true });
-  const whole = await view.body(short, { sourceChars: 20 });
+  expect(await view.body(must(long, 'long'))).toMatchObject({ id: 'doc-0', title: 'doc-0.md', asset: { id: assetId(1) }, source: 's'.repeat(READ_LIMITS.sourceChars), truncated: true });
+  expect(await view.body(must(long, 'long'), { sourceChars: 20 })).toMatchObject({ source: 's'.repeat(20), truncated: true });
+  const whole = await view.body(must(short, 'short'), { sourceChars: 20 });
   expect(whole).toMatchObject({ source: 'short' });
   expect(whole).not.toHaveProperty('truncated');
 });
@@ -41,7 +41,7 @@ it('marks a body whose document source is missing, and reading it reports file_n
   const view = agentBoardView(board, sources);
   const [doc] = board.objects;
 
-  expect(await view.body(doc)).toEqual({ ...doc, missingSource: true });
+  expect(await view.body(must(doc, 'doc'))).toEqual({ ...doc, missingSource: true });
   expect(await view.read(['doc-0'])).toMatchObject({ error: { code: 'file_not_found', details: { id: 'doc-0', assetId: assetId(1) } } });
 });
 
@@ -55,7 +55,7 @@ it('sends bodies in order while they fit and lists the rest as outline entries',
   expect(part.truncated).toBe(true);
   expect(JSON.stringify(part.items).length).toBeLessThanOrEqual(4000);
   expect([...part.items.map(item => (item as { id: string }).id), ...part.omitted.map(entry => entry.id)]).toEqual(ids);
-  expect(part.omitted[0]).toEqual(view.entry(board.objects[part.items.length]));
+  expect(part.omitted[0]).toEqual(view.entry(must(board.objects[part.items.length], 'board.objects[part.items.length]')));
   expect(await view.bodies(board.objects.slice(0, 1), { chars: 4000 })).toMatchObject({ omitted: [], truncated: false });
 });
 
@@ -103,8 +103,8 @@ it('searches past the source read cap with short excerpts and skips missing sour
   const result = await view.search('[ship]');
   if ('error' in result) throw new Error(result.error.message);
   expect(result.entries.map(entry => entry.id)).toEqual(['doc-0', 'note']);
-  expect(result.entries[0].match).toContain('[SHIP]');
-  expect(result.entries[0].match.length).toBeLessThanOrEqual(200);
+  expect(must(result.entries[0], 'result.entries[0]').match).toContain('[SHIP]');
+  expect(must(result.entries[0], 'result.entries[0]').match.length).toBeLessThanOrEqual(200);
   expect(await view.search('[ship]', { limit: 1 })).toMatchObject({ entries: [{ id: 'doc-0' }], next: expect.any(String) });
 });
 

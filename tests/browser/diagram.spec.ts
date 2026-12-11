@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
-import { cleanup, object, project, repository, startHost } from '../helpers';
+import { must, cleanup, object, project, repository, startHost  } from '../helpers';
 import { menuItem, moveTo, resizeTo, rotateTo, zoomIn, zoomOut } from './canvas';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -102,11 +102,11 @@ test('rich objects keep unfamiliar fields and attribution through browser edits'
     await page.locator('.react-flow__edge-textbg').click({ button: 'right' });
     await page.getByRole('menu').getByRole('menuitemradio', { name: 'Both' }).click(); await page.keyboard.press('Escape'); await saved(page);
     const confirmed = await board(page, host.url), at = (id: string) => confirmed.objects.find(o => o.id === id)!;
-    expect(confirmed.assets[sha].future).toEqual({ colorProfile: 'srgb' });
+    expect(must(confirmed.assets[sha], 'confirmed.assets[sha]').future).toEqual({ colorProfile: 'srgb' });
     expect(at('section').geometry.x).toBeCloseTo(140, -1);
     expect(at('section')).toMatchObject({ vendor: { lane: 2 }, provenance: { createdBy: actor.id, createdAt: seed.updatedAt } });
     expect(at('image').content.citation).toBe('figure 1');
     expect(confirmed.connections[0]).toMatchObject({ future: { weight: 3 }, ends: { routing: 'future' }, style: { arrow: 'both', dash: [4, 2] }, label: 'shows', provenance: { createdAt: seed.updatedAt } });
-    expect(confirmed.connections[0].provenance.updatedAt).not.toBe(seed.updatedAt);
+    expect(must(confirmed.connections[0], 'confirmed.connections[0]').provenance.updatedAt).not.toBe(seed.updatedAt);
   } finally { await host.stop(); await cleanup(folder); }
 });

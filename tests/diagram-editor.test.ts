@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { Editor, newObject } from '../src/client/editor';
 import { applyRequest, clone, createBoard, type Board, type BoardObject, type ChangeRequest } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
 const at = (id: string, x: number, y: number, type = 'note'): BoardObject => ({ ...object(id, type), geometry: { x, y, width: 100, height: 80, rotation: 0 }, incarnation: 0, revision: 0, versions: { text: 0, geometry: 0, style: 0 }, provenance: { createdBy: 'host', createdAt: '2026-11-28T00:00:00.000Z', updatedBy: 'host', updatedAt: '2026-11-28T00:00:00.000Z' } });
@@ -64,12 +64,12 @@ it('shows other participants\' unrelated changes during a connector draft withou
       { type: 'set-connection', connectionId: other, field: 'label', value: 'remote elsewhere', expected: second.versions.label, incarnation: second.incarnation }] }, actor.id);
     expect(editor.receive(remote)).toBe(true);
     expect(editor.getSnapshot().board.objects.find(o => o.id === 'c')!.content.text).toBe('remote');
-    expect(editor.getSnapshot().board.connections[1].label).toBe('remote elsewhere');
-    expect(editor.getSnapshot().board.connections[0].label).toBe('local draft');
-    const connection = remote.connections[0];
+    expect(must(editor.getSnapshot().board.connections[1], 'editor.getSnapshot().board.connections[1]').label).toBe('remote elsewhere');
+    expect(must(editor.getSnapshot().board.connections[0], 'editor.getSnapshot().board.connections[0]').label).toBe('local draft');
+    const connection = must(remote.connections[0], 'remote.connections[0]');
     remote = applyRequest(remote, { id: 'other-label', commands: [{ type: 'set-connection', connectionId: link, field: 'label', value: 'remote label', expected: connection.versions.label, incarnation: connection.incarnation }] }, actor.id);
     editor.receive(remote);
-    expect(editor.getSnapshot().board.connections[0].label).toBe('local draft');
+    expect(must(editor.getSnapshot().board.connections[0], 'editor.getSnapshot().board.connections[0]').label).toBe('local draft');
     expect(editor.getSnapshot().board.revision).toBe(remote.revision - 1);
   } finally { editor.dispose(); }
 });
@@ -91,7 +91,7 @@ it('adds an image together with its asset registration', async () => {
     const image = editor.addImage(asset, { x: 10, y: 20, width: 640, height: 480 });
     expect(editor.getSnapshot().board.assets[asset.id]).toMatchObject({ path: `assets/${asset.id}.png` });
     await editor.save();
-    expect(requests[0].commands.map(c => c.type)).toEqual(['asset', 'create']);
+    expect(must(requests[0], 'requests[0]').commands.map(c => c.type)).toEqual(['asset', 'create']);
     expect(authority().objects[0]).toMatchObject({ id: image, type: 'image', content: { assetId: asset.id, text: 'photo.png' }, geometry: { width: 640, height: 480 } });
   } finally { editor.dispose(); }
 });

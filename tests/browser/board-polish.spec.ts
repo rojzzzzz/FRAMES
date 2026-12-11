@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, drag, node, saved } from './canvas';
 
 for (const key of ['Delete', 'Backspace']) {
@@ -43,7 +43,7 @@ test('dark mode keeps the section title, frame and text readable beside the boar
     await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click();
     await saved(page);
-    const section = (await board(page, host.url)).objects[0];
+    const section = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const frame = node(page, section.id);
     await expect(page.getByRole('banner').locator('.island').first()).toHaveCSS('background-color', 'rgb(34, 36, 43)');
     await expect(frame.getByRole('textbox', { name: 'Section title' })).toHaveCSS('color', 'rgb(244, 243, 247)');
@@ -83,7 +83,7 @@ test('drawing a text box sets its bounds and the side panel formats it across a 
     await formatting.getByRole('slider', { name: 'Opacity' }).fill('70');
     await saved(page);
     const [object] = (await board(page, host.url)).objects;
-    expect(object.geometry).toMatchObject({ x: 520, y: 280, width: 340, height: 130 });
+    expect(must(object, 'object').geometry).toMatchObject({ x: 520, y: 280, width: 340, height: 130 });
 
     await host.stop();
     host = await startHost(folder);

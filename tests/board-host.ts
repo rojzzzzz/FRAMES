@@ -1,3 +1,4 @@
+import { must } from './helpers';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -21,7 +22,7 @@ export async function host(folder: string) {
   /** A browser that has opened the board, keeping its cookie across restarts. */
   const join_ = async (cookie?: string) => {
     const fresh = cookie === undefined;
-    cookie ??= (await fetch(local + '/', { headers: guestHeaders })).headers.get('set-cookie')!.split(';')[0];
+    cookie ??= must((await fetch(local + '/', { headers: guestHeaders })).headers.get('set-cookie')!.split(';')[0], 'guest cookie');
     const headers = { ...guestHeaders, Cookie: cookie, Origin: publicOrigin, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
     // A guest must name themselves before saving anything else.
     if (fresh) {

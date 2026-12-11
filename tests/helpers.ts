@@ -25,7 +25,7 @@ export async function waitForHost(child: ChildProcessByStdio<null, Readable, Rea
   let stdout = '', stderr = '';
   const ready = new Promise<string>((resolveReady, reject) => {
     const timeout = setTimeout(() => reject(new Error(`Host did not start. ${stdout} ${stderr}`)), 12000);
-    child.stdout.on('data', chunk => { stdout += chunk; const match = stdout.match(/FRAMES (http:\/\/127\.0\.0\.1:\d+\/)/); if (match) { clearTimeout(timeout); resolveReady(match[1]); } });
+    child.stdout.on('data', chunk => { stdout += chunk; const match = stdout.match(/FRAMES (http:\/\/127\.0\.0\.1:\d+\/)/); if (match) { clearTimeout(timeout); resolveReady(must(match[1], 'match[1]')); } });
     child.stderr.on('data', chunk => { stderr += chunk; });
     child.once('error', error => { clearTimeout(timeout); reject(error); });
     child.once('exit', code => { clearTimeout(timeout); if (!stdout.match(/FRAMES http:/)) reject(new Error(`Host exited ${code}: ${stderr}`)); });
@@ -43,4 +43,10 @@ export async function waitForHost(child: ChildProcessByStdio<null, Readable, Rea
 export async function enableAgents(folder: string, ...ids: ('claude-code' | 'codex')[]) {
   await mkdir(join(folder, '.frames'), { recursive: true });
   await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: Object.fromEntries(ids.map(id => [id, { enabled: true }])) }));
+}
+
+/** Require a test fixture or result without hiding a missing value from the assertion. */
+export function must<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`Expected ${what} to be defined`);
+  return value;
 }

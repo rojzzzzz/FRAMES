@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { AGENT_TOOLS } from '../src/server/agent';
 import { guidesSource, listGuides, readGuide } from '../src/server/guides';
-import { repository } from './helpers';
+import { must, repository  } from './helpers';
 
 const toolNames = new Set(AGENT_TOOLS.map(tool => tool.name));
 
@@ -13,7 +13,7 @@ async function serverErrorCodes() {
   const codes = new Set<string>();
   for (const file of await readdir(folder)) {
     if (!file.endsWith('.ts')) continue;
-    for (const match of (await readFile(join(folder, file), 'utf8')).matchAll(/'([a-z]+(?:_[a-z]+)+)'/g)) codes.add(match[1]);
+    for (const match of (await readFile(join(folder, file), 'utf8')).matchAll(/'([a-z]+(?:_[a-z]+)+)'/g)) codes.add(must(match[1], 'match[1]'));
   }
   return codes;
 }
@@ -32,7 +32,7 @@ test('every snake_case name a guide puts in backticks is a real tool or a real s
   const codes = await serverErrorCodes();
   for (const guide of await listGuides()) {
     const content = (await readGuide(guide.name))!.content;
-    for (const [, name] of content.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)) expect(toolNames.has(name) || codes.has(name), `${guide.name} names ${name}`).toBe(true);
+    for (const [, name] of content.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)) expect(toolNames.has(must(name, 'name')) || codes.has(must(name, 'name')), `${guide.name} names ${name}`).toBe(true);
   }
 });
 

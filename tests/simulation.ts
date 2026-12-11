@@ -5,7 +5,7 @@ import { ICONS } from '../src/domain/participant-icons';
 import { nameKey } from '../src/domain/participants';
 import { joinRefusal } from '../src/server/access';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, project } from './helpers';
+import { must, cleanup, project  } from './helpers';
 
 /**
  * A deterministic simulation of several browsers and one agent saving to one board store.
@@ -24,7 +24,7 @@ function random(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const int = (below: number) => Math.floor(next() * below);
-  return { next, int, chance: (p: number) => next() < p, pick: <T>(items: readonly T[]): T => items[int(items.length)] };
+  return { next, int, chance: (p: number) => next() < p, pick: <T>(items: readonly T[]): T => must(items[int(items.length)], 'items[int(items.length)]') };
 }
 type Random = ReturnType<typeof random>;
 
@@ -161,7 +161,7 @@ class Simulation {
   }
   announce() {
     for (let i = 0; i < this.editors.length; i++) {
-      for (let j = this.queue.length - 1; j >= 0; j--) if (this.queue[j].kind === 'update' && this.queue[j].editor === i && this.dice.chance(0.5)) this.queue.splice(j, 1);
+      for (let j = this.queue.length - 1; j >= 0; j--) if (must(this.queue[j], 'this.queue[j]').kind === 'update' && must(this.queue[j], 'this.queue[j]').editor === i && this.dice.chance(0.5)) this.queue.splice(j, 1);
       if (!this.dice.chance(this.loss)) this.queue.push({ kind: 'update', editor: i, board: this.store.read() });
     }
   }
@@ -169,13 +169,13 @@ class Simulation {
   async deliver() {
     if (!this.queue.length && !this.late.length) return;
     if (this.late.length && (!this.queue.length || this.dice.chance(0.2))) {
-      const [{ editor, request }] = this.late.splice(this.dice.int(this.late.length), 1);
+      const { editor, request } = must(this.late.splice(this.dice.int(this.late.length), 1)[0], 'late request');
       this.log(`late arrival of a lost request from ${this.label(editor)}`);
       await this.serve(editor, request).then(() => this.announce(), () => undefined);
       return;
     }
-    const [message] = this.queue.splice(this.dice.int(this.queue.length), 1);
-    if (message.kind === 'update') { this.log(`broadcast reaches editor ${message.editor}`); this.editors[message.editor].receive(message.board); return; }
+    const message = must(this.queue.splice(this.dice.int(this.queue.length), 1)[0], 'queued delivery');
+    if (message.kind === 'update') { this.log(`broadcast reaches editor ${message.editor}`); must(this.editors[message.editor], 'this.editors[message.editor]').receive(message.board); return; }
     const fate: Fate = this.dice.chance(this.loss) ? this.dice.pick<Fate>(['lose-request', 'lose-response', 'duplicate']) : 'deliver';
     const { editor, request, resolve, reject } = message;
     this.log(`${fate}: ${this.label(editor)} sends ${request.commands.map(c => c.type).join(',') || 'nothing'}`);
@@ -194,7 +194,7 @@ class Simulation {
 
   /** Something a person does in browser `i`. */
   act(i: number) {
-    const editor = this.editors[i], snap = editor.getSnapshot(), board = snap.board, pid = this.pid(i);
+    const editor = must(this.editors[i], 'this.editors[i]'), snap = editor.getSnapshot(), board = snap.board, pid = this.pid(i);
     const who = `editor ${i}`;
     if (!this.joined[i]) {
       if (this.joinsInFlight[i]) return this.log(`${who} waits for the join menu`);
@@ -237,7 +237,7 @@ class Simulation {
   /** The person gives up their draft and opens the board again. */
   reload(i: number, why: keyof Reloads) {
     this.log(`editor ${i} reloads the board and loses its draft (${why})`);
-    this.editors[i].dispose(); this.editors[i] = this.newEditor(i); this.lastStatus[i] = undefined; this.reloads[why]++;
+    must(this.editors[i], 'this.editors[i]').dispose(); this.editors[i] = this.newEditor(i); this.lastStatus[i] = undefined; this.reloads[why]++;
   }
 
   /** The agent reads the board and writes one change, or loses it to the disk. */
@@ -291,12 +291,12 @@ class Simulation {
       let progressed = false;
       while (this.queue.length || this.late.length) {
         progressed = true;
-        if (this.late.length) { const [{ editor, request }] = this.late.splice(0, 1); await this.serve(editor, request).then(() => undefined, () => undefined); }
+        if (this.late.length) { const { editor, request } = must(this.late.splice(0, 1)[0], 'late request'); await this.serve(editor, request).then(() => undefined, () => undefined); }
         else await this.deliver();
         await settle();
       }
       for (let i = 0; i < this.editors.length; i++) {
-        const e = this.editors[i];
+        const e = must(this.editors[i], 'this.editors[i]');
         e.setConnected(true); e.receive(this.store.read());
         const snap = e.getSnapshot();
         // A conflict, or a refusal of the content itself, cannot be fixed by resending: the person reloads. Anything else must save on its own.

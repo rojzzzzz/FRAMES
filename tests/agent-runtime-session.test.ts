@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import type { AgentOutcome } from '../src/server/agent-sessions';
 import { runtimeSession, type TurnResult } from '../src/server/agent-runtime-session';
 import { MENTION_TIMEOUT_MS, type FramesMcpCommand } from '../src/server/mention-prompt';
-import { cleanup, project } from './helpers';
+import { must, cleanup, project  } from './helpers';
 
 vi.mock('node:fs/promises', { spy: true });
 
@@ -65,10 +65,10 @@ test('a mention runs one turn with the board tools for this agent and the mentio
   const agent = fakeSession(folder, [reply('The rollback plan is missing.')]);
   expect(await agent.run(mention)).toEqual({ status: 'completed', explanation: 'The rollback plan is missing.' });
   expect(agent.calls).toHaveLength(1);
-  expect(agent.calls[0].boardTools).toEqual({ command: 'node', args: [...boardTools.args, '--name', 'Fake Agent'] });
-  expect(agent.calls[0].timeoutMs).toBe(MENTION_TIMEOUT_MS);
-  expect(agent.calls[0].prompt).toContain('@Fake what is missing?');
-  expect(agent.calls[0].prompt).toContain('"taskId":"ask"');
+  expect(must(agent.calls[0], 'agent.calls[0]').boardTools).toEqual({ command: 'node', args: [...boardTools.args, '--name', 'Fake Agent'] });
+  expect(must(agent.calls[0], 'agent.calls[0]').timeoutMs).toBe(MENTION_TIMEOUT_MS);
+  expect(must(agent.calls[0], 'agent.calls[0]').prompt).toContain('@Fake what is missing?');
+  expect(must(agent.calls[0], 'agent.calls[0]').prompt).toContain('"taskId":"ask"');
 }));
 
 test('a mention fails as unavailable without board tools, before starting a turn', () => inProject(async folder => {

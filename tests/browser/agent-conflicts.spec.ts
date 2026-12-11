@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, menuItem, node, saved } from './canvas';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
@@ -36,7 +36,7 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
     await menuItem(first, node(first, plan), 'Discuss');
     const field = panel(first).getByRole('combobox', { name: 'Message' });
     await field.fill('@Planner tighten this'); await field.press('Enter'); await saved(first);
-    const taskId = (await board(first, host.url)).discussions[0].messages[0].id;
+    const taskId = must(must((await board(first, host.url)).discussions[0], '(await board(first, host.url)).discussions[0]').messages[0], 'nested array entry').id;
     const basedOn = (await board(first, host.url)).revision;
 
     await edit(first, plan, 'Ship beta to 40 partners by March 14');

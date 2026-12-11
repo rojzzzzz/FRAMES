@@ -4,11 +4,6 @@
       "count": 2
     }
   },
-  "src/client/board-assets.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "src/client/canvas-object.tsx": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 3
@@ -17,27 +12,14 @@
       "count": 1
     }
   },
-  "src/client/conflict-review.tsx": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
   "src/client/discussion-panel.tsx": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
-    },
     "max-len": {
-      "count": 2
-    }
-  },
-  "src/client/discussion.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     }
   },
   "src/client/editor.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
+      "count": 1
     },
     "max-len": {
       "count": 1
@@ -55,7 +37,7 @@
   },
   "src/client/main.tsx": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 13
+      "count": 4
     }
   },
   "src/client/markdown.tsx": {
@@ -68,52 +50,27 @@
       "count": 1
     }
   },
-  "src/client/notifications.tsx": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
   "src/client/shape-svg.tsx": {
     "max-len": {
       "count": 1
     }
   },
-  "src/domain/agent-mentions.ts": {
+  "src/domain/agent-review.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
   },
-  "src/domain/agent-review.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 7
-    }
-  },
   "src/domain/board.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 19
+      "count": 7
     },
     "max-len": {
       "count": 3
     }
   },
-  "src/domain/host-identity.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "src/domain/markdown-images.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "src/domain/participant-icons.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "src/domain/participants.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
+      "count": 1
     }
   },
   "src/server/agent-asset.ts": {
@@ -126,24 +83,9 @@
       "count": 1
     }
   },
-  "src/server/agent-sessions.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
   "src/server/agent-write.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 7
-    }
-  },
-  "src/server/agent.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "src/server/mention-context.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 4
     }
   },
   "src/server/replace-file.ts": {
@@ -153,7 +95,7 @@
   },
   "src/server/store.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
+      "count": 5
     }
   },
   "tests/agent-mentions.test.ts": {
@@ -189,18 +131,8 @@
       "count": 1
     }
   },
-  "tests/browser/fixtures.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "tests/browser/move-and-edit.spec.ts": {
     "max-len": {
-      "count": 1
-    }
-  },
-  "tests/browser/transparency.spec.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
   }

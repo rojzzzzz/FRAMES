@@ -4,7 +4,7 @@ import { openAgentSettings, type AgentCatalog, type AgentKind, type RunSettings 
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import type { AgentAdapter } from '../src/server/agent-sessions';
-import { cleanup, project } from './helpers';
+import { must, cleanup, project  } from './helpers';
 
 /** Two agents whose adapters remember the run settings FRAMES gives them. */
 function catalog() {
@@ -43,8 +43,8 @@ test('the host enables, renames and picks a model for an agent, which runs with 
 
     expect(saved).toMatchObject({ agents: [{ id: 'claude-code', enabled: false }, { id: 'codex', enabled: true, name: 'Ada', model: 'gpt-6.2-astra' }] });
     expect(agents.agents).toEqual(['Ada']);
-    expect(runs.codex()).toEqual({ model: 'gpt-6.2-astra' });
-    expect(runs['claude-code']()).toEqual({});
+    expect(must(runs.codex, 'runs.codex')()).toEqual({ model: 'gpt-6.2-astra' });
+    expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({});
     const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'ada' });
     expect(await session.run({}, { requestId: 'r', taskId: 't', call: async () => ({ status: 200, body: {} }) })).toEqual({ status: 'completed', explanation: 'codex' });
 
@@ -64,7 +64,7 @@ test('a disabled agent can no longer be opened, and choosing the default model r
     await agents.settings!.update({ agents: [{ id: 'claude-code', enabled: false, name: 'Claude Code', model: 'default' }] });
 
     expect(agents.agents).toEqual([]);
-    expect(runs['claude-code']()).toEqual({});
+    expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({});
     await expect(agents.open({ boardId: 'board', agentId: 'agent', name: 'Claude Code' })).rejects.toThrow();
   } finally { await cleanup(folder); }
 });
@@ -153,12 +153,12 @@ test('the host picks reasoning and speed for an agent whose model accepts them, 
     const saved = await agents.settings!.update({ agents: [{ id: 'claude-code', enabled: true, name: 'Claude Code', model: 'opus', effort: 'max', speed: 'fast' }] });
 
     expect(saved).toMatchObject({ agents: [{ id: 'claude-code', model: 'opus', effort: 'max', speed: 'fast', models: [{ id: 'default', efforts: ['low', 'medium', 'high'] }, { id: 'opus', efforts: ['low', 'medium', 'high', 'max'], fast: true }, { id: 'haiku' }] }, { id: 'codex', effort: 'default', speed: 'default' }] });
-    expect(runs['claude-code']()).toEqual({ model: 'opus', effort: 'max', fast: true });
-    expect(runs.codex()).toEqual({});
+    expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({ model: 'opus', effort: 'max', fast: true });
+    expect(must(runs.codex, 'runs.codex')()).toEqual({});
 
     const again = capable();
     await openAgentSettings(folder, again.agents);
-    expect(again.runs['claude-code']()).toEqual({ model: 'opus', effort: 'max', fast: true });
+    expect(must(again.runs['claude-code'], 'again.runs[\'claude-code\']')()).toEqual({ model: 'opus', effort: 'max', fast: true });
   } finally { await cleanup(folder); }
 });
 
@@ -172,10 +172,10 @@ test('an option the chosen model does not accept is refused, and moving to a mod
 
     expect(await agents.settings!.update({ agents: [{ ...claude, model: 'opus', effort: 'ultra', speed: 'fast' }] })).toEqual({ problem: 'Choose one of the Claude Code reasoning levels.' });
     expect(await agents.settings!.update({ agents: [{ id: 'codex', enabled: true, name: 'Codex', model: 'gpt-6.2-astra', effort: 'low', speed: 'fast' }] })).toEqual({ problem: 'Codex does not offer a fast speed.' });
-    expect(runs['claude-code']()).toEqual({ model: 'opus', effort: 'max', fast: true });
+    expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({ model: 'opus', effort: 'max', fast: true });
 
     await agents.settings!.update({ agents: [{ ...claude, model: 'haiku' }] });
-    expect(runs['claude-code']()).toEqual({ model: 'haiku' });
+    expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({ model: 'haiku' });
     expect(await agents.settings!.read()).toMatchObject({ agents: [{ model: 'haiku', effort: 'default', speed: 'default' }, {}] });
   } finally { await cleanup(folder); }
 });
@@ -185,7 +185,7 @@ test('an agent that cannot work reports why when checked, and an agent already o
   try {
     const { agents: kinds } = catalog();
     let checks = 0;
-    kinds.codex.check = async () => { checks++; return 'The Codex sandbox cannot start.'; };
+    must(kinds.codex, 'kinds.codex').check = async () => { checks++; return 'The Codex sandbox cannot start.'; };
     const agents = await openAgentSettings(folder, kinds);
     expect(checks).toBe(0);
     expect(await agents.settings!.check('codex')).toEqual({ problem: 'The Codex sandbox cannot start.' });

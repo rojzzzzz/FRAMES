@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { applyRequest, clone, createBoard, diff, type Board } from '../src/domain/board';
-import { object } from './helpers';
+import { must, object  } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
 const save = (base: Board, local: Board, id: string) => applyRequest(base, { id, commands: diff(base, local) }, actor.id);
@@ -17,7 +17,7 @@ it.each([false, true])('keeps an incoming child at the same canvas position when
     deleter.beginGesture();
     deleter.remove('section');
     const incoming = clone(base);
-    incoming.objects.push({ ...base.objects[0], ...object('child'), parent: 'section' }); incoming.order.push('child');
+    incoming.objects.push({ ...must(base.objects[0], 'base.objects[0]'), ...object('child'), parent: 'section' }); incoming.order.push('child');
     authority = save(base, incoming, 'add-child');
     deleter.endGesture(); deleter.receive(authority);
     const child = deleter.getSnapshot().board.objects.find(o => o.id === 'child')!;
@@ -61,7 +61,7 @@ it('removes an incoming connector whose endpoint is deleted and saves that resul
 
 it('can move and drop an object even if its parent is missing', () => {
   const base = applyRequest(createBoard('Board', actor), { id: 'seed', commands: [{ type: 'create', object: object('child') }] }, actor.id);
-  base.objects[0].parent = 'missing';
+  must(base.objects[0], 'base.objects[0]').parent = 'missing';
   const editor = new Editor(base);
   try {
     expect(editor.absolute('child')).toMatchObject({ x: 100, y: 100 });

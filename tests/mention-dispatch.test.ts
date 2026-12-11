@@ -5,7 +5,7 @@ import { callAgentTool } from '../src/server/agent';
 import { mkdir, rm } from 'node:fs/promises';
 import { ProjectStore } from '../src/server/store';
 import { agentTasks } from '../src/domain/agent-task';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 type Run = { agent: string; payload: MentionPayload };
 
@@ -61,7 +61,7 @@ test('a guest mentioning a connected agent starts one task with the mention payl
     await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['completed']);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ agent: 'Claude Code', payload: { request: { id: ask, taskId: ask, text: '@Claude Code explain this', agent: 'Claude Code' } } });
-    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Claude Code answered.', authorId: id('Claude Code') });
+    expect(must(store.read().discussions[0], 'store.read().discussions[0]').messages.at(-1)).toMatchObject({ text: 'Claude Code answered.', authorId: id('Claude Code') });
 
     // Saving the same request again, a person-only mention, and the agent's own reply start nothing.
     const resaved = { id: 'save-1', commands: [{ type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: ask, text: '@Claude Code explain this', mentions: [id('Claude Code')], selection: [] } } }] };
@@ -82,9 +82,9 @@ test('a mention in a reply gives the agent the exact message it answers', async 
     await say('@Codex elaborate', [id('Codex')], 'browser-guest', [], source);
     await sessions.idle();
     expect(runs).toHaveLength(1);
-    expect(runs[0].payload.request).toMatchObject({
+    expect(must(runs[0], 'runs[0]').payload.request).toMatchObject({
       text: '@Codex elaborate',
-      replyTo: { id: source, text: 'Use the launch checklist.', from: store.read().participants['browser-guest'].name },
+      replyTo: { id: source, text: 'Use the launch checklist.', from: must(store.read().participants['browser-guest'], 'store.read().participants[\'browser-guest\']').name },
     });
   } finally { await store.idle(); await cleanup(folder); }
 });
@@ -144,7 +144,7 @@ test('a mention whose board context cannot be read fails visibly in the discussi
     await say('@Codex summarize these notes', [id('Codex')], 'browser-guest', [doc]);
     await expect.poll(() => sessions.progress('origin').map(task => task.status)).toEqual(['failed']);
     expect(runs).toHaveLength(0);
-    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ authorId: id('Codex'), text: expect.stringContaining('could not gather') });
+    expect(must(store.read().discussions[0], 'store.read().discussions[0]').messages.at(-1)).toMatchObject({ authorId: id('Codex'), text: expect.stringContaining('could not gather') });
   } finally { await store.idle(); await cleanup(folder); }
 });
 
@@ -170,8 +170,8 @@ test('a board discussion mention can read the whole board and posts its result i
     await sessions.dispatchMentions(saved.createdMessages);
     await expect.poll(() => sessions.progress(null).map(task => task.status)).toEqual(['completed']);
     expect(runs).toHaveLength(1);
-    expect(runs[0].payload).toMatchObject({ request: { discussionId: 'board-thread' }, origin: null, selection: { items: [] } });
-    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({ text: 'Reviewed both notes.', authorId: id('Codex') });
+    expect(must(runs[0], 'runs[0]').payload).toMatchObject({ request: { discussionId: 'board-thread' }, origin: null, selection: { items: [] } });
+    expect(must(store.read().discussions[0], 'store.read().discussions[0]').messages.at(-1)).toMatchObject({ text: 'Reviewed both notes.', authorId: id('Codex') });
   } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
 });
 
@@ -228,7 +228,7 @@ test('a mention finds a connected note and follows bounded outline, search and r
     expect(rest.body).toMatchObject({ revision });
     expect(rest.body).not.toHaveProperty('next');
     expect(items).toMatchObject([{ id: ids[3] }, { id: 'rollout-window', content: { text: `Rollout window\n${detail}` } }]);
-    return { status: 'completed', explanation: items[1].content.text };
+    return { status: 'completed', explanation: must(items[1], 'items[1]').content.text };
   });
   const reader: AgentAdapter = { async open() { return { run }; } };
   const { folder, store, sessions, id, say } = await setup({ Codex: reader }, object('origin', 'shape'));
@@ -249,9 +249,9 @@ test('a mention finds a connected note and follows bounded outline, search and r
     await say('@Codex find the rollout window', [id('Codex')]);
     await sessions.idle();
     expect(run).toHaveBeenCalledTimes(1);
-    await run.mock.results[0].value;
+    await must(run.mock.results[0], 'run.mock.results[0]').value;
     expect(sessions.progress('origin').map(task => task.status)).toEqual(['completed']);
-    expect(store.read().discussions[0].messages.at(-1)).toMatchObject({
+    expect(must(store.read().discussions[0], 'store.read().discussions[0]').messages.at(-1)).toMatchObject({
       authorId: id('Codex'), text: `Rollout window\n${detail}`,
     });
   } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }

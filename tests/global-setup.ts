@@ -8,7 +8,7 @@ import { join } from 'node:path';
  */
 export default async function setup() {
   const root = await mkdtemp(join(tmpdir(), 'frames-test-profile-'));
-  const [home, appData, localAppData] = ['home', 'AppData/Roaming', 'AppData/Local'].map(name => join(root, name));
+  const home = join(root, 'home'), appData = join(root, 'AppData/Roaming'), localAppData = join(root, 'AppData/Local');
   await Promise.all([home, appData, localAppData].map(folder => mkdir(folder, { recursive: true })));
   Object.assign(process.env, {
     HOME: home, USERPROFILE: home, APPDATA: appData, LOCALAPPDATA: localAppData,

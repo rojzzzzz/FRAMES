@@ -5,7 +5,7 @@ import { AgentSessions, connectAgents, type AgentAdapter } from '../src/server/a
 import { claudeCodeAgent } from '../src/server/claude-code';
 import { codexAgent } from '../src/server/codex';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
@@ -23,7 +23,7 @@ async function mention(folder: string, name: string, adapter: AgentAdapter, text
   await sessions.dispatchMentions(saved.createdMessages);
   await sessions.idle();
   await store.idle();
-  return { progress: sessions.progress('origin')[0], reply: store.read().discussions[0].messages.at(-1)! };
+  return { progress: sessions.progress('origin')[0], reply: must(store.read().discussions[0], 'store.read().discussions[0]').messages.at(-1)! };
 }
 
 test('Claude Code receives the mention as a prompt with the board tools for that run only', async () => {
@@ -43,7 +43,7 @@ test('Claude Code receives the mention as a prompt with the board tools for that
     expect(progress).toMatchObject({ status: 'completed', agentName: 'Claude Code' });
     expect(reply.text).toBe('The rollback plan is missing.');
     const { args, prompt } = JSON.parse(await readFile(log, 'utf8')) as { args: string[]; prompt: string };
-    const config = JSON.parse(args[args.indexOf('--mcp-config') + 1]);
+    const config = JSON.parse(must(args[args.indexOf('--mcp-config') + 1], 'args[args.indexOf(\'--mcp-config\') + 1]'));
     expect(config).toEqual({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'] } } });
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
     expect(prompt).toContain('@Claude Code what is missing?');
@@ -62,12 +62,12 @@ test('Claude Code mentions run with only FRAMES\'s own setup, next to the board 
       console.log(JSON.stringify({ type: 'result', session_id: args[args.indexOf('--session-id') + 1], is_error: false, result: 'Done.', permission_denials: [] }));
     `);
     await mention(folder, 'Claude Code', claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => ({ model: 'sonnet', effort: 'low', fast: true }), guideFolders));
-    const args = JSON.parse((await readFile(log, 'utf8')).trim().split('\n')[0]) as string[];
+    const args = JSON.parse(must((await readFile(log, 'utf8')).trim().split('\n')[0], '(await readFile(log, \'utf8\')).trim().split(\'\\n\')[0]')) as string[];
     expect(args).toContain('--strict-mcp-config');
     expect(args[args.indexOf('--setting-sources') + 1]).toBe('project,local');
     expect(args.filter(arg => arg === '--setting-sources')).toHaveLength(1);
     expect(args[args.indexOf('--plugin-dir') + 1]).toBe(guideFolders.plugin);
-    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers).toHaveProperty('frames');
+    expect(JSON.parse(must(args[args.indexOf('--mcp-config') + 1], 'args[args.indexOf(\'--mcp-config\') + 1]')).mcpServers).toHaveProperty('frames');
     expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true}');
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
@@ -222,7 +222,7 @@ test('Claude Code runs each mention with the model the host chose at that moment
     }
     await store.idle();
     const [first, second] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]);
-    expect(first[first.indexOf('--model') + 1]).toBe('sonnet');
+    expect(must(must(first, 'first')[must(first, 'first').indexOf('--model') + 1], 'command-line argument')).toBe('sonnet');
     expect(second).not.toContain('--model');
   } finally { await cleanup(folder); }
 });
@@ -256,7 +256,7 @@ test('Codex starts and resumes its thread with the model the host chose at that 
     model = undefined;
     await session.run({ scenario: 'discussion' }, context);
     const [first, second] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, unknown>);
-    expect(first.model).toBe('gpt-6.2-astra');
+    expect(must(first, 'first').model).toBe('gpt-6.2-astra');
     expect(second).not.toHaveProperty('model');
   } finally { await cleanup(folder); }
 });
@@ -277,8 +277,8 @@ test('Claude Code runs with the reasoning level and fast speed the host chose', 
     const session = await claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => settings).open({ ...binding, name: 'Claude Code' });
     await session.run({ scenario: 'discussion' }, context);
     const [call] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]);
-    expect(call[call.indexOf('--effort') + 1]).toBe('high');
-    expect(JSON.parse(call[call.indexOf('--settings') + 1])).toEqual({ fastMode: true });
+    expect(must(must(call, 'call')[must(call, 'call').indexOf('--effort') + 1], 'command-line argument')).toBe('high');
+    expect(JSON.parse(must(must(call, 'call')[must(call, 'call').indexOf('--settings') + 1], 'command-line argument'))).toEqual({ fastMode: true });
     settings = {};
   } finally { await cleanup(folder); }
 });
@@ -326,9 +326,9 @@ test('Claude Code loads the installed guides as a plugin for a mention, lists th
     const other = await project('Claude no guides ');
     try { await mention(other, 'Claude Code', claudeCodeAgent(other, process.execPath, [mock], boardTools)); } finally { await cleanup(other); }
     const [withGuides, without] = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { args: string[]; prompt: string });
-    expect(withGuides.args[withGuides.args.indexOf('--plugin-dir') + 1]).toBe(guideFolders.plugin);
-    expect(withGuides.prompt).toContain('- large-documents: ');
-    expect(without.args).not.toContain('--plugin-dir');
+    expect(must(must(withGuides, 'guide invocation').args[must(withGuides, 'guide invocation').args.indexOf('--plugin-dir') + 1], 'withGuides.args[withGuides.args.indexOf(\'--plugin-dir\') + 1]')).toBe(guideFolders.plugin);
+    expect(must(withGuides, 'withGuides').prompt).toContain('- large-documents: ');
+    expect(must(without, 'without').args).not.toContain('--plugin-dir');
   } finally { await cleanup(folder); }
 });
 
@@ -356,7 +356,7 @@ test('Codex is pointed at the installed guides before its thread starts, and lis
     expect(progress).toMatchObject({ status: 'completed' });
     const calls = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { method: string; params: any });
     expect(calls.map(call => call.method)).toEqual(['initialize', 'initialized', 'skills/extraRoots/set', 'thread/start', 'turn/start']);
-    expect(calls[2].params).toEqual({ extraRoots: [guideFolders.skills] });
-    expect(calls[4].params.input[0].text).toContain('- large-documents: ');
+    expect(must(calls[2], 'calls[2]').params).toEqual({ extraRoots: [guideFolders.skills] });
+    expect(must(calls[4], 'calls[4]').params.input[0].text).toContain('- large-documents: ');
   } finally { await cleanup(folder); }
 });

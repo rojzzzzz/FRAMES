@@ -10,7 +10,7 @@ import { launch } from '../src/server/host';
 import { createBoardServer } from '../src/server/http';
 import { agentReviews } from '../src/domain/agent-review';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, enableAgents, object, project } from './helpers';
+import { must, cleanup, enableAgents, object, project  } from './helpers';
 
 const hosts: { stop: () => Promise<void> }[] = [];
 const folders: string[] = [];
@@ -551,7 +551,7 @@ it('fits explicit negative and nested positions in a diagram section', async () 
 
 it('answers an unknown agent address or method with the documented error object', async () => {
   const board = await openBoard();
-  for (const [path, method] of [['api/agent/call', 'GET'], ['api/agent/nothing', 'POST'], ['api/agent/tasks', 'POST']]) {
+  for (const [path, method] of [['api/agent/call', 'GET'], ['api/agent/nothing', 'POST'], ['api/agent/tasks', 'POST']] satisfies [string, string][]) {
     const response = await fetch(board.url + path, { method, headers: { Authorization: `Bearer ${board.secret}` }, ...(method === 'POST' ? { body: '{}' } : {}) });
     expect(response.status).toBe(404);
     expect((await response.json()).error.code).toBe('unknown_endpoint');
@@ -619,7 +619,7 @@ it('holds a stale attachment replacement without offering to apply its source al
     ],
   } } } });
   const saved = await (await fetch(board.url + 'api/board')).json();
-  const conflict = agentReviews(saved).filter(review => review.sourceTaskId === 'task-attachment')[0];
+  const conflict = must(agentReviews(saved).filter(review => review.sourceTaskId === 'task-attachment')[0], 'agentReviews(saved).filter(review => review.sourceTaskId === \'task-attachment\')[0]');
   expect(conflict.applicable).toBe(false);
   const decision = await fetch(board.url + 'api/commands', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -656,7 +656,7 @@ it('records separate decisions for rewires that propose the same removed endpoin
   const decision = await fetch(board.url + 'api/commands', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'keep-left', commands: [],
-      resolve: { taskId: 'task-rewire', revision: conflicts[0].revision, id: left, field: 'ends', choice: 'keep', against: conflicts[0].against },
+      resolve: { taskId: 'task-rewire', revision: must(conflicts[0], 'conflicts[0]').revision, id: left, field: 'ends', choice: 'keep', against: must(conflicts[0], 'conflicts[0]').against },
     }),
   });
   expect(decision.status).toBe(200);

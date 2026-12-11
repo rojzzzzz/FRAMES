@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, node, saved } from './canvas';
 
 for (const colorScheme of ['light', 'dark'] as const) test(`right-clicking sections and shapes shows only their object controls in ${colorScheme}`, async ({ page }) => {
@@ -9,7 +9,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`right-clicking secti
     await page.goto(host.url); await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click();
     await page.keyboard.press('Escape'); await saved(page);
-    const section = (await board(page, host.url)).objects[0].id;
+    const section = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
     await node(page, section).click({ button: 'right', position: { x: 40, y: 60 } });
     await expect(page.getByRole('menu')).toHaveCount(1);
     await expect(page.getByRole('group', { name: 'Text formatting', exact: true })).toHaveCount(0);
@@ -17,7 +17,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`right-clicking secti
     await expect(menu.getByRole('group', { name: 'Colour', exact: true })).toBeVisible();
     await menu.getByRole('slider', { name: 'Transparency' }).fill('50');
     await page.keyboard.press('Escape'); await saved(page);
-    expect((await board(page, host.url)).objects[0].style.fillTransparency).toBe(50);
+    expect(must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').style.fillTransparency).toBe(50);
     await expect(page.getByRole('group', { name: 'Text formatting', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Shape', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
@@ -41,7 +41,7 @@ for (const kind of ['Section', 'Shape'] as const) test(`${kind} text formatting 
     const text = page.getByRole('textbox', { name: kind === 'Section' ? 'Section title' : 'Shape text', exact: true });
     if (kind === 'Section') await text.dblclick({ force: true });
     await text.fill('Editing text'); await text.press('Escape'); await saved(page);
-    const id = (await board(page, host.url)).objects[0].id;
+    const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
     await text.dblclick({ force: true });
     const formatting = page.getByRole('group', { name: 'Text formatting', exact: true });
     await expect(formatting).toBeVisible();

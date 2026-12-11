@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
-import { cleanup, object, project, startHost } from '../helpers';
+import { must, cleanup, object, project, startHost  } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
@@ -69,11 +69,11 @@ test('text is edited only after a double-click, and Escape or clicking away ends
   const folder = await seeded('Edit on double-click '), host = await startHost(folder);
   try {
     await page.goto(host.url); await saved(page); await settled(page);
-    for (const [id, name] of [['note', 'Note text'], ['shape', 'Shape text'], ['text', 'Text text']]) {
-      const box = node(page, id).getByRole('textbox', { name, exact: true });
-      await node(page, id).click(); await page.keyboard.type('ignored');
+    for (const [id, name] of [['note', 'Note text'], ['shape', 'Shape text'], ['text', 'Text text']] satisfies [string, string][]) {
+      const box = node(page, must(id, 'id')).getByRole('textbox', { name, exact: true });
+      await node(page, must(id, 'id')).click(); await page.keyboard.type('ignored');
       await expect(box).not.toBeEditable(); await expect(box).toHaveValue(/ body$/);
-      await node(page, id).dblclick(); await expect(box).toBeEditable(); await expect(box).toBeFocused();
+      await node(page, must(id, 'id')).dblclick(); await expect(box).toBeEditable(); await expect(box).toBeFocused();
       await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type(`Edited ${id}`);
       if (id === 'text') await page.locator('.react-flow__pane').click({ position: { x: 20, y: 400 } }); else await page.keyboard.press('Escape');
       await expect(box).not.toBeEditable(); await expect(box).toHaveValue(`Edited ${id}`);

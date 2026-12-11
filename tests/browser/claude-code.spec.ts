@@ -1,7 +1,7 @@
-﻿import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from './fixtures';
-import { cleanup, object, enableAgents, project, startHost } from '../helpers';
+import { must, cleanup, object, enableAgents, project, startHost  } from '../helpers';
 import { node } from './canvas';
 
 test('Claude Code delivers fixed requests to the board with native permissions', async ({ page }) => {
@@ -27,7 +27,7 @@ test('Claude Code delivers fixed requests to the board with native permissions',
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'seed', commands: [
         { type: 'create', object: object('origin') },
-        { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'request-0', text: cases[0].label, mentions: [] } } },
+        { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'request-0', text: must(cases[0], 'cases[0]').label, mentions: [] } } },
         ...cases.slice(1).map(({ label: text }, index) => ({
           type: 'reply', discussionId: 'thread', message: { id: 'request-' + (index + 1), text, mentions: [] },
         })),
@@ -40,11 +40,11 @@ test('Claude Code delivers fixed requests to the board with native permissions',
     const dispatch = async (index: number) => {
       const response = await fetch(host!.url + 'api/agent/tasks', {
         method: 'POST', headers: { Authorization: 'Bearer ' + secret, 'X-Frames-Agent': 'Claude Code' },
-        body: JSON.stringify({ discussionId: 'thread', requestId: 'request-' + index, payload: { scenario: cases[index].scenario } }),
+        body: JSON.stringify({ discussionId: 'thread', requestId: 'request-' + index, payload: { scenario: must(cases[index], 'cases[index]').scenario } }),
       });
       expect(response.status).toBe(202);
       expect(await response.json()).toMatchObject({ status: 'queued' });
-      return panel.getByRole('article').filter({ hasText: cases[index].label });
+      return panel.getByRole('article').filter({ hasText: must(cases[index], 'cases[index]').label });
     };
 
     const discussion = await dispatch(0);

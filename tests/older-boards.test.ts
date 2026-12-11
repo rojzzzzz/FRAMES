@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, project } from './helpers';
+import { must, cleanup, project  } from './helpers';
 
 const fixtures = join(__dirname, 'fixtures', 'older-boards');
 const shapes = (await readdir(fixtures)).filter(name => name.endsWith('.json')).sort();
@@ -53,13 +53,13 @@ describe('opening an older board', () => {
     test('keeps an icon this version does not know and gives the other participants theirs', async () => {
       const board = JSON.parse(await readFile(join(fixtures, name), 'utf8'));
       const [first, second] = Object.keys(board.participants);
-      board.participants[first].icon = 'stamps/from-a-newer-pack';
+      board.participants[must(first, 'first')].icon = 'stamps/from-a-newer-pack';
       const { folder, file } = await place(JSON.stringify(board, null, 2) + '\n');
       try {
         await ProjectStore.open(folder);
         const saved = JSON.parse(await readFile(file, 'utf8'));
-        expect(saved.participants[first].icon).toBe('stamps/from-a-newer-pack');
-        expect(saved.participants[second].icon).toBe('stamps/star');
+        expect(saved.participants[must(first, 'first')].icon).toBe('stamps/from-a-newer-pack');
+        expect(saved.participants[must(second, 'second')].icon).toBe('stamps/star');
       } finally { await cleanup(folder); }
     });
 

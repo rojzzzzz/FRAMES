@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import type { Board, ChangeRequest } from '../src/domain/board';
 import { killWindowsTree } from './process-tree';
-import { cleanup, object, project, repository, waitForHost } from './helpers';
+import { must, cleanup, object, project, repository, waitForHost  } from './helpers';
 
 const run = promisify(execFile);
 
@@ -59,7 +59,7 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     await submit(host.url, { id: 'create-note', commands: [{ type: 'create', object: note }] });
     const created = await readBoard(host.url);
     const [createdNote] = created.objects;
-    const { createdAt } = createdNote.provenance;
+    const { createdAt } = must(createdNote, 'createdNote').provenance;
     expect(createdNote).toMatchObject({ id: note.id, provenance: {
       createdBy: ownerId, createdAt, updatedBy: ownerId, updatedAt: createdAt,
     } });
@@ -70,11 +70,11 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     const beforeEdit = Date.now();
     await submit(host.url, { id: 'edit-note', commands: [{
       type: 'set', objectId: note.id, field: 'text', value: 'Edited after creation',
-      expected: createdNote.versions.text, incarnation: createdNote.incarnation,
+      expected: must(createdNote, 'createdNote').versions.text, incarnation: must(createdNote, 'createdNote').incarnation,
     }] });
     const edited = await readBoard(host.url);
     const [editedNote] = edited.objects;
-    const { updatedAt } = editedNote.provenance;
+    const { updatedAt } = must(editedNote, 'editedNote').provenance;
     expect(editedNote).toMatchObject({ id: note.id, content: { text: 'Edited after creation' }, provenance: {
       createdBy: ownerId, createdAt, updatedBy: ownerId, updatedAt,
     } });

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { cleanup, project, startHost } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 import { board, saved } from './canvas';
 
 for (const theme of [
@@ -86,7 +86,7 @@ test('new notes are mint, select in lilac, and keep their stored color across th
     await saved(page);
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await expect(note).toHaveCSS('background-color', 'rgb(37, 61, 50)');
-    expect((await board(page, host.url)).objects[0].style.fill).toBe('#d9f8e5');
+    expect(must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').style.fill).toBe('#d9f8e5');
   } finally { await host.stop(); await cleanup(folder); }
 });
 
