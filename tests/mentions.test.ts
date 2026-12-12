@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { callAgentTool } from '../src/server/agent';
-import { mentionPrompt } from '../src/server/mention-prompt';
+import { mentionPrompt, standingMentionRules } from '../src/server/mention-prompt';
 import { must, cleanup, object, project  } from './helpers';
 
 async function withBoard(run: (store: ProjectStore) => Promise<void>) {
@@ -189,4 +189,26 @@ test('Codex is told it can generate images; the others are told they can draw di
   expect(claude).toContain('for a photo or an illustration, ask them to mention @Codex');
   expect(claude).not.toContain('cannot generate images');
   expect(claude).not.toContain('You can generate images');
+}));
+
+
+test('system mention rules stay constant while all mention data stays in the user prompt', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [
+    { type: 'create', object: note('unique-origin', 'Unique board body') },
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'unique-origin', message: { id: 'unique-task', text: 'Unique request text', mentions: [] } } },
+  ] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'unique-task', agentName: 'Unique Agent' });
+  const guide = { name: 'unique-guide', description: 'Unique guide description' };
+  const prompt = mentionPrompt(payload, [guide], 'system');
+  expect(standingMentionRules).toContain('taskId set to request.taskId on every call and basedOn set to the revision you last read (board.revision in this context)');
+  expect(standingMentionRules).toContain('Respect tool denials and do not work around them.');
+  expect(standingMentionRules).toContain('Answer directly in the requester\u2019s language');
+  expect(prompt).not.toContain('Respect tool denials');
+  for (const text of ['unique-task', 'Unique Agent', 'Unique board body', 'Unique request text', 'unique-guide', 'Unique guide description']) {
+    expect(standingMentionRules).not.toContain(text);
+    expect(prompt).toContain(text);
+  }
+  expect(prompt).toContain('"revision":1');
+  expect(standingMentionRules).not.toContain(payload.board.title);
+  expect(mentionPrompt(payload)).toContain('taskId "unique-task"');
 }));

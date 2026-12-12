@@ -20,9 +20,9 @@ const maxLineBytes = 4 * Math.ceil(MAX_ASSET_BYTES / 3) + 1024 * 1024;
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
 /** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, timeoutMs = 120_000, skillRoots, usageBefore, threadStarted, run = noRun }: {
+export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, developerInstructions, timeoutMs = 120_000, skillRoots, usageBefore, threadStarted, run = noRun }: {
   executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
-  config?: object | undefined; timeoutMs?: number | undefined; skillRoots?: string[] | undefined;
+  config?: object | undefined; developerInstructions?: string | undefined; timeoutMs?: number | undefined; skillRoots?: string[] | undefined;
   /** The thread's token totals after its previous turn, so a resumed thread reports this turn's tokens only. */
   usageBefore?: TokenTotals | undefined; run?: RunLog;
   /** Persist board ownership before the thread can generate and attach images. */
@@ -64,8 +64,8 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
 
     const startThread = () => send(resumeId
-      ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true, ...(config ? { config } : {}) } }
-      : { id: rpc.thread, method: 'thread/start', params: { cwd, ...(config ? { config } : {}) } });
+      ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true, ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } }
+      : { id: rpc.thread, method: 'thread/start', params: { cwd, ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } });
 
     function receive(message: unknown) {
       if (!record(message)) return;

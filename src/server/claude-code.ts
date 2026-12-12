@@ -7,7 +7,7 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import type { AgentAdapter, AgentOutcome } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
-import type { FramesMcpCommand } from './mention-prompt.ts';
+import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { ModelChoice, RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
 import type { RunLog } from './run-records.ts';
@@ -40,19 +40,20 @@ const failure = (code: string, explanation: string): AgentOutcome => ({ status: 
  */
 export function claudeCodeAgent(
   project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}),
-  guides?: GuideFolders, log = new HostLog(),
+  guides?: GuideFolders, log = new HostLog(), mentionRules: MentionRulesMode = 'message',
 ): AgentAdapter {
   return {
     async open({ name }) {
       let sessionId: string | undefined;
       return runtimeSession({
-        label: 'Claude Code', name, project, fixture, mcpCommand,
+        label: 'Claude Code', name, project, fixture, mcpCommand, mentionRules,
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
-        async turn(prompt, boardTools, timeout, run) {
+        async turn(prompt, boardTools, timeout, run, instructions) {
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
           const { model, effort, fast } = settings();
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
           const extra = [
+            ...(instructions ? ['--append-system-prompt', instructions] : []),
             // The guides load for this run only, as a plugin from FRAMES's own folder: no user or project skills change.
             ...(boardTools && guides ? ['--plugin-dir', guides.plugin] : []),
             // A mention sees FRAMES's board tools and guides plus the project's own settings, not the host's personal MCP servers,

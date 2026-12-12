@@ -4,7 +4,7 @@ import { writeFileAtomic } from './replace-file.ts';
 import { runCodexTurn, type TokenTotals } from './codex-app-server.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
-import type { FramesMcpCommand } from './mention-prompt.ts';
+import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
 
@@ -21,14 +21,14 @@ const fixture = {
  * `settings` gives the host's current choices for each turn, and `guides` is where FRAMES installed its guides,
  * added as a skill root for mentions.
  */
-export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders): AgentAdapter {
+export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders, mentionRules: MentionRulesMode = 'message'): AgentAdapter {
   return {
     async open({ name, boardId }) {
       let threadId: string | undefined;
       let tokens: TokenTotals | undefined;
       return runtimeSession({
-        label: 'Codex', name, project, fixture, mcpCommand,
-        async turn(prompt, boardTools, timeoutMs, run) {
+        label: 'Codex', name, project, fixture, mcpCommand, mentionRules,
+        async turn(prompt, boardTools, timeoutMs, run, instructions) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
           const { model, effort, fast } = settings();
@@ -44,7 +44,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
               await mkdir(folder, { recursive: true });
               await writeFileAtomic(join(folder, id), boardId);
             },
-            executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, run,
+            executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, run, developerInstructions: instructions,
             skillRoots: boardTools && guides ? [guides.skills] : undefined, usageBefore: threadId ? tokens : undefined,
           });
           if (!('threadId' in result)) {

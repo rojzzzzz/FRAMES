@@ -4,6 +4,7 @@
 // native tools, guides, approvals and the agent's own error all come from it. Board calls include scrubbed errorMessage and
 // argumentShape (keys, types and lengths, never values). The record is copied next to summary.json as run.json.
 // Usage: node docs/reviews/rs-01/bench.mjs <out folder> [scenario ...]   (env BENCH_EFFORT, BENCH_MODEL, BENCH_FAST=1,
+// BENCH_RULES=message|system selects where standing mention rules go (default message).
 // Claude Code runs with the product's own arguments (since AG-30 that includes --strict-mcp-config --setting-sources project,local),
 // BENCH_AGENT=codex runs Codex instead
 // of Claude Code: BENCH_EFFORT, BENCH_MODEL and BENCH_FAST apply to it too, and the mention says @Codex)
@@ -19,9 +20,13 @@ import { acquireHostLock } from '../../../dist/server/host-lock.js';
 import { agentSecret } from '../../../dist/server/agent-secret.js';
 import { guideLocations, installGuides } from '../../../dist/server/guides.js';
 import { CLAUDE_MODELS, claudeCodeAgent } from '../../../dist/server/claude-code.js';
+import { standingMentionRules } from '../../../dist/server/mention-prompt.js';
 import { codexAgent } from '../../../dist/server/codex.js';
 import { openAgentSettings } from '../../../dist/server/agent-settings.js';
 import { checkDiagram, diagramRequest, existingWork } from './diagram-check.mjs';
+
+const rules = process.env.BENCH_RULES ?? 'message';
+if (!['message', 'system'].includes(rules)) throw new Error('BENCH_RULES must be message or system');
 
 const [outArg, ...only] = process.argv.slice(2);
 const out = resolve(outArg);
@@ -217,10 +222,10 @@ async function runScenario(name, scenario) {
   const boardTools = { command: process.execPath, args: [frames, 'mcp', '--project', store.project] };
   const guides = guideLocations(store.project);
   const adapter = await openAgentSettings(store.project, useCodex ? {
-    codex: { product: 'Codex', name: 'Codex', models: () => [], adapter: s => codexAgent(store.project, codex, [], boardTools, s, guides) },
+    codex: { product: 'Codex', name: 'Codex', models: () => [], adapter: s => codexAgent(store.project, codex, [], boardTools, s, guides, rules) },
   } : {
     'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS,
-      adapter: s => claudeCodeAgent(store.project, claude, [], boardTools, s, guides) },
+      adapter: s => claudeCodeAgent(store.project, claude, [], boardTools, s, guides, undefined, rules) },
   });
   const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, {});
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -264,6 +269,9 @@ async function runScenario(name, scenario) {
     effortRecorded: ran.applied.effort ?? null, fastMode: ran.applied.speed, settingsAsked: ran.asked ?? {}, settingsApplied: ran.applied,
     tokens: { input: usage.inputTokens, cacheRead: usage.cacheReadTokens, cacheWrite: usage.cacheWriteTokens, output: usage.outputTokens, reasoning: usage.reasoningTokens },
     rateLimits: record.rateLimits,
+    rulesMode: rules,
+    standingRulesChars: standingMentionRules.length,
+    userPromptChars: record.request.instructionChars + record.request.contextChars - (rules === 'system' ? standingMentionRules.length : 0),
     promptChars: record.request.instructionChars + record.request.contextChars,
     boardCalls: calls.length, boardCallErrors: calls.filter(call => call.errorCode).length,
     charsRead: calls.filter(call => reads.includes(call.tool)).reduce((sum, call) => sum + call.resultChars, 0),
