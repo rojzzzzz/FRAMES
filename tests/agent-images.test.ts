@@ -54,7 +54,7 @@ async function openBoard(registered = true) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   hosts.push({ stop: async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; } });
-  return { folder, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, secret };
+  return { folder, boardId: store.boardId, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, secret };
 }
 type Board = Awaited<ReturnType<typeof openBoard>>;
 async function call(board: Board, tool: string, args: object) {
@@ -72,6 +72,38 @@ async function generated(name = 'exec-1.png', bytes: Buffer | string = png) {
   await writeFile(join(folder, name), bytes);
   return join(folder, name);
 }
+
+it('completes a Codex turn with a large image event and attaches the saved file from that thread', async () => {
+  const board = await openBoard(false);
+  const bytes = Buffer.concat([png, Buffer.alloc(1024 * 1024)]);
+  const path = await generated('large.png', bytes);
+  const mock = join(board.folder, 'codex.mjs');
+  await writeFile(mock, `
+    import { createInterface } from 'node:readline';
+    import { readFile } from 'node:fs/promises';
+    const send = message => console.log(JSON.stringify(message));
+    const threadId = 'thread-1', turnId = 'turn-1';
+    for await (const line of createInterface({ input: process.stdin })) {
+      const { id, method } = JSON.parse(line);
+      if (method === 'initialize') send({ id, result: {} });
+      if (method === 'thread/start') send({ id, result: { thread: { id: threadId } } });
+      if (method === 'turn/start') {
+        send({ id, result: { turn: { id: turnId } } });
+        const result = await readFile(${JSON.stringify(path)}, 'base64');
+        send({ method: 'item/completed', params: { threadId, turnId, item: { type: 'imageGeneration', result } } });
+        send({ method: 'item/completed', params: { threadId, turnId, item: { type: 'agentMessage', text: 'FRAME-12345678' } } });
+        send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
+      }
+    }
+  `);
+  const session = await codexAgent(board.folder, process.execPath, [mock]).open({ boardId: board.boardId, agentId: 'codex', name: 'Codex' });
+  const outcome = await session.run({ scenario: 'discussion' }, { requestId: 'image', taskId: 'image', call: async () => { throw new Error('Unexpected tool call'); } });
+  expect(outcome).toEqual({ status: 'completed', explanation: 'FRAME-12345678' });
+  const attached = await call(board, 'attach_asset', { basedOn: 0, path });
+  expect(attached.status).toBe(200);
+  const asset = await fetch(board.url + 'api/assets/' + attached.body.assetId);
+  expect(Buffer.from(await asset.arrayBuffer()).equals(bytes)).toBe(true);
+});
 
 it('puts an image Codex generated on the board as a new image card', async () => {
   const board = await openBoard();

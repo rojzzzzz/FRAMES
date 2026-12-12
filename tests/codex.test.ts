@@ -8,6 +8,22 @@ import { cleanup, project } from './helpers';
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
 const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
 
+test('Codex stops an oversized App Server line even before the newline arrives', async () => {
+  const folder = await project();
+  try {
+    const mock = join(folder, 'app-server.mjs');
+    await writeFile(mock, `
+      process.stdin.resume();
+      const chunk = 'é'.repeat(32 * 1024);
+      for (let i = 0; i < 35 * 16; i++) process.stdout.write(chunk);
+    `);
+    const session = await codexAgent(folder, process.execPath, [mock]).open(binding);
+    expect(await session.run({ scenario: 'discussion' }, context)).toEqual({
+      status: 'failed', code: 'runtime_error', explanation: 'Codex sent a message larger than the App Server line limit. Try a smaller image or a shorter reply.',
+    });
+  } finally { await cleanup(folder); }
+});
+
 test('a missing Codex runtime fails as unavailable', async () => {
   const folder = await project();
   try {

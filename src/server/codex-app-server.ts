@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { MAX_ASSET_BYTES } from '../domain/board.ts';
 import type { AgentOutcome } from './agent-sessions.ts';
 import { isRecord as record } from '../domain/validation.ts';
 import type { ModelChoice } from './agent-settings.ts';
@@ -13,6 +14,8 @@ const failed = (code: string, explanation: string): AgentOutcome => ({ status: '
 const unavailable = failed('runtime_unavailable', 'Install Codex and make codex available on the host PATH.');
 const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
 const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
+// Image events can include one full base64 asset alongside the usual 1 MiB of protocol data.
+const maxLineBytes = 4 * Math.ceil(MAX_ASSET_BYTES / 3) + 1024 * 1024;
 
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
@@ -41,6 +44,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     let reply = '';
     let tokens: TokenTotals | undefined;
     let buffer = '';
+    let lineBytes = 0;
     const stop = (outcome: CodexTurnResult) => {
       if (result) return;
       result = outcome;
@@ -125,17 +129,24 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
 
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
-      buffer += chunk;
-      let newline: number;
-      while (!result && (newline = buffer.indexOf('\n')) !== -1) {
-        if (newline > 1024 * 1024) return stop(runtimeError);
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
+      let start = 0;
+      while (!result && start < chunk.length) {
+        const newline = chunk.indexOf('\n', start);
+        const part = chunk.slice(start, newline === -1 ? chunk.length : newline);
+        lineBytes += Buffer.byteLength(part);
+        if (lineBytes > maxLineBytes) {
+          return stop(failed('runtime_error', 'Codex sent a message larger than the App Server line limit. Try a smaller image or a shorter reply.'));
+        }
+        buffer += part;
+        if (newline === -1) return;
+        const line = buffer.trim();
+        buffer = '';
+        lineBytes = 0;
+        start = newline + 1;
         if (!line) continue;
         try { receive(JSON.parse(line)); }
         catch { stop(runtimeError); }
       }
-      if (buffer.length > 1024 * 1024) stop(runtimeError);
     });
     send({ id: rpc.initialize, method: 'initialize', params: { clientInfo: { name: 'frames', title: 'FRAMES', version: '0.1.0' } } });
   });
