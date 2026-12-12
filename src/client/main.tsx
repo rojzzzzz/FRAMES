@@ -107,7 +107,15 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useEffect(() => { setPreviewObject(undefined); }, [discussionView]);
   function followObject(id: string) {
     if (!editor.getSnapshot().board.objects.some(object => object.id === id)) return;
-    reveal(id);
+    const canvas = surface.current?.getBoundingClientRect();
+    const panel = surface.current?.querySelector('.discussion-panel')?.getBoundingClientRect();
+    // A narrow view needs the canvas back; wider views retain the reply beside the target.
+    const collapse = canvas && panel && panel.left < canvas.left + canvas.width / 2;
+    if (collapse) setDiscussionView(null);
+    setBoardMode('select'); choose([id]);
+    const right = canvas && panel && !collapse ? canvas.right - panel.left + 24 : 24;
+    void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition(),
+      padding: { left: '24px', right: `${right}px`, top: '100px', bottom: '100px' } });
     setFollowedObject(id);
     clearTimeout(followTimer.current);
     followTimer.current = setTimeout(() => setFollowedObject(undefined), 1600);

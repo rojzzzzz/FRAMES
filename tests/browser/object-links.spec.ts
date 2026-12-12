@@ -7,8 +7,9 @@ import { callAgentTool } from '../../src/server/agent';
 import { cleanup, object, project } from '../helpers';
 import { node } from './canvas';
 
-for (const colorScheme of ['light', 'dark'] as const) for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-test(`an agent reply links to a board object by chip (${colorScheme}, ${reducedMotion})`, async ({ page }) => {
+for (const width of [1440, 800, 500]) for (const colorScheme of ['light', 'dark'] as const) for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+test(`an agent reply links to a board object by chip (${width}, ${colorScheme}, ${reducedMotion})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 1000 });
   await page.emulateMedia({ colorScheme, reducedMotion });
   const folder = await project('Object links '), store = await ProjectStore.open(folder);
   const agent: AgentAdapter = { async open() { return { async run() {
@@ -43,12 +44,17 @@ test(`an agent reply links to a board object by chip (${colorScheme}, ${reducedM
     await chip.press('Enter');
     await expect.poll(() => viewport.getAttribute('style')).not.toBe(before);
     await expect(node(page, 'object-plan')).toBeInViewport();
+    await expect.poll(() => node(page, 'object-plan').evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })).toBe(true);
     await expect(node(page, 'object-plan')).toHaveCSS('animation-name', animation);
     if (reducedMotion === 'reduce') {
       const after = await viewport.getAttribute('style');
       await page.waitForTimeout(80);
       expect(await viewport.getAttribute('style')).toBe(after);
     }
+    if (width < 1000) return;
     await chip.click();
     await page.screenshot({ path: `.scratch/ix-${colorScheme}-${reducedMotion}.png` });
     const removed = await callAgentTool(store, 'Codex', { requestId: 'delete-target', tool: 'update_objects', arguments: {
