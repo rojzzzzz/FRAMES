@@ -33,7 +33,7 @@ const STYLE_FIELDS = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS] as readonly str
 
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
-const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
+const textLimitMessage = () => `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
 
 function geometry(v: unknown): v is Geometry {
   const { width, height } = OBJECT_SIZE_LIMITS;
@@ -94,7 +94,6 @@ export function fullAsset(key: string, v: unknown, b: Board): v is Asset {
 }
 
 const MAX_MESSAGE_SELECTION = 100;
-const messageLengthMessage = `Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`;
 const discussionIdentity = 'Invalid or reused discussion identity.';
 function messageText(v: unknown): v is string { return typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_MESSAGE_LENGTH; }
 function mentions(v: unknown, b: Board): v is string[] {
@@ -106,7 +105,7 @@ function selection(v: unknown): v is string[] | undefined {
 }
 function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
   if (!record(v) || !id(v['id'])) throw new BoardError(discussionIdentity);
-  if (!messageText(v['text'])) throw new BoardError(messageLengthMessage);
+  if (!messageText(v['text'])) throw new BoardError(`Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`);
   if (!mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
   if (v['replyTo'] !== undefined && !id(v['replyTo'])) throw new BoardError('Invalid reply message ID.');
   if (!selection(v['selection'])) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
@@ -227,7 +226,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         creates.add(message.id); continue;
       }
       if (command.type === 'create') {
-        if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
+        if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage());
         if (!isNewObject(command.object) || used(command.object.id)) throw new BoardError('Invalid or reused object identity.');
         creates.add(command.object.id); continue;
       }
@@ -285,7 +284,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (command.field === 'name' && !validObjectName(command.value)) throw new BoardError('Names have up to 120 characters and no line breaks.');
         if (command.field === 'text') {
           if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
-          if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
+          if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage());
         }
         if (command.field === 'assetId' && (!fieldsOf(object.type).includes('assetId') || typeof command.value !== 'string' || !ASSET_ID_PATTERN.test(command.value))) throw new BoardError(documentMessage);
         if (command.field === 'crop' && (object.type !== 'image' || !isImageCrop(command.value))) throw new BoardError('Invalid image crop.');

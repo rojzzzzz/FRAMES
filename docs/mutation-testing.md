@@ -132,3 +132,9 @@ by Git and lint.
 
 **tested** The [weekly baseline](https://github.com/rojzzzzz/FRAMES/actions/runs/48891459397)
 at `395096e` scored 69.98% over 4,811 domain mutants.
+
+**tested** The unsampled local board check scored 100% with 4,534 killed,
+12 hit-limit timeouts, no survivors and no uncovered mutants. Two invalid
+locale mutations failed during module loading and were excluded. After moving
+formatting to the error paths, a focused rerun killed all nine mutations
+on the two formatting lines.
