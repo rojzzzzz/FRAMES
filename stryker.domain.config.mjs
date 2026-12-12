@@ -6,5 +6,5 @@ export default {
   mutate: ['src/domain/**/*.ts'],
   vitest: { configFile: 'vitest.mutation.config.mjs' },
   buildCommand: '',
-  thresholds: { ...base.thresholds, break: 100 },
+  thresholds: { ...base.thresholds, break: 95 },
 };

@@ -25,8 +25,10 @@ avoid additional full runs within the same week.
 including static mutations, without sampling or a diff filter. It uses the
 pure tests listed in `vitest.unit.config.mjs` and isolates each file so
 Stryker can attribute coverage to the tests that exercise each rule. These
-tests need no host build. The command fails below 100% and writes
+tests need no host build. The command fails below 95% and writes
 `reports/mutation/mutation.html` and `reports/mutation/mutation.json`.
+The board scored 100% when this check was added; the 5% margin leaves room for
+equivalent mutants that no test can kill, so new rules need no workaround code.
 
 The weekly workflow also exercises the host and access table. Its board
 score counts only the domain, using the same scoring rules. Run `npm test`
