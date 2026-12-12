@@ -507,15 +507,20 @@ input, textarea { caret-color: currentColor; }
 .message-quote { display: block; width: 100%; min-width: 0; overflow: hidden; margin-top: 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--hover); text-align: left; font-size: 12px; }
 .message-quote strong, .message-quote span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discussion-task { margin-top: 8px; padding: 6px 12px 10px; border-radius: 8px; background: var(--note-lilac); }
+.discussion-task:has(.object-link) { background: var(--surface); }
 .discussion-messages .object-link {
   display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px;
-  background: var(--note-lilac); color: var(--on-note-lilac); font: inherit; font-weight: 600; white-space: nowrap;
-  vertical-align: baseline; cursor: pointer; transition: background-color 140ms, border-color 140ms;
+  background: var(--note-lilac); color: var(--on-note-lilac); font: inherit; font-weight: 600; line-height: 20px; white-space: nowrap;
+  min-height: 0; max-width: 100%; vertical-align: baseline; cursor: pointer; transition: background-color 140ms, border-color 140ms;
 }
 .discussion-messages .object-link:not(:disabled):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--note-lilac) 78%, var(--brand-lilac)); border-color: var(--focus);
 }
+.discussion-messages .object-link:active:not(:disabled) {
+  background: color-mix(in srgb, var(--note-lilac) 68%, var(--brand-lilac));
+}
 .discussion-messages .object-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.discussion-messages .object-link span { overflow: hidden; text-overflow: ellipsis; }
 .discussion-messages .object-link svg { width: 11px; height: 11px; flex: none; }
 .discussion-messages .object-link:disabled { color: var(--muted); background: var(--hover); cursor: default; }
 @media (prefers-reduced-motion: reduce) { .discussion-messages .object-link { transition: none; } }

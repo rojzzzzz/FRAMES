@@ -13,7 +13,8 @@ test(`an agent reply links to a board object by chip (${width}, ${colorScheme}, 
   await page.emulateMedia({ colorScheme, reducedMotion });
   const folder = await project('Object links '), store = await ProjectStore.open(folder);
   const agent: AgentAdapter = { async open() { return { async run() {
-    return { status: 'completed', explanation: 'See [Launch plan](frames:object-plan) and [The headline](frames:other). ` [example](frames:object-plan) ` and [missing](frames:gone).' };
+    return { status: 'completed', explanation: 'See [Launch plan](frames:object-plan) and [The headline](frames:other). ` [example](frames:object-plan) ` and [missing](frames:gone).'
+      + (width === 500 ? ' [Quarterly reports and planning notes for customer operations and the partner launch sequence](frames:other).' : '') };
   } }; } };
   const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ Codex: agent }));
   try {
@@ -35,8 +36,18 @@ test(`an agent reply links to a board object by chip (${width}, ${colorScheme}, 
     await expect(headline.locator('svg rect')).toHaveAttribute('stroke', 'currentColor');
     await expect(chip).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(235, 228, 255)' : 'rgb(53, 44, 80)');
     await expect(chip).toHaveCSS('white-space', 'nowrap');
+    await expect(chip).toHaveCSS('height', '22px');
+    await expect(panel.locator('.discussion-task'))
+      .toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(34, 36, 43)');
     await expect(panel.getByRole('button', { name: 'example', exact: true })).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'missing', exact: true })).toBeDisabled();
+    if (width === 500) {
+      await expect(panel.getByRole('button', {
+        name: 'Quarterly reports and planning notes for customer operations and the partner launch sequence', exact: true,
+      })).toBeVisible();
+      await expect.poll(() => panel.locator('.discussion-messages').evaluate(element =>
+        element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    }
     const pulse = node(page, 'object-plan').locator('.object-link-target');
     const animation = reducedMotion === 'reduce' ? 'none' : 'object-link-pulse';
     await chip.hover();
@@ -78,13 +89,18 @@ test(`an agent reply links to a board object by chip (${width}, ${colorScheme}, 
     const target = node(page, 'object-plan');
     await expect.poll(async () => {
       const object = await target.boundingBox();
-      const discussion = await panel.boundingBox();
+      const discussion = await panel.isVisible() ? await panel.boundingBox() : null;
       if (!canvas || !object) return Infinity;
       const right = discussion?.x ?? canvas.x + canvas.width;
       return Math.abs(object.x + object.width / 2 - (canvas.x + right) / 2);
     }).toBeLessThan(3);
     await expect(target.locator('.is-selected')).toHaveCount(0);
     if (width < 1000) return;
+    if (reducedMotion === 'no-preference') {
+      await chip.click();
+      await headline.hover();
+      await expect(pulse).toHaveCount(1);
+    }
     const removed = await callAgentTool(store, 'Codex', { requestId: 'delete-target', tool: 'update_objects', arguments: {
       basedOn: store.revision, objects: [], remove: ['object-plan'],
     } });

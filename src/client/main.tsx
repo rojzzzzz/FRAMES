@@ -47,8 +47,11 @@ const STROKES: [string, string][] = [
 ];
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
 const MIN_BOARD_ZOOM = 0.15;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const OBJECT_PULSE_MS = 2200;
+const STATIC_RING_MS = 800;
 function viewportTransition(duration = 160) {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration;
+  return matchMedia(REDUCED_MOTION_QUERY).matches ? 0 : duration;
 }
 
 function Brand() {
@@ -104,8 +107,14 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
   const pulseKey = useRef(0);
   const pulseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(pulseTimer.current), []);
-  function pulseObject(id: string, duration = viewportTransition(2200) || 800) {
+  const arrivalTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => {
+    clearTimeout(pulseTimer.current);
+    clearTimeout(arrivalTimer.current);
+  }, []);
+  function pulseObject(id: string) {
+    if (!editor.getSnapshot().board.objects.some(object => object.id === id)) return;
+    const duration = matchMedia(REDUCED_MOTION_QUERY).matches ? STATIC_RING_MS : OBJECT_PULSE_MS;
     clearTimeout(pulseTimer.current);
     setObjectPulse({ id, key: ++pulseKey.current });
     pulseTimer.current = setTimeout(() => setObjectPulse(undefined), duration);
@@ -123,12 +132,13 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const target = getViewportForBounds(instance.getNodesBounds([id]), width, canvas.height, MIN_BOARD_ZOOM, 1,
       { left: '24px', right: '24px', top: '100px', bottom: '100px' });
     void instance.setViewport(target, { duration, ease: t => 1 - (1 - t) ** 3 });
+    clearTimeout(arrivalTimer.current);
     if (duration === 0) {
       pulseObject(id);
     } else {
       clearTimeout(pulseTimer.current);
       setObjectPulse(undefined);
-      pulseTimer.current = setTimeout(() => pulseObject(id), 380);
+      arrivalTimer.current = setTimeout(() => pulseObject(id), 380);
     }
   }
   const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });

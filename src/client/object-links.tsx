@@ -37,7 +37,7 @@ export function ObjectLinks({ text, board, onPreview, onReveal }: {
         onPointerEnter={() => { if (target) onPreview(id); }}
         onFocus={event => { if (target && event.currentTarget.matches(':focus-visible')) onPreview(id); }}
         onClick={() => { if (target) onReveal(id); }}>{target && <ObjectLinkIcon type={target.type}/>}
-        {label}</button>);
+        <span>{label}</span></button>);
     } else parts.push(token);
     end = match.index + token.length;
   }
