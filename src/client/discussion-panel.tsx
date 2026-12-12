@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { nameKey } from '../domain/participants';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
-import { discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
+import { agentResultText, discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
@@ -116,7 +116,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
       {agent && <div className="discussion-task">
         <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
           <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
-          {(result || task?.error) && <p>{result?.text ?? task?.error?.message}</p>}
+          {(result || task?.error) && <p>{agentResultText(result?.text ?? task?.error?.message ?? '')}</p>}
           {result && reactions(result)}
         </section>
         {thread.agent?.answer && renderBranch(thread.agent.answer)}

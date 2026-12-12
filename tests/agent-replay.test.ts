@@ -35,18 +35,18 @@ describe('Claude Code replays', () => {
   test('a refused tool request keeps the reply and says the tool was denied', async () => {
     expect(await claude('permission-denied')).toEqual(failed('permission_denied', 'I could not create the file.\n\nClaude Code denied a tool request.'));
   });
-  test('a usage limit and a sign-in failure stop the request with the sign-in advice', async () => {
-    expect(await claude('usage-limit')).toEqual(claudeStopped);
-    expect(await claude('auth-failure')).toEqual(claudeStopped);
+  test('a usage limit and a sign-in failure retain the reported reason', async () => {
+    expect(await claude('usage-limit')).toEqual(failed('runtime_error', "Claude Code usage limit reached: You've hit your limit \u00b7 resets 3pm"));
+    expect(await claude('auth-failure')).toEqual(failed('runtime_error', 'Claude Code API error 401: Invalid API key \u00b7 Please run /login'));
   });
   test('a result flagged as an error fails the request even when the CLI exits 0, and a failing exit fails a result that reads as success', async () => {
-    expect(await claude('is-error-exit-zero')).toEqual(claudeStopped);
+    expect(await claude('is-error-exit-zero')).toEqual(failed('runtime_error', 'Claude Code API error 401: Invalid API key \u00b7 Please run /login'));
     expect(await claude('exit-one-ok-body')).toEqual(claudeStopped);
   });
   test('a cut-off result and a startup failure without JSON say no result came back', async () => {
     const none = failed('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
     expect(await claude('malformed')).toEqual(none);
-    expect(await claude('not-signed-in-text')).toEqual(none);
+    expect(await claude('not-signed-in-text')).toEqual(failed('runtime_error', 'Claude Code could not complete the request: Error: not logged in. Run claude and use /login.'));
   });
 });
 
@@ -55,8 +55,8 @@ describe('Codex replays', () => {
     expect(await codex('reply')).toEqual({ status: 'completed', explanation: 'The launch ships on 14 March.' });
   });
   test('a usage limit and a sign-in failure stop the request with the sign-in advice', async () => {
-    expect(await codex('usage-limit')).toEqual(codexStopped);
-    expect(await codex('auth-failure')).toEqual(codexStopped);
+    expect(await codex('usage-limit')).toEqual(failed('runtime_error', 'Codex usage limit reached, resets 10 Dec 08:50'));
+    expect(await codex('auth-failure')).toEqual(failed('runtime_error', 'Codex could not complete the request: Your access token could not be refreshed. Please log out and sign in again.'));
   });
   test('a retried error notification does not stop a turn that then completes', async () => {
     expect(await codex('retried-error')).toEqual({ status: 'completed', explanation: 'The launch ships on 14 March.' });

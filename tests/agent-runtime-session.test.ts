@@ -41,6 +41,37 @@ function fakeSession(folder: string, replies: TurnResult[], options: { mcpComman
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 const reply = (text: string, denied = false) => ({ reply: text, denied });
 
+test('a failed mention keeps the usage window reset as an instant for each viewer', () => inProject(async folder => {
+  const session = runtimeSession({ label: 'Codex', name: 'Codex', project: folder, fixture, mcpCommand: boardTools,
+    turn: async (_prompt, _tools, _timeout, run) => {
+      run.rateLimits([{ window: 'primary', usedPercent: 100, resetsAt: 1796914200 }]);
+      run.agentError({ category: 'usageLimitExceeded', message: 'Usage exhausted.' });
+      return failed('runtime_error', 'Could not complete.');
+    },
+  });
+  expect(await session.run(mention, context)).toEqual(failed('runtime_error', 'Codex usage limit reached, resets 2026-12-10T14:50:00.000Z'));
+}));
+
+test('an unknown agent error keeps a short reason without its stack or host paths', () => inProject(async folder => {
+  const session = runtimeSession({ label: 'Claude Code', name: 'Claude Code', project: folder, fixture, mcpCommand: boardTools,
+    turn: async (_prompt, _tools, _timeout, run) => {
+      run.agentError({ message: 'Connection closed at C:\\private\\agent.js\n    at run (C:\\private\\agent.js:42:1)' });
+      return failed('runtime_error', 'Could not complete.');
+    },
+  });
+  expect(await session.run(mention, context)).toEqual(failed('runtime_error', 'Claude Code could not complete the request: Connection closed at [path]'));
+}));
+
+test('a rate limit is distinguished from exhausted usage, and Unix diagnostics stay private', () => inProject(async folder => {
+  const session = runtimeSession({ label: 'Claude Code', name: 'Claude Code', project: folder, fixture, mcpCommand: boardTools,
+    turn: async (_prompt, _tools, _timeout, run) => {
+      run.agentError({ status: 429, message: 'Too many requests at /opt/agent/runtime.js\n    at run (/opt/agent/runtime.js:42:1)' });
+      return failed('runtime_error', 'Could not complete.');
+    },
+  });
+  expect(await session.run(mention, context)).toEqual(failed('runtime_error', 'Claude Code rate limit reached: Too many requests at [path]'));
+}));
+
 test.each(['lstat', 'readFile'] as const)('the write smoke test propagates %s errors from checking the written file', operation => inProject(async folder => {
   const error = Object.assign(new Error('Access denied to smoke fixture.'), { code: 'EACCES' });
   const session = runtimeSession({

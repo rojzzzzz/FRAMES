@@ -5,7 +5,7 @@ import { ParticipantIcon } from './participant-icon';
 import { Switch } from './preferences-panel';
 
 /** One agent as the host sets it up: whether collaborators can mention it, under which name, and with which model. */
-export type AgentSetting = { id: string; product: string; enabled: boolean; name: string; model: string; effort: string; speed: string; models: { id: string; label: string; efforts?: string[]; fast?: boolean }[] };
+export type AgentSetting = { id: string; product: string; enabled: boolean; name: string; model: string; effort: string; speed: string; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>>; models: { id: string; label: string; efforts?: string[]; fast?: boolean }[] };
 
 /** The host's agent settings: undefined while they load, null when they cannot be read. Guests never load them. */
 export function useAgentSettings(host: boolean) {
@@ -65,7 +65,7 @@ function useAgentProblems(boardId: string, agents: readonly AgentSetting[]) {
 export function AgentTiles({ board, agents, busy, onChange }: { board: Board; agents: readonly AgentSetting[]; busy: boolean; onChange: (agents: AgentSetting[]) => void }) {
   const problems = useAgentProblems(board.id, agents);
   return <div className="agent-tiles">{agents.map(agent => {
-    const update = (change: Partial<AgentSetting>) => onChange(agents.map(item => item.id === agent.id ? { ...item, ...change } : item));
+    const update = (change: Partial<AgentSetting>) => onChange(agents.map(item => item.id === agent.id ? { ...item, ...change, ...('model' in change || 'effort' in change || 'speed' in change ? { settingProblems: {} } : {}) } : item));
     const chosen = agent.models.find(model => model.id === agent.model);
     const member = Object.values(board.participants).find(actor => actor.kind === 'agent' && sameName(actor.name, agent.name.trim()));
     return <div key={agent.id} className="agent-tile" role="group" aria-label={agent.product} data-enabled={agent.enabled}>
@@ -77,16 +77,16 @@ export function AgentTiles({ board, agents, busy, onChange }: { board: Board; ag
         <Switch label={`Enable ${agent.product}`} checked={agent.enabled} disabled={busy} onChange={enabled => update({ enabled })}/>
       </div>
       {agent.enabled && problems[agent.id] && <p className="agent-problem" role="alert">{problems[agent.id]}</p>}
-      <Option label="Model" value={agent.model} disabled={!agent.enabled || busy} choices={agent.models}
+      <Option label="Model" problem={agent.settingProblems?.model} value={agent.model} disabled={!agent.enabled || busy} choices={agent.models}
         onChange={model => {
           // Reasoning and speed stay only where the new model accepts them.
           const next = agent.models.find(item => item.id === model);
           update({ model, effort: next?.efforts?.includes(agent.effort) ? agent.effort : 'default', speed: next?.fast ? agent.speed : 'default' });
         }}/>
       {/* Only what the chosen model accepts is offered. */}
-      {chosen?.efforts && <Option label="Reasoning" value={agent.effort} disabled={!agent.enabled || busy}
+      {chosen?.efforts && <Option label="Reasoning" problem={agent.settingProblems?.effort} value={agent.effort} disabled={!agent.enabled || busy}
         choices={[{ id: 'default', label: 'Default' }, ...chosen.efforts.map(id => ({ id, label: EFFORT_LABELS[id] ?? id }))]} onChange={effort => update({ effort })}/>}
-      {chosen?.fast && <Option label="Speed" value={agent.speed} disabled={!agent.enabled || busy}
+      {chosen?.fast && <Option label="Speed" problem={agent.settingProblems?.speed} value={agent.speed} disabled={!agent.enabled || busy}
         choices={[{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }]} onChange={speed => update({ speed })}/>}
     </div>;
   })}</div>;
@@ -94,8 +94,8 @@ export function AgentTiles({ board, agents, busy, onChange }: { board: Board; ag
 
 const EFFORT_LABELS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra', minimal: 'Minimal', none: 'None' };
 
-function Option({ label, value, choices, disabled, onChange }: { label: string; value: string; choices: readonly { id: string; label: string }[]; disabled: boolean; onChange: (value: string) => void }) {
-  return <label className="agent-option"><span>{label}</span>
+function Option({ label, problem, value, choices, disabled, onChange }: { label: string; problem?: string | undefined; value: string; choices: readonly { id: string; label: string }[]; disabled: boolean; onChange: (value: string) => void }) {
+  return <label className="agent-option"><span>{problem ?? label}</span>
     <select aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
       {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
     </select>

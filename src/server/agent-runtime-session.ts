@@ -5,6 +5,7 @@ import { isRecord as record } from '../domain/validation.ts';
 import { listGuides } from './guides.ts';
 import { noRun, type RunLog } from './run-records.ts';
 import { contextJson } from './mention-context.ts';
+import { AgentFeedback } from './agent-feedback.ts';
 import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, standingMentionRules, type MentionRulesMode, type FramesMcpCommand } from './mention-prompt.ts';
 
 /** What one agent turn returns: its final reply and whether it refused a tool request, or a failure. */
@@ -50,7 +51,9 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
   /** One turn, with `run` told how big the request is before the agent sees it. */
   async function sessionTurn(run: RunLog, prompt: string, contextChars: number, boardTools?: FramesMcpCommand, timeoutMs?: number, origin?: string, instructions?: string) {
     run.request({ product: label, ...(origin ? { origin } : {}), instructionChars: prompt.length + (instructions?.length ?? 0) - contextChars, contextChars });
-    const result = await turn(prompt, boardTools, timeoutMs, run, instructions);
+    const feedback = new AgentFeedback(run);
+    const response = await turn(prompt, boardTools, timeoutMs, feedback.run, instructions);
+    const result = 'status' in response ? feedback.result(response, label) : response;
     if ('status' in result && result.status === 'failed' && result.code === 'session_unavailable') token = undefined;
     return result;
   }

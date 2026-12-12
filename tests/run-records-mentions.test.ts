@@ -59,7 +59,7 @@ async function mention(folder: string, name: string, adapter: (tools: { hostFile
   const files = await readdir(runs);
   expect(files).toHaveLength(1);
   const record = JSON.parse(await readFile(join(runs, must(files[0], 'files[0]')), 'utf8')) as Record<string, any>;
-  return { secret, file: files[0], record, text: await readFile(join(runs, must(files[0], 'files[0]')), 'utf8') };
+  return { secret, file: files[0], record, answer: store.read().discussions[0]?.messages.at(-1)?.text, text: await readFile(join(runs, must(files[0], 'files[0]')), 'utf8') };
 }
 
 const claudeFake = (hostFile: string, calls: string, scenario: { bulkMegabytes?: number; [key: string]: unknown }) => `
@@ -152,9 +152,10 @@ test('board call records retain error messages and argument shapes without argum
 
 test('a Claude Code turn that fails records what Claude Code said', async () => {
   const folder = await project('Claude failed record '); folders.push(folder);
-  const { record } = await claudeMention(folder, { error: true, subtype: 'error_during_execution', apiStatus: 429, result: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' });
+  const { record, answer } = await claudeMention(folder, { error: true, subtype: 'error_during_execution', apiStatus: 429, result: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' });
+  expect(answer).toBe('Claude Code usage limit reached: API Error: 429 You have hit your usage limit. Try again at 8:50 AM.');
   expect(record['outcome']).toEqual({
-    status: 'failed', code: 'runtime_error', explanationChars: 75,
+    status: 'failed', code: 'runtime_error', explanationChars: 100,
     agentError: { category: 'error_during_execution', status: 429, messageChars: 67, message: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' },
   });
   expect(record['usage'].costUsd).toBe(0.1234);
@@ -251,9 +252,10 @@ test('a Codex mention leaves a complete record', async () => {
 
 test('a Codex usage limit is recorded with the reset time Codex gave', async () => {
   const folder = await project('Codex limit record '); folders.push(folder);
-  const { record } = await codexMention(folder, { limit: true });
+  const { record, answer } = await codexMention(folder, { limit: true });
+  expect(answer).toBe('Codex usage limit reached, resets 10 Dec 08:50');
   expect(record['outcome']).toEqual({
-    status: 'failed', code: 'runtime_error', explanationChars: 69,
+    status: 'failed', code: 'runtime_error', explanationChars: 46,
     agentError: { category: 'usageLimitExceeded', messageChars: 65, message: 'You’ve hit your usage limit. Try again at Dec 10th, 2026 8:50 AM.' },
   });
   expect(record['rateLimits'][0]).toMatchObject({ window: 'primary', usedPercent: 25 });

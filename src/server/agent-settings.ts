@@ -6,6 +6,7 @@ import { isRecord as record } from '../domain/validation.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { writeFileAtomic } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
+import { AgentFeedback } from './agent-feedback.ts';
 
 /** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
 export type RunSettings = () => { model?: string | undefined; effort?: string; fast?: boolean };
@@ -25,7 +26,7 @@ export type AgentCatalog = Record<string, AgentKind>;
 
 /** The host's choice for one agent. `default` leaves the agent's own model, reasoning level or speed. */
 type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string };
-type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[] })[] };
+type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[]; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>> })[] };
 export interface AgentSettingsControl {
   read(): Promise<AgentSettingsView>;
   update(input: unknown): Promise<AgentSettingsView | { problem: string }>;
@@ -51,6 +52,8 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
   });
 
   const choice = (id: string) => choices.find(item => item.id === id)!;
+  const reported = new Map<string, { choice: string; problems: ReturnType<AgentFeedback['settingProblems']> }>();
+  const signature = ({ model, effort, speed }: AgentChoice) => JSON.stringify({ model, effort, speed });
   const adapters = new Map(Object.entries(catalog).map(([id, kind]) => [id, kind.adapter(() => {
     const { model, effort, speed } = choice(id);
     return { ...(model === DEFAULT_MODEL.id ? {} : { model }), ...(effort === 'default' ? {} : { effort }), ...(speed === 'fast' ? { fast: true } : {}) };
@@ -69,7 +72,11 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     return all.some(model => model.id === current) ? all : [...all, { id: current, label: current }];
   };
   const read = async (): Promise<AgentSettingsView> => ({
-    agents: await Promise.all(choices.map(async item => ({ ...item, product: kindOf(item.id).product, models: await models(item.id) }))),
+    agents: await Promise.all(choices.map(async item => {
+      const latest = reported.get(item.id);
+      return { ...item, product: kindOf(item.id).product, models: await models(item.id),
+        ...(latest?.choice === signature(item) && Object.keys(latest.problems).length ? { settingProblems: latest.problems } : {}) };
+    })),
   });
   let pending: Promise<unknown> = Promise.resolve();
   const check = async (id: string): Promise<{ problem?: string }> => {
@@ -86,7 +93,16 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     async open(binding) {
       const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
       if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);
-      return adapters.get(enabled.id)!.open(binding);
+      const session = await adapters.get(enabled.id)!.open(binding);
+      return { async run(payload, context) {
+        const current = signature(choice(enabled.id));
+        const feedback = new AgentFeedback(context.run);
+        const outcome = await session.run(payload, { ...context, run: feedback.run });
+        const problems = feedback.settingProblems();
+        reported.set(enabled.id, { choice: current, problems });
+        const warnings = Object.values(problems).join('\n');
+        return warnings ? { ...outcome, explanation: `${outcome.explanation}\n\n${warnings}` } : outcome;
+      } };
     },
     settings: {
       read,
