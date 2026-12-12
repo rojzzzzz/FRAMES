@@ -76,7 +76,7 @@ function isEffectTarget(value: unknown): value is EffectTarget {
 /** Validate raw history before consumers narrow on its target. Unfamiliar fields stay on the saved record. */
 function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, actorKind: Actor['kind']): void {
   if (!record(effect) || !isEffectTarget(effect['target'])) throw new BoardError('Invalid structured history change.');
-  const fields: readonly string[] = effect['target'] === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
+  const fields: readonly unknown[] = effect['target'] === 'connection-field' ? CONNECTION_FIELDS : OBJECT_FIELDS;
   if (EFFECT_IDS[effect['target']].some(key => !id(effect[key])) ||
       ((effect['target'] === 'participant' || effect['target'] === 'reaction') && !board.participants[effect['participantId']]) ||
       (effect['target'] === 'reaction' && !reactionEmoji(effect['emoji'])) ||
@@ -85,7 +85,7 @@ function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, 
       !record(effect['after']) || typeof effect['after']['exists'] !== 'boolean' || (effect['after']['exists'] && !Object.hasOwn(effect['after'], 'value')) ||
       !revision(effect['beforeVersion']) || effect['beforeVersion'] > entryRevision ||
       ((effect['target'] === 'field' || effect['target'] === 'connection-field') &&
-        (typeof effect['field'] !== 'string' || !fields.includes(effect['field']) || !revision(effect['incarnation'])))) {
+        (!fields.includes(effect['field']) || !revision(effect['incarnation'])))) {
     throw new BoardError('Invalid structured history change.');
   }
   if (effect['reviewText'] !== undefined && (effect['reviewText'] !== true || actorKind !== 'agent' ||

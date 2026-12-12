@@ -4,13 +4,19 @@ import {
   messageContext, messageTarget, OPTIONAL_STYLE_FIELDS, PAINT_FIELDS,
   REACTION_EMOJIS, setConnectionLocal, setLocal, setReaction, titleVersion, valueAt, versionOf,
 } from './board-model.ts';
-import type { Asset, Board, BoardObject, Command, CommandType, Connection, Discussion, Message, NewMessage } from './board.ts';
+import type { Asset, Board, BoardObject, Command, CommandType, Connection, Discussion, Message, NewMessage, ReactionEmoji } from './board.ts';
 
 function equal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
   const ak = Object.keys(a), bk = Object.keys(b);
   return ak.length === bk.length && ak.every(k => Object.hasOwn(b, k) && equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+const nobody: ReadonlySet<string> = new Set();
+function reactors(message: Message | undefined, emoji: ReactionEmoji): ReadonlySet<string> {
+  const reaction = message?.reactions?.find(item => item.emoji === emoji);
+  return reaction ? new Set(reaction.participantIds) : nobody;
 }
 
 // Only semantic fields cross this boundary; measurements/selection/React Flow
@@ -78,10 +84,8 @@ export function diff(base: Board, local: Board): Command[] {
     const added = discussion.messages.filter(m => !known.has(m.id));
     for (const message of discussion.messages) {
       const old = known.get(message.id);
-      if (equal(old?.reactions, message.reactions)) continue;
       for (const emoji of REACTION_EMOJIS) {
-        const before = new Set(old?.reactions?.find(reaction => reaction.emoji === emoji)?.participantIds);
-        const after = new Set(message.reactions?.find(reaction => reaction.emoji === emoji)?.participantIds);
+        const before = reactors(old, emoji), after = reactors(message, emoji);
         for (const participantId of before) {
           if (!after.has(participantId)) reactions.push({ type: 'react', messageId: message.id, emoji, participantId, active: false });
         }

@@ -21,6 +21,50 @@ const propose = (board: Board) => applyRequest(board, { id: 'late', taskId: 'req
   agentReceipt: { fingerprint: 'f', result: {} },
 });
 
+it('associates an applied text review with its proposer even alongside unrelated edits', () => {
+  const board = applyRequest(asked(), { id: 'rewrite', taskId: 'request', commands: [
+    { type: 'set', objectId: 'note', incarnation: 1, field: 'geometry', value: { x: 30 }, expected: 1 },
+    { type: 'set', objectId: 'note', incarnation: 1, field: 'text', value: 'New title', expected: 2 },
+  ] }, agent.id);
+  expect(agentTasks(board).get('request')).toMatchObject({ proposer: 'agent', created: [] });
+});
+
+it('excludes moves, removals and reactions from created objects and distinguishes edits from answers', () => {
+  // A change ID can also name a message. Only sending that message counts as an answer.
+  const moved = applyRequest(asked(), { id: 'request', taskId: 'request', commands: [
+    { type: 'react', messageId: 'request', participantId: 'agent', emoji: '👍', active: true },
+    { type: 'set', objectId: 'note', incarnation: 1, field: 'geometry', value: { y: 20 }, expected: 1 },
+    { type: 'reply', discussionId: 'thread', message: { id: 'progress', text: 'Working', mentions: [] } },
+  ] }, agent.id);
+  const removed = applyRequest(moved, { id: 'remove', taskId: 'request', commands: [
+    { type: 'delete', objectId: 'note', incarnation: 1, expected: 4 },
+  ] }, agent.id);
+  const task = agentTasks(removed).get('request')!;
+  expect(task.result).toBeUndefined();
+  expect(task.proposer).toBeUndefined();
+  expect(task.created).toEqual([]);
+  expect(task.writes.map(entry => entry.id)).toEqual(['request', 'remove']);
+});
+
+it('recognizes a saved answer alongside another effect in the same change', () => {
+  const board = applyRequest(asked(), { id: 'answer', taskId: 'request', commands: [
+    { type: 'react', messageId: 'request', participantId: 'agent', emoji: '👍', active: true },
+    { type: 'reply', discussionId: 'thread', message: { id: 'answer', text: 'Done', mentions: [] } },
+  ] }, agent.id);
+  expect(agentTasks(board).get('request')).toMatchObject({ result: { id: 'answer' }, writes: [] });
+});
+
+it('does not count replacing a whole object in saved history as a creation', () => {
+  const board = asked();
+  const original = must(board.objects[0], 'existing note');
+  board.history.push({
+    id: 'replace', revision: 4, actorId: 'agent', timestamp: board.updatedAt, kind: 'change', taskId: 'request',
+    effects: [{ target: 'object', objectId: 'note', beforeVersion: 2,
+      before: { exists: true, value: original }, after: { exists: true, value: { ...original, name: 'Replaced' } } }],
+  });
+  expect(agentTasks(board).get('request')?.created).toEqual([]);
+});
+
 it('has no task for a request no agent has saved anything for', () => {
   expect(agentTasks(asked()).size).toBe(0);
 });

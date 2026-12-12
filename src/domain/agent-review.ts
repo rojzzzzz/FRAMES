@@ -36,6 +36,11 @@ function isResolution(value: unknown): value is Resolution {
 const keyFor = (entry: HistoryEntry, id: string, field: string, against: number): ReviewKey =>
   ({ taskId: entry.taskId ?? entry.id, revision: entry.revision, id, field, against });
 
+// Saved history permits the review marker only on agent text edits.
+function reviewedText(effect: Effect): effect is Extract<Effect, { target: 'field' }> {
+  return 'reviewText' in effect;
+}
+
 /** All reviews, including saved decisions, oldest first. Arbitrary agent task IDs need no saved request. */
 export function agentReviews(board: Board): AgentReview[] {
   const tasks = agentTasks(board);
@@ -53,12 +58,12 @@ export function agentReviews(board: Board): AgentReview[] {
         const target = conflictTarget(board, conflict);
         const objectId = board.objects.some(o => o.id === conflict.id) ? conflict.id : undefined;
         return { ...view(keyFor(entry, conflict.id, conflict.field, target.version), objectId), reason: conflict.reason,
-          current: target.exists ? target.value : null, proposed: conflict.proposed,
+          current: target.value, proposed: conflict.proposed,
           applicable: canApplyConflict(board, conflict, target),
           ...(discussion && objectId ? { link: { objectId: discussion.origin.objectId, requestId: entry.taskId! } } : {}),
         };
       }),
-      ...entry.effects.filter(effect => effect.target === 'field').filter(effect => effect.reviewText).map(effect => {
+      ...entry.effects.filter(reviewedText).map(effect => {
         const target = conflictTarget(board, { id: effect.objectId, field: 'text' });
         const objectId = target.incarnation === effect.incarnation ? effect.objectId : undefined;
         return { ...view(keyFor(entry, effect.objectId, 'text', target.version), objectId),
@@ -78,7 +83,7 @@ export function objectReviews(board: Board, objectId: string): AgentReview[] {
 }
 
 /** Build exactly one decision against the compared field revision. Does not mutate the board or generate IDs. */
-export function decide(board: Board, key: ReviewKey, choice: Resolution['choice'], requestId: string): ChangeRequest {
+export function decide(board: Board, key: ReviewKey, choice: Resolution['choice'], requestId: string) {
   const { taskId, revision: originRevision, id, field, against } = key;
   const decision: Resolution = { taskId, revision: originRevision, id, field, against, choice };
   const entry = board.history[originRevision - 1];
@@ -93,11 +98,11 @@ export function decide(board: Board, key: ReviewKey, choice: Resolution['choice'
   if (choice === 'apply' && (!review.conflict || !canApplyConflict(board, review.conflict, target))) {
     throw new BoardError('This proposal cannot be applied on its own. Related changes must be saved together.', 409);
   }
-  const value = clone(review.effect ? review.effect.before.value : review.conflict?.proposed);
-  const commands: Command[] = choice === 'keep' ? [] : target.command === 'set'
+  const value = clone(review.effect ? review.effect.before.value : review.conflict.proposed);
+  const commands: Extract<Command, { type: 'set' | 'set-connection' }>[] = choice === 'keep' ? [] : target.command === 'set'
     ? [{ type: 'set', objectId: id, field: field as Field, value, expected: against, incarnation: target.incarnation! }]
     : [{ type: 'set-connection', connectionId: id, field: field as ConnectionField, value, expected: against, incarnation: target.incarnation! }];
-  return { id: requestId, commands, resolve: decision };
+  return { id: requestId, commands, resolve: decision } satisfies ChangeRequest;
 }
 
 /** Host enforcement uses the same decision builder as the browser. Command revisions are also checked by applyRequest. */
@@ -108,9 +113,8 @@ export function checkResolution(board: Board, request: ChangeRequest, actorId: s
   const expected = decide(board, decision, decision.choice, request.id).commands[0];
   const [command, ...rest] = request.commands;
   if (expected === undefined ? command !== undefined : rest.length || command?.type !== expected.type ||
-    (command.type === 'set' ? command.objectId : command.type === 'set-connection' ? command.connectionId : undefined) !== decision.id ||
-    (command.type === 'set' || command.type === 'set-connection' ? command.field : undefined) !== decision.field ||
-    canonicalJson((command as { value: unknown }).value) !== canonicalJson((expected as { value: unknown }).value)) {
+    (command.type === 'set' ? command.objectId : command.connectionId) !== decision.id ||
+    command.field !== decision.field || canonicalJson(command.value) !== canonicalJson(expected.value)) {
     throw new BoardError(decision.choice === 'restore' ? 'A decision restores only the previous text.' : 'A decision applies only the agent’s proposed value.');
   }
 }
@@ -136,24 +140,24 @@ export function needsTextReview(board: Board, actorId: string, object: BoardObje
   );
 }
 
-/** Where a conflicting field stands now: whether its target exists, the revision it last changed at, and its value. */
+/** Current target revision and value. A removed target has a tombstone revision and a null value. */
 function conflictTarget(board: Board, conflict: Pick<AgentConflict, 'id' | 'field'>): {
-  exists: boolean; version: number; value: unknown; command?: 'set' | 'set-connection'; incarnation?: number;
+  version: number; value: unknown; command?: 'set' | 'set-connection'; incarnation?: number;
 } {
-  if (conflict.id === board.id && conflict.field === 'order') return { exists: true, version: board.orderRevision, value: board.order };
+  if (conflict.id === board.id && conflict.field === 'order') return { version: board.orderRevision, value: board.order };
   const object = board.objects.find(o => o.id === conflict.id);
-  if (object && conflict.field === 'object') return { exists: true, version: object.revision, value: object };
+  if (object && conflict.field === 'object') return { version: object.revision, value: object };
   if (object && (OBJECT_FIELDS as readonly string[]).includes(conflict.field)) {
     const field = conflict.field as Field;
-    return { exists: true, version: versionOf(object, field), value: valueAt(object, field), command: 'set', incarnation: object.incarnation };
+    return { version: versionOf(object, field), value: valueAt(object, field), command: 'set', incarnation: object.incarnation };
   }
   const connection = board.connections.find(c => c.id === conflict.id);
-  if (connection && conflict.field === 'connector') return { exists: true, version: connection.revision, value: connection };
+  if (connection && conflict.field === 'connector') return { version: connection.revision, value: connection };
   if (connection && (CONNECTION_FIELDS as readonly string[]).includes(conflict.field)) {
     const field = conflict.field as ConnectionField;
-    return { exists: true, version: connection.versions[field], value: connection[field], command: 'set-connection', incarnation: connection.incarnation };
+    return { version: connection.versions[field], value: connection[field], command: 'set-connection', incarnation: connection.incarnation };
   }
-  return { exists: false, version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id] ?? 0 : 0, value: null };
+  return { version: Object.hasOwn(board.tombstones, conflict.id) ? board.tombstones[conflict.id]! : 0, value: null };
 }
 const sameDecision = (a: Resolution, b: Pick<Resolution, 'revision' | 'id' | 'field'>) => a.revision === b.revision && a.id === b.id && a.field === b.field;
 /** Whether a held-back proposal can be applied by itself. Older attachment conflicts can refer to an unregistered file. */
@@ -171,7 +175,7 @@ function reviewForDecision(entry: HistoryEntry, decision: Resolution) {
     if (conflict) return { conflict };
   }
   if (keyFor(entry, decision.id, decision.field, decision.against).taskId === decision.taskId && decision.field === 'text' && decision.choice !== 'apply') {
-    const effect = entry.effects.filter(e => e.target === 'field').find(e => e.reviewText && e.objectId === decision.id);
+    const effect = entry.effects.filter(reviewedText).find(e => e.objectId === decision.id);
     if (effect) return { effect };
   }
 }

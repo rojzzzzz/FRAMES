@@ -2,7 +2,7 @@ import { isId as id } from './validation.ts';
 import { isTaken } from './participant-icons.ts';
 import { checkResolution, needsTextReview } from './agent-review.ts';
 import {
-  assertNever, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError, clone, CONNECTION_FIELDS, fieldsOf, hasReaction,
+  assetPath, BOARD_DISCUSSION_ORIGIN, BoardError, clone, CONNECTION_FIELDS, fieldsOf, hasReaction,
   matchingAsset, messageContext, messageTarget, nextObjectNumber, setConnectionLocal, setLocal, setReaction, titleVersion,
   valueAt, versionOf,
   type AgentChange, type Asset, type Board, type BoardObject, type ChangeRequest, type Connection, type Discussion,
@@ -18,12 +18,14 @@ export type ChangeResult = { board: Board; createdMessages: CreatedMessage[] };
 /** Report newly saved messages; replaying a receipt creates none. */
 export function applyRequestWithResult(...args: Parameters<typeof applyRequest>): ChangeResult {
   const board = applyRequest(...args);
-  const entry = board.revision > args[0].revision ? board.history.at(-1) : undefined;
   const createdMessages: CreatedMessage[] = [];
-  for (const effect of entry?.effects ?? []) {
-    if ((effect.target !== 'discussion' && effect.target !== 'message') || effect.before.exists || !effect.after.exists) continue;
-    const messageId = effect.target === 'message' ? effect.messageId
-      : effect.target === 'discussion' ? (effect.after.value as Discussion).messages[0]?.id : undefined;
+  if (board.revision === args[0].revision) return { board, createdMessages };
+  // A new revision always has an entry. A new discussion starts with exactly one message.
+  for (const effect of board.history.at(-1)!.effects) {
+    let messageId: string;
+    if (effect.target === 'message') messageId = effect.messageId;
+    else if (effect.target === 'discussion' && !effect.before.exists) messageId = (effect.after.value as Discussion).messages[0]!.id;
+    else continue;
     const message = board.discussions.find(d => d.id === effect.discussionId)?.messages.find(m => m.id === messageId);
     if (message) createdMessages.push({ discussionId: effect.discussionId, message: clone(message) });
   }
@@ -148,7 +150,8 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
           updated.revision = revision; updated.versions = { ...connection.versions, [command.field]: revision };
           updated.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now }; next.connections[index] = updated;
         }
-      } else if (command.type === 'set' || command.type === 'delete') {
+      } else {
+        command satisfies Extract<ChangeRequest['commands'][number], { type: 'set' | 'delete' }>;
         const index = next.objects.findIndex(o => o.id === command.objectId), object = next.objects[index];
         if (!object) throw new BoardError('An object is edited after removal in the same change.');
         if (command.type === 'delete') {
@@ -161,7 +164,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
           updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
           updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;
         }
-      } else assertNever(command);
+      }
     }
   } catch (error) { throw aboutCommand(error, current); }
   checkChangedBoard(next);

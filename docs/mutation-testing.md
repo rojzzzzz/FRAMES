@@ -19,6 +19,19 @@ npx stryker run --mutate src/domain/board.ts:42-48
 locally. It is expensive; use the weekly workflow for the shared baseline and
 avoid additional full runs within the same week.
 
+## Full board check
+
+`npm run test:mutation:domain` runs Stryker on every file in `src/domain`,
+including static mutations, without sampling or a diff filter. It uses the
+pure tests listed in `vitest.unit.config.mjs` and isolates each file so
+Stryker can attribute coverage to the tests that exercise each rule. These
+tests need no host build. The command fails below 100% and writes
+`reports/mutation/mutation.html` and `reports/mutation/mutation.json`.
+
+The weekly workflow also exercises the host and access table. Its board
+score counts only the domain, using the same scoring rules. Run `npm test`
+separately for the build, typecheck and integration tests.
+
 ## Change budgets
 
 Up to 50 added or edited target lines is a minor change (30 minutes); larger
@@ -115,24 +128,7 @@ Reports are written to `reports/mutation/mutation.html` and
 including when the score misses the threshold. Reports and sandboxes are ignored
 by Git and lint.
 
-## Baseline attempt (2026-12-10)
+## Measurements
 
-**tested:** On source commit `846a348a0e490420a931933b5a399b0bc212ef50`,
-Stryker 10.1.1 instrumented 4,874 mutants across 11 domain files and the access
-table. Its initial run passed 615 related tests in 6m15s.
-
-**not verified:** The mutation baseline and the domain's 80% minimum have not
-been measured. The orchestrator stopped the full run after Stryker estimated
-25h54m at two workers. Its 1,598 static mutants (33% of all mutants) accounted
-for an estimated 82% of the work. These are planner estimates, not measured completion times or
-mutation scores. No static mutants or source files have been excluded.
-
-Run the weekly workflow to record the baseline. Do not infer a score from the
-initial test run.
-
-**not verified:** PR runtime depends on the changed line ranges and which tests
-cover their files. The measured 6m15s initial run gives context for setup cost
-when related tests span the full scope; mutation execution adds time for the
-selected ranges. This is not a measured PR duration. Even a one-line edit may
-need many related tests, but it no longer mutates the rest of a large file.
-A PR with no added or edited target lines skips Stryker.
+**tested** The [weekly baseline](https://github.com/rojzzzzz/FRAMES/actions/runs/48891459397)
+at `395096e` scored 69.98% over 4,811 domain mutants.

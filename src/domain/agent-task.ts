@@ -33,22 +33,22 @@ export type AgentTask = {
  */
 export function agentTasks(board: Board): ReadonlyMap<string, AgentTask> {
   const tasks = new Map<string, AgentTask>();
-  if (!board.discussions.length) return tasks;
   const messages = new Map(board.discussions.flatMap(discussion => discussion.messages.map(message => [message.id, { message, discussion }] as const)));
   for (const entry of board.history) {
-    if (!entry.taskId) continue;
-    const asked = messages.get(entry.taskId);
+    const asked = entry.taskId && messages.get(entry.taskId);
     if (!asked) continue;
-    let task = tasks.get(entry.taskId);
-    if (!task) tasks.set(entry.taskId, task = { request: asked.message, discussion: asked.discussion, writes: [], created: [] });
+    let task = tasks.get(asked.message.id);
+    if (!task) tasks.set(asked.message.id, task = { request: asked.message, discussion: asked.discussion, writes: [], created: [] });
     // The answer is the change that saved a message under its own ID. Only FRAMES saves one; an agent's board tools cannot post messages.
     const answer = entry.effects.some(effect => effect.target === 'message' && effect.messageId === entry.id) && messages.get(entry.id);
     if (answer) { task.result = answer.message; continue; }
     task.writes.push(entry);
+    if (entry.conflicts?.length) task.proposer ??= entry.actorId;
     for (const effect of entry.effects) {
-      if (effect.target === 'object' && effect.objectId && !effect.before.exists && effect.after.exists) task.created.push(effect.objectId);
+      if (effect.target === 'object' && !effect.before.exists && effect.after.exists) task.created.push(effect.objectId);
+      // Only a reviewed text field can carry this marker on a saved board.
+      if ('reviewText' in effect) task.proposer ??= entry.actorId;
     }
-    if (!task.proposer && (entry.conflicts?.length || entry.effects.some(effect => effect.target === 'field' && effect.reviewText))) task.proposer = entry.actorId;
   }
   return tasks;
 }

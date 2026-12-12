@@ -23,9 +23,9 @@ export const ICONS: readonly string[] = ICON_PACKS.flatMap(pack => pack.icons.ma
 
 /** The logos of the agent products, outside the human icon pool: only an agent can hold one, and holding one takes nothing from people. */
 export const AGENT_ICONS: Record<string, string> = { 'claude-code': 'agents/claude-code', codex: 'agents/codex' };
-export const isAgentIcon = (icon: unknown): icon is string => typeof icon === 'string' && Object.values(AGENT_ICONS).includes(icon);
+export const isAgentIcon = (icon: unknown): icon is string => Object.values(AGENT_ICONS).some(logo => logo === icon);
 
-const isIcon = (icon: unknown): icon is string => typeof icon === 'string' && ICONS.includes(icon);
+const isIcon = (icon: unknown): icon is string => ICONS.some(candidate => candidate === icon);
 export const packOf = (icon: string): IconPack | undefined => ICON_PACKS.find(pack => icon.startsWith(`${pack.id}/`))?.id;
 
 /** Who holds `icon` other than `participantId`, if anyone. */
@@ -54,16 +54,21 @@ export const freeIcon = (participants: Record<string, Actor>): string | undefine
  * Once every icon is taken, the rest have none and show their initial instead.
  */
 export function withIcons(participants: Record<string, Actor>): Record<string, Actor> {
-  const result: Record<string, Actor> = {}, held = new Set<string>();
-  for (const actor of Object.values(participants)) if (isIcon(actor.icon) && !held.has(actor.icon)) held.add(actor.icon);
+  const result: Record<string, Actor> = {};
+  const held = new Set(Object.values(participants).map(actor => actor.icon));
   const kept = new Set<string>();
   for (const [id, actor] of Object.entries(participants)) {
-    if (iconAssetId(actor.icon) || isAgentIcon(actor.icon) || (typeof actor.icon === 'string' && actor.icon && !isIcon(actor.icon))) { result[id] = actor; continue; }
+    // Uploaded pictures, agent logos and future packs are all outside the shared pool.
+    if (typeof actor.icon === 'string' && actor.icon.length > 0 && !isIcon(actor.icon)) { result[id] = actor; continue; }
     if (isIcon(actor.icon) && !kept.has(actor.icon)) { kept.add(actor.icon); result[id] = actor; continue; }
     const icon = ICONS.find(candidate => !held.has(candidate));
-    const { icon: _dropped, ...rest } = actor;
-    if (icon) held.add(icon);
-    result[id] = icon ? { ...rest, icon } : rest as Actor;
+    if (icon) {
+      held.add(icon);
+      result[id] = { ...actor, icon };
+    } else {
+      const { icon: _dropped, ...rest } = actor;
+      result[id] = rest;
+    }
   }
   return result;
 }

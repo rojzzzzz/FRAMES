@@ -19,11 +19,10 @@ export function markdownDefinitions(source: string) {
     const footnote = line.match(footnoteDefinition), link = line.match(linkDefinition);
     // Both definitions always capture a label and body; an empty footnote body is valid.
     if (footnote) {
-      const [, name = '', body = ''] = footnote;
-      footnotes.set(label(name), body);
+      footnotes.set(label(footnote[1]!), footnote[2]!);
     } else if (link) {
-      const [, name = '', href = '', title] = link;
-      if (!links.has(label(name))) links.set(label(name), { href, title });
+      const name = label(link[1]!);
+      if (!links.has(name)) links.set(name, { href: link[2]!, title: link[3] });
     } else {
       kept.push(line);
       prose.push(line);
@@ -38,8 +37,9 @@ export function imagePaths(source: string): string[] {
   const text = [...prose, ...footnotes.values()].join('\n')
     .replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '')
     .replace(/\\!/g, '');
-  for (const [, inner = '', direct, reference] of text.matchAll(/!\[([^\]]*)\](?:\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?[^)]*\)|\[([^\]]*)\])?/g)) {
-    const path = direct ?? links.get(label(reference || inner))?.href;
+  // The first capture is required, even when the alt text is empty.
+  for (const [, inner, direct, reference] of text.matchAll(/!\[([^\]]*)\](?:\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?[^)]*\)|\[([^\]]*)\])?/g)) {
+    const path = direct ?? links.get(label(reference || inner!))?.href;
     if (path && !/^[a-z][a-z0-9+.-]*:/i.test(path)) paths.add(path);
   }
   return [...paths];
