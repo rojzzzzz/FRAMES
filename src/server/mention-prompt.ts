@@ -24,44 +24,42 @@ const readInstruction = 'Read the board with board_outline, search_board and rea
 const behaviorInstruction = 'Answer questions in the discussion when no board edit is requested. Use only the board tools when board content is enough to complete the request. For work that requires project files, use your native tools and consult applicable project guidance. Change project files only when the request explicitly asks for it. Respect tool denials and do not work around them.';
 const replyInstruction = 'Your final reply is posted under the request. Answer directly in the requester’s language and briefly confirm any board changes. Leave out internal workflow, setup and tool narration. Report a tool limitation only if it prevented part of the requested work.';
 
+const writeInstruction = (taskId: string, revision: number | string) => `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId ${taskId} on every call and basedOn set to the revision you last read (${revision} in this context). Use attach_asset to add a new Markdown or HTML document or an image. To change an existing document or HTML app, use edit_document, not project files.`;
+const boardPlacementInstruction = 'Place requested new objects in a suitable spot using the board layout.';
+const originEditInstruction = 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.';
+
 /** Experimental placement of standing mention rules. Product adapters default to message. */
 export type MentionRulesMode = 'message' | 'system';
 
 /** Identical across agents, boards and mentions: no request data, capabilities or guide catalog. */
 export const standingMentionRules = [
   contextInstruction, readInstruction,
-  "To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId set to request.taskId on every call and basedOn set to the revision you last read (board.revision in this context). Use attach_asset to add a new Markdown or HTML document or an image. To change an existing document or HTML app, use edit_document, not project files.",
-  "If origin is null, place requested new objects in a suitable spot using the board layout. Otherwise, for an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like \"summarize this\". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.",
+  writeInstruction('set to request.taskId', 'board.revision'),
+  `If origin is null: ${boardPlacementInstruction} Otherwise: ${originEditInstruction}`,
   behaviorInstruction, replyInstruction,
 ].join('\n');
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
 export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message'): string {
   const { request, board, origin } = payload;
-  if (rules === 'system') return [
+  const introduction = [
     `${request.from} mentioned you as @${request.agent} in a discussion on the FRAMES board "${board.title}".`,
     origin === null ? 'This request comes from the board discussion. Use the whole board as context for it.'
       : 'The origin is the object the discussion started from.',
-    imageInstruction(request.agent),
-    ...guides.length ? [['Guides, each a skill or opened with read_guide when the work calls for it:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [],
-    '', '<frames-context>', contextJson(payload), '</frames-context>',
-  ].join('\n');
+  ];
+  const catalog = guides.length ? [['Guides, each a skill or opened with read_guide when the work calls for it:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
+  const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
+  if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...context].join('\n');
   return [
-    `${request.from} mentioned you as @${request.agent} in a discussion on the FRAMES board "${board.title}".`,
-    origin === null ? 'This request comes from the board discussion. Use the whole board as context for it.'
-      : 'The origin is the object the discussion started from.',
+    ...introduction,
     contextInstruction,
     readInstruction,
-    `To put work on the board, use the FRAMES write tools (create_diagram, add_objects, update_objects, attach_asset) with taskId "${request.taskId}" on every call and basedOn set to the revision you last read (${board.revision} in this context). Use attach_asset to add a new Markdown or HTML document or an image. To change an existing document or HTML app, use edit_document, not project files.`,
+    writeInstruction(`"${request.taskId}"`, board.revision),
     imageInstruction(request.agent),
-    ...guides.length ? [['Guides, each a skill or opened with read_guide when the work calls for it:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [],
-    origin === null ? 'Place requested new objects in a suitable spot using the board layout.'
-      : 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.',
+    ...catalog,
+    origin === null ? boardPlacementInstruction : originEditInstruction,
     behaviorInstruction,
     replyInstruction,
-    '',
-    '<frames-context>',
-    contextJson(payload),
-    '</frames-context>',
+    ...context,
   ].join('\n');
 }

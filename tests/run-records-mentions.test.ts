@@ -292,3 +292,25 @@ test('Codex token usage on a resumed thread counts this turn only', async () => 
   // The thread's own totals come back, for the next turn on the same thread to start from.
   expect(result).toEqual({ threadId: 'thread-1', reply: 'Done.', tokens: { inputTokens: 1500, cachedInputTokens: 1000, cacheWriteInputTokens: 0, outputTokens: 70, reasoningOutputTokens: 10 } });
 });
+
+
+test('a system-rules mention records characters from both the system instructions and user message', async () => {
+  const folder = await project('System rules record '); folders.push(folder);
+  const seen = join(folder, 'prompt-size.json');
+  const { record } = await mention(folder, 'Claude Code', () => {
+    const mock = join(folder, 'claude.mjs');
+    writeFileSync(mock, `
+      import { writeFileSync } from 'node:fs';
+      let prompt = '';
+      for await (const chunk of process.stdin) prompt += chunk;
+      const args = process.argv.slice(2);
+      const system = args[args.indexOf('--append-system-prompt') + 1];
+      writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ userChars: prompt.length, systemChars: system.length }));
+      console.log(JSON.stringify({ type: 'result', session_id: args[args.indexOf('--session-id') + 1], is_error: false, result: 'Done.' }));
+    `);
+    return claudeCodeAgent(folder, process.execPath, [mock], boardTools, undefined, undefined, undefined, 'system');
+  });
+  const { userChars, systemChars } = JSON.parse(await readFile(seen, 'utf8'));
+  expect(systemChars).toBeGreaterThan(1000);
+  expect(record.request.instructionChars + record.request.contextChars).toBe(userChars + systemChars);
+});
