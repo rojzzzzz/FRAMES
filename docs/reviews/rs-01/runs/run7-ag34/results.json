@@ -1,0 +1,595 @@
+[
+  {
+    "scenario": "S1-rewrite",
+    "what": "Small edit in place: shorten a note",
+    "ok": true,
+    "detail": "A small group of users starts the beta on Friday, and after the team reviews feedback on Monday, access opens to the rest of the waiting list.",
+    "status": "completed",
+    "ms": 9318,
+    "agentMs": 6395,
+    "turns": 2,
+    "costUsd": 0.3951426,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 4,
+      "cacheRead": 47415,
+      "cacheWrite": 47589,
+      "output": 234
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 40,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T03:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 90,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 3549,
+    "boardCalls": 1,
+    "boardCallErrors": 0,
+    "charsRead": 0,
+    "sequence": [
+      "update_objects"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 231
+    },
+    "times": {
+      "queued": "2026-12-12T03:28:03.964Z",
+      "started": "2026-12-12T03:28:03.965Z",
+      "process": "2026-12-12T03:28:03.987Z",
+      "firstOutput": "2026-12-12T03:28:09.847Z",
+      "ended": "2026-12-12T03:28:12.594Z"
+    },
+    "durationMs": 8629,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I cut the note down to one sentence: \"A small group of users starts the beta on Friday, and after the team reviews feedback on Monday, access opens to the rest of the waiting list.\" The edit is waiting for your review on the board."
+  },
+  {
+    "scenario": "S2-question",
+    "what": "Question only: answer from the board, change nothing",
+    "ok": true,
+    "detail": "The launch ships on **14 March**, and **Priya** owns it. Both come from the notes on the board; the note doesn't give a year.\n\nThe launch checklist covers copy, the pricing page and support macros.",
+    "status": "completed",
+    "ms": 10270,
+    "agentMs": 7263,
+    "turns": 3,
+    "costUsd": 0.1114691,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 6,
+      "cacheRead": 132189,
+      "cacheWrite": 10132,
+      "output": 187
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 40,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T03:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 90,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 2572,
+    "boardCalls": 2,
+    "boardCallErrors": 0,
+    "charsRead": 1973,
+    "sequence": [
+      "board_outline",
+      "read_objects"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 197
+    },
+    "times": {
+      "queued": "2026-12-12T03:28:13.406Z",
+      "started": "2026-12-12T03:28:13.406Z",
+      "process": "2026-12-12T03:28:13.415Z",
+      "firstOutput": "2026-12-12T03:28:17.581Z",
+      "ended": "2026-12-12T03:28:22.672Z"
+    },
+    "durationMs": 9266,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "The launch ships on **14 March**, and **Priya** owns it. Both come from the notes on the board; the note doesn't give a year.\n\nThe launch checklist covers copy, the pricing page and support macros."
+  },
+  {
+    "scenario": "S3-large-html",
+    "what": "One-line change in a 270 KB HTML app",
+    "ok": true,
+    "detail": "1 line(s) changed",
+    "status": "completed",
+    "ms": 10251,
+    "agentMs": 7323,
+    "turns": 2,
+    "costUsd": 0.192143,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 4,
+      "cacheRead": 96086,
+      "cacheWrite": 20479,
+      "output": 388
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 40,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T03:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 90,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 24498,
+    "boardCalls": 1,
+    "boardCallErrors": 0,
+    "charsRead": 0,
+    "sequence": [
+      "edit_document"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 156
+    },
+    "times": {
+      "queued": "2026-12-12T03:28:23.912Z",
+      "started": "2026-12-12T03:28:23.913Z",
+      "process": "2026-12-12T03:28:23.925Z",
+      "firstOutput": "2026-12-12T03:28:29.768Z",
+      "ended": "2026-12-12T03:28:33.232Z"
+    },
+    "durationMs": 9319,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I added 24px of space under the logo in app.html. The only change is `margin-bottom: 24px` on the `.logo` style. The edit is on the board for you to review."
+  },
+  {
+    "scenario": "S4-large-markdown",
+    "what": "Fix a typo deep in a 150 KB Markdown document",
+    "ok": true,
+    "detail": "fixed",
+    "status": "completed",
+    "ms": 18478,
+    "agentMs": 16208,
+    "turns": 6,
+    "costUsd": 0.25488289999999997,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 10,
+      "cacheRead": 263327,
+      "cacheWrite": 22899,
+      "output": 899
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 41,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T03:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 90,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 24229,
+    "boardCalls": 5,
+    "boardCallErrors": 0,
+    "charsRead": 10201,
+    "sequence": [
+      "search_document",
+      "search_document",
+      "search_document",
+      "search_document",
+      "edit_document"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 177
+    },
+    "times": {
+      "queued": "2026-12-12T03:28:34.330Z",
+      "started": "2026-12-12T03:28:34.330Z",
+      "process": "2026-12-12T03:28:34.339Z",
+      "firstOutput": "2026-12-12T03:28:38.955Z",
+      "ended": "2026-12-12T03:28:52.440Z"
+    },
+    "durationMs": 18110,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I fixed the heading for section 87 in handbook.md: \"Recieving deliveries\" now reads \"Receiving deliveries\". I checked all 120 section headings and that was the only misspelling."
+  },
+  {
+    "scenario": "S5-html-app",
+    "what": "Build an interactive HTML app on the board",
+    "ok": true,
+    "detail": "1 document(s), 4910 chars of HTML",
+    "status": "failed",
+    "ms": 54288,
+    "agentMs": 52152,
+    "turns": 7,
+    "costUsd": 0.30269630000000003,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 14,
+      "cacheRead": 333094,
+      "cacheWrite": 15606,
+      "output": 5548
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 42,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T03:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 91,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 2619,
+    "boardCalls": 5,
+    "boardCallErrors": 1,
+    "charsRead": 666,
+    "sequence": [
+      "board_outline",
+      "read_objects",
+      "attach_asset",
+      "attach_asset",
+      "view_object"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [
+      "Write <project>\\pomodoro.html"
+    ],
+    "toolErrors": [
+      "attach_asset: unsupported_file"
+    ],
+    "permissionDenials": [
+      {
+        "decision": "denied",
+        "tool": "Write",
+        "attempt": "<project>\\pomodoro.html"
+      }
+    ],
+    "outcome": {
+      "status": "failed",
+      "code": "permission_denied",
+      "explanationChars": 816
+    },
+    "times": {
+      "queued": "2026-12-12T03:28:52.951Z",
+      "started": "2026-12-12T03:28:52.951Z",
+      "process": "2026-12-12T03:28:52.957Z",
+      "firstOutput": "2026-12-12T03:28:56.463Z",
+      "ended": "2026-12-12T03:29:46.804Z"
+    },
+    "durationMs": 53853,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I added a Pomodoro timer app to the board, to the right of the \"Ideas for the team page\" note.\n\n- **Work / Break:** 25 minutes of work, then 5 minutes of break. Tabs at the top let you switch between them by hand.\n- **Start/Pause and Reset:** one button starts and pauses. Reset puts the current period back to its full time.\n- **Ring:** the ring empties as time runs out. It's red during work and gr"
+  },
+  {
+    "scenario": "S6-image",
+    "what": "Put an existing project image into an HTML page",
+    "ok": true,
+    "detail": "images [\"hero.png\"]",
+    "status": "completed",
+    "ms": 17434,
+    "agentMs": 15379,
+    "turns": 6,
+    "costUsd": 0.157649,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 10,
+      "cacheRead": 232712,
+      "cacheWrite": 12048,
+      "output": 720
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 0,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T08:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 91,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 3998,
+    "boardCalls": 4,
+    "boardCallErrors": 0,
+    "charsRead": 2048,
+    "sequence": [
+      "read_guide",
+      "attach_asset",
+      "edit_document",
+      "view_object"
+    ],
+    "guideOpened": [
+      "images"
+    ],
+    "toolSearches": 0,
+    "nativeTools": [
+      "Glob **/hero*"
+    ],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 384
+    },
+    "times": {
+      "queued": "2026-12-12T03:29:47.415Z",
+      "started": "2026-12-12T03:29:47.415Z",
+      "process": "2026-12-12T03:29:47.423Z",
+      "firstOutput": "2026-12-12T03:29:51.547Z",
+      "ended": "2026-12-12T03:30:04.740Z"
+    },
+    "durationMs": 17325,
+    "projectFilesAfter": [
+      "AGENTS.md",
+      "hero.png"
+    ],
+    "reply": "I put `hero.png` from the project folder at the top of **sale.html**, above the \"Spring sale\" heading, and set it to fill the page's width. In the card's current size, the image takes up the whole view, so the heading and \"Everything 20% off.\" are below it and you have to scroll to see them. I can make the image shorter or the card taller if you want the text visible straight away."
+  },
+  {
+    "scenario": "S7-multistep",
+    "what": "Several objects: a diagram plus a summary note",
+    "ok": true,
+    "detail": "6 new objects: shape, note",
+    "status": "completed",
+    "ms": 15443,
+    "agentMs": 12583,
+    "turns": 4,
+    "costUsd": 0.14430880000000001,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 8,
+      "cacheRead": 182650,
+      "cacheWrite": 11264,
+      "output": 869
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 0,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T08:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 91,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 3547,
+    "boardCalls": 3,
+    "boardCallErrors": 0,
+    "charsRead": 1221,
+    "sequence": [
+      "create_diagram",
+      "read_objects",
+      "add_objects"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [],
+    "toolErrors": [],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 253
+    },
+    "times": {
+      "queued": "2026-12-12T03:30:04.986Z",
+      "started": "2026-12-12T03:30:04.987Z",
+      "process": "2026-12-12T03:30:04.992Z",
+      "firstOutput": "2026-12-12T03:30:11.002Z",
+      "ended": "2026-12-12T03:30:19.575Z"
+    },
+    "durationMs": 14588,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I added a flowchart to the right of your note with five connected steps: Enter email → Confirm email → Choose plan → Pay → Welcome tour.\n\nI also put a separate one-line summary note under your note: \"Signup: email → confirm → plan → pay → welcome tour.\""
+  },
+  {
+    "scenario": "S8-conflict",
+    "what": "A person edits the same note while the agent works",
+    "ok": true,
+    "detail": "La reunión se cambió al viernes a las 11. Trae el borrador del presupuesto.",
+    "status": "completed",
+    "ms": 10312,
+    "agentMs": 7958,
+    "turns": 3,
+    "costUsd": 0.1147941,
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "effortRecorded": null,
+    "fastMode": "off",
+    "settingsAsked": {},
+    "settingsApplied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    },
+    "tokens": {
+      "input": 6,
+      "cacheRead": 133193,
+      "cacheWrite": 9931,
+      "output": 417
+    },
+    "rateLimits": [
+      {
+        "window": "five_hour",
+        "usedPercent": 1,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-12T08:30:00.000Z"
+      },
+      {
+        "window": "seven_day",
+        "usedPercent": 91,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-14T08:00:00.000Z"
+      }
+    ],
+    "promptChars": 3459,
+    "boardCalls": 2,
+    "boardCallErrors": 1,
+    "charsRead": 0,
+    "sequence": [
+      "update_objects",
+      "update_objects"
+    ],
+    "guideOpened": [],
+    "toolSearches": 0,
+    "nativeTools": [],
+    "toolErrors": [
+      "update_objects: stale"
+    ],
+    "permissionDenials": [],
+    "outcome": {
+      "status": "completed",
+      "explanationChars": 281
+    },
+    "times": {
+      "queued": "2026-12-12T03:30:20.575Z",
+      "started": "2026-12-12T03:30:20.575Z",
+      "process": "2026-12-12T03:30:20.583Z",
+      "firstOutput": "2026-12-12T03:30:24.994Z",
+      "ended": "2026-12-12T03:30:30.519Z"
+    },
+    "durationMs": 9944,
+    "projectFilesAfter": [
+      "AGENTS.md"
+    ],
+    "reply": "I translated the note to Spanish in place. Someone edited it while I was working, so the translation follows the latest version:\n\n\"La reunión se cambió al viernes a las 11. Trae el borrador del presupuesto.\"\n\nThe earlier text said Thursday at 10 and also asked for the hiring plan."
+  }
+]
