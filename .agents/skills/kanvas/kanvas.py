@@ -1224,6 +1224,23 @@ def cmd_start(args):
     print_task(board, t)
 
 
+def check_summary(summary):
+    # A claim ends at sentence punctuation or a newline. Markdown
+    # emphasis is ignored. Only explicit tested:/live: prefixes scope a claim;
+    # a nearby label must never excuse a separate unqualified claim.
+    plain = re.sub(r"[*_`]", "", summary)
+    for claim in re.split(r"[.!?\n]", plain):
+        remaining = re.sub(r"\bnot\s+verified\b", "", claim, flags=re.I)
+        if re.search(r"\bverified\b", remaining, re.I) and not re.match(
+            r"^\s*(?:[-+]\s+|\d+\s+)?(?:tested|live)\s*:", claim, re.I
+        ):
+            raise KanvasError('Use "tested:", "live:" or "not verified" for each verification claim.')
+
+
+def cmd_check_summary(args):
+    check_summary(read_input(None, args.stdin, args.file, "summary") or "")
+
+
 def cmd_finish(args):
     path = board_path(args)
     summary = read_input(args.message, args.stdin, args.file, "summary")
@@ -1232,6 +1249,8 @@ def cmd_finish(args):
             "finish needs a summary of what you did, e.g. "
             f'`{command_line("finish " + args.id)} -m "Added X; tests pass"` (or pipe it with --stdin)'
         )
+
+    check_summary(summary)
 
     def op(board):
         t = find_task(board, args.id)
@@ -3121,6 +3140,8 @@ def build_parser():
     add("ready", cmd_ready, "tasks that can be started now")
     add("blocked", cmd_blocked, "blocked tasks and what they wait on")
     add("check", cmd_check, "validate the board (exit code 1 on errors)")
+    p = add("check-summary", cmd_check_summary, "check verification wording without reading or writing a board")
+    text_sources(p, "summary")
 
     p = add("start", cmd_start, "start a ready task (todo -> doing), or take over one the human started in the board")
     p.add_argument("id")
