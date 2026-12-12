@@ -15,7 +15,7 @@ import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
 
-export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string | undefined; source?: { objectId: string | null; requestId: string } | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
+export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
 export const TypingContext = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 export const DiscussionContext = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
@@ -63,7 +63,7 @@ export const canEditObjectTextAt = (o: BoardObject, target: EventTarget | null, 
 function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const [cropping, setCropping] = useState(false);
   const closeCrop = useCallback(() => setCropping(false), []), { commentCounts } = usePreferences();
-  const editor = useContext(EditorContext), startTyping = useContext(TypingContext), openDiscussion = useContext(DiscussionContext), { object, editing, messages, source, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const editor = useContext(EditorContext), startTyping = useContext(TypingContext), openDiscussion = useContext(DiscussionContext), { object, editing, messages, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = objectTypeName(object.type), kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
@@ -92,8 +92,6 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
         aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
         <Icon name="discussion"/>{messages > 0 && commentCounts && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
-      {source && <button className="discussion-badge agent-request nodrag nopan" aria-label="Agent request"
-        onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openDiscussion(source.objectId, source.requestId); }}><Icon name="discussion"/>Agent request</button>}
       {selected && !cropping && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
     </div>
     {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}

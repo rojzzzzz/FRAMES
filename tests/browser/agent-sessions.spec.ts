@@ -67,9 +67,9 @@ test('a dedicated session queues requests and keeps their results attached to th
     expect((await dispatch('first', 'Planner', payload)).status).toBe(200);
     expect(store.read().objects.filter(item => item.content.text === 'Release checklist')).toHaveLength(1);
     const generated = store.read().objects.find(item => item.content.text === 'Release checklist')!;
-    await node(page, generated.id).getByRole('button', { name: 'Agent request' }).click();
+    await expect(node(page, generated.id).getByRole('button', { name: 'Agent request' })).toHaveCount(0);
+    await node(page, 'origin').getByRole('button', { name: /^Discussion,/ }).click();
     await expect(first).toContainText('Completed');
-    await expect(first).toBeFocused();
     await expect(panel.getByText('Created a note.')).toBeVisible();
     await message.fill('Reviewing the generated checklist');
     await message.press('Enter');
