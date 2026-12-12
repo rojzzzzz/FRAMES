@@ -60,12 +60,29 @@
       "count": 1
     }
   },
-  "src/domain/board.ts": {
+  "src/domain/board-changes.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 7
-    },
-    "max-len": {
-      "count": 3
+      "count": 2
+    }
+  },
+  "src/domain/board-draft.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "src/domain/board-file.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 2
+    }
+  },
+  "src/domain/board-revert.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "src/domain/board-validation.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
     }
   },
   "src/domain/participant-icons.ts": {

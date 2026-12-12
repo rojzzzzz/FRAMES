@@ -2,7 +2,7 @@ import { agentTasks } from './agent-task.ts';
 import { isId as id, isRecord as record } from './validation.ts';
 import { BoardError, canonicalJson, clone, CONNECTION_FIELDS, OBJECT_FIELDS, valueAt, versionOf,
   type AgentConflict, type Board, type BoardObject, type ChangeRequest, type Command, type ConnectionField,
-  type Effect, type Field, type HistoryEntry, type Resolution } from './board.ts';
+  type Effect, type Field, type HistoryEntry, type Resolution } from './board-model.ts';
 
 /** The identity of an agent change and the field revision the collaborator compared. */
 export type ReviewKey = Omit<Resolution, 'choice'>;
