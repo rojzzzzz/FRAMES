@@ -16,6 +16,8 @@
     "check:dead": "knip",
     "start": "node bin/frames.mjs",
     "test": "npm run build && vitest run",
+    "test:unit": "vitest run --config vitest.unit.config.mjs",
+    "test:edit-check": "node --test tests/edit-check.node.mjs",
     "test:mutation": "node scripts/mutation.mjs",
     "build:mutation": "tsc -p tsconfig.server.json && node scripts/mutation-build.mjs",
     "test:mutation:baseline": "node scripts/mutation.mjs --all",
