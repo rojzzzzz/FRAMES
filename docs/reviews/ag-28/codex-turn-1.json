@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "turn-1",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2030,
+    "contextChars": 1437
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "on-request",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-12T00:01:48.872Z",
+    "started": "2026-12-12T00:01:48.872Z",
+    "process": "2026-12-12T00:01:48.899Z",
+    "firstOutput": "2026-12-12T00:01:56.279Z",
+    "ended": "2026-12-12T00:02:12.449Z"
+  },
+  "durationMs": 23577,
+  "usage": {
+    "inputTokens": 144542,
+    "cacheReadTokens": 140288,
+    "cacheWriteTokens": 0,
+    "outputTokens": 471,
+    "reasoningTokens": 136,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 57,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-12T03:33:25.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 67,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-17T15:07:03.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 129,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "search_board",
+      "argChars": 17,
+      "resultChars": 27,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "view_object",
+      "argChars": 45,
+      "resultChars": 127654,
+      "status": 200,
+      "latencyMs": 2036
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 1033,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "add_objects",
+      "argChars": 148,
+      "resultChars": 93,
+      "status": 200,
+      "latencyMs": 13
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 993,
+      "status": 200,
+      "latencyMs": 1
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 69
+  }
+}

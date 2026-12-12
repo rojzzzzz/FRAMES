@@ -1,0 +1,112 @@
+{
+  "agent": "codex",
+  "conversation": [
+    {
+      "request": "@Codex generate an SVG image of the human body as an anatomical diagram with a clearly visible heart. Use attach_asset with SVG text to put it on the board.",
+      "tasks": [
+        {
+          "requestId": "turn-0",
+          "taskId": "turn-0",
+          "agentId": "agent-57f0fcc3dd1aa889629e133f979f90fc",
+          "agentName": "Codex",
+          "status": "completed"
+        }
+      ],
+      "replies": [
+        "Added **Human anatomy.svg** to the board. The full-body diagram highlights the heart in red and labels it directly."
+      ]
+    },
+    {
+      "request": "@Codex add an arrow pointing to the heart",
+      "tasks": [
+        {
+          "requestId": "turn-0",
+          "taskId": "turn-0",
+          "agentId": "agent-57f0fcc3dd1aa889629e133f979f90fc",
+          "agentName": "Codex",
+          "status": "completed"
+        },
+        {
+          "requestId": "turn-1",
+          "taskId": "turn-1",
+          "agentId": "agent-57f0fcc3dd1aa889629e133f979f90fc",
+          "agentName": "Codex",
+          "status": "completed"
+        }
+      ],
+      "replies": [
+        "Added **Human anatomy.svg** to the board. The full-body diagram highlights the heart in red and labels it directly.",
+        "Added an arrow pointing directly to the heart on the anatomy diagram."
+      ]
+    }
+  ],
+  "image": {
+    "id": "b79e7b55-70b0-4f41-94d5-e1adca19868b",
+    "geometry": {
+      "x": 80,
+      "y": 80,
+      "width": 640,
+      "height": 900,
+      "rotation": 0
+    },
+    "assetId": "258c7a2e8d2f930f026a007eef2eb8c394a88af4508af375d09ee43eacb08e8d"
+  },
+  "annotation": {
+    "id": "5a2fc123-61a3-421f-9ad7-15653980fd33",
+    "geometry": {
+      "x": 434,
+      "y": 428.6045012494913,
+      "width": 120,
+      "height": 48,
+      "rotation": 0
+    },
+    "points": [
+      [
+        0.9833333333333333,
+        0.7165728906355978
+      ],
+      [
+        0.016666666666666666,
+        0.11240622396893112
+      ],
+      [
+        0.016666666666666666,
+        0.11240622396893112
+      ],
+      [
+        0.14399786981074147,
+        0.041666666666666664
+      ],
+      [
+        0.14399786981074147,
+        0.041666666666666664
+      ],
+      [
+        0.016666666666666666,
+        0.11240622396893112
+      ],
+      [
+        0.016666666666666666,
+        0.11240622396893112
+      ],
+      [
+        0.11570204688983618,
+        0.3246248958757221
+      ]
+    ],
+    "style": {
+      "fill": "transparent",
+      "stroke": "#84283a",
+      "color": "#16171a",
+      "strokeWidth": 3
+    }
+  },
+  "tip": {
+    "x": 436,
+    "y": 434
+  },
+  "followUpChangedObjects": [
+    "5a2fc123-61a3-421f-9ad7-15653980fd33"
+  ],
+  "imageUnchangedInFollowUp": true
+}

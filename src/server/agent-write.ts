@@ -24,6 +24,8 @@ const fields = { name: string(120), type: choice(types), text: string(200_000), 
 const sides: Handle[] = ['top', 'right', 'bottom', 'left'];
 const edgeFields = { from: id, to: id, label: string(1000), arrow: choice(['none', 'end', 'both']), fromSide: choice(sides), toSide: choice(sides) };
 const edge = object(edgeFields, ['from', 'to']);
+const point = object({ x: coordinate, y: coordinate }, ['x', 'y']);
+const arrow = object({ from: point, to: point, name: string(120), stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['from', 'to']);
 const tool = (description: string, properties: Record<string, Schema>, required: string[] = []) =>
   ({ description, inputSchema: object({ basedOn: integer(0), taskId: id, ...properties }, ['basedOn', ...required]) });
 
@@ -32,8 +34,8 @@ export const writeTools = {
     nodes: writeArray(object({ ref: id, ...fields }, ['ref']), 1), edges: writeArray(edge), section: string(200_000),
     at: object({ x: coordinate, y: coordinate }, ['x', 'y']), direction: choice(['right', 'down']),
   }, ['nodes']),
-  add_objects: tool('Add positioned board objects and connectors in one change.', {
-    objects: writeArray(object({ ref: id, ...fields }, ['type', 'x', 'y'])), connectors: writeArray(edge),
+  add_objects: tool('Add positioned board objects and connectors. For annotations, view_object first, then use its mapping to place arrows from/to board coordinates. Arrows are editable pen strokes above the content; the image/document is untouched. Use text objects for labels and transparent circle shapes to circle features.', {
+    objects: writeArray(object({ ref: id, ...fields }, ['type', 'x', 'y'])), connectors: writeArray(edge), arrows: writeArray(arrow),
   }, ['objects']),
   update_objects: tool('Edit or remove existing objects and connectors in one change.', {
     objects: writeArray(object({ id, ...fields }, ['id'])), connectors: writeArray(object({ id, ...edgeFields, stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['id'])), remove: writeArray(id),
@@ -114,9 +116,36 @@ async function planWrite(name: ToolName, args: Record<string, unknown>, board: B
     case 'update_objects': return updateObjects(board, args as unknown as UpdateInput);
     case 'attach_asset': return attachAsset(store, board, args);
     case 'edit_document': return editDocument(store, board, args);
-    case 'add_objects': return createObjects(board, args['objects'] as ObjectInput[], (args['connectors'] ?? []) as EdgeInput[]);
+    case 'add_objects': {
+      const plan = createObjects(board, args['objects'] as ObjectInput[], (args['connectors'] ?? []) as EdgeInput[]);
+      const arrows = ((args['arrows'] ?? []) as ArrowInput[]).map(annotationArrow);
+      return { commands: [...plan.commands, ...arrows.map((object): Command => ({ type: 'create', object }))],
+        result: { ...plan.result, ...(arrows.length ? { arrows: arrows.map(item => item.id) } : {}) } };
+    }
     case 'create_diagram': return createDiagram(board, args as unknown as DiagramInput);
   }
+}
+
+type ArrowInput = { from: { x: number; y: number }; to: { x: number; y: number }; name?: string; stroke?: string };
+
+/** Reuse the editable pen object. Duplicate corner samples keep the pen renderer's smoothing exactly on the arrow tip. */
+function annotationArrow({ from, to, name, stroke = '#16171a' }: ArrowInput, index: number): NewObject {
+  const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy);
+  const at = `arguments/arrows/${index}`;
+  if (!length) invalid(at, 'An arrow needs different from and to points.');
+  const head = Math.min(14, length / 3), ux = dx / length, uy = dy / length;
+  const left = { x: to.x - head * ux - head * uy / 2, y: to.y - head * uy + head * ux / 2 };
+  const right = { x: to.x - head * ux + head * uy / 2, y: to.y - head * uy - head * ux / 2 };
+  const points = [from, to, to, left, left, to, to, right];
+  const x = Math.min(...points.map(p => p.x)) - 2, y = Math.min(...points.map(p => p.y)) - 2;
+  const width = Math.max(64, Math.max(...points.map(p => p.x)) - x + 2);
+  const height = Math.max(48, Math.max(...points.map(p => p.y)) - y + 2);
+  if (width > OBJECT_SIZE_LIMITS.width.max || height > OBJECT_SIZE_LIMITS.height.max || Math.abs(x) > MAX_COORDINATE || Math.abs(y) > MAX_COORDINATE) {
+    invalid(at, 'The arrow must fit within an 8192 by 8192 board area and the board coordinate limits.');
+  }
+  return { ...createObject(randomUUID(), 'stroke', { x, y, width, height, ...(name === undefined ? {} : { name }),
+    style: { fill: 'transparent', stroke, strokeWidth: 3 } }),
+    content: { text: '', points: points.map(p => [(p.x - x) / width, (p.y - y) / height]) } };
 }
 
 function partitionChanges(board: Board, basedOn: number, commands: Command[], tool: ToolName) {

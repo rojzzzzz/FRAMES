@@ -1,0 +1,245 @@
+{
+  "agent": "codex",
+  "image": {
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 240,
+      "rotation": 0
+    },
+    "assetId": "d9baba06a99885979848112215ebc5782fe74ab1685f0b1032af2054998ac8e2",
+    "originalAssetUnchanged": true
+  },
+  "messages": [
+    {
+      "text": "@Codex put the supplied people.jpg image on the board.",
+      "mentions": [
+        "agent-e3e398705ef20d9a3f35f3b6fc96f155"
+      ]
+    },
+    {
+      "text": "Added `people.jpg` to the board.",
+      "mentions": []
+    },
+    {
+      "text": "@Codex add an arrow next to each person pointing to that person. Invent a fictional name for each one and write their color as well. Put the names and colors in editable text labels on the board.",
+      "mentions": [
+        "agent-e3e398705ef20d9a3f35f3b6fc96f155"
+      ]
+    },
+    {
+      "text": "Added three arrows and editable labels to `people.jpg`: Mira · Red, Tavi · Yellow, and Nico · Blue.",
+      "mentions": []
+    },
+    {
+      "text": "@Codex The Tavi · Yellow label is obscured by the arrow’s Agent request badge. Move that label well above the image and away from the arrow badge. Resize the text labels so every name and color is fully visible, with no unnecessarily tall empty text boxes.",
+      "mentions": [
+        "agent-e3e398705ef20d9a3f35f3b6fc96f155"
+      ]
+    },
+    {
+      "text": "Moved **Tavi · Yellow** well above the image and clear of the arrow’s Agent request badge. Shortened all three text boxes from 180 to 48 board units, with room for each full name and color on one line.",
+      "mentions": []
+    }
+  ],
+  "labels": [
+    {
+      "id": "d349a760-f4e9-418c-9e3e-083f392229dc",
+      "text": "Mira · Red",
+      "geometry": {
+        "x": -156,
+        "y": 70,
+        "width": 140,
+        "height": 48,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "39452fba-e093-4419-b8a5-41da98e1e2f2",
+      "text": "Tavi · Yellow",
+      "geometry": {
+        "x": 69,
+        "y": -124,
+        "width": 160,
+        "height": 48,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "cd7d130b-0b82-4a39-828f-92fe436bca33",
+      "text": "Nico · Blue",
+      "geometry": {
+        "x": 336,
+        "y": 70,
+        "width": 140,
+        "height": 48,
+        "rotation": 0
+      }
+    }
+  ],
+  "arrows": [
+    {
+      "id": "c47861b0-d36d-4e96-8f06-70e944477bca",
+      "geometry": {
+        "x": -9,
+        "y": 62.710624348055816,
+        "width": 89,
+        "height": 48,
+        "rotation": 0
+      },
+      "points": [
+        [
+          0.02247191011235955,
+          0.46436199274883716
+        ],
+        [
+          0.9775280898876404,
+          0.13102865941550382
+        ],
+        [
+          0.9775280898876404,
+          0.13102865941550382
+        ],
+        [
+          0.8374891137588715,
+          0.32829947359689865
+        ],
+        [
+          0.8374891137588715,
+          0.32829947359689865
+        ],
+        [
+          0.9775280898876404,
+          0.13102865941550382
+        ],
+        [
+          0.9775280898876404,
+          0.13102865941550382
+        ],
+        [
+          0.8083901057321143,
+          0.041666666666666664
+        ]
+      ],
+      "style": {
+        "fill": "transparent",
+        "stroke": "#343642",
+        "color": "#16171a",
+        "strokeWidth": 3
+      },
+      "tip": {
+        "x": 78,
+        "y": 69
+      }
+    },
+    {
+      "id": "3833c45c-9108-47fa-9248-6113d014214e",
+      "geometry": {
+        "x": 141,
+        "y": -15,
+        "width": 64,
+        "height": 48,
+        "rotation": 0
+      },
+      "points": [
+        [
+          0.125,
+          0.041666666666666664
+        ],
+        [
+          0.125,
+          0.7916666666666666
+        ],
+        [
+          0.125,
+          0.7916666666666666
+        ],
+        [
+          0.03125,
+          0.5416666666666666
+        ],
+        [
+          0.03125,
+          0.5416666666666666
+        ],
+        [
+          0.125,
+          0.7916666666666666
+        ],
+        [
+          0.125,
+          0.7916666666666666
+        ],
+        [
+          0.21875,
+          0.5416666666666666
+        ]
+      ],
+      "style": {
+        "fill": "transparent",
+        "stroke": "#343642",
+        "color": "#16171a",
+        "strokeWidth": 3
+      },
+      "tip": {
+        "x": 149,
+        "y": 23
+      }
+    },
+    {
+      "id": "f3025738-f9e3-4eb2-ac8f-bf6900ce4790",
+      "geometry": {
+        "x": 239,
+        "y": 64.34040753963038,
+        "width": 90,
+        "height": 48,
+        "rotation": 0
+      },
+      "points": [
+        [
+          0.9777777777777777,
+          0.4304081762577005
+        ],
+        [
+          0.022222222222222223,
+          0.13874150959103382
+        ],
+        [
+          0.022222222222222223,
+          0.13874150959103382
+        ],
+        [
+          0.18825367770665702,
+          0.041666666666666664
+        ],
+        [
+          0.18825367770665702,
+          0.041666666666666664
+        ],
+        [
+          0.022222222222222223,
+          0.13874150959103382
+        ],
+        [
+          0.022222222222222223,
+          0.13874150959103382
+        ],
+        [
+          0.1632596951606132,
+          0.3295437870630658
+        ]
+      ],
+      "style": {
+        "fill": "transparent",
+        "stroke": "#343642",
+        "color": "#16171a",
+        "strokeWidth": 3
+      },
+      "tip": {
+        "x": 241,
+        "y": 71
+      }
+    }
+  ]
+}

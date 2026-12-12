@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "turn-1",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2030,
+    "contextChars": 1573
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "on-request",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-12T00:05:37.485Z",
+    "started": "2026-12-12T00:05:37.486Z",
+    "process": "2026-12-12T00:05:37.511Z",
+    "firstOutput": "2026-12-12T00:05:42.648Z",
+    "ended": "2026-12-12T00:06:25.404Z"
+  },
+  "durationMs": 47918,
+  "usage": {
+    "inputTokens": 220517,
+    "cacheReadTokens": 216448,
+    "cacheWriteTokens": 0,
+    "outputTokens": 1549,
+    "reasoningTokens": 361,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 65,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-12T03:33:25.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 69,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-17T15:07:03.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 122,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 1015,
+      "status": 200,
+      "latencyMs": 0
+    },
+    {
+      "tool": "search_board",
+      "argChars": 22,
+      "resultChars": 27,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "view_object",
+      "argChars": 45,
+      "resultChars": 81688,
+      "status": 200,
+      "latencyMs": 1666
+    },
+    {
+      "tool": "add_objects",
+      "argChars": 796,
+      "resultChars": 139,
+      "status": 400,
+      "errorCode": "invalid_arguments",
+      "latencyMs": 2
+    },
+    {
+      "tool": "add_objects",
+      "argChars": 760,
+      "resultChars": 287,
+      "status": 200,
+      "latencyMs": 16
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 243,
+      "resultChars": 4670,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "update_objects",
+      "argChars": 217,
+      "resultChars": 139,
+      "status": 400,
+      "errorCode": "invalid_arguments",
+      "latencyMs": 1
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 99
+  }
+}

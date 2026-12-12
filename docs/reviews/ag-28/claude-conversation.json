@@ -1,0 +1,112 @@
+{
+  "agent": "claude",
+  "conversation": [
+    {
+      "request": "@Claude Code generate an image of the human body as an anatomical diagram with a clearly visible heart. Put it on the board.",
+      "tasks": [
+        {
+          "requestId": "turn-0",
+          "taskId": "turn-0",
+          "agentId": "agent-cb52d0c5f111ce12071a321bc888b203",
+          "agentName": "Claude Code",
+          "status": "completed"
+        }
+      ],
+      "replies": [
+        "I've put an anatomical diagram of the human body on the board. It shows the body from the front, and the heart is the most visible part: bright red with a glow around it, a bold **HEART** label, and the aorta (red) and a main vein (blue) coming off it. A small key explains the two colours.\n\nThe brain, trachea, lungs, liver, stomach, intestines and bladder are also drawn and labelled, and faint ribs and the diaphragm give context. It's a simplified schematic rather than a realistic illustration. For a lifelike, textbook-style picture instead, mention @Codex.\n\nOne small thing: the colour key sits close to the \"Stomach\" label on the right, so they look a bit crowded."
+      ]
+    },
+    {
+      "request": "@Claude Code add an arrow pointing to the heart",
+      "tasks": [
+        {
+          "requestId": "turn-0",
+          "taskId": "turn-0",
+          "agentId": "agent-cb52d0c5f111ce12071a321bc888b203",
+          "agentName": "Claude Code",
+          "status": "completed"
+        },
+        {
+          "requestId": "turn-1",
+          "taskId": "turn-1",
+          "agentId": "agent-cb52d0c5f111ce12071a321bc888b203",
+          "agentName": "Claude Code",
+          "status": "completed"
+        }
+      ],
+      "replies": [
+        "I've put an anatomical diagram of the human body on the board. It shows the body from the front, and the heart is the most visible part: bright red with a glow around it, a bold **HEART** label, and the aorta (red) and a main vein (blue) coming off it. A small key explains the two colours.\n\nThe brain, trachea, lungs, liver, stomach, intestines and bladder are also drawn and labelled, and faint ribs and the diaphragm give context. It's a simplified schematic rather than a realistic illustration. For a lifelike, textbook-style picture instead, mention @Codex.\n\nOne small thing: the colour key sits close to the \"Stomach\" label on the right, so they look a bit crowded.",
+        "I added a red arrow to the diagram on the board. It starts at the top right and points straight at the heart. The arrow is a separate object on top of the picture, so you can move or delete it without changing the diagram underneath."
+      ]
+    }
+  ],
+  "image": {
+    "id": "685bc178-51e2-4138-8c8e-c36b4236df9e",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 760,
+      "height": 960,
+      "rotation": 0
+    },
+    "assetId": "e2258e1efee1d2fa01c2de4557d8cb6d4bba3f225f00ee8c4d6abe84757a0450"
+  },
+  "annotation": {
+    "id": "6bc6cfff-dcf7-4b8f-9485-dc663b643152",
+    "geometry": {
+      "x": 423,
+      "y": 118,
+      "width": 459,
+      "height": 256,
+      "rotation": 0
+    },
+    "points": [
+      [
+        0.9956427015250545,
+        0.0078125
+      ],
+      [
+        0.004357298474945534,
+        0.9921875
+      ],
+      [
+        0.004357298474945534,
+        0.9921875
+      ],
+      [
+        0.02365050150173298,
+        0.9417713395140677
+      ],
+      [
+        0.02365050150173298,
+        0.9417713395140677
+      ],
+      [
+        0.004357298474945534,
+        0.9921875
+      ],
+      [
+        0.004357298474945534,
+        0.9921875
+      ],
+      [
+        0.03842827403288924,
+        0.9896114917999888
+      ]
+    ],
+    "style": {
+      "fill": "transparent",
+      "stroke": "#d32f2f",
+      "color": "#16171a",
+      "strokeWidth": 3
+    }
+  },
+  "tip": {
+    "x": 425,
+    "y": 372
+  },
+  "followUpChangedObjects": [
+    "6bc6cfff-dcf7-4b8f-9485-dc663b643152"
+  ],
+  "imageUnchangedInFollowUp": true
+}

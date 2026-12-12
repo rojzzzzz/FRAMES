@@ -1,4 +1,5 @@
 import { isAssetObjectType, type BoardObject } from '../domain/board.ts';
+import { agentTasks } from '../domain/agent-task.ts';
 import { agentBoardView, capText, storeSources, type AgentBoardView, type ContextPart } from './agent-board-view.ts';
 import type { ProjectStore } from './store.ts';
 
@@ -19,6 +20,7 @@ export type MentionPayload = {
   request: { id: string; taskId: string; discussionId: string; text: string; from: string; agent: string; replyTo?: { id: string; text: string; from: string } };
   origin: unknown;
   selection: ContextPart;
+  priorObjects: ContextPart;
   attachments: ContextPart;
   board: { title: string; revision: number; hint: string };
 };
@@ -35,6 +37,11 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => view.object(id) ?? []);
   // Selected artifacts are the explicit attachments: board files only, never a host path.
   const artifacts = selected.filter(item => isAssetObjectType(item.type));
+  const before = new Set(discussion.messages.slice(0, discussion.messages.indexOf(message)).map(item => item.id));
+  const included = new Set([origin?.id, ...selected.map(item => item.id)]);
+  const prior = [...new Set([...agentTasks(board).values()]
+    .filter(task => task.discussion.id === discussion.id && before.has(task.request.id))
+    .flatMap(task => task.created))].filter(id => !included.has(id)).flatMap(id => view.object(id) ?? []).reverse();
   const capped = (object: BoardObject) => view.body(object, { sourceChars: MENTION_LIMITS.attachmentChars });
   return fitPayload(view, {
     request: {
@@ -45,6 +52,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
     origin: origin ? await capped(origin) : originId === null ? null
       : { id: originId, type: discussion.origin.type, removed: true },
     selection: await view.bodies(selected.filter(item => !artifacts.includes(item)), { chars: MENTION_LIMITS.selectionChars }),
+    priorObjects: await view.bodies(prior, { chars: MENTION_LIMITS.selectionChars }),
     attachments: {
       items: await Promise.all(artifacts.slice(0, MENTION_LIMITS.attachments).map(capped)),
       omitted: artifacts.slice(MENTION_LIMITS.attachments).map(view.entry),
@@ -67,7 +75,8 @@ function fitPayload(view: AgentBoardView, payload: MentionPayload): MentionPaylo
   };
   for (let over = contextJson(payload).length - MENTION_LIMITS.payloadChars; over > 0; over = contextJson(payload).length - MENTION_LIMITS.payloadChars) {
     const origin = payload.origin as Record<string, unknown> | null;
-    if (payload.attachments.items.length) shed(payload.attachments);
+    if (payload.priorObjects.items.length) shed(payload.priorObjects);
+    else if (payload.attachments.items.length) shed(payload.attachments);
     else if (payload.selection.items.length) shed(payload.selection);
     else if (typeof origin?.['source'] === 'string' && origin['source']) {
       // Each source character is at least one character of JSON, so this always makes progress.

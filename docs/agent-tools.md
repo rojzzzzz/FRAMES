@@ -282,10 +282,13 @@ A section must fit within the board size limits. Nodes in a new section can use 
 | --- | --- |
 | `objects` | Objects in the [flat form](#objects-in-tool-input), with `x` and `y`; an optional `ref` per object |
 | `connectors` | Optional, as `edges` in `create_diagram` |
+| `arrows` | Optional annotation arrows: `{ "from": { "x", "y" }, "to": { "x", "y" }, "name"?, "stroke"? }` in board coordinates; `to` is the tip. Up to 500 arrows, name up to 120 characters, stroke a six-digit hex color. |
 
 Limits: up to 500 `objects` and 500 `connectors`; `name` up to 120 characters, `text` up to 200,000, a connector `label` up to 1,000.
 
 Returns `created` (ref to ID, or a list of IDs in input order when no refs are given) and `connectors`.
+
+With `arrows`, also returns `arrows` (IDs in input order). Call `view_object`, locate the feature in its thumbnail and apply its coordinate mapping. Send `objects: []` for arrows alone. Each arrow is an editable pen-stroke board object above the content, using the existing move, resize, style and delete operations. Its endpoints must differ and its padded bounds must fit within 8192 by 8192 and the board coordinate limits. The original asset stays untouched. For labels use text objects; for circles use circle shapes with transparent fill. These annotations stay at their board positions when the underlying card moves.
 
 ### `update_objects`
 
@@ -519,6 +522,7 @@ Opening a discussion another way sends no selection. FRAMES sends the agent this
 | `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's name), `agent`, and `replyTo` (`id`, `text`, `from`) when the request replies to a specific message |
 | `origin` | Full content of the discussed object, as `read_objects` returns it. For a board discussion this is `null`, and the agent reads relevant board objects through the tools. |
 | `selection` | Full content of selected board objects within the budget; the rest as outline entries in `omitted`, with `truncated: true` |
+| `priorObjects` | Current objects created for earlier requests in this discussion, newest first, excluding the origin and selection; up to 16,000 characters of bodies, then outline entries in `omitted`. Removed objects and work in other discussions are excluded. |
 | `attachments` | Selected documents and images with Markdown or HTML `source`; the rest in `omitted` |
 | `board` | `title`, `revision` and the one-line `hint` from `board_info` |
 
@@ -530,7 +534,7 @@ Opening a discussion another way sends no selection. FRAMES sends the agent this
 | Board hint | 4 section names of up to 32 characters each, plus counts |
 
 A whole payload stays under 120,000 characters as the prompt carries it, with
-every `<` escaped. When it would not, attachments move to `omitted` first, then
+every `<` escaped. When it would not, prior object bodies move to `omitted` first, then attachments, then
 selected bodies, and finally the origin's source is cut, each marked
 `truncated: true`. The hint stays under 240 characters. Tests assert both bounds. On a 600-object board with 30 sections and a
 100-object selection, each payload measured about 25,000 characters, and

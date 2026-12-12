@@ -442,7 +442,7 @@
   },
   {
     "name": "add_objects",
-    "description": "Add positioned board objects and connectors in one change.",
+    "description": "Add positioned board objects and connectors. For annotations, view_object first, then use its mapping to place arrows from/to board coordinates. Arrows are editable pen strokes above the content; the image/document is untouched. Use text objects for labels and transparent circle shapes to circle features.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -649,6 +649,69 @@
                   "bottom",
                   "left"
                 ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 500
+        },
+        "arrows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -10000000,
+                    "maximum": 10000000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -10000000,
+                    "maximum": 10000000
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -10000000,
+                    "maximum": 10000000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -10000000,
+                    "maximum": 10000000
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "stroke": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
               }
             },
             "required": [

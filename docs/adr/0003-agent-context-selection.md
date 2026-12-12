@@ -46,6 +46,10 @@ Selected documents and images enter `attachments`; other selected objects enter 
 
 This keeps one way to choose board context for a mention. A separate attach action would create two sets of chosen objects and require people, adapters and agents to distinguish them without adding a capability needed here. Files must already be board documents or images; this decision does not add a host-file picker or change the agent's native file permissions.
 
+### Follow-up object context (AG-28, 2026-12-11)
+
+Follow-ups also receive `priorObjects`: current bodies of objects created for earlier requests in the same discussion, newest first, within 16,000 characters. Objects already present as origin or selection are excluded. Remaining objects are outline entries that can be read by ID. This extends the minimal context decision to make references such as "the image" survive session restarts without sending earlier conversation text or unrelated work. The total payload cap still applies; prior bodies are shed before explicitly selected attachments.
+
 ### Available on request through the board tool contract (F10)
 
 - **Board outline:** IDs, types, titles, section membership and connections. No object bodies. Paged, with a capped page size.
