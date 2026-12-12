@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { codexAgent } from '../src/server/codex';
@@ -44,7 +44,7 @@ test('a Codex approval request stops the smoke test, which runs without board to
       for await (const line of createInterface({ input: process.stdin })) {
         const { id, method, params } = JSON.parse(line);
         if (method === 'initialize') send({ id, result: {} });
-        if (method === 'thread/start' && Object.keys(params).join() === 'cwd') {
+        if (method === 'thread/start' && Object.keys(params).join() === 'cwd,approvalPolicy') {
           send({ id, result: { thread: { id: 'dedicated' } } });
         }
         if (method === 'turn/start' && params.threadId === 'dedicated'
@@ -58,6 +58,36 @@ test('a Codex approval request stops the smoke test, which runs without board to
     expect(await session.run({ scenario: 'write' }, context)).toEqual({
       status: 'failed', code: 'permission_required', explanation: 'Codex requested approval. The agent task stopped.',
     });
+  } finally { await cleanup(folder); }
+});
+
+test('Codex starts and resumes its thread with approvalPolicy never, so a denied command ends the turn instead of waiting', async () => {
+  const folder = await project();
+  try {
+    const mock = join(folder, 'app-server.mjs'), log = join(folder, 'calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method, params } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start' || method === 'thread/resume') {
+          appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method, approvalPolicy: params.approvalPolicy }) + String.fromCharCode(10));
+          send({ id, result: { thread: { id: 'dedicated' } } });
+        }
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ method: 'item/completed', params: { threadId: 'dedicated', turnId: 'task', item: { type: 'agentMessage', text: 'FRAME-abcd1234' } } });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    const session = await codexAgent(folder, process.execPath, [mock]).open(binding);
+    await session.run({ scenario: 'discussion' }, context);
+    await session.run({ scenario: 'discussion' }, context);
+    const calls = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    expect(calls).toEqual([{ method: 'thread/start', approvalPolicy: 'never' }, { method: 'thread/resume', approvalPolicy: 'never' }]);
   } finally { await cleanup(folder); }
 });
 

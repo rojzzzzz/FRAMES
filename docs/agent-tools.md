@@ -553,8 +553,8 @@ and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills`
 so each finds them as skills. The prompt lists them by name and one line, and `read_guide` opens the same text.
 Claude Code also receives `--strict-mcp-config --setting-sources project,local`, so a mention loads only FRAMES's board tools and guides and the project's own settings (`.claude/settings.json` and `.claude/settings.local.json`), not the host's personal Claude settings, MCP servers, plugins or skills (about 25k fewer tokens per turn; [RS-01](reviews/RS-01.md#the-same-bench-with-lean-claude-flags)). Settings that exist only in the host's `~/.claude/settings.json` no longer reach mentions, including `env` such as `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, Bedrock or Vertex, and `apiKeyHelper`: a host that signs in through those should set them in the shell environment instead, while a normal Claude login is unaffected. Neither agent's configuration
 files, project tools or other permission rules change. Approval is not
-pre-granted for anything else, so a request that would need it fails with
-`permission_denied`, `permission_required` or `interaction_required`. Codex
+pre-granted for anything else, so Claude Code's request that would need it fails with
+`permission_denied` or `interaction_required`, and Codex, which runs with `approvalPolicy: "never"`, has it denied and finishes (`permission_required` only if it asks anyway). Codex
 skips automatic loading of repository guidance for mentions. The prompt asks
 the agent to consult applicable guidance when the request requires project files.
 
@@ -602,7 +602,7 @@ Each agent task leaves one file in `.frames/runs`, named `<time queued>-<agent>-
 | `rateLimits` | Usage windows with `usedPercent` and `resetsAt` (Claude Code `rate_limit_event`, Codex `account/rateLimits/updated`) |
 | `boardCalls` | Each board tool call, measured at `/api/agent/call`: `tool`, `argChars`, `resultChars`, `status`, `errorCode`, `latencyMs` |
 | `nativeTools`, `toolSearches`, `guides` | The agent's own tools with the file, command or pattern (160 characters), ToolSearch lookups, guides opened by `read_guide`, the `Skill` tool or reading a guide's `SKILL.md` |
-| `approvals` | `denied` (Claude Code went on) or `stopped` (Codex stopped the task), with the tool and what it tried |
+| `approvals` | `denied` (Claude Code went on) or `stopped` (Codex asked for approval and the task stopped), with the tool and what it tried |
 | `outcome` | `status`, FRAMES `code`, `explanationChars` (the size of the reply FRAMES posted; the text can quote the board, so it is not kept) and `agentError`: the agent's own `category`, `status` and `messageChars`; its `message` only when it is a known one such as a usage limit, since other text can echo the board |
 
 ### Claude Code on Windows
@@ -697,9 +697,11 @@ kept in the FRAMES host's memory. After restarting FRAMES, run a new
 discussion request. The payload accepts only the scenario field.
 
 Codex loads the host account, tools, and permission settings. The adapter
-passes the working directory and leaves approval and sandbox settings to
-Codex. If Codex requests an approval or other client interaction, FRAMES
-ends that unattended request. The discussion shows the status and failure
+passes the working directory and `approvalPolicy: "never"` on `thread/start`
+and `thread/resume`, and leaves the sandbox to Codex: a command that would
+need approval is denied, Codex says so, and the request finishes. If Codex
+still requests an approval or other client interaction, FRAMES ends that
+unattended request. The discussion shows the status and failure
 explanation. The progress endpoint exposes the codes `permission_required`
 and `interaction_required`, as well as `runtime_unavailable`
 for a missing executable, `session_unavailable` for an unavailable binding,

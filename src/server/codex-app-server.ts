@@ -63,9 +63,10 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     });
     const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
 
+    // Unattended: with `never` the sandbox denies a command that needs approval, Codex says so and the turn finishes (RS-01). An approval request that still arrives is stopped below.
     const startThread = () => send(resumeId
-      ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, excludeTurns: true, ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } }
-      : { id: rpc.thread, method: 'thread/start', params: { cwd, ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } });
+      ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, approvalPolicy: 'never', excludeTurns: true, ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } }
+      : { id: rpc.thread, method: 'thread/start', params: { cwd, approvalPolicy: 'never', ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } });
 
     function receive(message: unknown) {
       if (!record(message)) return;
