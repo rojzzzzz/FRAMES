@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  .mock { display:grid; grid-template-columns: 1fr 250px; gap:0; border:1px solid #DADDD7; border-radius:12px; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; line-height:20px; color:#16171A; }
+  .viewport { position:relative; height:420px; overflow:hidden; background:#F5F6F3;
+    background-image: linear-gradient(#CCD1C9 1px, transparent 1px), linear-gradient(90deg, #CCD1C9 1px, transparent 1px); background-size:20px 20px; }
+  .world { position:absolute; left:0; top:0; width:1000px; height:700px; transition: transform 520ms cubic-bezier(.2,.7,.2,1); }
+  .obj { position:absolute; padding:12px; border-radius:2px; box-shadow:0 1px 0 rgba(0,0,0,.06); }
+  .note { width:150px; min-height:110px; }
+  .mint { background:#D9F8E5; } .lilac { background:#EBE4FF; } .amber { background:#FFF0C4; }
+  .square { width:170px; height:120px; background:#fff; border:1.5px solid #70776E; border-radius:4px; display:flex; align-items:center; justify-content:center; text-align:center; font-weight:600; }
+  .obj h4 { margin:0 0 6px; font-size:13px; } .obj p { margin:0; font-size:12px; line-height:17px; color:#50545F; }
+  .sticker { position:absolute; font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif; font-size:34px; line-height:1; }
+  .obj.pulse::after { content:""; position:absolute; inset:-6px; border-radius:6px; border:2px solid #5233AA; animation: ring 1.1s ease-out 2; pointer-events:none; }
+  @keyframes ring { 0% { opacity:1; transform:scale(1); } 70% { opacity:.35; transform:scale(1.06); } 100% { opacity:0; transform:scale(1.1); } }
+  .panel { background:#fff; border-left:1px solid #DADDD7; display:flex; flex-direction:column; }
+  .panel header { padding:12px 16px; font-weight:700; border-bottom:1px solid #DADDD7; }
+  .thread { padding:12px 16px; display:flex; flex-direction:column; gap:14px; }
+  .msg .who { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; margin-bottom:4px; }
+  .av { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; }
+  .av.h { background:#A491F7; color:#0A0A0A; } .av.c { background:#0A0A0A; color:#88F4B3; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:0 6px; border-radius:6px; background:#EBE4FF; color:#352C50; font-weight:600; cursor:pointer; border:1px solid transparent; transition: background 140ms, border-color 140ms; white-space:nowrap; }
+  .chip:hover, .chip.hot { background:#DCD2FF; border-color:#5233AA; }
+  .chip svg { width:11px; height:11px; }
+  @media (prefers-reduced-motion: reduce) { .world { transition:none; } .obj.pulse::after { animation:none; opacity:1; } }
+</style></head>
+<body>
+<div class="mock">
+  <div class="viewport">
+    <div class="world" id="world">
+      <div class="obj note mint" id="pricing" style="left:40px;top:50px"><h4>Pricing</h4><p>Pro plan at $9/month from day one.</p></div>
+      <div class="obj square" id="hero" style="left:240px;top:200px">Ship ideas,<br>not meetings.</div>
+      <span class="sticker" style="left:388px;top:182px" title="Claude Code">👍</span>
+      <div class="obj note lilac" id="faq" style="left:40px;top:250px"><h4>FAQ</h4><p>Is there a free tier? Yes, forever.</p></div>
+      <div class="obj note amber" id="launch" style="left:720px;top:470px"><h4>Launch plan</h4><p>Week 1: free tier only. Paid plans in week 4.</p></div>
+    </div>
+  </div>
+  <aside class="panel">
+    <header>Discussion</header>
+    <div class="thread">
+      <div class="msg"><div class="who"><span class="av h">R</span>Roberto</div>Does the board tell one consistent pricing story? @Claude Code</div>
+      <div class="msg"><div class="who"><span class="av c">C</span>Claude Code</div>
+        Almost. <span class="chip hot" data-target="pricing"><svg viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor"/></svg>Pricing</span> charges from day one, but
+        <span class="chip" data-target="launch"><svg viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor"/></svg>Launch plan</span> waits until week 4.
+        <span class="chip" data-target="hero"><svg viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>The headline</span> is great though.
+      </div>
+    </div>
+  </aside>
+</div>
+<script>
+  const world = document.getElementById('world'), vp = document.querySelector('.viewport');
+  function pulse(el) { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+  function flyTo(id) {
+    const el = document.getElementById(id), x = el.offsetLeft + el.offsetWidth / 2, y = el.offsetTop + el.offsetHeight / 2;
+    const dx = Math.min(0, Math.max(vp.clientWidth - 1000, vp.clientWidth / 2 - x)), dy = Math.min(0, Math.max(vp.clientHeight - 700, vp.clientHeight / 2 - y));
+    world.style.transform = `translate(${dx}px, ${dy}px)`;
+    setTimeout(() => pulse(el), 380);
+  }
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('mouseenter', () => pulse(document.getElementById(chip.dataset.target)));
+    chip.addEventListener('click', () => { document.querySelectorAll('.chip').forEach(c => c.classList.remove('hot')); chip.classList.add('hot'); flyTo(chip.dataset.target); });
+  });
+  document.getElementById('pricing').classList.add('pulse');
+</script>
+</body></html>
