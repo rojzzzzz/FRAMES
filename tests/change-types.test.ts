@@ -24,5 +24,7 @@ describe('lists of change types', () => {
     expect(ASSET_ID_PATTERN.test('a'.repeat(64))).toBe(true);
     expect(ASSET_ID_PATTERN.test('A'.repeat(64))).toBe(false);
     expect(ASSET_ID_PATTERN.test('a'.repeat(63))).toBe(false);
+    expect(ASSET_ID_PATTERN.test('!' + 'a'.repeat(64))).toBe(false);
+    expect(ASSET_ID_PATTERN.test('a'.repeat(64) + '!')).toBe(false);
   });
 });

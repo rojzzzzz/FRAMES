@@ -17,6 +17,12 @@ const reports = new Map<string, CreatedMessage[]>();
 const save = (current: Board, request: ChangeRequest, actor = guest.id) => { const result = applyRequestWithResult(current, request, actor); reports.set(request.id, result.createdMessages); return result.board; };
 const list = (current: Board, requestId: string) => [...agentMentions(current, reports.get(requestId) ?? [], agents)];
 
+it('skips a message whose author is no longer a participant', () => {
+  const current = board();
+  const message = { id: 'lost', authorId: 'missing', createdAt: current.createdAt, text: '@Claude', mentions: ['claude'] };
+  expect([...agentMentions(current, [{ discussionId: 'thread', message }], agents)]).toEqual([]);
+});
+
 it('reads each message a saved change created, addressed to the first connected agent it mentions', () => {
   const saved = save(board(), { id: 'ask', commands: [
     { type: 'discuss', discussion: { id: 'thread', objectId: 'note', message: { id: 'one', text: '@Host @Codex @Claude check', mentions: [host.id, codex.id, claude.id] } } },

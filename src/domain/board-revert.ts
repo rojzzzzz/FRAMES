@@ -1,8 +1,18 @@
 import {
-  assertNever, BoardError, clone, CONNECTION_FIELDS, fieldsOf, inContent, titleVersion, valueAt, versionOf,
+  BoardError, clone, CONNECTION_FIELDS, fieldsOf, inContent, titleVersion, valueAt, versionOf,
   type Board, type BoardObject, type ChangeRequest, type Connection, type Effect, type HistoryEntry,
 } from './board-model.ts';
 import { parseBoard, serializeBoard } from './board-file.ts';
+
+const undoTargets = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'] as const;
+type UndoEffect = Extract<Effect, { target: typeof undoTargets[number] }>;
+const canUndo = (effect: Effect): effect is UndoEffect => undoTargets.some(target => target === effect.target);
+
+/** Undo records a fresh change, never another request to review the old text. */
+function inverse(effect: UndoEffect & { reviewText?: true }) {
+  const { reviewText: _, ...change } = clone(effect);
+  return { ...change, before: change.after, after: change.before };
+}
 
 /** Reverse a committed change only when intervening edits have been undone. */
 export function revertIfRequested(board: Board, request: ChangeRequest, actorId: string, now: string): Board | undefined {
@@ -16,14 +26,13 @@ export function revertIfRequested(board: Board, request: ChangeRequest, actorId:
     if (pending.length && entry.reverts === pending.at(-1)!.revision) pending.pop(); else pending.push(entry);
   }
   if (pending.length) throw new BoardError('The board changed since this action. Undo is unavailable.', 409);
-  if (!original || original.actorId !== actorId || original.effects.some(e => !['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(e.target)))
+  if (!original || original.actorId !== actorId || !original.effects.every(canUndo))
     throw new BoardError('This action cannot be undone.', 409);
   const next = clone(board), revision = board.revision + 1;
   const effects: Effect[] = [];
   for (const effect of [...original.effects].reverse()) {
     if (effect.target === 'asset') continue; // Assets may be shared and remain registered.
-    const reversed = { ...clone(effect), before: clone(effect.after), after: clone(effect.before), beforeVersion: revision - 1 };
-    if (reversed.target === 'field') delete reversed.reviewText;
+    const reversed = inverse(effect);
     if (effect.target === 'title') {
       reversed.before = { exists: true, value: next.title }; reversed.beforeVersion = titleVersion(next);
       next.title = effect.before.value as string;
@@ -60,11 +69,10 @@ export function revertIfRequested(board: Board, request: ChangeRequest, actorId:
       const field = effect.field, value = clone(effect.before.value);
       reversed.before = { exists: true, value: clone(valueAt(object, field)) }; reversed.beforeVersion = versionOf(object, field);
       if (inContent(field)) object.content = { ...object.content, [field]: value };
-      else if (field === 'parent') object.parent = value as string | null;
       else Object.assign(object, { [field]: value });
       object.revision = revision; object.versions = { ...object.versions, [field]: revision };
       object.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now };
-    } else if (effect.target === 'connection-field') {
+    } else {
       const connection = next.connections.find(c => c.id === effect.connectionId);
       if (!connection) throw new BoardError('The connector is no longer available.', 409);
       const field = effect.field;
@@ -72,9 +80,7 @@ export function revertIfRequested(board: Board, request: ChangeRequest, actorId:
       Object.assign(connection, { [field]: clone(effect.before.value) });
       connection.revision = revision; connection.versions = { ...connection.versions, [field]: revision };
       connection.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now };
-    } else if (effect.target === 'discussion' || effect.target === 'message' || effect.target === 'reaction' || effect.target === 'participant') {
-      // Conversations and participant details are not undone by reverting a change.
-    } else assertNever(effect);
+    }
     effects.push(reversed);
   }
   next.revision = revision; next.updatedAt = now;

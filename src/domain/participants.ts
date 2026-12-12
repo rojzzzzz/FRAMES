@@ -10,18 +10,19 @@ export const sameName = (a: string, b: string): boolean => nameKey(a) === nameKe
 const nameTaken = (participants: Record<string, Actor>, participantId: string, name: string): boolean =>
   Object.values(participants).some(p => p.id !== participantId && sameName(p.name, name));
 
-/** Why `name` cannot be anyone's name, or undefined when it can. */
-export function nameFormatProblem(name: unknown): string | undefined {
+function checkName(name: unknown, taken?: (name: string) => boolean): string | undefined {
   if (typeof name !== 'string' || !name.trim()) return 'Enter a name.';
   if (name !== name.trim()) return 'Names cannot start or end with a space.';
   if (name.length > MAX_NAME_LENGTH || /[@\p{Cc}]/u.test(name)) return `Names have up to ${MAX_NAME_LENGTH} characters and no @ or line breaks.`;
+  if (taken?.(name)) return 'Someone on this board already has that name.';
 }
+
+/** Why `name` cannot be anyone's name, or undefined when it can. */
+export const nameFormatProblem = (name: unknown): string | undefined => checkName(name);
 
 /** Why `name` cannot be what `participantId` is called on this board, or undefined when it can. */
 export function nameProblem(board: Pick<Board, 'participants'>, participantId: string, name: unknown): string | undefined {
-  const problem = nameFormatProblem(name);
-  if (problem || typeof name !== 'string') return problem;
-  return nameTaken(board.participants, participantId, name) ? 'Someone on this board already has that name.' : undefined;
+  return checkName(name, candidate => nameTaken(board.participants, participantId, candidate));
 }
 
 /**

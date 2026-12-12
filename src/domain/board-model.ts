@@ -28,21 +28,24 @@ export type StrokePattern = (typeof STROKE_PATTERNS)[number];
 export const OPTIONAL_STYLE_FIELDS = ['textStyle', 'textSize', 'textAlign', 'textOpacity', 'strokePattern', 'strokeWidth', 'fillTransparency'] as const;
 
 export function isStrokePattern(value: unknown): value is StrokePattern { return STROKE_PATTERNS.some(pattern => pattern === value); }
+function integerInRange(value: unknown, min: number, max: number): value is number {
+  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+}
 export function isStrokeWidth(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 32;
+  return integerInRange(value, 1, 32);
 }
 /** How see-through an object's fill is: whole percent, 0 solid to 100 invisible. */
 export function isFillTransparency(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+  return integerInRange(value, 0, 100);
 }
 export const TEXT_SIZE_LIMITS = { min: 8, max: 96 };
 export function isTextStyle(value: unknown): value is TextStyle { return TEXT_STYLES.some(option => option === value); }
 export function isTextAlignment(value: unknown): value is (typeof TEXT_ALIGNMENTS)[number] { return TEXT_ALIGNMENTS.some(option => option === value); }
 export function isTextOpacity(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+  return integerInRange(value, 0, 100);
 }
 export function isTextSize(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_LIMITS.min && value <= TEXT_SIZE_LIMITS.max;
+  return integerInRange(value, TEXT_SIZE_LIMITS.min, TEXT_SIZE_LIMITS.max);
 }
 
 /** Every command a change can carry. `Command` below must name exactly these. */
@@ -121,7 +124,8 @@ export function referencedObject(board: Board, id: string): BoardObject | undefi
 export function objectName(board: Board, object: BoardObject): string {
   if (object.name) return object.name;
   const file = board.assets[String(object.content.assetId)];
-  const text = (isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1).join('')).replace(/\s+/g, ' ').trim();
+  const firstLine = isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]!;
+  const text = firstLine.replace(/\s+/g, ' ').trim();
   if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
   const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypeName(object.type);
   return `${kind.slice(0, 1).toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
@@ -196,8 +200,10 @@ export type Effect = EffectValues & (
   | { target: 'reaction'; discussionId: string; messageId: string; participantId: string; emoji: ReactionEmoji }
   | { target: 'participant'; participantId: string; field?: 'icon' }
 );
-const effectListsAgree: [EffectTarget] extends [Effect['target']] ? [Effect['target']] extends [EffectTarget] ? true : never : never = true;
-void effectListsAgree;
+// A new tag must be added to both the runtime vocabulary and the discriminated union.
+type Difference<A, B> = Exclude<A, B> | Exclude<B, A>;
+type AssertEmpty<T extends never> = T;
+type EffectListsAgree = AssertEmpty<Difference<EffectTarget, Effect['target']>>;
 export type AgentConflict = {
   id: string; field: string; basedOn: number; changedAt: number; current: unknown; proposed: unknown;
   reason: 'changed' | 'removed' | 'incarnation'; expected?: number; requiresBatch?: true;
@@ -239,8 +245,7 @@ export type Command =
   | { type: 'delete-discussion'; discussionId: string }
   | { type: 'rename'; participantId: string; name: string }
   | { type: 'icon'; participantId: string; icon: string; ifFree?: true };
-const commandListsAgree: [CommandType] extends [Command['type']] ? [Command['type']] extends [CommandType] ? true : never : never = true;
-void commandListsAgree;
+type CommandListsAgree = AssertEmpty<Difference<CommandType, Command['type']>>;
 export const MAX_BOARD_TITLE_LENGTH = 120;
 /** The last committed title write; older boards start at zero. */
 export function titleVersion(board: Board): number {
@@ -251,8 +256,8 @@ export type ChangeRequest = { id: string; commands: Command[]; revert?: number; 
 export class BoardError extends Error {
   status: number;
   /** The object, connector, discussion or file the rejected change was about. */
-  id?: string;
-  constructor(message: string, status = 400, id?: string) { super(message); this.status = status; if (id !== undefined) this.id = id; }
+  id: string | undefined;
+  constructor(message: string, status = 400, id?: string) { super(message); this.status = status; this.id = id; }
 }
 
 /** An object followed by everything nested inside it. */

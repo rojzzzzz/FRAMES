@@ -1,9 +1,10 @@
 # Fast checks
 
-`npm run test:unit` runs 59 pure domain tests without building the app or starting
+`npm run test:unit` runs pure domain tests without building the app or starting
 a host or browser. The explicit list in `vitest.unit.config.mjs` covers board
-commands, agent tasks/reviews/mentions, participant admission, object
-defaults, and image placement. Add other pure domain tests there as they appear.
+commands, saved files, drafts, undo, agent tasks and reviews, mentions,
+participants, object defaults, and images. Add new pure domain tests there.
+The [full board mutation check](../mutation-testing.md) uses the same list.
 Keep host, browser, filesystem integration, and long property tests in `npm test`.
 
 Claude Code's project settings run `scripts/edit-check.mjs` after Edit, Write,

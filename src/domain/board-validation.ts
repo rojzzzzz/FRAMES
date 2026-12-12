@@ -2,7 +2,7 @@ import { isId as id, isRecord } from './validation.ts';
 import { nameProblem } from './participants.ts';
 import { iconProblem, isTaken } from './participant-icons.ts';
 import {
-  assertNever, ASSET_ID_PATTERN, ASSET_TYPES, ASSET_TYPES_MESSAGE, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError,
+  ASSET_ID_PATTERN, ASSET_TYPES, ASSET_TYPES_MESSAGE, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError,
   COMMAND_TYPES, CONNECTION_FIELDS, CONNECTOR_PAINT_PATTERN, DOCUMENT_CONFLICT, fieldsOf, GEOMETRY_KEYS,
   isDocumentType, isFillTransparency, isStrokePattern, isStrokeWidth, isTextAlignment, isTextOpacity, isTextSize,
   isTextStyle, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS,
@@ -22,22 +22,22 @@ function isImageCrop(value: unknown): value is ImageCrop | null {
   if (value === null) return true;
   if (!record(value)) return false;
   const { x, y, width, height } = value;
-  return [x, y, width, height].every(n => typeof n === 'number' && Number.isFinite(n)) &&
+  return [x, y, width, height].every(Number.isFinite) &&
     x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000000001 && y + height <= 1.000000001;
 }
 
 /** Custom names may be cleared to restore the automatic name. */
-const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && value === value.trim() && !/[\p{Cc}]/u.test(value);
+const validObjectName = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_BOARD_TITLE_LENGTH && value === value.trim() && !/[\p{Cc}]/u.test(value);
 
 const STYLE_FIELDS = [...PAINT_FIELDS, ...OPTIONAL_STYLE_FIELDS] as readonly string[];
 
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_LABEL_LENGTH = 1_000;
-const textLimitMessage = `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
+const textLimitMessage = () => `Text exceeds the limit of ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
 
 function geometry(v: unknown): v is Geometry {
   const { width, height } = OBJECT_SIZE_LIMITS;
-  return record(v) && GEOMETRY_KEYS.every(k => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
+  return record(v) && GEOMETRY_KEYS.every(k => Number.isFinite(v[k])) &&
     Math.abs(v['x']) <= MAX_COORDINATE && Math.abs(v['y']) <= MAX_COORDINATE &&
     v['width'] >= width.min && v['width'] <= width.max && v['height'] >= height.min && v['height'] <= height.max &&
     v['rotation'] >= 0 && v['rotation'] < 360;
@@ -94,7 +94,6 @@ export function fullAsset(key: string, v: unknown, b: Board): v is Asset {
 }
 
 const MAX_MESSAGE_SELECTION = 100;
-const messageLengthMessage = `Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`;
 const discussionIdentity = 'Invalid or reused discussion identity.';
 function messageText(v: unknown): v is string { return typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_MESSAGE_LENGTH; }
 function mentions(v: unknown, b: Board): v is string[] {
@@ -106,7 +105,7 @@ function selection(v: unknown): v is string[] | undefined {
 }
 function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
   if (!record(v) || !id(v['id'])) throw new BoardError(discussionIdentity);
-  if (!messageText(v['text'])) throw new BoardError(messageLengthMessage);
+  if (!messageText(v['text'])) throw new BoardError(`Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`);
   if (!mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
   if (v['replyTo'] !== undefined && !id(v['replyTo'])) throw new BoardError('Invalid reply message ID.');
   if (!selection(v['selection'])) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
@@ -117,7 +116,8 @@ export function reactionEmoji(value: unknown): value is ReactionEmoji {
 
 function validReactions(value: unknown, board: Board): boolean {
   if (value === undefined) return true;
-  if (!Array.isArray(value) || value.length > REACTION_EMOJIS.length) return false;
+  if (!Array.isArray(value)) return false;
+  // Each allowed emoji can occur only once, which also bounds the list.
   const seen = new Set<ReactionEmoji>();
   for (const reaction of value) {
     if (!record(reaction) || !reactionEmoji(reaction['emoji']) || seen.has(reaction['emoji']) ||
@@ -173,15 +173,18 @@ function commandTarget(command: unknown): string | undefined {
   }
 }
 export function aboutCommand(error: unknown, command: unknown) {
-  if (error instanceof BoardError && error.id === undefined) {
-    const id = commandTarget(command);
-    if (id !== undefined) error.id = id;
-  }
+  if (error instanceof BoardError) error.id ??= commandTarget(command);
   return error;
 }
 
 export function checkCommands(board: Board, commands: Command[], actorId: string): void {
   const touched = new Set<string>(), creates = new Set<string>();
+  // IDs can themselves be "title" or "item:field". Keep them separate from field keys.
+  const removals = new Set<string>(), discussionChanges = new Set<string>();
+  function once(keys: Set<string>, key: string, message: string) {
+    if (keys.has(key)) throw new BoardError(message);
+    keys.add(key);
+  }
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
     board.discussions.some(d => d.id === v || d.messages.some(m => m.id === v));
   let hasBoardDiscussion = board.discussions.some(d => d.origin.objectId === null);
@@ -191,22 +194,21 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
       current = command;
       if (!record(command) || !(COMMAND_TYPES as readonly unknown[]).includes(command.type)) throw new BoardError('Unsupported board operation.');
       if (command.type === 'set-title') {
-        if (typeof command.title !== 'string' || !command.title.trim() || command.title !== command.title.trim() || command.title.length > MAX_BOARD_TITLE_LENGTH || /[\p{Cc}]/u.test(command.title)) throw new BoardError('Enter a board name of up to 120 characters without line breaks.');
+        if (!command.title || !validObjectName(command.title)) throw new BoardError('Enter a board name of up to 120 characters without line breaks.');
         if (command.expected !== titleVersion(board)) throw new BoardError('The board name changed. Reload before renaming it.', 409);
-        if (touched.has('title')) throw new BoardError('A change names the board more than once.');
-        touched.add('title'); continue;
+        once(touched, command.type, 'A change names the board more than once.'); continue;
       }
       if (command.type === 'rename') {
         if (command.participantId !== actorId) throw new BoardError('You can only change your own name.', 403);
         const problem = nameProblem(board, actorId, command.name);
         if (problem) throw new BoardError(problem);
-        if (touched.has('rename')) throw new BoardError('A change renames you more than once.'); touched.add('rename'); continue;
+        once(touched, command.type, 'A change renames you more than once.'); continue;
       }
       if (command.type === 'icon') {
         if (command.participantId !== actorId) throw new BoardError('You can only change your own icon.', 403);
         const problem = iconProblem(board.participants, actorId, command.icon);
         if (problem && !(command.ifFree === true && isTaken(board.participants, command.icon, actorId))) throw new BoardError(problem);
-        if (touched.has('icon')) throw new BoardError('A change sets your icon more than once.'); touched.add('icon'); continue;
+        once(touched, command.type, 'A change sets your icon more than once.'); continue;
       }
       if (command.type === 'discuss' || command.type === 'reply') {
         const message: unknown = command.type === 'discuss' ? (record(command.discussion) ? command.discussion.message : undefined) : command.message;
@@ -224,7 +226,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         creates.add(message.id); continue;
       }
       if (command.type === 'create') {
-        if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
+        if (record(command.object) && record(command.object.content) && typeof command.object.content.text === 'string' && command.object.content.text.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage());
         if (!isNewObject(command.object) || used(command.object.id)) throw new BoardError('Invalid or reused object identity.');
         creates.add(command.object.id); continue;
       }
@@ -238,19 +240,20 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
       }
       if (command.type === 'order') {
         if (!Array.isArray(command.order) || command.order.some(v => !id(v)) || command.expected !== board.orderRevision) throw new BoardError('The object order changed. Reload before changing layers.', 409);
-        if (touched.has('order')) throw new BoardError('A change contains duplicate layer operations.'); touched.add('order'); continue;
+        once(touched, command.type, 'A change contains duplicate layer operations.'); continue;
       }
       if (command.type === 'set-connection' || command.type === 'disconnect') {
+        const duplicate = 'A change contains duplicate connector fields.';
         const connection = board.connections.find(c => c.id === command.connectionId);
         if (!connection || command.incarnation !== connection.incarnation) throw new BoardError('This connector changed or was removed. Reload to get the current board.', 409);
         if (command.type === 'disconnect') {
           if (command.expected !== connection.revision) throw new BoardError('This connector has newer changes. Reload before removing it.', 409);
+          once(removals, connection.id, duplicate);
         } else {
           if (!(CONNECTION_FIELDS as readonly string[]).includes(command.field) || command.expected !== connection.versions[command.field]) throw new BoardError('This field has newer changes. Reload to keep them.', 409);
           if (!validConnectionField(connection, command.field, command.value)) throw new BoardError('Invalid connector change.');
+          once(touched, `${connection.id}:${command.field}`, duplicate);
         }
-        const target = `${command.connectionId}:${command.type === 'set-connection' ? command.field : 'delete'}`;
-        if (touched.has(target)) throw new BoardError('A change contains duplicate connector fields.'); touched.add(target);
         continue;
       }
       if (command.type === 'archive' || command.type === 'delete-discussion') {
@@ -258,7 +261,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (!discussion) throw new BoardError('This discussion is not on this board.', 409);
         if (discussion.origin.objectId === null) throw new BoardError('The board discussion stays open.');
         if (command.type === 'archive' && typeof command.archived !== 'boolean') throw new BoardError('Invalid discussion archive.');
-        if (touched.has(discussion.id)) throw new BoardError('A change contains duplicate discussion operations.'); touched.add(discussion.id);
+        once(discussionChanges, discussion.id, 'A change contains duplicate discussion operations.');
         continue;
       }
       if (command.type === 'react') {
@@ -267,11 +270,13 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         }
         continue;
       }
-      if (command.type !== 'set' && command.type !== 'delete') return assertNever(command);
+      command satisfies Extract<Command, { type: 'set' | 'delete' }>;
+      const duplicate = 'A change contains duplicate object fields.';
       const object = board.objects.find(o => o.id === command.objectId);
       if (!object || command.incarnation !== object.incarnation) throw new BoardError('This object changed or was removed. Reload to get the current board.', 409);
       if (command.type === 'delete') {
         if (command.expected !== object.revision) throw new BoardError('This object has newer changes. Reload before deleting it.', 409);
+        once(removals, object.id, duplicate);
       } else {
         if (!(OBJECT_FIELDS as readonly string[]).includes(command.field) || command.expected !== versionOf(object, command.field)) {
           throw new BoardError(command.field === 'assetId' ? `${DOCUMENT_CONFLICT} Copy your draft before reloading.` : 'This field has newer changes. Reload to keep them.', 409);
@@ -279,7 +284,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (command.field === 'name' && !validObjectName(command.value)) throw new BoardError('Names have up to 120 characters and no line breaks.');
         if (command.field === 'text') {
           if (typeof command.value !== 'string') throw new BoardError('Invalid object text.');
-          if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage);
+          if (command.value.length > MAX_TEXT_LENGTH) throw new BoardError(textLimitMessage());
         }
         if (command.field === 'assetId' && (!fieldsOf(object.type).includes('assetId') || typeof command.value !== 'string' || !ASSET_ID_PATTERN.test(command.value))) throw new BoardError(documentMessage);
         if (command.field === 'crop' && (object.type !== 'image' || !isImageCrop(command.value))) throw new BoardError('Invalid image crop.');
@@ -288,9 +293,8 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
         if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !(GEOMETRY_KEYS as readonly string[]).includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
         if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');
+        once(touched, `${object.id}:${command.field}`, duplicate);
       }
-      const target = `${command.objectId}:${command.type === 'set' ? command.field : 'delete'}`;
-      if (touched.has(target)) throw new BoardError('A change contains duplicate object fields.'); touched.add(target);
     }
   } catch (error) { throw aboutCommand(error, current); }
 }
