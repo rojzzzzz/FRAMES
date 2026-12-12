@@ -37,6 +37,8 @@ test(`an agent reply links to a board object by chip (${width}, ${colorScheme}, 
     await expect(chip).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(235, 228, 255)' : 'rgb(53, 44, 80)');
     await expect(chip).toHaveCSS('white-space', 'nowrap');
     await expect(chip).toHaveCSS('height', '22px');
+    await expect(chip).toHaveCSS('padding-inline', '8px');
+    await expect(chip).toHaveCSS('column-gap', '5px');
     await expect(panel.locator('.discussion-task'))
       .toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(34, 36, 43)');
     await expect(panel.getByRole('button', { name: 'example', exact: true })).toHaveCount(0);
