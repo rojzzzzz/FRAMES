@@ -675,7 +675,7 @@ it('keeps read argument error precedence and exact wire messages', async () => {
   ];
   for (const [tool, args, field, message] of cases) {
     expect(await readTool(board, tool, args)).toEqual({ status: 400, body: {
-      error: { code: 'invalid_arguments', message, details: { path: `arguments/${field}` } },
+      error: { code: 'invalid_arguments', message: `arguments/${field}: ${message}`, details: { path: `arguments/${field}` } },
     } });
   }
 });

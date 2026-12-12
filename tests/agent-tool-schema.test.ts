@@ -11,7 +11,8 @@ let count = 0;
 const call = async (tool: string, args: unknown) => (await callAgentTool(await store, 'Planner', { requestId: 'r' + count++, tool, arguments: args }));
 
 const generic = 'Check the tool schema for this argument.';
-const bad = (path: string, message: string) => ({ status: 400, body: { error: { code: 'invalid_arguments', message, details: { path } } } });
+const bad = (path: string, message: string) => ({ status: 400, body: { error: { code: 'invalid_arguments',
+  ...(message === generic ? {} : { message: `${path}: ${message}` }), details: { path } } } });
 const big = (message: string, details: object) => ({ status: 413, body: { error: { code: 'too_large', message, details } } });
 const id = 'doc-1';
 

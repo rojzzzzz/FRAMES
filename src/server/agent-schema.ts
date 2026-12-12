@@ -50,6 +50,7 @@ function copy(value: unknown, insideProperties = false): unknown {
 }
 
 export type Problem = { path: string; say?: string | undefined; tooLarge?: 'items' | 'text'; limit?: number };
+export const argumentMessage = (path: string, message: string) => `${path}: ${message}`;
 type Options = {
   /** `given` visits the arguments in the order sent, like a write call; `declared` in the order the schema lists them, treating `undefined` as absent. */
   order: 'given' | 'declared';
@@ -65,35 +66,38 @@ export function findProblem(schema: Schema, value: unknown, path: string, option
 
 function check(schema: Schema, value: unknown, path: string, options: Options): Problem | undefined {
   const here: Problem = { path };
-  if (schema.anyOf) return schema.anyOf.some(alternative => !findProblem(alternative, value, path, options)) ? undefined : here;
+  const wrongType = (type: string): Problem => ({ path, say: `send ${type}` });
+  if (schema.anyOf) return schema.anyOf.some(alternative => !findProblem(alternative, value, path, options)) ? undefined
+    : { path, say: `send ${schema.anyOf.map(alternative => alternative.enum ? alternative.enum.map(String).join(' or ') : alternative.type ?? 'a valid value').join(' or ')}` };
   if (schema.enum && schema.enum.includes(value)) return;
-  if (schema.enum && !schema.type) return here;
+  if (schema.enum && !schema.type) return { path, say: `use one of ${schema.enum.map(String).join(', ')}` };
   if (schema.type === 'object') {
-    if (!record(value)) return here;
+    if (!record(value)) return wrongType('an object');
     const properties = schema.properties ?? {};
     const required = schema.required ?? [];
     if (options.order === 'given') {
-      for (const key of required) if (!Object.hasOwn(value, key)) return { path: path + '/' + key };
+      for (const key of required) if (!Object.hasOwn(value, key)) return { path: path + '/' + key, say: 'send this required field' };
       for (const [key, item] of Object.entries(value)) {
         const property = Object.hasOwn(properties, key) ? properties[key] : undefined;
         const found = property ? findProblem(property, item, path + '/' + key, { order: 'given' })
-          : schema.additionalProperties === false ? { path: path + '/' + key } : undefined;
+          : schema.additionalProperties === false ? { path: path + '/' + key, say: schema.unknownSay ?? 'remove this unknown argument' } : undefined;
         if (found) return found;
       }
       return;
     }
     const unknown = schema.additionalProperties === false ? Object.keys(value).find(key => !Object.hasOwn(properties, key)) : undefined;
-    if (unknown !== undefined) return { path: path + '/' + unknown, say: schema.unknownSay };
+    if (unknown !== undefined) return { path: path + '/' + unknown, say: schema.unknownSay ?? 'remove this unknown argument' };
     for (const key of options.only ?? Object.keys(properties)) {
       const property = Object.hasOwn(properties, key) ? properties[key] : undefined;
-      if (!property) return { path: path + '/' + key };
+      if (!property) return { path: path + '/' + key, say: 'remove this unknown argument' };
       const item = value[key];
-      const found = item === undefined ? required.includes(key) ? { path: path + '/' + key, say: property.say } : undefined
+      const found = item === undefined ? required.includes(key) ? { path: path + '/' + key, say: property.say ?? 'send this required field' } : undefined
         : findProblem(property, item, path + '/' + key, { order: 'declared' });
       if (found) return found;
     }
   } else if (schema.type === 'array') {
-    if (!Array.isArray(value) || value.length < (schema.minItems ?? 0)) return here;
+    if (!Array.isArray(value)) return wrongType('an array');
+    if (value.length < (schema.minItems ?? 0)) return { path, say: `send at least ${schema.minItems} item${schema.minItems === 1 ? '' : 's'}` };
     if (schema.maxItems !== undefined && value.length > schema.maxItems) return { path, tooLarge: 'items', limit: schema.maxItems };
     for (const [index, item] of value.entries()) {
       const found = findProblem(schema.items!, item, path + '/' + index, options);
@@ -101,13 +105,26 @@ function check(schema: Schema, value: unknown, path: string, options: Options): 
     }
   } else if (schema.type === 'number' || schema.type === 'integer') {
     if (typeof value !== 'number' || !Number.isFinite(value) || (schema.type === 'integer' && !Number.isSafeInteger(value)) ||
-        value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity) || value >= (schema.exclusiveMaximum ?? Infinity)) return here;
+        value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity) || value >= (schema.exclusiveMaximum ?? Infinity)) {
+      const upper = schema.exclusiveMaximum !== undefined ? `less than ${schema.exclusiveMaximum}`
+        : schema.maximum !== undefined ? `${schema.maximum}` : undefined;
+      const range = schema.minimum !== undefined && upper !== undefined ? ` from ${schema.minimum} to ${upper}`
+        : schema.minimum !== undefined ? ` at least ${schema.minimum}` : schema.exclusiveMaximum !== undefined ? ` less than ${schema.exclusiveMaximum}`
+          : upper !== undefined ? ` at most ${upper}` : '';
+      return wrongType(`${schema.type === 'integer' ? 'an integer' : 'a number'}${range}`);
+    }
   } else if (schema.type === 'boolean') {
-    if (typeof value !== 'boolean') return here;
+    if (typeof value !== 'boolean') return wrongType('true or false');
   } else if (schema.type === 'string') {
-    if (typeof value !== 'string' || (schema.pattern && !new RegExp(schema.pattern).test(value)) ||
-        (schema.checkPattern && !new RegExp(schema.checkPattern).test(value))) return here;
-    if (value.length < (schema.minLength ?? 0)) return here;
+    if (typeof value !== 'string') return wrongType('a string');
+    if ((schema.pattern && !new RegExp(schema.pattern).test(value)) ||
+        (schema.checkPattern && !new RegExp(schema.checkPattern).test(value))) {
+      const pattern = schema.pattern ?? schema.checkPattern;
+      const expected = pattern === idPattern.source ? 'an ID starting with a letter or digit (up to 128; then letters, digits, _ . : -)'
+        : pattern?.includes('transparent') ? '#RRGGBB or transparent' : pattern?.includes('#') ? '#RRGGBB' : `text matching /${pattern}/`;
+      return { path, say: `send ${expected}` };
+    }
+    if (value.length < (schema.minLength ?? 0)) return { path, say: `send at least ${schema.minLength} character${schema.minLength === 1 ? '' : 's'}` };
     const max = schema.maxLength;
     if (max !== undefined && !schema.advisoryLength && (schema.codePoints ? [...value.slice(0, 2 * max + 2)].length : value.length) > max) {
       return { path, tooLarge: 'text', limit: max };

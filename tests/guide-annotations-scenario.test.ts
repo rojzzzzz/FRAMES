@@ -78,7 +78,7 @@ it.each([
   try {
     expect(await callAgentTool(store, 'Claudio', { requestId: 'bad-arrow', tool: 'add_objects', arguments: {
       basedOn: store.revision, objects: [{ type: 'text', text: 'Heart', x: 0, y: 0 }], arrows: [{ from, to }],
-    } })).toMatchObject({ status: 400, body: { error: { code: 'invalid_arguments', message, details: { path: 'arguments/arrows/0' } } } });
+    } })).toMatchObject({ status: 400, body: { error: { code: 'invalid_arguments', message: `arguments/arrows/0: ${message}`, details: { path: 'arguments/arrows/0' } } } });
     expect(store.read().objects).toEqual([]);
   } finally { await store.idle(); await cleanup(folder); }
 });

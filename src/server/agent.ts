@@ -3,7 +3,7 @@ import { BoardError, type Board } from '../domain/board.ts';
 import { agentName, nameFormatProblem, nameKey } from '../domain/participants.ts';
 import { agentBoardView, READ_LIMITS, storeSources, type ToolError, type ViewResult } from './agent-board-view.ts';
 import { boardOutline, readObjects, searchBoard, readDocument, searchDocument, boardInfoProblem, readGuideProblem, readTools } from './agent-read-arguments.ts';
-import { publish, type Schema } from './agent-schema.ts';
+import { argumentMessage, publish, type Schema } from './agent-schema.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import { writeAgentTool, writeTools } from './agent-write.ts';
@@ -15,7 +15,8 @@ import { readArguments } from './agent-read-arguments.ts';
 /** A tool result or an error, as the agent endpoint sends it. See docs/agent-tools.md. */
 export type AgentReply = { status: number; body: unknown };
 const failure = (status: number, code: string, message: string, details?: Record<string, unknown>): AgentReply =>
-  ({ status, body: { error: { code, message, ...(details ? { details } : {}) } } });
+  ({ status, body: { error: { code, message: code === 'invalid_arguments' && typeof details?.['path'] === 'string' && !message.startsWith(`${details['path']}: `)
+    ? argumentMessage(details['path'], message) : message, ...(details ? { details } : {}) } } });
 const limits = { ...READ_LIMITS, writeItems: writeLimit };
 
 /** Tool definitions for `GET /api/agent/tools`, in the shape MCP lists them. */

@@ -11,7 +11,7 @@ export class WriteError extends BoardError {
   constructor(status: number, readonly code: string, message: string, readonly details?: Record<string, unknown>) { super(message, status); }
 }
 
-export function invalid(path: string, message = 'Check the tool schema for this argument.'): never {
+export function invalid(path: string, message = 'send a valid value'): never {
   throw new WriteError(400, 'invalid_arguments', message, { path });
 }
 
