@@ -4,7 +4,7 @@ Make the best decision that will elevate all three: the user experience (UX), de
 
 ## Git workflow
 
-Never work on `main` directly. For every task:
+For every task:
 
 1. Create the worktree with `npm run worktree:new -- claude/<id>-<slug>`: it fetches, branches from `origin/main` (never local `main`), puts the worktree beside the checkout and runs `npm ci`.
 2. Do the work there and commit it.
@@ -21,7 +21,9 @@ In `finish` summaries on the board and in PR bodies, mark every claim as one of:
 - **live**: a real agent run or the running app, with the run record or log linked;
 - **not verified**: why not, and how to check it.
 
-Never write "verified" on its own. When a task's done criterion needs a live agent and it has only been tested, say so in its summary and ask for it to stay in review until it has run live. Under YOLO, where `finish` would send such a task straight to done, `pause` it instead and ask the human.
+When a task's done criterion needs a live agent and it has only been tested, say so in its summary and ask for it to stay in review until it has run live. Under YOLO, where `finish` would send such a task straight to done, `pause` it instead and ask the human.
+
+`npm ci` installs commit hooks; hooks, CI and Kanvas enforce the [scriptable workflow checks](docs/agents/workflow-checks.md).
 
 ## Agent skills
 
@@ -29,12 +31,10 @@ Never write "verified" on its own. When a task's done criterion needs a live age
 Read [DESIGN.md](DESIGN.md) before changing the UI or brand assets.
 
 ### Implementing tasks
-Build every code change test-first with the `tdd` skill (Matt Pocock's skills), small fixes included. A test of text a person reads spells out the expected text itself; it never copies the string from the code, or it passes with the bug.
+Build every code change test-first with the `tdd` skill (Matt Pocock's skills), small fixes included.
 
 ### Kanvas
 Plan and track work on the Kanvas board; follow `.agents/skills/kanvas/SKILL.md`.
-
-When a task is done on the board, close the GitHub issue linked in its description (`gh issue close <number> --comment "..."`) and remove any `needs-info` label. At the start of a session, close the open issues of any tasks already marked done.
 
 ### Issue tracker
 Before reading or publishing issues, read `docs/agents/issue-tracker.md`.
