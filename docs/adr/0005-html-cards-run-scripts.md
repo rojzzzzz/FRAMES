@@ -1,6 +1,6 @@
 # ADR 0005 — HTML cards run their scripts
 
-Status: Accepted by the user, 2026-12-02. Shipped in WB-19. Supersedes the "cannot execute scripts" criterion of [F09](../planning/frames-v1/issues/09-read-and-download-canvas-documents.md) for HTML documents; Markdown documents stay static.
+Status: Accepted by the user, 2026-12-02. Partly superseded by [ADR 0007](0007-shared-state-for-html-cards.md), which adds one shared store per card. Shipped in WB-19. Supersedes the "cannot execute scripts" criterion of [F09](../planning/frames-v1/issues/09-read-and-download-canvas-documents.md) for HTML documents; Markdown documents stay static.
 
 ## Context
 
@@ -23,4 +23,4 @@ The file itself is never changed. Download returns the uploaded bytes.
 - Removing HTML apps, or limiting HTML cards to the static preview, needs a new decision that supersedes this one.
 - A browser that cannot prove it enforces the network block, such as an outdated one, shows a message instead of running the app.
 - Apps can't load anything from the network, so they must be self-contained: inline scripts, styles and `data:` or `blob:` resources.
-- App state belongs to one collaborator in one card. It is not shared, it is not board history, and undo doesn't reach it.
+- Personal app state belongs to one collaborator in one card. It is not shared, it is not board history, and undo doesn't reach it. [ADR 0007](0007-shared-state-for-html-cards.md) adds a separate store that a card shares with everyone running it.
