@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "ask",
+  "request": {
+    "origin": "note",
+    "instructionChars": 2481,
+    "contextChars": 1051
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "workspaceWrite"
+    }
+  },
+  "times": {
+    "queued": "2026-12-12T15:40:24.814Z",
+    "started": "2026-12-12T15:40:24.818Z",
+    "process": "2026-12-12T15:40:25.491Z",
+    "firstOutput": "2026-12-12T15:40:42.666Z",
+    "ended": "2026-12-12T15:40:47.025Z"
+  },
+  "durationMs": 22207,
+  "usage": {
+    "inputTokens": 24618,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "outputTokens": 104,
+    "reasoningTokens": 85,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 11,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-12T20:28:50.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 17,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-19T03:59:48.000Z"
+    }
+  ],
+  "boardCalls": [],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 49
+  }
+}

@@ -6,6 +6,7 @@ import { agentResultText, discussionsOf, discussionThread, hiddenMessages, messa
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
+import { ObjectLinks } from './object-links';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
 export type OriginName = (type: string, object?: BoardObject) => string;
@@ -55,9 +56,12 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 }
 
 /** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack, onResolve, onReveal, onRename, onArchive, onDelete }: {
+export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack,
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete }: {
+  onPreviewObject: (id?: string) => void; onFollowObject: (id: string) => void;
   onArchive: (archived: boolean) => void; onDelete: () => void;
-  onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
+  onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null;
+  requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
@@ -109,14 +113,15 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
     const { message, quotes: answered } = thread, task = thread.agent?.progress, result = thread.agent?.answer?.message, agent = thread.agent?.name;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
       tabIndex={-1}>
-      <header><ParticipantIcon actor={board.participants[message.authorId === PENDING_AUTHOR ? me : message.authorId]}/><strong>{who(message.authorId)}</strong><time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
+      <header><ParticipantIcon actor={board.participants[message.authorId === PENDING_AUTHOR ? me : message.authorId]}/><strong>{who(message.authorId)}</strong>
+        <time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
       {answered && quote(answered)}
       <p><MessageText parts={messageParts(message, board)}/></p>
       {reactions(message)}
       {agent && <div className="discussion-task">
         <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
           <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
-          {(result || task?.error) && <p>{agentResultText(result?.text ?? task?.error?.message ?? '')}</p>}
+          {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
           {result && reactions(result)}
         </section>
         {thread.agent?.answer && renderBranch(thread.agent.answer)}

@@ -13,6 +13,15 @@ async function withBoard(run: (store: ProjectStore) => Promise<void>) {
 
 const note = (id: string, text: string, x = 100) => ({ ...object(id), content: { text }, geometry: { x, y: 100, width: 240, height: 180, rotation: 0 } });
 
+test('agents are taught to link named board objects in replies in both prompt modes', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Codex find the plan', mentions: [] } } }] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  for (const instructions of [mentionPrompt(payload), standingMentionRules + '\n' + mentionPrompt(payload, [], 'system')]) {
+    expect(instructions).toContain('Link every board object you name in your reply as [label](frames:OBJECT_ID), using its actual ID');
+    expect(instructions).toContain('[Launch plan](frames:object-plan)');
+  }
+}));
+
 test('a follow-up carries current objects created earlier in its discussion, without selection or unrelated work', async () => withBoard(async store => {
   await store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'first', text: '@Codex draw a body', mentions: [] } } }] });
   await callAgentTool(store, 'Codex', { requestId: 'draw', taskId: 'first', tool: 'add_objects', arguments: { basedOn: store.revision, objects: [{ type: 'shape', name: 'Body', x: 100, y: 200 }] } });

@@ -100,6 +100,26 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
+  const [previewObject, setPreviewObject] = useState<string>();
+  const [followedObject, setFollowedObject] = useState<string>();
+  const followTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => { clearTimeout(followTimer.current); }, []);
+  useEffect(() => { setPreviewObject(undefined); }, [discussionView]);
+  function followObject(id: string) {
+    if (!editor.getSnapshot().board.objects.some(object => object.id === id)) return;
+    const canvas = surface.current?.getBoundingClientRect();
+    const panel = surface.current?.querySelector('.discussion-panel')?.getBoundingClientRect();
+    // A narrow view needs the canvas back; wider views retain the reply beside the target.
+    const collapse = canvas && panel && panel.left < canvas.left + canvas.width / 2;
+    if (collapse) setDiscussionView(null);
+    setBoardMode('select'); choose([id]);
+    const right = canvas && panel && !collapse ? canvas.right - panel.left + 24 : 24;
+    void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition(),
+      padding: { left: '24px', right: `${right}px`, top: '100px', bottom: '100px' } });
+    setFollowedObject(id);
+    clearTimeout(followTimer.current);
+    followTimer.current = setTimeout(() => setFollowedObject(undefined), 1600);
+  }
   const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });
   function openMention({ message, objectId }: MentionedMessage) {
     openDiscussion(objectId, message.id);
@@ -430,7 +450,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared).map(node => ({ ...node, className: node.id === (previewObject ?? followedObject) ? 'object-link-target' : '' }))} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
@@ -494,6 +514,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
+        onPreviewObject={setPreviewObject} onFollowObject={followObject}
         requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}
