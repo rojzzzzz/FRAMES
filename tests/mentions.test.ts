@@ -13,6 +13,16 @@ async function withBoard(run: (store: ProjectStore) => Promise<void>) {
 
 const note = (id: string, text: string, x = 100) => ({ ...object(id), content: { text }, geometry: { x, y: 100, width: 240, height: 180, rotation: 0 } });
 
+test.each(['Claude Code', 'Codex', 'Other Agent'])('the %s mention teaches the voice and sticker exception in both prompt modes', async agentName => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: 'Is this good?', mentions: [] } } }] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName });
+  for (const instructions of [mentionPrompt(payload), standingMentionRules + '\n' + mentionPrompt(payload, [], 'system')]) {
+    expect(instructions).toContain('Be warm and playful; follow the voice guide.');
+    expect(instructions).toContain('For a simple verdict on an object, read the voice guide, place a sticker and reply only with its linked emoji.');
+    expect(instructions).toContain('Create images only when asked or clearly the best answer.');
+  }
+}));
+
 test('agents are taught to link named board objects in replies in both prompt modes', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Codex find the plan', mentions: [] } } }] });
   const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });

@@ -12,6 +12,56 @@ import { must, cleanup, object, project  } from './helpers';
 const INSTRUCTIONS_BEFORE_GUIDES = 2166;
 
 const sample = (name: string, description: string, body = 'Body.') => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
+
+test('the voice guide example creates a linked verdict that survives an emoji replacement and reopening', async () => {
+  const folder = await project('Voice verdict ');
+  let store = await ProjectStore.open(folder);
+  try {
+    await store.change({ id: 'seed', commands: [
+      { type: 'create', object: { ...object('square', 'shape'), geometry: { x: 100, y: 100, width: 180, height: 180, rotation: 0 } } },
+      { type: 'create', object: { ...object('human-sticker', 'sticker'), content: { text: '❤️' } } },
+    ] });
+    const human = store.read().objects.find(item => item.id === 'human-sticker');
+    const call = (requestId: string, tool: string, args: Record<string, unknown>) => callAgentTool(store, 'Claude Code', { requestId, taskId: 'ask', tool, arguments: args });
+    const guide = await call('guide', 'read_guide', { name: 'voice' });
+    const example = /```json\n([\s\S]*?)\n```/.exec((guide.body as { content: string }).content)?.[1];
+    const created = await call('verdict', 'apply_changes', { basedOn: store.revision, commands: [JSON.parse(must(example, 'voice example'))] });
+    expect(created.status).toBe(200);
+    const identity = await call('identity', 'board_info', {});
+    const participantId = (identity.body as { you: { participantId: string } }).you.participantId;
+    const first = await call('read', 'read_objects', { ids: ['verdict-UNIQUE_ID'] });
+    expect(first.body).toMatchObject({ items: [{ type: 'sticker', content: { text: '👍', verdictFor: 'square' }, geometry: { x: 248, y: 68, width: 64, height: 64, rotation: 0 }, provenance: { createdBy: participantId } }] });
+    expect((await call('replace', 'update_objects', { basedOn: store.revision, objects: [{ id: 'verdict-UNIQUE_ID', text: '🎉' }] })).status).toBe(200);
+    await store.idle();
+    store = await ProjectStore.open(folder);
+    const reread = await call('reread', 'read_objects', { ids: ['verdict-UNIQUE_ID', 'human-sticker'] });
+    expect(reread.body).toMatchObject({ items: [
+      { id: 'verdict-UNIQUE_ID', content: { text: '🎉', verdictFor: 'square' }, provenance: { createdBy: participantId, updatedBy: participantId } },
+      human,
+    ] });
+    expect(store.read().objects.filter(item => item.type === 'sticker')).toHaveLength(2);
+  } finally { await store.idle(); await cleanup(folder); }
+});
+
+test('read_guide supplies the voice and safe sticker-verdict workflow to every agent', async () => {
+  const folder = await project('Voice guide ');
+  const store = await ProjectStore.open(folder);
+  try {
+    const result = await callAgentTool(store, 'Other Agent', { requestId: 'voice', tool: 'read_guide', arguments: { name: 'voice' } });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ name: 'voice', description: 'Use when answering a discussion or giving a simple verdict with a sticker.' });
+    const content = (result.body as { content: string }).content;
+    for (const phrase of [
+      'warm and playful', 'running jokes', "Never joke at the expense of someone's work",
+      'something failed', 'project files', 'requester is serious', "requester's language",
+      'only when asked or clearly the best answer', 'read_objects', 'board_info',
+      'provenance.createdBy', 'you.participantId', 'content.verdictFor', 'Never change a human sticker',
+      '64 × 64', 'x + width - 32', 'y - 32', 'rotation', 'parent',
+      'update_objects', 'apply_changes', 'basedOn', 'taskId', '[👍](frames:STICKER_ID)',
+      'No sentence, caption or confirmation',
+    ]) expect(content, phrase).toContain(phrase);
+  } finally { await store.idle(); await cleanup(folder); }
+});
 async function source(folder: string, guides: Record<string, string>) {
   const root = join(folder, 'source');
   for (const [name, text] of Object.entries(guides)) { await mkdir(join(root, name), { recursive: true }); await writeFile(join(root, name, 'SKILL.md'), text); }
