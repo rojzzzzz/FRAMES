@@ -15,7 +15,7 @@ import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
 
-export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
+export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
 export const TypingContext = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 export const DiscussionContext = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
@@ -88,6 +88,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
       {body}
+      {data.pulseKey !== undefined && <span key={data.pulseKey} className="object-link-target" aria-hidden="true"/>}
       {(messages > 0 || review) && <button className={`discussion-badge nodrag nopan${commentCounts ? '' : ' no-count'}`}
         aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>

@@ -4,7 +4,7 @@ import { nodesFor, edgesFor } from './canvas-adapter';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, type ReactFlowInstance } from '@xyflow/react';
+import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
 import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
@@ -46,8 +46,12 @@ const STROKES: [string, string][] = [
   [LEGACY_INK, 'Forest ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue'],
 ];
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
-function viewportTransition() {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160;
+const MIN_BOARD_ZOOM = 0.15;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const OBJECT_PULSE_MS = 2200;
+const STATIC_RING_MS = 800;
+function viewportTransition(duration = 160) {
+  return matchMedia(REDUCED_MOTION_QUERY).matches ? 0 : duration;
 }
 
 function Brand() {
@@ -100,25 +104,42 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
-  const [previewObject, setPreviewObject] = useState<string>();
-  const [followedObject, setFollowedObject] = useState<string>();
-  const followTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => { clearTimeout(followTimer.current); }, []);
-  useEffect(() => { setPreviewObject(undefined); }, [discussionView]);
-  function followObject(id: string) {
+  const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
+  const pulseKey = useRef(0);
+  const pulseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const arrivalTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => {
+    clearTimeout(pulseTimer.current);
+    clearTimeout(arrivalTimer.current);
+  }, []);
+  function pulseObject(id: string) {
     if (!editor.getSnapshot().board.objects.some(object => object.id === id)) return;
+    const duration = matchMedia(REDUCED_MOTION_QUERY).matches ? STATIC_RING_MS : OBJECT_PULSE_MS;
+    clearTimeout(pulseTimer.current);
+    setObjectPulse({ id, key: ++pulseKey.current });
+    pulseTimer.current = setTimeout(() => setObjectPulse(undefined), duration);
+  }
+  function followObject(id: string) {
+    const instance = flow.current;
     const canvas = surface.current?.getBoundingClientRect();
+    if (!instance || !canvas || !editor.getSnapshot().board.objects.some(object => object.id === id)) return;
     const panel = surface.current?.querySelector('.discussion-panel')?.getBoundingClientRect();
     // A narrow view needs the canvas back; wider views retain the reply beside the target.
-    const collapse = canvas && panel && panel.left < canvas.left + canvas.width / 2;
+    const collapse = panel && panel.left < canvas.left + canvas.width / 2;
     if (collapse) setDiscussionView(null);
-    setBoardMode('select'); choose([id]);
-    const right = canvas && panel && !collapse ? canvas.right - panel.left + 24 : 24;
-    void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition(),
-      padding: { left: '24px', right: `${right}px`, top: '100px', bottom: '100px' } });
-    setFollowedObject(id);
-    clearTimeout(followTimer.current);
-    followTimer.current = setTimeout(() => setFollowedObject(undefined), 1600);
+    const width = panel && !collapse ? panel.left - canvas.left : canvas.width;
+    const duration = viewportTransition(500);
+    const target = getViewportForBounds(instance.getNodesBounds([id]), width, canvas.height, MIN_BOARD_ZOOM, 1,
+      { left: '24px', right: '24px', top: '100px', bottom: '100px' });
+    void instance.setViewport(target, { duration, ease: t => 1 - (1 - t) ** 3 });
+    clearTimeout(arrivalTimer.current);
+    if (duration === 0) {
+      pulseObject(id);
+    } else {
+      clearTimeout(pulseTimer.current);
+      setObjectPulse(undefined);
+      arrivalTimer.current = setTimeout(() => pulseObject(id), 380);
+    }
   }
   const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });
   function openMention({ message, objectId }: MentionedMessage) {
@@ -450,11 +471,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared).map(node => ({ ...node, className: node.id === (previewObject ?? followedObject) ? 'object-link-target' : '' }))} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
-        connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={0.15} maxZoom={2.5}
+        connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
         onReconnect={(old, c) => {
           const link = board.connections.find(x => x.id === old.id);
@@ -514,7 +535,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
       {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
-        onPreviewObject={setPreviewObject} onFollowObject={followObject}
+        onPreviewObject={pulseObject} onFollowObject={followObject}
         requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}

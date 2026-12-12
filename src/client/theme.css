@@ -20,6 +20,7 @@
   --grid: light-dark(#b5bcb2, #4b505b);
   --note-mint: light-dark(#d9f8e5, #253d32);
   --note-lilac: light-dark(#ebe4ff, #352c50);
+  --on-note-lilac: light-dark(#352c50, #ebe4ff);
   --note-amber: light-dark(#fff0c4, #41351e);
   --hover: color-mix(in srgb, var(--ink) 6%, var(--surface));
   --active: color-mix(in srgb, var(--focus) 12%, var(--surface));

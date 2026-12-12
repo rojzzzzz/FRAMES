@@ -58,7 +58,7 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 /** The open board or object discussion and its message composer. */
 export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack,
   onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete }: {
-  onPreviewObject: (id?: string) => void; onFollowObject: (id: string) => void;
+  onPreviewObject: (id: string) => void; onFollowObject: (id: string) => void;
   onArchive: (archived: boolean) => void; onDelete: () => void;
   onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null;
   requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
