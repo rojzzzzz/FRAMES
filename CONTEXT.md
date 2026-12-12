@@ -22,7 +22,9 @@ Agent context selection (Q13) was resolved by the user in [ADR 0003: agent conte
 
 [Object defaults](src/domain/object-defaults.ts) owns initial object content, styles, dimensions and placement, plus connector style defaults for both the editor and agent writes. The Editor owns drag settling and table edits; browser handlers supply user intent.
 
-The board authority and agent review module deliberately retain a runtime import cycle: the authority enforces review decisions, while review builders share board value/revision helpers, field vocabulary and errors. Neither module calls the other during initialization. Splitting these primitives solely to remove the cycle would spread this cohesive domain contract across modules; keep calls deferred and revisit if either module needs initialization-time review work. `npm run check:deps` allows exactly this cycle.
+[Board](src/domain/board.ts) is the public entry point. Inside the domain, [the model](src/domain/board-model.ts) defines the document, commands, effects and field operations shared with agent reviews. [Validation](src/domain/board-validation.ts) checks saved records and command preconditions. [The board file module](src/domain/board-file.ts) handles serialization and checks references, history and agent conflicts when loading a board.
+
+[The board authority](src/domain/board-changes.ts) applies a request once, enforces review decisions and records its effects. [Revert](src/domain/board-revert.ts) checks intervening history and records the inverse effects of an undo. [The draft module](src/domain/board-draft.ts) turns local edits into commands and overlays them on a board without committing them.
 
 `applyRequestWithResult` and `ProjectStore.change` report newly created messages alongside the board. Mention dispatch consumes that report after durable save; it does not look up change IDs in history. `applyRequest` retains the board-only interface for domain consumers. Receipt replays report no new messages.
 

@@ -1,0 +1,173 @@
+import { isId as id } from './validation.ts';
+import { isTaken } from './participant-icons.ts';
+import { checkResolution, needsTextReview } from './agent-review.ts';
+import {
+  assertNever, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError, clone, CONNECTION_FIELDS, fieldsOf, hasReaction,
+  matchingAsset, messageContext, messageTarget, nextObjectNumber, setConnectionLocal, setLocal, setReaction, titleVersion,
+  valueAt, versionOf,
+  type AgentChange, type Asset, type Board, type BoardObject, type ChangeRequest, type Connection, type Discussion,
+  type HistoryEntry, type Message, type NewMessage,
+} from './board-model.ts';
+import { aboutCommand, checkCommands, record } from './board-validation.ts';
+import { checkChangedBoard, parseBoard, portableName, serializeBoard } from './board-file.ts';
+import { revertIfRequested } from './board-revert.ts';
+
+export type CreatedMessage = { discussionId: string; message: Message };
+export type ChangeResult = { board: Board; createdMessages: CreatedMessage[] };
+
+/** Report newly saved messages; replaying a receipt creates none. */
+export function applyRequestWithResult(...args: Parameters<typeof applyRequest>): ChangeResult {
+  const board = applyRequest(...args);
+  const entry = board.revision > args[0].revision ? board.history.at(-1) : undefined;
+  const createdMessages: CreatedMessage[] = [];
+  for (const effect of entry?.effects ?? []) {
+    if ((effect.target !== 'discussion' && effect.target !== 'message') || effect.before.exists || !effect.after.exists) continue;
+    const messageId = effect.target === 'message' ? effect.messageId
+      : effect.target === 'discussion' ? (effect.after.value as Discussion).messages[0]?.id : undefined;
+    const message = board.discussions.find(d => d.id === effect.discussionId)?.messages.find(m => m.id === messageId);
+    if (message) createdMessages.push({ discussionId: effect.discussionId, message: clone(message) });
+  }
+  return { board, createdMessages };
+}
+
+export function applyRequest(board: Board, request: ChangeRequest, actorId: string, now = new Date().toISOString(), agentChange?: AgentChange): Board {
+  if (!record(request) || !id(request.id) || !Array.isArray(request.commands) || (request.commands.length === 0 && request.revert === undefined && request.resolve === undefined && !agentChange?.conflicts?.length) || request.commands.length > 500 || !board.participants[actorId]) throw new BoardError('Invalid board change request.');
+  const receipt = board.history.find(e => e.id === request.id);
+  if (receipt) {
+    if (receipt.actorId !== actorId) throw new BoardError('This save belongs to a different participant.', 409);
+    return board;
+  }
+  const reverted = revertIfRequested(board, request, actorId, now);
+  if (reverted) return reverted;
+  if (request.resolve !== undefined) checkResolution(board, request, actorId);
+  checkCommands(board, request.commands, actorId);
+
+  const next = clone(board), revision = board.revision + 1;
+  const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...agentChange, ...(request.resolve ? { resolution: clone(request.resolve) } : {}), ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
+  function order(order: string[]) {
+    entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
+    next.order = clone(order); next.orderRevision = revision;
+  }
+  const created = (v: Record<string, unknown>, fields: readonly string[]) => ({
+    versions: { ...(record(v['versions']) ? clone(v['versions']) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
+    provenance: { ...(record(v['provenance']) ? clone(v['provenance']) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
+  });
+  const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message), authorId: actorId, createdAt: now });
+  let current: unknown;
+  try {
+    for (const command of request.commands) {
+      current = command;
+      if (command.type === 'create') {
+        const fields = fieldsOf(command.object.type);
+        const object = { ...clone(command.object), nameNumber: nextObjectNumber(next), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
+        entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
+        next.objects.push(object); order([...next.order, object.id]);
+      } else if (command.type === 'asset') {
+        if (matchingAsset(next.assets, command.asset, 409)) continue;
+        const { path: _, ...rest } = clone(command.asset);
+        const asset: Asset = { ...rest, name: portableName(command.asset.name), path: assetPath(command.asset),
+          provenance: { ...(record(rest.provenance) ? rest.provenance : {}), createdBy: actorId, createdAt: now } };
+        entry.effects.push({ target: 'asset', assetId: asset.id, before: { exists: false }, after: { exists: true, value: clone(asset) }, beforeVersion: 0 });
+        next.assets[asset.id] = asset;
+      } else if (command.type === 'connect') {
+        const connection = { ...clone(command.connection), incarnation: revision, revision, ...created(command.connection, CONNECTION_FIELDS) } as Connection;
+        entry.effects.push({ target: 'connection', connectionId: connection.id, before: { exists: false }, after: { exists: true, value: clone(connection) }, beforeVersion: 0 });
+        next.connections.push(connection);
+      } else if (command.type === 'discuss' || command.type === 'reply') {
+        const discussion = next.discussions.find(d => command.type === 'reply'
+          ? d.id === command.discussionId
+          : command.discussion.objectId === null && d.origin.objectId === null);
+        const message = stamp(command.type === 'reply' ? command.message : command.discussion.message);
+        if (message.replyTo !== undefined && !discussion?.messages.some(m => m.id === message.replyTo)) {
+          throw new BoardError('A reply must reference an earlier message in this discussion.');
+        }
+        if (!discussion) {
+          if (command.type === 'reply') throw new BoardError('This discussion is not on this board.');
+          const objectId = command.discussion.objectId;
+          const object = next.objects.find(o => o.id === objectId);
+          if (objectId !== null && !object) throw new BoardError('A discussion must start from an object on this board.');
+          const origin: Discussion['origin'] = object
+            ? { objectId: object.id, incarnation: object.incarnation, type: object.type }
+            : BOARD_DISCUSSION_ORIGIN;
+          const started: Discussion = { id: command.discussion.id, origin, createdBy: actorId, createdAt: now, messages: [message] };
+          entry.effects.push({ target: 'discussion', discussionId: started.id, before: { exists: false }, after: { exists: true, value: clone(started) }, beforeVersion: 0 });
+          next.discussions.push(started);
+          continue;
+        }
+        entry.effects.push({ target: 'message', discussionId: discussion.id, messageId: message.id, before: { exists: false }, after: { exists: true, value: clone(message) }, beforeVersion: 0 });
+        discussion.messages.push(message);
+      } else if (command.type === 'react') {
+        const target = messageTarget(next, command.messageId);
+        if (!target) throw new BoardError('This message is not on this board.');
+        const before = hasReaction(target.message, command.emoji, actorId);
+        if (before === command.active) continue;
+        setReaction(target.message, command);
+        entry.effects.push({ target: 'reaction', discussionId: target.discussion.id, messageId: target.message.id,
+          participantId: actorId, emoji: command.emoji, before: before ? { exists: true, value: true } : { exists: false },
+          after: command.active ? { exists: true, value: true } : { exists: false }, beforeVersion: 0 });
+      } else if (command.type === 'archive') {
+        // Validation requires an existing discussion and rejects duplicate operations on it.
+        const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index]!;
+        if (!discussion.archived === !command.archived) continue;
+        const { archived: _, ...rest } = discussion;
+        const updated: Discussion = command.archived ? { ...rest, archived: { by: actorId, at: now } } : rest;
+        entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: summary(discussion) }, after: { exists: true, value: summary(updated) }, beforeVersion: 0 });
+        next.discussions[index] = updated;
+      } else if (command.type === 'delete-discussion') {
+        // Validation requires an existing discussion and rejects duplicate operations on it.
+        const index = next.discussions.findIndex(d => d.id === command.discussionId), discussion = next.discussions[index]!;
+        entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: summary(discussion) }, after: { exists: false }, beforeVersion: 0 });
+        next.discussions.splice(index, 1);
+        // Its identities stay taken, as for removed objects.
+        for (const key of [discussion.id, ...discussion.messages.map(m => m.id)]) next.tombstones[key] = revision;
+      } else if (command.type === 'set-title') {
+        entry.effects.push({ target: 'title', before: { exists: true, value: next.title }, after: { exists: true, value: command.title }, beforeVersion: titleVersion(board) });
+        next.title = command.title;
+      } else if (command.type === 'rename') {
+        // applyRequest requires this participant; commands never remove participants.
+        const actor = next.participants[actorId]!;
+        entry.effects.push({ target: 'participant', participantId: actorId, before: { exists: true, value: actor.name }, after: { exists: true, value: command.name }, beforeVersion: 0 });
+        next.participants[actorId] = { ...actor, name: command.name };
+      } else if (command.type === 'icon') {
+        // Only an `ifFree` icon gets here taken: the participant keeps the one they hold.
+        if (isTaken(next.participants, command.icon, actorId)) continue;
+        // applyRequest requires this participant; commands never remove participants.
+        const actor = next.participants[actorId]!;
+        entry.effects.push({ target: 'participant', participantId: actorId, field: 'icon', before: actor.icon === undefined ? { exists: false } : { exists: true, value: actor.icon }, after: { exists: true, value: command.icon }, beforeVersion: 0 });
+        next.participants[actorId] = { ...actor, icon: command.icon };
+      } else if (command.type === 'order') order(command.order);
+      else if (command.type === 'set-connection' || command.type === 'disconnect') {
+        const index = next.connections.findIndex(c => c.id === command.connectionId), connection = next.connections[index];
+        if (!connection) throw new BoardError('A connector is edited after removal in the same change.');
+        if (command.type === 'disconnect') {
+          entry.effects.push({ target: 'connection', connectionId: connection.id, before: { exists: true, value: clone(connection) }, after: { exists: false }, beforeVersion: connection.revision, incarnation: connection.incarnation });
+          next.connections.splice(index, 1); next.tombstones[connection.id] = revision;
+        } else {
+          const updated = setConnectionLocal(connection, command.field, command.value);
+          entry.effects.push({ target: 'connection-field', connectionId: connection.id, field: command.field, before: { exists: true, value: clone(connection[command.field]) }, after: { exists: true, value: clone(updated[command.field]) }, beforeVersion: connection.versions[command.field], incarnation: connection.incarnation });
+          updated.revision = revision; updated.versions = { ...connection.versions, [command.field]: revision };
+          updated.provenance = { ...connection.provenance, updatedBy: actorId, updatedAt: now }; next.connections[index] = updated;
+        }
+      } else if (command.type === 'set' || command.type === 'delete') {
+        const index = next.objects.findIndex(o => o.id === command.objectId), object = next.objects[index];
+        if (!object) throw new BoardError('An object is edited after removal in the same change.');
+        if (command.type === 'delete') {
+          entry.effects.push({ target: 'object', objectId: object.id, before: { exists: true, value: clone(object) }, after: { exists: false }, beforeVersion: object.revision, incarnation: object.incarnation });
+          next.objects.splice(index, 1); next.tombstones[object.id] = revision; order(next.order.filter(v => v !== object.id));
+        } else {
+          const updated = setLocal(object, command.field, command.value);
+          const reviewText = needsTextReview(board, actorId, object, updated, command.field);
+          entry.effects.push({ target: 'field', objectId: object.id, field: command.field, before: { exists: true, value: clone(valueAt(object, command.field)) }, after: { exists: true, value: clone(valueAt(updated, command.field)) }, beforeVersion: versionOf(object, command.field), incarnation: object.incarnation, ...(reviewText ? { reviewText: true } : {}) });
+          updated.revision = revision; updated.versions = { ...object.versions, [command.field]: revision };
+          updated.provenance = { ...object.provenance, updatedBy: actorId, updatedAt: now }; next.objects[index] = updated;
+        }
+      } else assertNever(command);
+    }
+  } catch (error) { throw aboutCommand(error, current); }
+  checkChangedBoard(next);
+  next.revision = revision; next.updatedAt = now; next.history.push(entry);
+  return parseBoard(serializeBoard(next));
+}
+
+/** A discussion without its messages, which history already holds one by one. */
+function summary({ messages, ...discussion }: Discussion) { return { ...clone(discussion), messages: messages.length }; }

@@ -34,9 +34,9 @@ module.exports = {
     },
     {
       name: 'no-new-cycles',
-      comment: 'No runtime import cycles (`import type` cycles are erased and fine), except board <-> agent-review, documented in CONTEXT.md.',
+      comment: 'No runtime import cycles (`import type` cycles are erased and fine).',
       severity: 'error',
-      from: { pathNot: '^src/domain/(board|agent-review)\.ts$' },
+      from: { path: '^src/' },
       to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
     },
   ],
