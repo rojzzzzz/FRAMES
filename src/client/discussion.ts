@@ -4,6 +4,13 @@ import { agentTasks, type AgentTaskProgress } from '../domain/agent-task';
 import { pendingReviews } from './agent-conflicts';
 
 const nameContinues = /[\p{L}\p{N}_]/u;
+/** Usage reset instants are saved in UTC; each collaborator sees their own local time. */
+export function agentResultText(text: string, locale?: string, timeZone?: string): string {
+  return text.replace(/((?:usage|rate) limit reached, resets )(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)/g, (whole: string, prefix: string, iso: string) => {
+    const date = new Date(iso);
+    return Number.isFinite(date.getTime()) ? prefix + date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }) : whole;
+  });
+}
 /** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
 function mentionAt(text: string, at: number, actors: Actor[]): Actor | undefined {
   if (text[at] !== '@') return undefined;

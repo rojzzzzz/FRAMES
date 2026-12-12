@@ -1,7 +1,7 @@
 {
   "src/client/agent-settings.tsx": {
     "max-len": {
-      "count": 2
+      "count": 1
     }
   },
   "src/client/canvas-object.tsx": {
