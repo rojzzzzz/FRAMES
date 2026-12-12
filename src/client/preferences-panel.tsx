@@ -28,8 +28,8 @@ export function usePreferencesMenu() {
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
     <Row label="Mouse wheel"><Segmented label="Mouse wheel" value={prefs.wheel} options={[['zoom', 'Zoom'], ['pan', 'Pan']]} onChange={value => setPreference('wheel', value)}/></Row>
     <Row label="Mention sound"><Switch label="Mention sound" checked={prefs.mentionSound} onChange={value => setPreference('mentionSound', value)}/></Row>
-    <Row label="Show grid"><Switch label="Show grid" checked disabled/></Row>
-    <Row label="Snap to grid"><Switch label="Snap to grid" checked={false} disabled/></Row>
+    <Row label="Show grid"><Switch label="Show grid" checked={prefs.showGrid} onChange={value => setPreference('showGrid', value)}/></Row>
+    <Row label="Snap to grid"><Switch label="Snap to grid" checked={prefs.snapToGrid} onChange={value => setPreference('snapToGrid', value)}/></Row>
     <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
       <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>
   </div>;

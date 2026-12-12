@@ -9,14 +9,18 @@ export type Preferences = {
   wheel: 'zoom' | 'pan';
   /** Play a chime when a new mention for you arrives. */
   mentionSound: boolean;
+  showGrid: boolean;
+  snapToGrid: boolean;
 };
 
-const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({ theme: 'system', commentCounts: true, wheel: 'zoom', mentionSound: true });
+const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({ theme: 'system', commentCounts: true, wheel: 'zoom', mentionSound: true, showGrid: true, snapToGrid: false });
 const checks: { [K in keyof Preferences]: (value: unknown) => value is Preferences[K] } = {
   theme: (v): v is Preferences['theme'] => v === 'light' || v === 'dark' || v === 'system',
   commentCounts: (v): v is boolean => typeof v === 'boolean',
   wheel: (v): v is Preferences['wheel'] => v === 'zoom' || v === 'pan',
   mentionSound: (v): v is boolean => typeof v === 'boolean',
+  showGrid: (v): v is boolean => typeof v === 'boolean',
+  snapToGrid: (v): v is boolean => typeof v === 'boolean',
 };
 
 const key = 'frames.preferences';
