@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "turn-0",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2030,
+    "contextChars": 544
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "on-request",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-12T00:00:12.271Z",
+    "started": "2026-12-12T00:00:12.274Z",
+    "process": "2026-12-12T00:00:12.309Z",
+    "firstOutput": "2026-12-12T00:00:17.309Z",
+    "ended": "2026-12-12T00:01:48.464Z"
+  },
+  "durationMs": 96190,
+  "usage": {
+    "inputTokens": 146454,
+    "cacheReadTokens": 126080,
+    "cacheWriteTokens": 0,
+    "outputTokens": 3918,
+    "reasoningTokens": 256,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 56,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-12T03:33:25.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 67,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-17T15:07:03.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "search_board",
+      "argChars": 17,
+      "resultChars": 27,
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 27,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "attach_asset",
+      "argChars": 9461,
+      "resultChars": 169,
+      "status": 200,
+      "latencyMs": 44
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 1033,
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "view_object",
+      "argChars": 45,
+      "resultChars": 127654,
+      "status": 200,
+      "latencyMs": 2982
+    }
+  ],
+  "nativeTools": [
+    {
+      "name": "shell",
+      "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -LiteralPath '<project>/.frames/guides/skills/images/SKILL.md'\""
+    }
+  ],
+  "toolSearches": 0,
+  "guides": [
+    "images"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 115
+  }
+}

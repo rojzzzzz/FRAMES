@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "agent": "Claude Code",
+  "product": "Claude Code",
+  "taskId": "turn-0",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2153,
+    "contextChars": 518
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "claude-opus-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    }
+  },
+  "times": {
+    "queued": "2026-12-11T23:55:58.711Z",
+    "started": "2026-12-11T23:55:58.712Z",
+    "process": "2026-12-11T23:55:58.722Z",
+    "firstOutput": "2026-12-11T23:56:08.028Z",
+    "ended": "2026-12-11T23:57:22.874Z"
+  },
+  "durationMs": 84162,
+  "usage": {
+    "inputTokens": 18,
+    "cacheReadTokens": 150752,
+    "cacheWriteTokens": 17753,
+    "outputTokens": 6913,
+    "costUsd": 0.3105064,
+    "turns": 7,
+    "agentDurationMs": 76322,
+    "apiDurationMs": 73072
+  },
+  "rateLimits": [
+    {
+      "window": "five_hour",
+      "usedPercent": 14,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-12T03:30:00.000Z"
+    },
+    {
+      "window": "seven_day",
+      "usedPercent": 87,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-14T08:00:00.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "attach_asset",
+      "argChars": 8506,
+      "resultChars": 169,
+      "status": 200,
+      "latencyMs": 34
+    },
+    {
+      "tool": "view_object",
+      "argChars": 45,
+      "resultChars": 87448,
+      "status": 200,
+      "latencyMs": 2547
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 2,
+  "guides": [
+    "images"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 672
+  }
+}

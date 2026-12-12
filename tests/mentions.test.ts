@@ -13,6 +13,42 @@ async function withBoard(run: (store: ProjectStore) => Promise<void>) {
 
 const note = (id: string, text: string, x = 100) => ({ ...object(id), content: { text }, geometry: { x, y: 100, width: 240, height: 180, rotation: 0 } });
 
+test('a follow-up carries current objects created earlier in its discussion, without selection or unrelated work', async () => withBoard(async store => {
+  await store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'first', text: '@Codex draw a body', mentions: [] } } }] });
+  await callAgentTool(store, 'Codex', { requestId: 'draw', taskId: 'first', tool: 'add_objects', arguments: { basedOn: store.revision, objects: [{ type: 'shape', name: 'Body', x: 100, y: 200 }] } });
+  await callAgentTool(store, 'Codex', { requestId: 'unrelated', taskId: 'elsewhere', tool: 'add_objects', arguments: { basedOn: store.revision, objects: [{ type: 'note', text: 'Unrelated work', x: 900, y: 200 }] } });
+  await store.change({ id: 'follow', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'second', text: '@Codex point to the heart', mentions: [], selection: [] } }] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'second', agentName: 'Codex' });
+  expect(payload).toMatchObject({ priorObjects: { items: [{ name: 'Body', geometry: { x: 100, y: 200 } }], omitted: [], truncated: false } });
+  expect(JSON.stringify(payload)).not.toContain('Unrelated work');
+  expect(payload.selection.items).toEqual([]);
+}));
+
+test('prior objects are bounded, current, deduplicated and limited to earlier requests in the discussion', async () => withBoard(async store => {
+  await store.change({ id: 'first-post', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'first', text: 'Create notes', mentions: [] } } }] });
+  const created = await callAgentTool(store, 'Codex', { requestId: 'notes', taskId: 'first', tool: 'add_objects', arguments: {
+    basedOn: store.revision, objects: [
+      { type: 'note', ref: 'old', text: 'Older ' + 'x'.repeat(10000), x: 0, y: 0 },
+      { type: 'note', ref: 'new', text: 'Newer ' + 'y'.repeat(10000), x: 300, y: 0 },
+      { type: 'note', ref: 'removed', text: 'Removed note', x: 600, y: 0 },
+    ],
+  } });
+  const ids = (created.body as { created: Record<string, string> }).created;
+  await callAgentTool(store, 'Codex', { requestId: 'remove', tool: 'update_objects', arguments: { basedOn: store.revision, objects: [], remove: [ids['removed']] } });
+  await store.change({ id: 'follow-post', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'follow', text: 'Annotate', mentions: [] } }] });
+  await store.change({ id: 'future-post', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'future', text: 'Later request', mentions: [] } }] });
+  await callAgentTool(store, 'Codex', { requestId: 'future-write', taskId: 'future', tool: 'add_objects', arguments: { basedOn: store.revision, objects: [{ type: 'note', text: 'Future work', x: 900, y: 0 }] } });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'follow', agentName: 'Codex' });
+  expect(payload.priorObjects).toMatchObject({ items: [{ id: ids['new'] }], omitted: [{ id: ids['old'] }], truncated: true });
+  expect(JSON.stringify(payload.priorObjects.items).length).toBeLessThanOrEqual(16000);
+  expect(JSON.stringify(payload)).not.toContain('Removed note');
+  expect(JSON.stringify(payload)).not.toContain('Future work');
+  await store.change({ id: 'selected-post', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'selected', text: 'With selection', mentions: [], selection: [ids['new']!] } }] });
+  const selected = await mentionPayload(store, { discussionId: 'thread', messageId: 'selected', agentName: 'Codex' });
+  expect(selected.selection.items).toMatchObject([{ id: ids['new'] }]);
+  expect(JSON.stringify(selected.priorObjects)).not.toContain(ids['new']);
+}));
+
 test('an object mention tells the agent to summarize in place and keep its reply about the board request', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [
     { type: 'create', object: note('origin', 'Launch notes') },
@@ -25,6 +61,7 @@ test('an object mention tells the agent to summarize in place and keep its reply
   expect(prompt).toContain('Report a tool limitation only if it prevented part of the requested work');
   expect(prompt).toContain('follow `next` only as far as you need');
   expect(prompt).toContain('view_object shows image/document pixels with a board coordinate mapping');
+  expect(prompt).toContain('priorObjects created earlier in this discussion (newest first)');
 }));
 
 test('a mention on one note sends that note, the request and a one-line hint, and no other bodies', async () => withBoard(async store => {
