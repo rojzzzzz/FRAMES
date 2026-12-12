@@ -106,3 +106,25 @@ test('the images guide sends diagrams and charts to code, photos to Codex, and n
   const GUIDE_BUDGET = 3600;
   expect(guide.content.length).toBeLessThan(GUIDE_BUDGET);
 });
+
+test('the diagrams guide picks the tool, finds free space, builds from the schema, styles from the palette, edits and checks without view_object', async () => {
+  expect((await listGuides()).map(guide => guide.name)).toContain('diagrams');
+  const guide = (await readGuide('diagrams'))!;
+  expect(guide.description).toBe('Use when drawing a flowchart or a diagram of connected shapes on the board.');
+  for (const phrase of [
+    '`create_diagram`', '`add_objects`', '`update_objects`', '`board_outline`', '`read_objects`', '`view_object`',
+    'basedOn', 'taskId', '`stale`',
+    'no positions', 'relative to its `parent`', '80 units right of the rightmost object', '`at: { x, y }`', '240 × 180', '1,488 × 408',
+    'rectangle, circle, pill, diamond, rounded, hexagon, parallelogram, cylinder, horizontal-cylinder, document, cloud, person, table',
+    '`none`, `end` (default) or `both`', 'top, right, bottom or left', 'Edges take no stroke', '`direction`', '`down`', 'keep the order of `nodes`',
+    '`section`', '32 units of padding', '640 × 420', '`created` maps each ref',
+    '#ebe4ff', '#d9f8e5', '#fff0c4', '#16171a', '#70776e', '`#rrggbb`', 'no captions or helper text',
+    '`remove`', 'repoint the old connector',
+    'accepts only images and documents', 'cannot show a diagram', 'every connector\'s ends',
+  ]) expect(guide.content, phrase).toContain(phrase);
+  expect(guide.content.length).toBeLessThan(4200);
+});
+
+test('the images guide sends a flowchart of connected shapes to the diagrams guide', async () => {
+  expect((await readGuide('images'))!.content).toContain('A flowchart of connected shapes on the board is not a picture: follow the `diagrams` guide.');
+});

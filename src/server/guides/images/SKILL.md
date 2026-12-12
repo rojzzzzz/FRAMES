@@ -5,7 +5,7 @@ description: Use when adding a picture, chart or diagram to the board or a docum
 
 # Images
 
-Never send image bytes or base64 in text. A picture is a file or inline SVG, never pasted bytes.
+Never send image bytes or base64 in text. A picture is a file or inline SVG, never pasted bytes. A flowchart of connected shapes on the board is not a picture: follow the `diagrams` guide.
 
 ## Diagrams and charts
 
