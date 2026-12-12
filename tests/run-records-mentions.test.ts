@@ -312,5 +312,5 @@ test('a system-rules mention records characters from both the system instruction
   });
   const { userChars, systemChars } = JSON.parse(await readFile(seen, 'utf8'));
   expect(systemChars).toBeGreaterThan(1000);
-  expect(record.request.instructionChars + record.request.contextChars).toBe(userChars + systemChars);
+  expect(record['request'].instructionChars + record['request'].contextChars).toBe(userChars + systemChars);
 });
