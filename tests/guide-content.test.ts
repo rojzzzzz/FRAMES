@@ -52,6 +52,41 @@ test('the guides that need each other name each other', async () => {
   expect((await readGuide('large-documents'))!.content).toContain('`images` guide');
 });
 
+test('the HTML apps guide gives the inline workflow, runtime limits and a static preview check', async () => {
+  const guide = (await readGuide('html-apps'))!;
+  expect(guide.description).toBe('Use when building an interactive HTML app on the board.');
+  for (const phrase of [
+    'Never write project or scratch files',
+    'name: "timer.html"',
+    'no `path`',
+    '1,000,000 UTF-16 code units',
+    '2,000,000 bytes',
+    '25,000,000 bytes',
+    '560 × 720',
+    '64–8192',
+    '48–8192',
+    'Run',
+    'Stop',
+    'opaque origin',
+    'WebRTC',
+    'workers',
+    'localStorage',
+    '48 KiB',
+    'source version',
+    '#88F4B3',
+    'Segoe UI',
+    'Cut taglines',
+    '<!doctype html>',
+    '<script>',
+    'edit_document',
+    'basedOn',
+    'view_object',
+    'does not run JavaScript',
+    'never claim a live interaction check',
+  ]) expect(guide.content, phrase).toContain(phrase);
+  expect(guide.content.length).toBeLessThan(4200);
+});
+
 test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {
   const guide = (await readGuide('images'))!;
   expect(guide.description).toBe('Use when adding a picture, chart or diagram to the board or a document.');
