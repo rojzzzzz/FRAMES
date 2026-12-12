@@ -12,11 +12,6 @@
       "count": 1
     }
   },
-  "src/client/discussion-panel.tsx": {
-    "max-len": {
-      "count": 2
-    }
-  },
   "src/client/editor.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
