@@ -74,6 +74,12 @@ test('read_guide lists the guides without a name, opens one by name and names th
     expect(listed.body).toMatchObject({ guides: expect.arrayContaining([{ name: 'large-documents', description: expect.any(String) }]) });
     const opened = await call({ name: 'large-documents' });
     expect(opened.body).toMatchObject({ name: 'large-documents', content: expect.stringContaining('search_document') });
+    expect(listed.body).toMatchObject({ guides: expect.arrayContaining([
+      { name: 'html-apps', description: 'Use when building an interactive HTML app on the board.' },
+    ]) });
+    const appGuide = await call({ name: 'html-apps' });
+    expect(appGuide.status).toBe(200);
+    expect(appGuide.body).toMatchObject({ name: 'html-apps', content: expect.stringContaining('name: "timer.html"') });
     const missing = await call({ name: 'nope' });
     expect(missing.status).toBe(404);
     expect(missing.body).toMatchObject({ error: { code: 'not_found', details: { guides: expect.arrayContaining(['large-documents']) } } });
