@@ -24,7 +24,7 @@ test('the voice guide example creates a linked verdict that survives an emoji re
     const human = store.read().objects.find(item => item.id === 'human-sticker');
     const call = (requestId: string, tool: string, args: Record<string, unknown>) => callAgentTool(store, 'Claude Code', { requestId, taskId: 'ask', tool, arguments: args });
     const guide = await call('guide', 'read_guide', { name: 'voice' });
-    const example = /```json\n([\s\S]*?)\n```/.exec((guide.body as { content: string }).content)?.[1];
+    const example = /```json\r?\n([\s\S]*?)\r?\n```/.exec((guide.body as { content: string }).content)?.[1];
     const created = await call('verdict', 'apply_changes', { basedOn: store.revision, commands: [JSON.parse(must(example, 'voice example'))] });
     expect(created.status).toBe(200);
     const identity = await call('identity', 'board_info', {});
