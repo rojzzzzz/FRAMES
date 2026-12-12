@@ -63,13 +63,26 @@ type Dispatch = {
   record: Run;
 };
 
-/** What a record keeps of one board tool call: sizes, the status and the error code, never the arguments or the result. */
+/** Argument values stay out of the record, including nested content and paths. */
+function argumentShape(args: unknown) {
+  return Object.fromEntries(Object.entries(record(args) ? args : {}).map(([key, value]) => [key,
+    value === null ? { type: 'null' }
+      : Array.isArray(value) ? { type: 'array', length: value.length }
+      : typeof value === 'string' ? { type: 'string', length: value.length }
+      : record(value) ? { type: 'object', length: Object.keys(value).length }
+      : { type: typeof value },
+  ]));
+}
+
+/** Sizes, argument shapes and errors, never argument values or successful results. */
 function measure(call: unknown, reply: AgentReply, ms: number) {
   const { tool, arguments: args } = record(call) ? call : {} as Record<string, unknown>;
-  const error = record(reply.body) && record(reply.body['error']) ? reply.body['error']['code'] : undefined;
+  const error = record(reply.body) && record(reply.body['error']) ? reply.body['error'] : {};
   return {
     tool: typeof tool === 'string' ? tool : 'unknown', argChars: JSON.stringify(args ?? {}).length, resultChars: JSON.stringify(reply.body).length,
-    status: reply.status, ...(typeof error === 'string' ? { errorCode: error } : {}), latencyMs: Math.round(ms),
+    argumentShape: argumentShape(args),
+    status: reply.status, ...(typeof error['code'] === 'string' ? { errorCode: error['code'] } : {}),
+    ...(typeof error['message'] === 'string' ? { errorMessage: error['message'] } : {}), latencyMs: Math.round(ms),
   };
 }
 const fault = (status: number, code: string, message: string): AgentReply => ({ status, body: { error: { code, message } } });

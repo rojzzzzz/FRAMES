@@ -8,6 +8,7 @@ import { idPattern, isRecord as record } from '../domain/validation.ts';
  * The keywords from `say` on are ours: they are not published and only shape the check.
  */
 export type Schema = {
+  description?: string;
   type?: string; anyOf?: Schema[]; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[];
   additionalProperties?: boolean; items?: Schema; minItems?: number; maxItems?: number;
   minimum?: number; maximum?: number; exclusiveMaximum?: number; minLength?: number; maxLength?: number; pattern?: string;
