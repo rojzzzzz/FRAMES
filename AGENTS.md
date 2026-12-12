@@ -31,7 +31,7 @@ When a task's done criterion needs a live agent and it has only been tested, say
 Read [DESIGN.md](DESIGN.md) before changing the UI or brand assets.
 
 ### Implementing tasks
-Build every code change test-first with the `tdd` skill (Matt Pocock's skills), small fixes included.
+Build every code change test-first with the `tdd` skill (Matt Pocock's skills), small fixes included. A test of text a person reads spells out the expected text itself; `npm test` only catches imported `*_MESSAGE` constants, not copied strings.
 
 ### Kanvas
 Plan and track work on the Kanvas board; follow `.agents/skills/kanvas/SKILL.md`.
