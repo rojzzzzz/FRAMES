@@ -10,19 +10,19 @@ Send a self-contained HTML page inline. Never write project or scratch files to 
 1. Build HTML with embedded CSS and JavaScript. Put the initial interface in the HTML so the static preview is useful before Run.
 2. `attach_asset` with `name: "timer.html"`, the full source as `text`, no `path`, and your `taskId` and latest `basedOn`. The extension decides the type. Set `width` and `height` to fit the app; a new document defaults to 560 × 720 board units. Width accepts 64–8192 and height 48–8192. The frame fills the card below its title bar; use responsive CSS and allow scrolling.
 3. Save the returned `objectId` and `revision`. For changes, use `edit_document` with that ID, `basedOn` and small, unique `{ old, new }` pairs. Use its revision for the next write. Follow the `large-documents` guide to find a part.
-4. Before saying it is done, `view_object` with `id: objectId` and inspect the image for missing content or clipping. It shows the static preview and does not run JavaScript. Fix what you see; never claim a live interaction check from this image. A collaborator must choose Run to exercise the app on the board.
+4. Before saying it is done, `view_object` with `id: objectId` and inspect the image for missing content or clipping. It shows the static preview and does not run JavaScript. Fix what you see; never claim a live interaction check from this image. Only Run, chosen by a collaborator, runs the app.
 
 ## Runtime and limits
 
-- Cards open as static previews with scripts blocked. Run starts the app; Stop returns to the preview. An unsupported browser shows an update message instead of running it.
-- The running iframe has an opaque origin and allows scripts and forms, but no form submissions. It cannot read the board, host files, cookies or other cards. Network requests, WebRTC and workers are blocked. Embed dependencies; no CDN scripts, remote fonts or API calls. Inline scripts/styles and data/blob resources work in Run. Static previews keep inline styles and data images, not scripts.
-- `localStorage` is provided per participant, card and source version. It survives reload and host restart after saving, but is not shared or in board history. Editing the source changes the storage scope. The JSON-encoded key/value entries may use at most 48 KiB (49,152 UTF-8 bytes); exceeding it throws `QuotaExceededError`. Do not rely on other browser storage.
-- Inline `text` is limited to 1,000,000 UTF-16 code units; the whole tool request must fit 2,000,000 bytes of JSON. Assets are limited to 25,000,000 bytes. Escaping and non-ASCII text add request bytes.
+- Cards open as static previews with scripts blocked. Run starts the app; Stop returns to the preview. Unsupported browsers show an update message.
+- The running iframe has an opaque origin and allows scripts and forms, but no form submissions. It cannot read the board, host files, cookies or other cards. Network requests, WebRTC and workers are blocked. Embed dependencies; no CDN scripts, remote fonts or API calls. Inline scripts/styles and data/blob resources work in Run. Previews keep inline styles and data images.
+- `localStorage` is provided per participant, card and source version. It survives reloads and host restarts but is not shared or in history. Editing the source changes the storage scope. The JSON-encoded key/value entries may use at most 48 KiB (49,152 UTF-8 bytes); exceeding it throws `QuotaExceededError`. Do not rely on other browser storage.
+- Inline `text` is limited to 1,000,000 UTF-16 code units; the whole tool request must fit 2,000,000 bytes of JSON. Assets are limited to 25,000,000 bytes. Escaping and non-ASCII text add bytes.
 - For pictures, follow the `images` guide: attach the image to the document, then reference its name in the HTML. Downloads keep the original source.
 
 ## Style and starter
 
-Use DESIGN.md's FRAMES tokens; the frame does not inherit board CSS. Segoe UI for controls, Consolas for technical values; flat surfaces, solid borders, 6 px control corners and 4/8/12/16/24/32/48 px spacing. Mint #88F4B3 with dark ink for primary actions; lilac for accents. Provide keyboard focus, readable contrast and light/dark colors. Cut taglines, helper text and secondary labels. Label controls with actions.
+Use DESIGN.md's FRAMES tokens; the frame does not inherit board CSS. Segoe UI for controls, Consolas for technical values; flat surfaces, solid borders, 6 px control corners and 4/8/12/16/24/32/48 px spacing. Mint #88F4B3 with dark ink for primary actions; lilac for accents. Provide keyboard focus, readable contrast and light/dark colors. Cut taglines, helper text and secondary labels.
 
 ```html
 <!doctype html>
