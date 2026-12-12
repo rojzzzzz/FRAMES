@@ -80,7 +80,7 @@ it('matches the independent revision model after every command in random interle
   }), { numRuns: 300, seed: 20261211 });
 });
 
-it('records the selective-undo gap: later human text blocks even an independent task geometry reversal', () => {
+it('keeps revision undo only: later human text blocks reversing an earlier task geometry change (task undo is intentionally absent)', () => {
   let board = fresh();
   const model = new HistoryModel();
   board = applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, human.id);
@@ -124,7 +124,7 @@ it('agrees with task compensation when the task is a single latest field write',
   }), { numRuns: 100, seed: 20 });
 });
 
-it('records the task grouping gap: reverting the last task revision leaves its earlier writes', () => {
+it('keeps revision undo only: reverting the last task revision leaves its earlier writes (task undo is intentionally absent)', () => {
   let board = fresh();
   const model = new HistoryModel();
   board = applyRequest(board, { id: 'create', commands: [{ type: 'create', object: object('note') }] }, human.id);

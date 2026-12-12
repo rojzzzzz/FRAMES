@@ -30,11 +30,13 @@ a failing sequence. Requests use model clocks, rather than reading the product's
 clocks to construct an expectation. Reopening passes through the product's saved
 document parser.
 
-## Tested gaps to carry into AG-06
+## Task undo: intentionally absent
 
-These are missing task-undo capabilities, not new product regressions. The product
-has no task-undo request. The gap tests explicitly assert both outcomes and do
-not weaken the generated revision-undo property with exclusions.
+FRAMES has no task-undo request, by decision: AG-06 worked, but a second way to
+reverse agent work conflicted with the PR-style review of agent changes (compare,
+then keep, apply or restore), so it was removed. The two tests below record the
+intended product behaviour next to what the model's task compensation would do.
+They are not bugs to fix; don't add task undo without a new product decision.
 
 1. Create a note (r1); agent task moves it (r2); human changes its text (r3).
    `undoTask` restores the geometry and retains human text and its r3 clock.
@@ -45,9 +47,7 @@ not weaken the generated revision-undo property with exclusions.
    `revert: 3` restores `First`; the earlier task write remains. Undoing r2 is
    a separate revision request, not a single task operation.
 
-AG-06's implementation was reverted by commit `58a274a` (PR #77) after the board
-feedback "Makes it worse". The history supplies no more specific cause; these
-tests do not claim to diagnose that feedback.
+AG-06's implementation was reverted by commit `58a274a` (PR #77) for that reason.
 
 ## Limits
 
@@ -56,11 +56,10 @@ and recorded conflict metadata, without inference or runtime adapters.
 
 **not verified:** this scalar model does not specify connector/group reference
 dependencies, asset retention, review-resolution commands, atomic multi-command
-task compensation, repeated task-undo receipts, or the UI. In particular, AG-06
-must extend the model to protect later references before deleting task-created
-objects; editing the object is only one way later work can depend on it. Add
-model transitions and product comparison cases for those contracts before
-implementing them. No real agent or browser was run for this task.
+task compensation, repeated task-undo receipts, or the UI. If task undo is ever
+reconsidered, extend the model to protect later references before deleting
+task-created objects, and add product comparison cases first. No real agent or
+browser was run for this task.
 
 Run the focused specification with
 `npx vitest run tests/history-model.test.ts tests/history-product.test.ts`;
