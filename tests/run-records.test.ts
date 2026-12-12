@@ -121,11 +121,21 @@ test('a record never holds the agent secret, a token or what a file tool wrote',
     run.step('denied', 'Bash', `echo ${secret} > .env`);
     run.agentError({ message: `401 for key=sk-ant-api03-abcdefghijklmnopqrstuvwxyz and ${secret}` });
     run.boardCall({ tool: 'edit_document', argChars: 9000, resultChars: 20, status: 200, latencyMs: 3 });
+    run.boardCall({ tool: 'attach_asset', argChars: 100, resultChars: 200, status: 403, latencyMs: 3,
+      errorMessage: `Refused ${join(folder, 'private.html')} and ${join(homedir(), 'scratch', 'private.html')}; Bearer ${secret}`,
+      argumentShape: { [join(folder, 'private-key')]: { type: 'string', length: 12 } },
+    });
     await run.finish({ status: 'failed', code: 'runtime_error', explanation: `Failed with ${secret}` });
 
     const [name] = await readdir(runs(folder));
     const text = await readFile(join(runs(folder), must(name, 'name')), 'utf8');
     for (const forbidden of [secret, 'ghp_abcdef123456', 'sk-ant-api03']) expect(text).not.toContain(forbidden);
+    expect(text).not.toContain(folder);
+    expect(text).not.toContain(homedir());
+    expect(await read(folder, must(name, 'name'))).toMatchObject({ boardCalls: [
+      { tool: 'edit_document' },
+      { errorMessage: `Refused <project>${sep}private.html and ~${sep}scratch${sep}private.html; Bearer [hidden]`, argumentShape: { [`<project>${sep}private-key`]: { type: 'string', length: 12 } } },
+    ] });
     expect(await read(folder, must(name, 'name'))).toMatchObject({
       nativeTools: [
         { name: 'Bash', detail: 'curl -H "Authorization: Bearer [hidden]" https://example.test/[hidden]' },

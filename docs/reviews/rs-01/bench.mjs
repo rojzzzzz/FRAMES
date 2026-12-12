@@ -1,7 +1,8 @@
 // RS-01 bench: a fixed set of real mentions, run through the real FRAMES host against a real agent.
 // Since AG-31 the host writes one run record per agent task to `.frames/runs`, and this bench reads that record instead of
 // wrapping the agent and `frames mcp` in a tap: settings asked and applied, times, tokens, cost, every board tool call,
-// native tools, guides, approvals and the agent's own error all come from it. The record is copied next to summary.json as run.json.
+// native tools, guides, approvals and the agent's own error all come from it. Board calls include scrubbed errorMessage and
+// argumentShape (keys, types and lengths, never values). The record is copied next to summary.json as run.json.
 // Usage: node docs/reviews/rs-01/bench.mjs <out folder> [scenario ...]   (env BENCH_EFFORT, BENCH_MODEL, BENCH_FAST=1,
 // Claude Code runs with the product's own arguments (since AG-30 that includes --strict-mcp-config --setting-sources project,local),
 // BENCH_AGENT=codex runs Codex instead

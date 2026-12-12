@@ -37,7 +37,10 @@ export type RateWindow = { window: string; usedPercent?: number | undefined; win
 /** Why the agent itself said a turn failed, in its own words: Claude's `api_error_status` and result, Codex's `codexErrorInfo` and message. */
 export type AgentError = { category?: string; status?: number | string; message?: string };
 /** One call to a board tool, measured where it reaches the host. */
-export type BoardCall = { tool: string; argChars: number; resultChars: number; status: number; errorCode?: string; latencyMs: number };
+export type BoardCall = {
+  tool: string; argChars: number; resultChars: number; status: number; errorCode?: string; errorMessage?: string; latencyMs: number;
+  argumentShape?: Record<string, { type: string; length?: number }>;
+};
 
 /**
  * What an agent adapter tells the record of its run. Everything is a size, a name or a number the agent reported:
@@ -163,7 +166,13 @@ export class Run implements RunLog {
   usage(usage: Usage) { Object.assign(this.data.usage, usage); }
   rateLimits(windows: RateWindow[]) { this.data.rateLimits = windows.slice(0, 10); }
   agentError(error: AgentError) { this.data.agentError = error; }
-  boardCall(call: BoardCall) { this.add('boardCalls', call); }
+  boardCall(call: BoardCall) {
+    this.add('boardCalls', {
+      ...call,
+      ...(call.errorMessage === undefined ? {} : { errorMessage: this.sink.scrub(call.errorMessage) }),
+      ...(call.argumentShape === undefined ? {} : { argumentShape: Object.fromEntries(Object.entries(call.argumentShape).map(([key, shape]) => [this.sink.scrub(key), shape])) }),
+    });
+  }
 
   /** Adds to a list that stops at 500 entries and counts what did not fit. */
   private add<K extends 'boardCalls' | 'nativeTools' | 'approvals'>(list: K, item: (typeof this.data)[K][number]) {

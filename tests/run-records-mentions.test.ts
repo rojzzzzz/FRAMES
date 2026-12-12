@@ -128,6 +128,28 @@ test('a Claude Code mention leaves a complete record', async () => {
   expect(text).not.toContain('SECRET DOCUMENT TEXT');
 });
 
+test('board call records retain error messages and argument shapes without argument content', async () => {
+  const folder = await project('Asset call record '); folders.push(folder);
+  const { record, text } = await mention(folder, 'Writer', () => ({
+    async open() {
+      return { async run(_payload, context) {
+        await context.call('attach_asset', { basedOn: 0, name: 'Pomodoro timer', text: '<h1>PRIVATE HTML SOURCE</h1>' });
+        await context.call('read_objects', { ids: ['PRIVATE OBJECT ID'] });
+        await context.call('board_outline', { unknown: { nested: 'PRIVATE NESTED CONTENT' }, nil: null, enabled: true });
+        await context.call('read_objects', { ids: [join(folder, 'private-document')] });
+        return { status: 'completed', explanation: 'Done.' };
+      } };
+    },
+  }));
+  expect(record['boardCalls']).toMatchObject([
+    { tool: 'attach_asset', errorCode: 'unsupported_file', errorMessage: 'For inline text, send name with an .html, .md or .svg extension (e.g. timer.html) and text with its source. Do not send path.', argumentShape: { basedOn: { type: 'number' }, name: { type: 'string', length: 14 }, text: { type: 'string', length: 28 } } },
+    { tool: 'read_objects', argumentShape: { ids: { type: 'array', length: 1 } } },
+    { tool: 'board_outline', argumentShape: { unknown: { type: 'object', length: 1 }, nil: { type: 'null' }, enabled: { type: 'boolean' } } },
+    { tool: 'read_objects', argumentShape: { ids: { type: 'array', length: 1 } } },
+  ]);
+  for (const content of ['PRIVATE HTML SOURCE', 'Pomodoro timer', 'PRIVATE OBJECT ID', 'PRIVATE NESTED CONTENT', folder]) expect(text).not.toContain(content);
+});
+
 test('a Claude Code turn that fails records what Claude Code said', async () => {
   const folder = await project('Claude failed record '); folders.push(folder);
   const { record } = await claudeMention(folder, { error: true, subtype: 'error_during_execution', apiStatus: 429, result: 'API Error: 429 You have hit your usage limit. Try again at 8:50 AM.' });
