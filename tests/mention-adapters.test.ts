@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { AgentSessions, connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
 import { claudeCodeAgent } from '../src/server/claude-code';
 import { codexAgent } from '../src/server/codex';
+import { mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { must, cleanup, object, project  } from './helpers';
 
@@ -26,7 +27,7 @@ async function mention(folder: string, name: string, adapter: AgentAdapter, text
   return { progress: sessions.progress('origin')[0], reply: must(store.read().discussions[0], 'store.read().discussions[0]').messages.at(-1)! };
 }
 
-test('Claude Code receives the mention as a prompt with the board tools for that run only', async () => {
+test.each([undefined, 'message', 'system'] as const)('Claude Code receives mention rules in %s mode', async rules => {
   const folder = await project('Claude mention ');
   try {
     const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-call.json');
@@ -39,7 +40,7 @@ test('Claude Code receives the mention as a prompt with the board tools for that
       const session = args[args.indexOf('--session-id') + 1];
       console.log(JSON.stringify({ type: 'result', session_id: session, is_error: false, result: 'The rollback plan is missing.', permission_denials: [] }));
     `);
-    const { progress, reply } = await mention(folder, 'Claude Code', claudeCodeAgent(folder, process.execPath, [mock], boardTools));
+    const { progress, reply } = await mention(folder, 'Claude Code', claudeCodeAgent(folder, process.execPath, [mock], boardTools, undefined, undefined, undefined, rules));
     expect(progress).toMatchObject({ status: 'completed', agentName: 'Claude Code' });
     expect(reply.text).toBe('The rollback plan is missing.');
     const { args, prompt } = JSON.parse(await readFile(log, 'utf8')) as { args: string[]; prompt: string };
@@ -47,6 +48,17 @@ test('Claude Code receives the mention as a prompt with the board tools for that
     expect(config).toEqual({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'], alwaysLoad: true } } });
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
     expect(prompt).toContain('@Claude Code what is missing?');
+    expect(args.includes('--append-system-prompt')).toBe(rules === 'system');
+    const instructions = rules === 'system' ? args[args.indexOf('--append-system-prompt') + 1]! : prompt;
+    expect(instructions).toContain('Respect tool denials and do not work around them.');
+    if (rules === 'system') {
+      expect(instructions).not.toContain('Launch checklist');
+      expect(instructions).not.toContain('Claude Code');
+      expect(instructions).not.toContain('taskId "ask"');
+      expect(prompt).not.toContain('Respect tool denials');
+      expect(prompt).toContain('"taskId":"ask"');
+    }
+
   } finally { await cleanup(folder); }
 });
 
@@ -359,4 +371,54 @@ test('Codex is pointed at the installed guides before its thread starts, and lis
     expect(must(calls[2], 'calls[2]').params).toEqual({ extraRoots: [guideFolders.skills] });
     expect(must(calls[4], 'calls[4]').params.input[0].text).toContain('- large-documents: ');
   } finally { await cleanup(folder); }
+});
+
+
+test.each([undefined, 'message', 'system'] as const)('Codex starts and resumes with mention rules in %s mode', async rules => {
+  const folder = await project('Codex standing rules ');
+  const store = await ProjectStore.open(folder);
+  try {
+    await store.change({ id: 'seed', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'distinct-task', text: 'Distinct request body', mentions: [] } } }] });
+    const mock = join(folder, 'app-server.mjs'), log = join(folder, 'calls.jsonl');
+    await writeFile(mock, `
+      import { appendFileSync } from 'node:fs';
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method, params } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start' || method === 'thread/resume') {
+          appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method, params }) + String.fromCharCode(10));
+          send({ id, result: { thread: { id: 'dedicated' } } });
+        }
+        if (method === 'turn/start') {
+          appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method, params }) + String.fromCharCode(10));
+          send({ id, result: { turn: { id: 'task' } } });
+          send({ method: 'item/completed', params: { threadId: 'dedicated', turnId: 'task', item: { type: 'agentMessage', text: 'FRAME-abcd1234' } } });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    const session = await codexAgent(folder, process.execPath, [mock], boardTools, undefined, undefined, rules).open(binding);
+    const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'distinct-task', agentName: 'Codex' });
+    await session.run(payload, context);
+    await session.run({ ...payload, request: { ...payload.request, taskId: 'next-task', text: 'Next request body' }, board: { ...payload.board, revision: 987 } }, context);
+    await session.run({ scenario: 'discussion' }, context);
+    const calls = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    expect(calls.map(call => call.method)).toEqual(['thread/start', 'turn/start', 'thread/resume', 'turn/start', 'thread/resume', 'turn/start']);
+    for (const index of [0, 2]) {
+      const thread = calls[index].params, prompt = calls[index + 1].params.input[0].text;
+      expect('developerInstructions' in thread).toBe(rules === 'system');
+      const instructions = rules === 'system' ? thread.developerInstructions : prompt;
+      expect(instructions).toContain('Respect tool denials and do not work around them.');
+      if (rules === 'system') {
+        for (const value of ['distinct-task', 'next-task', 'Distinct request body', 'Next request body', '987', 'Codex', payload.board.title]) expect(instructions).not.toContain(value);
+        expect(prompt).not.toContain('Respect tool denials');
+      }
+    }
+    expect(calls[0].params.developerInstructions).toBe(calls[2].params.developerInstructions);
+    expect(calls[3].params.input[0].text).toContain('"revision":987');
+    expect(calls[3].params.input[0].text).toContain('next-task');
+    expect(calls[4].params).not.toHaveProperty('developerInstructions');
+  } finally { await store.idle(); await cleanup(folder); }
 });

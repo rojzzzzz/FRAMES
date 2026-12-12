@@ -5,7 +5,7 @@ import { isRecord as record } from '../domain/validation.ts';
 import { listGuides } from './guides.ts';
 import { noRun, type RunLog } from './run-records.ts';
 import { contextJson } from './mention-context.ts';
-import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, type FramesMcpCommand } from './mention-prompt.ts';
+import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, standingMentionRules, type MentionRulesMode, type FramesMcpCommand } from './mention-prompt.ts';
 
 /** What one agent turn returns: its final reply and whether it refused a tool request, or a failure. */
 export type TurnResult = { reply: string; denied: boolean } | AgentOutcome;
@@ -15,7 +15,7 @@ export type TurnResult = { reply: string; denied: boolean } | AgentOutcome;
  * the adapter approves only those tools (ADR 0004). A session the adapter cannot resume fails with
  * `session_unavailable`, and the adapter starts a new one on the next turn.
  */
-export type AgentTurn = (prompt: string, boardTools: FramesMcpCommand | undefined, timeoutMs: number | undefined, run: RunLog) => Promise<TurnResult>;
+export type AgentTurn = (prompt: string, boardTools: FramesMcpCommand | undefined, timeoutMs: number | undefined, run: RunLog, instructions?: string) => Promise<TurnResult>;
 
 /** The file the `write` smoke test asks the agent to create with its own file tool. */
 export type SmokeFixture = { name: string; content: string; writePrompt: string };
@@ -33,7 +33,7 @@ const failed = (code: string, explanation: string): AgentOutcome => ({ status: '
  * A mention runs with the board tools; the smoke tests check that the session remembers
  * a discussion and that the agent can write a project file.
  */
-export function runtimeSession({ label, name, project, fixture, mcpCommand, turn }: {
+export function runtimeSession({ label, name, project, fixture, mcpCommand, turn, mentionRules = 'message' }: {
   /** The agent product as people know it, such as "Codex". */
   label: string;
   /** The agent's participant name on the board. */
@@ -43,13 +43,14 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
   /** How the agent starts `frames mcp`. Without it, mentions fail as unavailable. */
   mcpCommand?: FramesMcpCommand | undefined;
   turn: AgentTurn;
+  mentionRules?: MentionRulesMode;
 }): AgentSession {
   let token: string | undefined;
 
   /** One turn, with `run` told how big the request is before the agent sees it. */
-  async function sessionTurn(run: RunLog, prompt: string, contextChars: number, boardTools?: FramesMcpCommand, timeoutMs?: number, origin?: string) {
-    run.request({ product: label, ...(origin ? { origin } : {}), instructionChars: prompt.length - contextChars, contextChars });
-    const result = await turn(prompt, boardTools, timeoutMs, run);
+  async function sessionTurn(run: RunLog, prompt: string, contextChars: number, boardTools?: FramesMcpCommand, timeoutMs?: number, origin?: string, instructions?: string) {
+    run.request({ product: label, ...(origin ? { origin } : {}), instructionChars: prompt.length + (instructions?.length ?? 0) - contextChars, contextChars });
+    const result = await turn(prompt, boardTools, timeoutMs, run, instructions);
     if ('status' in result && result.status === 'failed' && result.code === 'session_unavailable') token = undefined;
     return result;
   }
@@ -59,7 +60,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
       if (isMentionPayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
         const origin = record(payload.origin) && typeof payload.origin['type'] === 'string' ? payload.origin['type'] : 'board';
-        const result = await sessionTurn(run, mentionPrompt(payload, await listGuides()), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin);
+        const result = await sessionTurn(run, mentionPrompt(payload, await listGuides(), mentionRules), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined);
         if ('status' in result) return result;
         // Keep what the agent said: it may have answered the rest of the request.
         if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);
