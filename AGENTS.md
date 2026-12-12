@@ -7,7 +7,7 @@ Make the best decision that will elevate all three: the user experience (UX), de
 For every task:
 
 1. Create the worktree with `npm run worktree:new -- claude/<id>-<slug>`: it fetches, branches from `origin/main` (never local `main`), puts the worktree beside the checkout and runs `npm ci`.
-2. Do the work there and commit it.
+2. Do the work there and commit it. `npm run test:unit` runs the domain tests in seconds; in Claude Code, an edit hook typechecks and runs the related tests after each edit.
 3. Run `npm test`, not `vitest` alone: it also builds and typechecks `tests/`. Paste its last lines in the PR body.
 4. Push the branch and open a pull request into `main` with `gh pr create`.
 5. Have the diff reviewed by someone other than its author: in a fresh subagent, run `mattpocock-skills:code-review` against `origin/main`, or, where that skill is not installed, give the subagent the diff and the task's description to review. Fix what it finds, push, and rerun `npm test`.
