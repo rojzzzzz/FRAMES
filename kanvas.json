@@ -4590,19 +4590,7 @@
       "group": "AG",
       "at": "2026-12-08T02:41:15Z",
       "by": "claude-code",
-      "desc": "Priority 8 from RS-01. Claude Code hides MCP tools behind a ToolSearch step, so every mention spends a turn finding the board tools: 10 of 42 turns in the bench. Claude Code supports `alwaysLoad: true` on an MCP server, but FRAMES's MCP config passes only command and args.\n\nDone when the setting is passed and the bench shows no ToolSearch calls, with time and cost no worse.",
-      "notes": [
-        {
-          "at": "2026-12-12T01:16:21Z",
-          "by": "codex",
-          "text": "Plan: assert alwaysLoad in the Claude launch config, demonstrate failure, implement and run tests. Live RS-01 bench deferred by task instruction."
-        },
-        {
-          "at": "2026-12-12T01:18:24Z",
-          "by": "codex",
-          "text": "**tested:** Fake Claude launch-config regression failed without alwaysLoad and all 13 mention-adapter tests passed with it. **not verified:** run the RS-01 bench with Claude and confirm no ToolSearch calls, time and cost no worse. Implementation awaits PR review and live bench; keep AG-34 in review until live evidence exists."
-        }
-      ]
+      "desc": "Priority 8 from RS-01. Claude Code hides MCP tools behind a ToolSearch step, so every mention spends a turn finding the board tools: 10 of 42 turns in the bench. Claude Code supports `alwaysLoad: true` on an MCP server, but FRAMES's MCP config passes only command and args.\n\nDone when the setting is passed and the bench shows no ToolSearch calls, with time and cost no worse."
     },
     {
       "id": "AG-35",
