@@ -1,6 +1,6 @@
 # ADR 0005 — HTML cards run their scripts
 
-Status: Accepted by the user, 2026-12-02. Shipped in WB-19. Supersedes the "cannot execute scripts" criterion of [F09](../planning/frames-v1/issues/09-read-and-download-canvas-documents.md) for HTML documents; Markdown documents stay static.
+Status: Accepted by the user, 2026-12-02. Partly superseded by [ADR 0007](0007-shared-state-for-html-cards.md), which adds one shared store per card. Shipped in WB-19. Supersedes the "cannot execute scripts" criterion of [F09](../planning/frames-v1/issues/09-read-and-download-canvas-documents.md) for HTML documents; Markdown documents stay static.
 
 ## Context
 
