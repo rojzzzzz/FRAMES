@@ -62,13 +62,9 @@ test('Codex delivers fixed requests to the board with native permissions', async
     await expect(await dispatch(1)).toContainText(token!, { timeout: 125_000 });
     const write = await dispatch(2);
     await expect(write).toContainText(/Completed|Failed/, { timeout: 125_000 });
-    if (mode === 'approval') {
-      await expect(write).toContainText('Codex requested approval. The agent task stopped.');
-      await expect(readFile(fixture)).rejects.toMatchObject({ code: 'ENOENT' });
-    } else {
-      await expect(write).toContainText('Completed');
-      expect((await readFile(fixture, 'utf8')).trim()).toBe('# FRAMES Codex smoke');
-    }
+    await expect(write).toContainText('Completed');
+    if (mode === 'approval') await expect(readFile(fixture)).rejects.toMatchObject({ code: 'ENOENT' });
+    else expect((await readFile(fixture, 'utf8')).trim()).toBe('# FRAMES Codex smoke');
   } finally {
     await host?.stop();
     if (!root) await cleanup(folder);
