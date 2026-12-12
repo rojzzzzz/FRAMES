@@ -80,7 +80,7 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
     }
     const name = toolName as ToolName;
     validate(writeTools[name].inputSchema, input);
-    if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid(task === undefined ? 'arguments/taskId' : 'taskId');
+    if (taskId !== undefined && (typeof taskId !== 'string' || !idPattern.test(taskId))) invalid(task === undefined ? 'arguments/taskId' : 'taskId', 'send an ID of letters, digits, and _ . : -');
     const args = input as Record<string, unknown>;
     const basedOn = args['basedOn'] as number;
     if (basedOn > board.revision) invalid('arguments/basedOn', 'basedOn is newer than the board.');
