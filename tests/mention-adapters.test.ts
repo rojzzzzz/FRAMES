@@ -44,7 +44,7 @@ test('Claude Code receives the mention as a prompt with the board tools for that
     expect(reply.text).toBe('The rollback plan is missing.');
     const { args, prompt } = JSON.parse(await readFile(log, 'utf8')) as { args: string[]; prompt: string };
     const config = JSON.parse(must(args[args.indexOf('--mcp-config') + 1], 'args[args.indexOf(\'--mcp-config\') + 1]'));
-    expect(config).toEqual({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'] } } });
+    expect(config).toEqual({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'], alwaysLoad: true } } });
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
     expect(prompt).toContain('@Claude Code what is missing?');
   } finally { await cleanup(folder); }
