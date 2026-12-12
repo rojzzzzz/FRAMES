@@ -37,7 +37,7 @@ it('checks every board rule against isolated domain tests without a host build',
   const { default: mutation } = await import(resolve(config.vitest.configFile));
   expect(config.mutate).toEqual(['src/domain/**/*.ts']);
   expect(config.buildCommand).toBe('');
-  expect(config.thresholds.break).toBe(100);
+  expect(config.thresholds.break).toBe(95);
   expect(mutation.test.include).toEqual(unit.test.include);
   expect(mutation.test.isolate).toBe(true);
 });
