@@ -115,3 +115,17 @@ test('FRAMES ships an images guide that says how to attach a picture to a docume
   expect(guide?.content).toMatch(/attach_asset[\s\S]*objectId[\s\S]*edit_document/);
   expect(guide?.content).toContain('Photos and illustrations are not code: ask the person to mention @Codex');
 });
+
+test('read_guide lists the diagrams guide with its one line and opens it by name', async () => {
+  const folder = await project('Guides diagrams ');
+  const store = await ProjectStore.open(folder);
+  try {
+    const call = (args: unknown) => callAgentTool(store, 'Planner', { requestId: 'r' + Math.random().toString(36).slice(2), tool: 'read_guide', arguments: args });
+    expect((await call({})).body).toMatchObject({ guides: expect.arrayContaining([
+      { name: 'diagrams', description: 'Use when drawing a flowchart or a diagram of connected shapes on the board.' },
+    ]) });
+    const opened = await call({ name: 'diagrams' });
+    expect(opened.status).toBe(200);
+    expect(opened.body).toMatchObject({ name: 'diagrams', content: expect.stringContaining('## Find free space') });
+  } finally { await store.idle(); await cleanup(folder); }
+});

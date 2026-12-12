@@ -21,6 +21,7 @@ import { guideLocations, installGuides } from '../../../dist/server/guides.js';
 import { CLAUDE_MODELS, claudeCodeAgent } from '../../../dist/server/claude-code.js';
 import { codexAgent } from '../../../dist/server/codex.js';
 import { openAgentSettings } from '../../../dist/server/agent-settings.js';
+import { checkDiagram, diagramRequest, existingWork } from './diagram-check.mjs';
 
 const [outArg, ...only] = process.argv.slice(2);
 const out = resolve(outArg);
@@ -167,6 +168,12 @@ const scenarios = {
       const images = Object.keys(sale?.content?.images ?? {});
       return { ok: images.length > 0 && images.some(name => html.includes(`src="${name}"`)), detail: `images ${JSON.stringify(images)}` };
     },
+  },
+  'S10-diagram': {
+    what: 'A flowchart with one decision on a board that already has notes (AN-05)',
+    async seed(store) { await store.change({ id: 'seed', commands: existingWork.map(item => ({ type: 'create', object: note(item.id, item.text, item.x, item.y) })) }); return { origin: null }; },
+    text: diagramRequest,
+    async check({ board }) { return checkDiagram(board); },
   },
   'S8-conflict': {
     what: 'A person edits the same note while the agent works',
