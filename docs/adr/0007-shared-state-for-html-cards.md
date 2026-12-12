@@ -45,7 +45,7 @@ A running card learns the current participant's ID, name and icon, and the same 
 
 ### Lifetime
 
-Shared state survives host restarts and travels with the board when it is exported. It is not part of board history or undo: votes and spins would flood the history, and undoing a vote means nothing. It is board data kept beside `board.json`, outside history. Unlike personal card storage, it is kept with the board, and the board's export includes it.
+Shared state survives host restarts and travels with the board when it is exported. It is not part of board history or undo: votes and spins would flood the history, and undoing a vote means nothing. It is board data kept beside `board.json`, unlike personal card storage, which stays with the host.
 
 ### Limits
 
