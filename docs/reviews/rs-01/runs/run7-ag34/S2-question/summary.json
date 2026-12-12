@@ -1,0 +1,87 @@
+{
+  "scenario": "S2-question",
+  "what": "Question only: answer from the board, change nothing",
+  "ok": true,
+  "detail": "The launch ships on **14 March**, and **Priya** owns it. Both come from the notes on the board; the note doesn't give a year.\n\nThe launch checklist covers copy, the pricing page and support macros.",
+  "status": "completed",
+  "ms": 10270,
+  "agentMs": 7263,
+  "turns": 3,
+  "costUsd": 0.1114691,
+  "model": [
+    "claude-opus-5-5"
+  ],
+  "effortRecorded": null,
+  "fastMode": "off",
+  "settingsAsked": {},
+  "settingsApplied": {
+    "model": "claude-opus-5-5",
+    "speed": "off",
+    "speedReason": "sdk_opt_in_required"
+  },
+  "tokens": {
+    "input": 6,
+    "cacheRead": 132189,
+    "cacheWrite": 10132,
+    "output": 187
+  },
+  "rateLimits": [
+    {
+      "window": "five_hour",
+      "usedPercent": 40,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-12T03:30:00.000Z"
+    },
+    {
+      "window": "seven_day",
+      "usedPercent": 90,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-14T08:00:00.000Z"
+    }
+  ],
+  "promptChars": 2572,
+  "boardCalls": 2,
+  "boardCallErrors": 0,
+  "charsRead": 1973,
+  "sequence": [
+    "board_outline",
+    "read_objects"
+  ],
+  "guideOpened": [],
+  "toolSearches": 0,
+  "nativeTools": [],
+  "toolErrors": [],
+  "permissionDenials": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 197
+  },
+  "times": {
+    "queued": "2026-12-12T03:28:13.406Z",
+    "started": "2026-12-12T03:28:13.406Z",
+    "process": "2026-12-12T03:28:13.415Z",
+    "firstOutput": "2026-12-12T03:28:17.581Z",
+    "ended": "2026-12-12T03:28:22.672Z"
+  },
+  "durationMs": 9266,
+  "projectFilesAfter": [
+    "AGENTS.md"
+  ],
+  "reply": "The launch ships on **14 March**, and **Priya** owns it. Both come from the notes on the board; the note doesn't give a year.\n\nThe launch checklist covers copy, the pricing page and support macros.",
+  "boardCallLog": [
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 266,
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 21,
+      "resultChars": 1707,
+      "status": 200,
+      "latencyMs": 1
+    }
+  ]
+}
