@@ -37,7 +37,7 @@ test('a remote guest mentions both real agents through the public link and sees 
       const request = guest.getByRole('complementary', { name: 'Discussion' }).getByRole('article').filter({ hasText: `@${agent}` });
       await expect(request).toContainText('Completed', { timeout: 11 * 60_000 });
     }
-    await expect(guest.getByRole('button', { name: 'Agent request' })).toHaveCount(2);
+    await expect(guest.getByRole('button', { name: 'Agent request' })).toHaveCount(0);
   } finally {
     await browser?.close();
     await host.stop();

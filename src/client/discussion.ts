@@ -149,15 +149,6 @@ export function mentionExcerpt(message: Message, me: string, board: Pick<Board, 
 
 export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
 
-/** The request that added each object an agent task created, and where it was asked. */
-export function generatedObjectSources(board: Board) {
-  const sources = new Map<string, { objectId: string | null; requestId: string }>();
-  for (const [requestId, task] of agentTasks(board)) {
-    for (const id of task.created) sources.set(id, { objectId: task.discussion.origin.objectId, requestId });
-  }
-  return sources;
-}
-
 /** Who removed a discussion's origin, when, and the text it held, from the board history; undefined while it is on the board. */
 export function originRemoval(board: Board, discussion: Discussion | undefined): { by: string; at: string; text: string } | undefined {
   if (!discussion) return undefined;

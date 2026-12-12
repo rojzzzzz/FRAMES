@@ -81,14 +81,14 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(diagram.locator('.mention')).toHaveText('@Claude Code');
     expect(payloads[0]).toMatchObject({ request: { agent: 'Claude Code' }, origin: { id: 'plan' }, selection: { items: [{ id: 'budget' }] } });
 
-    // The generated note sits next to the plan, attributed to Claude Code, and leads back to the request.
+    // The generated note sits next to the plan, attributed to Claude Code, with no per-object agent label.
     const saved1 = store.read(), steps = saved1.objects.find(item => item.content.text === 'Rollout steps')!;
     const claudeId = Object.values(saved1.participants).find(actor => actor.name === 'Claude Code')!.id;
     expect(steps.provenance).toMatchObject({ createdBy: claudeId });
     expect(steps.geometry.x).toBeGreaterThan(100 + 240);
     await panel(guest).getByRole('button', { name: 'Close discussion' }).click();
-    await node(guest, steps.id).getByRole('button', { name: 'Agent request' }).click();
-    await expect(request(guest, 'diagram the rollout')).toBeFocused();
+    await expect(node(guest, steps.id).getByRole('button', { name: 'Agent request' })).toHaveCount(0);
+    await node(guest, 'plan').getByRole('button', { name: /^Discussion,/ }).click();
 
     // Codex queues its own requests while Claude Code keeps working in parallel.
     await send(guest, ' research first', 'Codex');
@@ -122,8 +122,8 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(review).toContainText('Codex looked into: review the board');
     await panel(guest).getByRole('button', { name: 'Close discussion' }).click();
     const reviewNote = store.read().objects.find(item => item.content.text === 'Board review')!;
-    await node(guest, reviewNote.id).getByRole('button', { name: 'Agent request' }).click();
-    await expect(review).toBeFocused();
+    await expect(node(guest, reviewNote.id).getByRole('button', { name: 'Agent request' })).toHaveCount(0);
+    await guest.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
 
     const result = review.getByRole('region', { name: 'Codex' });
     await result.hover();
@@ -142,14 +142,8 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await followupResult.getByRole('button', { name: 'Reply', exact: true }).click();
     await send(guest, 'Thanks for the detail');
     await expect(review.locator('details > summary').first()).toHaveText('2 replies');
-    const generated = store.read().objects.filter(item => item.content.text === 'Board review').at(-1)!;
-    const link = node(guest, generated.id).getByRole('button', { name: 'Agent request' });
-    await link.click();
-    await expect(followup).toBeFocused();
     await review.locator('details > summary').first().click();
     await expect(followup).toBeHidden();
-    await link.click();
-    await expect(followup).toBeFocused();
 
     const savedResult = store.read().discussions.flatMap(discussion => discussion.messages).find(message => message.text.includes('Codex looked into:  review the board'));
     expect(savedResult).toBeDefined();
