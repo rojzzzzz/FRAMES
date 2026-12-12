@@ -53,7 +53,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           }
           threadId = result.threadId;
           tokens = result.tokens ?? tokens;
-          // Codex reports no refused tools: a step that needs approval stops the turn as `permission_required`.
+          // Codex reports no refused tools: with approvalPolicy `never` it denies the command itself and says so in its reply.
           return { reply: result.reply, denied: false };
         },
       });
