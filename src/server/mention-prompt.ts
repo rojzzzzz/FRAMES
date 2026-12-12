@@ -21,8 +21,8 @@ const imageInstruction = (agent: string) => agent === 'Codex'
 
 const contextInstruction = 'request.text is the request; request.replyTo the answered message. Context: origin, selection, attachments, priorObjects created earlier in this discussion (newest first), board hint. Read omitted IDs as needed.';
 const readInstruction = 'Read the board with board_outline, search_board and read_objects; follow `next` only as far as you need. view_object shows image/document pixels with a board coordinate mapping.';
-const behaviorInstruction = 'Otherwise answer questions in the discussion. Use only the board tools when board content is enough to complete the request. Project files require an explicit request; use native tools and project guidance. Respect tool denials and do not work around them.';
-const replyInstruction = 'Your reply appears under the request. Answer directly in the requester’s language. Briefly confirm changes, except sticker verdicts. No workflow or tool narration. Report a tool limitation only if it prevented part of the requested work.';
+const behaviorInstruction = 'Otherwise answer questions in the discussion. Use only the board tools when board content is enough to complete the request. Read needed project files with native tools and project guidance; change them only on explicit request. Respect tool denials and do not work around them.';
+const replyInstruction = 'Reply under the request. Answer directly in the requester’s language. Briefly confirm changes, except sticker verdicts. No workflow or tool narration. Report a tool limitation only if it prevented part of the requested work.';
 const voiceInstruction = 'Be warm and playful; follow the voice guide. For a simple verdict on an object, read the voice guide, place a sticker and reply only with its linked emoji. Create images only when asked or clearly the best answer.';
 
 const writeInstruction = (taskId: string, revision: number | string) => `Board writes need taskId ${taskId} on every call and basedOn set to the revision you last read (${revision} in this context). attach_asset adds documents/images; edit_document edits existing documents/HTML, never project files.`;
@@ -49,7 +49,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
     origin === null ? 'Board discussion: use the board as context.'
       : 'origin is the discussed object.',
   ];
-  const catalog = guides.length ? [['Guides: open the skill or read_guide as needed:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
+  const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
   if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...context].join('\n');
   return [

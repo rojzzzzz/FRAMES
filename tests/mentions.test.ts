@@ -20,6 +20,7 @@ test.each(['Claude Code', 'Codex', 'Other Agent'])('the %s mention teaches the v
     expect(instructions).toContain('Be warm and playful; follow the voice guide.');
     expect(instructions).toContain('For a simple verdict on an object, read the voice guide, place a sticker and reply only with its linked emoji.');
     expect(instructions).toContain('Create images only when asked or clearly the best answer.');
+    expect(instructions).toContain('Read needed project files with native tools and project guidance; change them only on explicit request.');
   }
 }));
 
