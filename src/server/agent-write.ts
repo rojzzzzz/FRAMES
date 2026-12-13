@@ -6,6 +6,7 @@ import { invalid, missing, nextPosition, WriteError, writeLimit, type ObjectInpu
 import { attachAsset, editDocument } from './agent-asset.ts';
 import { array as arraySchema, choice, findProblem, id, integer, number, object as objectSchema, string, type Problem, type Schema } from './agent-schema.ts';
 import type { ProjectStore } from './store.ts';
+import { REACTION_EMOJIS, type ReactionEmoji } from '../domain/board.ts';
 
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
@@ -30,6 +31,9 @@ const tool = (description: string, properties: Record<string, Schema>, required:
   ({ description, inputSchema: object({ basedOn: integer(0), taskId: id, ...properties }, ['basedOn', ...required]) });
 
 export const writeTools = {
+  react: tool('Add or remove your emoji reaction on a message in the discussion that mentioned you. Send that mention\'s taskId.', {
+    messageId: id, emoji: choice(REACTION_EMOJIS), active: { type: 'boolean' },
+  }, ['messageId', 'emoji', 'active']),
   create_diagram: tool('Create a diagram with connected nodes and optional section in one change.', {
     nodes: writeArray(object({ ref: id, ...fields }, ['ref']), 1), edges: writeArray(edge), section: string(200_000),
     at: object({ x: coordinate, y: coordinate }, ['x', 'y']), direction: choice(['right', 'down']),
@@ -84,7 +88,15 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
     const args = input as Record<string, unknown>;
     const basedOn = args['basedOn'] as number;
     if (basedOn > board.revision) invalid('arguments/basedOn', 'basedOn is newer than the board.');
-    const plan = await planWrite(name, args, board, store).catch(error => {
+    if (name === 'react') {
+      const discussion = board.discussions.find(item => item.messages.some(message => message.id === taskId &&
+        board.participants[message.authorId]?.kind === 'human' && message.mentions.includes(participantId)));
+      if (!discussion?.messages.some(message => message.id === args['messageId'])) {
+        throw new WriteError(403, 'reaction_refused', 'React only to messages in the discussion of a saved human mention addressed to you. Send that mention’s taskId.');
+      }
+    }
+    const plan = await (name === 'react' ? Promise.resolve<WritePlan>({ commands: [{ type: 'react', messageId: args['messageId'] as string,
+      emoji: args['emoji'] as ReactionEmoji, active: args['active'] as boolean, participantId }] }) : planWrite(name, args, board, store)).catch(error => {
       // A planner may need an existing object to construct the structural commands.
       const key = error instanceof WriteError && error.code === 'not_found' ? (error.details?.['ids'] as string[] | undefined)?.[0] : undefined;
       const removedAt = key && Object.hasOwn(board.tombstones, key) ? board.tombstones[key] ?? 0 : 0;
@@ -110,7 +122,7 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
   });
 }
 
-async function planWrite(name: ToolName, args: Record<string, unknown>, board: Board, store: ProjectStore): Promise<WritePlan> {
+async function planWrite(name: Exclude<ToolName, 'react'>, args: Record<string, unknown>, board: Board, store: ProjectStore): Promise<WritePlan> {
   switch (name) {
     case 'apply_changes': return { commands: args['commands'] as Command[] };
     case 'update_objects': return updateObjects(board, args as unknown as UpdateInput);

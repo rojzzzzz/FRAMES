@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "shipped",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2197,
+    "contextChars": 584
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-13T18:30:21.461Z",
+    "started": "2026-12-13T18:30:21.464Z",
+    "process": "2026-12-13T18:30:21.564Z",
+    "firstOutput": "2026-12-13T18:30:30.933Z",
+    "ended": "2026-12-13T18:30:51.259Z"
+  },
+  "durationMs": 29795,
+  "usage": {
+    "inputTokens": 188860,
+    "cacheReadTokens": 161024,
+    "cacheWriteTokens": 0,
+    "outputTokens": 257,
+    "reasoningTokens": 0,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 31,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-13T20:02:20.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 53,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-19T03:59:48.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "board_outline",
+      "argChars": 11,
+      "resultChars": 27,
+      "argumentShape": {
+        "limit": {
+          "type": "number"
+        }
+      },
+      "status": 200,
+      "latencyMs": 3
+    },
+    {
+      "tool": "react",
+      "argChars": 81,
+      "resultChars": 14,
+      "argumentShape": {
+        "active": {
+          "type": "boolean"
+        },
+        "basedOn": {
+          "type": "number"
+        },
+        "emoji": {
+          "type": "string",
+          "length": 2
+        },
+        "messageId": {
+          "type": "string",
+          "length": 7
+        },
+        "taskId": {
+          "type": "string",
+          "length": 7
+        }
+      },
+      "status": 200,
+      "latencyMs": 14
+    }
+  ],
+  "nativeTools": [
+    {
+      "name": "shell",
+      "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -LiteralPath '.frames/guides/skills/voice/SKILL.md'\""
+    },
+    {
+      "name": "shell",
+      "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'Get-ChildItem -Force | Select-Object Name,Mode'"
+    }
+  ],
+  "toolSearches": 0,
+  "guides": [
+    "voice"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 31
+  }
+}

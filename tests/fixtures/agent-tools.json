@@ -185,6 +185,47 @@
     }
   },
   {
+    "name": "react",
+    "description": "Add or remove your emoji reaction on a message in the discussion that mentioned you. Send that mention's taskId.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "basedOn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "taskId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+        },
+        "messageId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+        },
+        "emoji": {
+          "enum": [
+            "👍",
+            "❤️",
+            "🙌",
+            "😂",
+            "👀",
+            "🎉"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "basedOn",
+        "messageId",
+        "emoji",
+        "active"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "create_diagram",
     "description": "Create a diagram with connected nodes and optional section in one change.",
     "inputSchema": {
