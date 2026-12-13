@@ -162,7 +162,7 @@ export function matchingAsset(assets: Record<string, Asset>, asset: NewAsset, co
   return existing;
 }
 
-export const REACTION_EMOJIS = ['👍', '❤️', '🙌', '😂', '👀'] as const;
+export const REACTION_EMOJIS = ['👍', '❤️', '🙌', '😂', '👀', '🎉'] as const;
 export type ReactionEmoji = typeof REACTION_EMOJIS[number];
 type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
 

@@ -10,6 +10,7 @@ import { launch } from '../src/server/host';
 import { createBoardServer } from '../src/server/http';
 import { agentReviews } from '../src/domain/agent-review';
 import { ProjectStore } from '../src/server/store';
+import type { AgentAdapter } from '../src/server/agent-sessions';
 import { must, cleanup, enableAgents, object, project  } from './helpers';
 
 const hosts: { stop: () => Promise<void> }[] = [];
@@ -19,11 +20,11 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) await cleanup(folder);
 });
 /** A board server like the one `frames` starts, without the host lock, so these tests do not depend on Windows lock timing. */
-async function openBoard() {
+async function openBoard(adapter?: AgentAdapter) {
   const folder = await project('Agent project ');
   folders.push(folder);
   const secret = await agentSecret(folder);
-  const server = createBoardServer(await ProjectStore.open(folder), 'agent-test-host', join(folder, 'client'), secret);
+  const server = createBoardServer(await ProjectStore.open(folder), 'agent-test-host', join(folder, 'client'), secret, adapter);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   hosts.push({ stop: async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; } });
@@ -54,6 +55,103 @@ async function callTool(board: { url: string; secret: string }, agent: string, b
   });
   return { status: response.status, body: await response.json() };
 }
+
+async function reactionBoard() {
+  const board = await openBoard();
+  await callTool(board, 'Planner', { requestId: 'join', tool: 'apply_changes', arguments: {
+    basedOn: 0, commands: [{ type: 'create', object: object('origin') }],
+  } });
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  const agent = saved.objects[0].provenance.createdBy as string;
+  const response = await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    id: 'discussions', commands: [
+      { type: 'discuss', discussion: { id: 'ours', objectId: null, message: { id: 'ask', text: '@Planner we shipped', mentions: [agent] } } },
+      { type: 'reply', discussionId: 'ours', message: { id: 'joke', text: 'A joke', mentions: [] } },
+      { type: 'discuss', discussion: { id: 'elsewhere', objectId: 'origin', message: { id: 'other', text: 'Another discussion', mentions: [] } } },
+    ],
+  }) });
+  expect(response.status).toBe(200);
+  return { ...board, agent };
+}
+
+it('lets a mentioned agent add and remove its own reaction in that discussion, with replayable attribution', async () => {
+  const board = await reactionBoard();
+  const read = async () => (await (await fetch(board.url + 'api/board')).json());
+  const before = await read();
+  const call = { requestId: 'laugh', tool: 'react', arguments: { basedOn: before.revision, taskId: 'ask', messageId: 'joke', emoji: '😂', active: true } };
+  const added = await callTool(board, 'Planner', call);
+  expect(added.status).toBe(200);
+  expect(await callTool(board, 'Planner', call)).toEqual(added);
+  const saved = await read();
+  expect(saved.discussions[0].messages[1].reactions).toEqual([{ emoji: '😂', participantIds: [board.agent] }]);
+  expect(saved.history.at(-1)).toMatchObject({ actorId: board.agent, taskId: 'ask', effects: [{ target: 'reaction', discussionId: 'ours', messageId: 'joke', participantId: board.agent, emoji: '😂' }] });
+  expect((await callTool(board, 'Planner', { ...call, requestId: 'unlaugh', arguments: { ...call.arguments, basedOn: saved.revision, active: false } })).status).toBe(200);
+  expect((await read()).discussions[0].messages[1].reactions).toBeUndefined();
+});
+
+it('refuses reactions outside the saved human mention, including borrowed tasks and raw commands', async () => {
+  const board = await reactionBoard();
+  const before = await (await fetch(board.url + 'api/board')).json();
+  for (const [agent, taskId, messageId] of [
+    ['Planner', 'ask', 'other'], ['Planner', undefined, 'joke'], ['Planner', 'missing', 'joke'],
+    ['Planner', 'joke', 'joke'], ['Planner', 'other', 'other'], ['Reviewer', 'ask', 'joke'],
+    ['Planner', 'ask', 'missing'],
+  ] as const) {
+    const result = await callTool(board, agent, { requestId: crypto.randomUUID(), taskId, tool: 'react', arguments: { basedOn: before.revision, messageId, emoji: '😂', active: true } });
+    expect(result).toEqual({ status: 403, body: { error: { code: 'reaction_refused', message: 'React only to messages in the discussion of a saved human mention addressed to you. Send that mention’s taskId.' } } });
+  }
+  const raw = await callTool(board, 'Planner', { requestId: 'raw-reaction', taskId: 'ask', tool: 'apply_changes', arguments: {
+    basedOn: before.revision, commands: [{ type: 'react', messageId: 'other', emoji: '😂', participantId: board.agent, active: true }],
+  } });
+  expect(raw.status).toBe(400);
+  expect(await (await fetch(board.url + 'api/board')).json()).toEqual(before);
+});
+
+it('lets an agent celebrate a shipped message with 🎉 without changing another participant’s reaction', async () => {
+  const board = await reactionBoard();
+  const { id: human } = await (await fetch(board.url + 'api/me')).json();
+  await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    id: 'human-celebration', commands: [{ type: 'react', messageId: 'ask', participantId: human, emoji: '🎉', active: true }],
+  }) });
+  const before = await (await fetch(board.url + 'api/board')).json();
+  expect(before.discussions[0].messages[0].reactions).toEqual([{ emoji: '🎉', participantIds: [human] }]);
+  const call = { requestId: 'celebrate', taskId: 'ask', tool: 'react', arguments: { basedOn: before.revision, messageId: 'ask', emoji: '🎉', active: true } };
+  expect((await callTool(board, 'Planner', call)).status).toBe(200);
+  const added = await (await fetch(board.url + 'api/board')).json();
+  expect(added.discussions[0].messages[0].reactions).toEqual([{ emoji: '🎉', participantIds: [human, board.agent] }]);
+  expect((await callTool(board, 'Planner', { ...call, requestId: 'remove-celebration', arguments: { ...call.arguments, basedOn: added.revision, active: false } })).status).toBe(200);
+  expect((await (await fetch(board.url + 'api/board')).json()).discussions[0].messages[0].reactions).toEqual([{ emoji: '🎉', participantIds: [human] }]);
+});
+
+it('serves voice advice to react when it fits, with the mention task and a deliberate add or removal', async () => {
+  const board = await openBoard();
+  const result = await callTool(board, 'Planner', { requestId: 'voice', tool: 'read_guide', arguments: { name: 'voice' } });
+  expect(result.status).toBe(200);
+  for (const text of [
+    'React when it fits: 😂 on a joke or 🎉 on “we shipped”.',
+    'Use `react` with the message ID, emoji, `active: true`, current `basedOn` and the mention’s `taskId`.',
+    'Use `active: false` to remove your own reaction.',
+    'Only react in the discussion that mentioned you.',
+    'FRAMES never chooses or adds a reaction on your behalf.',
+  ]) expect(result.body.content).toContain(text);
+});
+
+it('saves a fake agent’s celebratory answer without reacting on its behalf', async () => {
+  const board = await openBoard({ agents: ['Planner'], async open() {
+    return { async run() { return { status: 'completed', explanation: '🎉 We shipped!' }; } };
+  } });
+  await expect.poll(async () => Object.values((await (await fetch(board.url + 'api/board')).json()).participants).some((item: any) => item.kind === 'agent')).toBe(true);
+  const before = await (await fetch(board.url + 'api/board')).json();
+  const agent = Object.values(before.participants).find((item: any) => item.kind === 'agent') as { id: string };
+  const response = await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'launch', objectId: null, message: { id: 'shipped', text: '@Planner we shipped', mentions: [agent.id] } } }],
+  }) });
+  expect(response.status).toBe(200);
+  await expect.poll(async () => (await (await fetch(board.url + 'api/board')).json()).discussions[0].messages.map((message: any) => message.text)).toEqual(['@Planner we shipped', '🎉 We shipped!']);
+  const saved = await (await fetch(board.url + 'api/board')).json();
+  expect(saved.discussions[0].messages.every((message: any) => message.reactions === undefined)).toBe(true);
+  expect(saved.history.flatMap((entry: any) => entry.effects).some((effect: any) => effect.target === 'reaction')).toBe(false);
+});
 
 it('returns a structured HTTP error when an agent write cannot save', async () => {
   const board = await openBoard();
@@ -157,7 +255,7 @@ it('lists the tools an agent can call', async () => {
 
   expect(response.status).toBe(200);
   const { tools } = await response.json();
-  expect(tools.map((tool: any) => tool.name)).toEqual(['view_object', 'board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'read_guide', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'edit_document', 'apply_changes']);
+  expect(tools.map((tool: any) => tool.name)).toEqual(['view_object', 'board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'read_guide', 'react', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'edit_document', 'apply_changes']);
   expect(tools.find((tool: any) => tool.name === 'apply_changes').inputSchema).toMatchObject({ type: 'object', required: ['basedOn', 'commands'] });
 });
 

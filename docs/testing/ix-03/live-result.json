@@ -1,0 +1,112 @@
+{
+  "at": "2026-12-13T18:30:51.445Z",
+  "progress": [
+    {
+      "requestId": "shipped",
+      "taskId": "shipped",
+      "agentId": "agent-3ed1ddaf088e7f58213bca04995f5cc0",
+      "agentName": "Codex",
+      "status": "completed"
+    }
+  ],
+  "discussion": {
+    "id": "launch",
+    "origin": {
+      "objectId": null,
+      "incarnation": 0,
+      "type": "board"
+    },
+    "createdBy": "ecb39131-8615-4be8-ba03-125b180bdf6c",
+    "createdAt": "2026-12-13T18:30:21.444Z",
+    "messages": [
+      {
+        "id": "shipped",
+        "text": "@Codex we shipped! Read the voice guide, then use the react board tool to add 🎉 to this message (id shipped). No board objects or project files need changing. Reply briefly after reacting.",
+        "mentions": [
+          "agent-3ed1ddaf088e7f58213bca04995f5cc0"
+        ],
+        "authorId": "ecb39131-8615-4be8-ba03-125b180bdf6c",
+        "createdAt": "2026-12-13T18:30:21.444Z",
+        "reactions": [
+          {
+            "emoji": "🎉",
+            "participantIds": [
+              "agent-3ed1ddaf088e7f58213bca04995f5cc0"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "agent-result-698310fadbfa5275b3cb493120be05841923760acc7d2dde8a8e26f38d125412",
+        "text": "Added 🎉. Congrats on shipping!",
+        "mentions": [],
+        "authorId": "agent-3ed1ddaf088e7f58213bca04995f5cc0",
+        "createdAt": "2026-12-13T18:30:51.230Z"
+      }
+    ]
+  },
+  "history": [
+    {
+      "id": "8386b4bb-ed90-4308-b07c-3d1acdef06ec",
+      "revision": 3,
+      "actorId": "agent-3ed1ddaf088e7f58213bca04995f5cc0",
+      "timestamp": "2026-12-13T18:30:48.559Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "reaction",
+          "discussionId": "launch",
+          "messageId": "shipped",
+          "participantId": "agent-3ed1ddaf088e7f58213bca04995f5cc0",
+          "emoji": "🎉",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": true
+          },
+          "beforeVersion": 0
+        }
+      ],
+      "basedOn": 2,
+      "agentReceipt": {
+        "fingerprint": "ffba6114747b2f81c4e07c65b7751fbb22109fc90fc3e94d699d392649f8692e",
+        "result": {
+          "revision": 3
+        }
+      },
+      "taskId": "shipped"
+    },
+    {
+      "id": "agent-result-698310fadbfa5275b3cb493120be05841923760acc7d2dde8a8e26f38d125412",
+      "revision": 4,
+      "actorId": "agent-3ed1ddaf088e7f58213bca04995f5cc0",
+      "timestamp": "2026-12-13T18:30:51.230Z",
+      "kind": "change",
+      "effects": [
+        {
+          "target": "message",
+          "discussionId": "launch",
+          "messageId": "agent-result-698310fadbfa5275b3cb493120be05841923760acc7d2dde8a8e26f38d125412",
+          "before": {
+            "exists": false
+          },
+          "after": {
+            "exists": true,
+            "value": {
+              "id": "agent-result-698310fadbfa5275b3cb493120be05841923760acc7d2dde8a8e26f38d125412",
+              "text": "Added 🎉. Congrats on shipping!",
+              "mentions": [],
+              "authorId": "agent-3ed1ddaf088e7f58213bca04995f5cc0",
+              "createdAt": "2026-12-13T18:30:51.230Z"
+            }
+          },
+          "beforeVersion": 0
+        }
+      ],
+      "taskId": "shipped"
+    }
+  ],
+  "reactionPresent": true
+}
