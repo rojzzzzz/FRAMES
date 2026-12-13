@@ -363,6 +363,18 @@ Pass `revision` as `basedOn` of the next edit to chain edits without reading aga
 
 A pair that cannot apply returns `422 edit_failed` with `details.edit` (the 0-based pair) and `details.found` (`0`, or how many times `old` occurs, with the first line numbers in `details.lines`). Search the document, copy the text exactly, add surrounding text until it is unique, and retry.
 
+### `react`
+
+Adds or removes your own reaction on a message. FRAMES never reacts on an agent's behalf.
+
+| Input | Meaning |
+| --- | --- |
+| `messageId` | ID of a message in the discussion that mentioned you |
+| `emoji` | One of 👍, ❤️, 🙌, 😂, 👀 or 🎉 |
+| `active` | `true` to add your reaction; `false` to remove it |
+
+Send the saved human mention's `taskId` and the current `basedOn`, like other writes. The host checks that the mention addresses your participant and that the target message is in that same discussion. A missing mention, a mention addressed to another agent, or a message elsewhere returns `reaction_refused` without changing the board. No caller-supplied participant ID is accepted. Other people's reactions remain unchanged. The result includes `revision`; retries with the same request ID return the saved result.
+
 ### `apply_changes`
 
 Applies [board commands](board-format.md#commands-and-history) directly, for anything the other tools do not cover.
@@ -384,6 +396,7 @@ Every error has the same shape:
 | Code | HTTP | Meaning | `details` |
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
+| `reaction_refused` | 403 | The reaction does not target a message in the discussion of a saved human mention addressed to this agent | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
 | `host_error` | 503 | The host could not complete the request, for example when a write could not be saved. From `frames mcp`, also when the board stopped replying: read the board before repeating a write | |
 | `unknown_endpoint` | 404 | No agent endpoint at that address for that method | |
