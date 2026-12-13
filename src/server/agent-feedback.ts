@@ -20,6 +20,7 @@ export class AgentFeedback {
 
   constructor(run: RunLog = noRun) {
     this.run = {
+      activity: kind => run.activity?.(kind),
       request: info => run.request(info), mark: moment => run.mark(moment),
       step: (kind, name, detail) => run.step(kind, name, detail), usage: usage => run.usage(usage),
       asked: settings => { Object.assign(this.asked, settings); run.asked(settings); },

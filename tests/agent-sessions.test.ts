@@ -6,6 +6,7 @@ import { deterministicAgent } from './deterministic-agent';
 import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
 import { must, cleanup, object, project  } from './helpers';
+import type { RunLog } from '../src/server/run-records';
 
 async function board(folder: string) {
   const store = await ProjectStore.open(folder);
@@ -20,6 +21,65 @@ async function board(folder: string) {
 }
 
 const request = (requestId: string, payload: unknown) => ({ discussionId: 'discussion', requestId, payload });
+
+test('a running request says which board object the agent is reading', async () => {
+  const folder = await project();
+  const store = await board(folder);
+  await store.change({ id: 'name-card', commands: [{ type: 'set', objectId: 'origin', field: 'name', value: 'Pricing', expected: 1, incarnation: 1 }] });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const sessions = new AgentSessions(store, { async open() { return { async run() {
+    await gate;
+    return { status: 'completed', explanation: 'Done.' };
+  } }; } });
+  try {
+    sessions.dispatch('Planner', request('one', null));
+    await expect.poll(() => sessions.progress('origin')[0]?.status).toBe('active');
+    await sessions.call('Planner', { requestId: 'read-pricing', tool: 'read_objects', arguments: { ids: ['origin'] } });
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Reading Pricing…' });
+    await sessions.call('Planner', { requestId: 'draw', taskId: 'one', tool: 'create_diagram', arguments: {
+      basedOn: store.revision, nodes: [{ ref: 'step', text: 'Choose a plan' }],
+    } });
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Drawing a diagram…' });
+    await sessions.call('Planner', { requestId: 'late-read', taskId: 'other-task', tool: 'read_objects', arguments: { ids: ['origin'] } });
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Drawing a diagram…' });
+    await sessions.call('Planner', { requestId: 'late-mcp-write', tool: 'update_objects', arguments: {
+      taskId: 'other-task', basedOn: store.revision, objects: [],
+    } });
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Drawing a diagram…' });
+    release();
+    await sessions.idle();
+    expect(sessions.progress('origin')[0]).not.toHaveProperty('activity');
+  } finally { release(); await sessions.idle(); await cleanup(folder); }
+});
+
+test('native activity follows a request from project work to image generation without exposing tool input', async () => {
+  const folder = await project();
+  const store = await board(folder);
+  let events: RunLog | undefined;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const sessions = new AgentSessions(store, { async open() { return { async run(_payload, { run }) {
+    events = run;
+    await gate;
+    return { status: 'completed', explanation: 'Done.' };
+  } }; } });
+  try {
+    sessions.dispatch('Planner', request('one', null));
+    await expect.poll(() => events !== undefined).toBe(true);
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Working…' });
+    events?.activity?.('project');
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Working in the project…' });
+    events?.activity?.('image');
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Generating an image…' });
+    await sessions.call('Planner', { requestId: 'read-again', tool: 'board_outline', arguments: {} });
+    expect(sessions.progress('origin')[0]).toMatchObject({ activity: 'Reading the board…' });
+    release();
+    await sessions.idle();
+    events?.activity?.('image');
+    expect(sessions.progress('origin')[0]).not.toHaveProperty('activity');
+  } finally { release(); await sessions.idle(); await cleanup(folder); }
+});
 
 test('each board and agent binding opens once and runs one task at a time', async () => {
   const firstFolder = await project(), secondFolder = await project();

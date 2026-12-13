@@ -9,6 +9,8 @@ export type AgentTaskProgress = {
   agentId: string;
   agentName: string;
   status: AgentTaskStatus;
+  /** FRAMES's description of the current tool activity; transient host state. */
+  activity?: string;
   error?: { code: string; message: string };
 };
 

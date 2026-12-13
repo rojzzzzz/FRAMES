@@ -5,18 +5,22 @@ import { ProjectStore } from '../../src/server/store';
 import { deterministicAgent } from '../deterministic-agent';
 import { must, cleanup, object, project  } from '../helpers';
 import { node } from './canvas';
+import type { RunLog } from '../../src/server/run-records';
 
-test('a dedicated session queues requests and keeps their results attached to the origin', async ({ page }) => {
+for (const colorScheme of ['light', 'dark'] as const) {
+test(`a dedicated session queues requests and keeps their results attached to the origin (${colorScheme})`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme });
   const folder = await project('Agent sessions ');
   const store = await ProjectStore.open(folder);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
+  let activity: RunLog | undefined;
   const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', {
     async open(binding) {
       const session = await deterministicAgent.open(binding);
       return {
         async run(payload, context) {
-          if (context.requestId === 'first') await gate;
+          if (context.requestId === 'first') { activity = context.run; await gate; }
           return session.run(payload, context);
         },
       };
@@ -24,7 +28,7 @@ test('a dedicated session queues requests and keeps their results attached to th
   });
   try {
     await store.change({ id: 'seed', commands: [
-      { type: 'create', object: object('origin') },
+      { type: 'create', object: { ...object('origin'), name: 'Pricing' } },
       { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'first', text: 'Plan release', mentions: [] } } },
       { type: 'reply', discussionId: 'thread', message: { id: 'second', text: 'Review release', mentions: [] } },
       { type: 'reply', discussionId: 'thread', message: { id: 'third', text: 'Check dependencies', mentions: [] } },
@@ -52,14 +56,23 @@ test('a dedicated session queues requests and keeps their results attached to th
     expect(await duplicate.json()).toMatchObject({ requestId: 'first', taskId: 'first' });
     expect((await dispatch('second', 'Planner', { outcome: 'interrupted' })).status).toBe(202);
     expect((await dispatch('third', 'Reviewer', { outcome: 'permission_denied' })).status).toBe(202);
-    await expect(first).toContainText('Active');
+    await expect(first.getByRole('status')).toHaveText('Working…');
     await expect(second).toContainText('Queued');
     await expect(panel.getByText('Permission denied.')).toBeVisible();
     const message = panel.getByRole('combobox', { name: 'Message' });
     await message.fill('A person can edit while the agent runs');
     await message.press('Enter');
     await expect.poll(() => must(store.read().discussions[0], 'store.read().discussions[0]').messages.map(message => message.text)).toContain('A person can edit while the agent runs');
-    await expect(first).toContainText('Active');
+    const reading = await fetch(url + 'api/agent/call', {
+      method: 'POST', headers: { Authorization: 'Bearer fixture-secret', 'X-Frames-Agent': 'Planner' },
+      body: JSON.stringify({ requestId: 'read-pricing', taskId: 'first', tool: 'read_objects', arguments: { ids: ['origin'] } }),
+    });
+    expect(reading.status).toBe(200);
+    await expect(first.getByRole('status')).toHaveText('Reading Pricing…');
+    activity?.activity?.('image');
+    await expect(first.getByRole('status')).toHaveText('Generating an image…');
+    activity?.activity?.('project');
+    await expect(first.getByRole('status')).toHaveText('Working in the project…');
     release();
     await expect(first).toContainText('Completed');
     await expect(second).toContainText('Interrupted');
@@ -85,3 +98,4 @@ test('a dedicated session queues requests and keeps their results attached to th
     await cleanup(folder);
   }
 });
+}

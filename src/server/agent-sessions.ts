@@ -12,6 +12,7 @@ import type { ProjectStore } from './store.ts';
 import type { AgentSettingsControl } from './agent-settings.ts';
 import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
+import { boardActivity } from './agent-activity.ts';
 
 export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
@@ -110,10 +111,15 @@ export class AgentSessions {
   /** Runs a board tool call from the agent named `name`, adding it to the record of the task that agent is working on. */
   async call(name: string, call: unknown): Promise<AgentReply> {
     const started = performance.now();
+    const current = this.working.get(agentId(this.store.boardId, name));
+    const taskId = record(call) ? call['taskId'] ?? (record(call['arguments']) ? call['arguments']['taskId'] : undefined) : undefined;
+    const progress = current && this.requests.get(current.taskId)?.progress;
+    if (progress?.status === 'active' && (taskId === undefined || taskId === progress.taskId)) {
+      progress.activity = boardActivity(this.store.read(), call);
+    }
     const reply = await callAgentTool(this.store, name, call);
-    const run = this.working.get(agentId(this.store.boardId, name));
+    const run = current;
     // A write names its task: a late call from an earlier task's process is not this task's.
-    const taskId = record(call) ? call['taskId'] : undefined;
     if (run && (taskId === undefined || taskId === run.taskId)) {
       const measured = measure(call, reply, performance.now() - started);
       run.boardCall(measured);
@@ -211,7 +217,9 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const progress: AgentTaskProgress = {
       requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
-    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature, record: this.runs.begin({ agent: profile.name, taskId: requestId }) };
+    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
+      if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
+    }) };
     this.requests.set(requestId, task);
     // Capture the saved board now, without waiting for its document reads.
     const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true }); return unreadableContext; }) : Promise.resolve(payload);
@@ -231,6 +239,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   private async run(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>) {
     const { progress, discussionId } = task;
     progress.status = 'active';
+    progress.activity = 'Working…';
     task.record.start();
     this.working.set(progress.agentId, task.record);
     let outcome: AgentOutcome;
@@ -272,6 +281,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     }
     if (this.working.get(progress.agentId) === task.record) this.working.delete(progress.agentId);
     progress.status = outcome.status;
+    delete progress.activity;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
     // The agent's next task starts without waiting for this record to reach the disk.
     this.writes = this.writes.then(() => task.record.finish(outcome));
