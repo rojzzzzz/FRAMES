@@ -50,6 +50,8 @@ export type BoardCall = {
  * (the agent stopped the task, or was refused and went on).
  */
 export interface RunLog {
+  /** Transient tool-start signal for the discussion; never saved in the run record. */
+  activity?(kind: 'project' | 'image'): void;
   request(info: { product: string; origin?: string; instructionChars: number; contextChars: number }): void;
   asked(settings: AskedSettings): void;
   applied(settings: AppliedSettings): void;
@@ -96,11 +98,11 @@ export class RunRecords {
   private get folder() { return join(this.project, '.frames', 'runs'); }
 
   /** Starts the record of one task. It is written when the task finishes, whatever the outcome. */
-  begin(task: { agent: string; taskId: string }): Run {
+  begin(task: { agent: string; taskId: string }, activity?: (kind: 'project' | 'image') => void): Run {
     return new Run({
       now: this.options.now ?? Date.now, scrub: (text, max) => this.scrub(text, max), write: (name, record) => this.write(name, record),
       log: this.options.log ?? new HostLog(),
-    }, task);
+    }, task, activity);
   }
 
   /** Hides what must never reach disk from a text the agent or a command produced, and shortens it. */
@@ -149,11 +151,12 @@ export class Run implements RunLog {
   } = { applied: {}, usage: {}, boardCalls: [], nativeTools: [], toolSearches: 0, guides: [], approvals: [] };
 
   /** @internal Made by `RunRecords.begin`. */
-  constructor(private readonly sink: Sink, private readonly task: { agent: string; taskId: string }) {
+  constructor(private readonly sink: Sink, private readonly task: { agent: string; taskId: string }, private readonly onActivity?: (kind: 'project' | 'image') => void) {
     this.times = { queued: sink.now() };
   }
 
   get taskId() { return this.task.taskId; }
+  activity(kind: 'project' | 'image') { this.onActivity?.(kind); }
   /** The agent begins work on the task. */
   start() { this.times.started = this.sink.now(); }
   request(info: { product: string; origin?: string; instructionChars: number; contextChars: number }) {

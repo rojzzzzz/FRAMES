@@ -342,6 +342,10 @@ function watch(method: unknown, params: Record<string, unknown>, run: RunLog, be
     });
   }
   if (method === 'error' && record(params['error']) && params['willRetry'] !== true) run.agentError(codexError(params['error']));
+  if (method === 'item/started' && record(params['item']) && typeof params['item']['type'] === 'string'
+    && !NOT_STEPS.has(params['item']['type']) && !(params['item']['type'] === 'mcpToolCall' && params['item']['server'] === 'frames')) {
+    run.activity?.(params['item']['type'] === 'imageGeneration' ? 'image' : 'project');
+  }
   if (method !== 'item/completed' || !record(params['item']) || typeof params['item']['type'] !== 'string' || NOT_STEPS.has(params['item']['type'])) return totals;
   const { item } = params;
   if (item['type'] === 'mcpToolCall') {

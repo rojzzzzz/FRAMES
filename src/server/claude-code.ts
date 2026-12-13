@@ -191,6 +191,7 @@ function observe(event: Record<string, unknown>, run: RunLog) {
     const detail = describeInput(part['input']);
     // FRAMES's own board tools reach the host, which records them with their sizes and errors.
     if (part['name'].startsWith('mcp__frames__')) continue;
+    run.activity?.('project');
     if (part['name'] === 'ToolSearch') run.step('toolSearch', part['name']);
     else if (part['name'] === 'Skill' && record(part['input']) && typeof part['input']['skill'] === 'string') run.step('guide', part['input']['skill'].replace(/^.*:/, ''));
     else run.step('native', part['name'], detail);

@@ -7,10 +7,67 @@ import { codexAgent } from '../src/server/codex';
 import { mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { must, cleanup, object, project  } from './helpers';
+import { noRun } from '../src/server/run-records';
 
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
 const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
+
+test('Claude Code reports its own tools as project work but leaves board-tool progress to FRAMES', async () => {
+  const folder = await project();
+  try {
+    const mock = join(folder, 'activity.mjs');
+    await writeFile(mock, `
+      for await (const chunk of process.stdin) void chunk;
+      console.log(JSON.stringify({ type: 'assistant', message: { content: [
+        { type: 'tool_use', name: 'Bash', input: { command: 'private command' } },
+        { type: 'tool_use', name: 'mcp__frames__read_objects', input: { ids: ['pricing'] } },
+        { type: 'tool_use', name: 'ToolSearch', input: { query: 'private query' } },
+      ] } }));
+      console.log(JSON.stringify({ type: 'result', is_error: false, result: 'FRAME-abcd1234', permission_denials: [] }));
+    `);
+    const observed: string[] = [];
+    const session = await claudeCodeAgent(folder, process.execPath, [mock]).open({ ...binding, name: 'Claude Code' });
+    await session.run({ scenario: 'discussion' }, { ...context, run: { ...noRun,
+      activity: kind => { observed.push(kind); },
+    } });
+    expect(observed).toEqual(['project', 'project']);
+  } finally { await cleanup(folder); }
+});
+
+test('Codex reports native activity at tool start through the session, without duplicating completed steps', async () => {
+  const folder = await project();
+  try {
+    const mock = join(folder, 'activity.mjs');
+    await writeFile(mock, `
+      import { createInterface } from 'node:readline';
+      const send = message => console.log(JSON.stringify(message));
+      for await (const line of createInterface({ input: process.stdin })) {
+        const { id, method } = JSON.parse(line);
+        if (method === 'initialize') send({ id, result: {} });
+        if (method === 'thread/start') send({ id, result: { thread: { id: 'dedicated' } } });
+        if (method === 'turn/start') {
+          send({ id, result: { turn: { id: 'task' } } });
+          const item = (method, item) => send({ method, params: { threadId: 'dedicated', turnId: 'task', item } });
+          item('item/started', { type: 'reasoning' });
+          item('item/started', { type: 'commandExecution', command: 'private command' });
+          item('item/completed', { type: 'commandExecution', command: 'private command' });
+          item('item/started', { type: 'mcpToolCall', server: 'frames', tool: 'read_objects' });
+          item('item/started', { type: 'imageGeneration' });
+          item('item/completed', { type: 'imageGeneration' });
+          item('item/completed', { type: 'agentMessage', text: 'FRAME-abcd1234' });
+          send({ method: 'turn/completed', params: { threadId: 'dedicated', turn: { id: 'task', status: 'completed' } } });
+        }
+      }
+    `);
+    const observed: string[] = [];
+    const session = await codexAgent(folder, process.execPath, [mock]).open(binding);
+    await session.run({ scenario: 'discussion' }, { ...context, run: { ...noRun,
+      activity: kind => { observed.push(kind); }, step: (kind, name) => { observed.push(`${kind}:${name}`); },
+    } });
+    expect(observed).toEqual(['project', 'native:shell', 'image', 'native:imageGeneration']);
+  } finally { await cleanup(folder); }
+});
 
 /** Saves a guest's `@Name` message on the origin and waits for the agent's result. */
 async function mention(folder: string, name: string, adapter: AgentAdapter, text = 'what is missing?') {

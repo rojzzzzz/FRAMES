@@ -120,7 +120,7 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
       {reactions(message)}
       {agent && <div className="discussion-task">
         <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
-          <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{taskStatus[task.status]}</span>}{result && controls(result)}</header>
+          <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{task.status === 'active' ? task.activity ?? 'Working…' : taskStatus[task.status]}</span>}{result && controls(result)}</header>
           {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
           {result && reactions(result)}
         </section>
