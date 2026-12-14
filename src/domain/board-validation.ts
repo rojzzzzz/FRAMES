@@ -1,11 +1,12 @@
 import { isId as id, isRecord } from './validation.ts';
+import { isLinkAddress, isLinkPreview } from './link.ts';
 import { nameProblem } from './participants.ts';
 import { iconProblem, isTaken } from './participant-icons.ts';
 import {
   ASSET_ID_PATTERN, ASSET_TYPES, ASSET_TYPES_MESSAGE, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError,
   COMMAND_TYPES, CONNECTION_FIELDS, CONNECTOR_PAINT_PATTERN, DOCUMENT_CONFLICT, fieldsOf, GEOMETRY_KEYS,
   isDocumentType, isFillTransparency, isStrokePattern, isStrokeWidth, isTextAlignment, isTextOpacity, isTextSize,
-  isTextStyle, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE,
+  isTextStyle, objectTypeName, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE,
   OBJECT_FIELDS, OBJECT_SIZE_LIMITS, OPTIONAL_STYLE_FIELDS, PAINT_FIELDS, PAINT_PATTERN, REACTION_EMOJIS, setConnectionLocal, SHAPE_KINDS,
   titleVersion, versionOf,
   type Asset, type Board, type BoardObject, type Command, type Connection, type ConnectionEnds, type ConnectionField,
@@ -59,11 +60,16 @@ function strokePoints(v: unknown): v is StrokePoint[] {
   return Array.isArray(v) && v.length >= 2 && v.length <= MAX_STROKE_POINTS && v.every(point =>
     Array.isArray(point) && point.length === 2 && point.every(coordinate => typeof coordinate === 'number' && coordinate >= 0 && coordinate <= 1));
 }
+/** A link card holds its address and saved preview; no other object does. */
+function validLinkContent(type: unknown, content: Record<string, unknown>): boolean {
+  if (type !== 'link') return typeof type !== 'string' || objectTypeName(type) === 'Object' || (content['url'] === undefined && content['preview'] === undefined);
+  return isLinkAddress(content['url']) && isLinkPreview(content['preview']);
+}
 /** Whether `v` is a valid object to create, as a `create` command carries it. */
 export function isNewObject(v: unknown): v is NewObject {
   return record(v) && (v['name'] === undefined || validObjectName(v['name'])) && (v['nameNumber'] === undefined || (revision(v['nameNumber']) && v['nameNumber'] > 0)) && id(v['id']) && typeof v['type'] === 'string' && v['type'].length > 0 && v['type'].length <= 80 &&
     record(v['content']) && typeof v['content']['text'] === 'string' && v['content']['text'].length <= MAX_TEXT_LENGTH &&
-    (v['content']['crop'] === undefined || (v['type'] === 'image' && isImageCrop(v['content']['crop']))) && (v['type'] !== 'stroke' || strokePoints(v['content']['points'])) && geometry(v['geometry']) && style(v['style']) &&
+    (v['content']['crop'] === undefined || (v['type'] === 'image' && isImageCrop(v['content']['crop']))) && (v['type'] !== 'stroke' || strokePoints(v['content']['points'])) && validLinkContent(v['type'], v['content']) && geometry(v['geometry']) && style(v['style']) &&
     (v['parent'] === undefined || v['parent'] === null || id(v['parent']));
 }
 
@@ -300,6 +306,8 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (command.field === 'crop' && (object.type !== 'image' || !isImageCrop(command.value))) throw new BoardError('Invalid image crop.');
         if (command.field === 'shape' && (object.type !== 'shape' || !(SHAPE_KINDS as readonly unknown[]).includes(command.value))) throw new BoardError('Invalid shape outline.');
         if (command.field === 'images' && (object.type !== 'document' || !record(command.value))) throw new BoardError(documentMessage);
+        if (command.field === 'url' && (object.type !== 'link' || !isLinkAddress(command.value))) throw new BoardError('A link needs a web address that starts with http:// or https://.');
+        if (command.field === 'preview' && (object.type !== 'link' || !isLinkPreview(command.value))) throw new BoardError('Invalid link preview.');
         if (command.field === 'parent' && command.value !== null && !id(command.value)) throw new BoardError(parentMessage);
         if (command.field === 'geometry' && (!record(command.value) || Object.keys(command.value).some(k => !(GEOMETRY_KEYS as readonly string[]).includes(k)) || !geometry({ ...object.geometry, ...command.value }))) throw new BoardError('Invalid object geometry.');
         if (command.field === 'style' && !stylePatch(command.value, object.style)) throw new BoardError('Invalid object style.');

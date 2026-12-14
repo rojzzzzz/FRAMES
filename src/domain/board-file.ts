@@ -1,4 +1,5 @@
 import { isId as id } from './validation.ts';
+import { isLinkPreview } from './link.ts';
 import { iconAssetId, iconAssetProblem } from './participant-icons.ts';
 import { checkSavedResolution } from './agent-review.ts';
 import {
@@ -28,6 +29,10 @@ const registered = (board: Pick<Board, 'assets'>, assetId: unknown, accepts: (me
 /** Why an image or document does not use files registered on `board`, or undefined when it does or holds no files. */
 export function unregisteredFile(board: Pick<Board, 'assets'>, o: Pick<BoardObject, 'type' | 'content'>): string | undefined {
   if (o.type === 'image' && !registered(board, o.content.assetId, isImageType)) return imageMessage;
+  if (o.type === 'link') {
+    const preview = isLinkPreview(o.content.preview) ? o.content.preview : undefined;
+    return [preview?.image, preview?.icon].every(id => id === undefined || registered(board, id, isImageType)) ? undefined : imageMessage;
+  }
   if (o.type !== 'document') return;
   const images = o.content.images;
   // An HTML document may omit the map; it names the pictures its markup shows like a Markdown document does.

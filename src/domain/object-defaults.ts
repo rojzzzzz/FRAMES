@@ -16,6 +16,7 @@ export const OBJECT_DEFAULTS: Record<string, ObjectDefault> & { shape: ObjectDef
   shape: { text: '', style: { fill: BOARD_PALETTE.lilac, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
   image: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
   document: { text: '', style: { fill: BOARD_PALETTE.paper, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
+  link: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
   sticker: { text: '', style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink } },
   group: { text: '', style: { fill: 'transparent', stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } },
   section: { text: 'Section', style: { fill: BOARD_PALETTE.paper, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink } }
@@ -26,6 +27,7 @@ export type ObjectOptions = ObjectPlacement & { name?: string; text?: string; sh
 
 /** Shared initial geometry; explicit dimensions always win. */
 export function objectSize(type: string, input: ObjectOptions = {}) {
+  if (type === 'link') return { width: input.width ?? 240, height: input.height ?? 264 };
   return { width: input.width ?? (type === 'section' ? 640 : input.shape === 'circle' || input.shape === 'rounded' ? 180 : 240),
     height: input.height ?? (type === 'section' ? 420 : 180) };
 }
