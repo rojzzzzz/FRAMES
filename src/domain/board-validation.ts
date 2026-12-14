@@ -5,7 +5,7 @@ import {
   ASSET_ID_PATTERN, ASSET_TYPES, ASSET_TYPES_MESSAGE, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError,
   COMMAND_TYPES, CONNECTION_FIELDS, CONNECTOR_PAINT_PATTERN, DOCUMENT_CONFLICT, fieldsOf, GEOMETRY_KEYS,
   isDocumentType, isFillTransparency, isStrokePattern, isStrokeWidth, isTextAlignment, isTextOpacity, isTextSize,
-  isTextStyle, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS,
+  isTextStyle, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE,
   OBJECT_FIELDS, OBJECT_SIZE_LIMITS, OPTIONAL_STYLE_FIELDS, PAINT_FIELDS, PAINT_PATTERN, REACTION_EMOJIS, setConnectionLocal, SHAPE_KINDS,
   titleVersion, versionOf,
   type Asset, type Board, type BoardObject, type Command, type Connection, type ConnectionEnds, type ConnectionField,
@@ -103,12 +103,22 @@ function mentions(v: unknown, b: Board): v is string[] {
 function selection(v: unknown): v is string[] | undefined {
   return v === undefined || (Array.isArray(v) && v.length <= MAX_MESSAGE_SELECTION && new Set(v).size === v.length && v.every(id));
 }
-function checkNewMessage(v: unknown, b: Board): asserts v is NewMessage {
+/** One to three distinct short options an agent offers as replies: trimmed, on one line, with no `@` that could mention someone. */
+export function validSuggestions(v: unknown): v is string[] {
+  return Array.isArray(v) && v.length >= 1 && v.length <= MAX_SUGGESTIONS &&
+    v.every(item => typeof item === 'string' && item.length > 0 && item === item.trim() && [...item].length <= MAX_SUGGESTION_LENGTH && !/[\p{Cc}\p{Zl}\p{Zp}@]/u.test(item)) &&
+    new Set(v.map(item => item.normalize('NFC').toLowerCase())).size === v.length;
+}
+function checkNewMessage(v: unknown, b: Board, actorId?: string): asserts v is NewMessage {
   if (!record(v) || !id(v['id'])) throw new BoardError(discussionIdentity);
   if (!messageText(v['text'])) throw new BoardError(`Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`);
   if (!mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
   if (v['replyTo'] !== undefined && !id(v['replyTo'])) throw new BoardError('Invalid reply message ID.');
   if (!selection(v['selection'])) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
+  if (v['suggestions'] !== undefined) {
+    if (actorId === undefined || b.participants[actorId]?.kind !== 'agent') throw new BoardError('Only an agent can offer quick replies.', 403);
+    if (!validSuggestions(v['suggestions'])) throw new BoardError(SUGGESTIONS_RULE);
+  }
 }
 export function reactionEmoji(value: unknown): value is ReactionEmoji {
   return REACTION_EMOJIS.some(emoji => emoji === value);
@@ -129,7 +139,7 @@ function validReactions(value: unknown, board: Board): boolean {
   return true;
 }
 function fullMessage(v: unknown, b: Board): v is Message {
-  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
+  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && (v['suggestions'] === undefined || (validSuggestions(v['suggestions']) && b.participants[v['authorId'] as string]?.kind === 'agent')) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
 }
 export function fullDiscussion(v: unknown, b: Board): v is Discussion {
   const earlier = new Set<string>();
@@ -212,7 +222,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
       }
       if (command.type === 'discuss' || command.type === 'reply') {
         const message: unknown = command.type === 'discuss' ? (record(command.discussion) ? command.discussion.message : undefined) : command.message;
-        checkNewMessage(message, board);
+        checkNewMessage(message, board, actorId);
         if (used(message.id)) throw new BoardError(discussionIdentity);
         if (command.type === 'discuss') {
           const global = command.discussion.objectId === null;

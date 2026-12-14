@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { callAgentTool } from '../src/server/agent';
+import { readGuide } from '../src/server/guides';
 import { mentionPrompt, standingMentionRules } from '../src/server/mention-prompt';
 import { must, cleanup, object, project  } from './helpers';
 
@@ -232,3 +233,9 @@ test('system mention rules stay constant while all mention data stays in the use
   expect(standingMentionRules).not.toContain(payload.board.title);
   expect(mentionPrompt(payload)).toContain('taskId "unique-task"');
 }));
+
+test('the voice guide teaches when to offer quick replies', async () => {
+  const guide = await readGuide('voice');
+  expect(guide?.content).toContain('When you ask the requester a question with a few clear answers, such as which direction to take, call `suggest_replies` with the mention’s `taskId` and up to 3 short options of a few words, for example Shorter, Punchier or More playful, and ask the question in your reply.');
+  expect(guide?.content).toContain('Skip it for open questions and when you did the work.');
+});

@@ -377,6 +377,16 @@ Adds or removes your own reaction on a message. FRAMES never reacts on an agent'
 
 Send the saved human mention's `taskId` and the current `basedOn`, like other writes. The host checks that the mention addresses your participant and that the target message is in that same discussion. A missing mention, a mention addressed to another agent, or a message elsewhere returns `reaction_refused` without changing the board. No caller-supplied participant ID is accepted. Other people's reactions remain unchanged. The result includes `revision`; retries with the same request ID return the saved result.
 
+### `suggest_replies`
+
+Offers quick replies as buttons under your answer, for a question to the requester that has a few clear answers, such as "Shorter", "Punchier" or "More playful". It changes no board data: FRAMES saves the options as `suggestions` on the answer message it posts when your task ends, so a task that fails or is interrupted offers none. A person's click posts the option as their own message, in reply to your answer and mentioning you, so it reaches you as an ordinary mention. The buttons disappear once anyone replies in that thread.
+
+| Input | Meaning |
+| --- | --- |
+| `options` | 1 to 3 different replies of up to 40 characters each, on one line, with no `@`. Surrounding spaces are trimmed after the length check, and options that differ only in letter case count as the same |
+
+Send the `taskId` of the mention you are answering, as an argument or beside the call; no `basedOn` is needed. A call outside a running mention task, or for another task, returns `suggestion_refused`. A call that breaks the rules above returns `invalid_arguments` or `too_large`. The result includes `revision` and the saved `suggestions`. Calling it again during the same task replaces the earlier options.
+
 ### `apply_changes`
 
 Applies [board commands](board-format.md#commands-and-history) directly, for anything the other tools do not cover.
@@ -399,6 +409,7 @@ Every error has the same shape:
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
 | `reaction_refused` | 403 | The reaction does not target a message in the discussion of a saved human mention addressed to this agent | |
+| `suggestion_refused` | 403 | `suggest_replies` was called outside a mention task this agent is running now, or for another task | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
 | `host_error` | 503 | The host could not complete the request, for example when a write could not be saved. From `frames mcp`, also when the board stopped replying: read the board before repeating a write | |
 | `unknown_endpoint` | 404 | No agent endpoint at that address for that method | |

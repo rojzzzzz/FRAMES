@@ -2,7 +2,7 @@ import { must } from './helpers';
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board } from '../src/domain/board';
 import type { AgentTaskProgress } from '../src/domain/agent-task';
-import { discussionThread, originRemoval, type ThreadMessage } from '../src/client/discussion';
+import { discussionThread, hasReply, originRemoval, type ThreadMessage } from '../src/client/discussion';
 
 const human = { id: 'host', name: 'Host', kind: 'human' as const }, agent = { id: 'agent', name: 'Claude', kind: 'agent' as const };
 const none: ReadonlySet<string> = new Set(), idle: ReadonlyMap<string, AgentTaskProgress> = new Map();
@@ -98,4 +98,12 @@ it('shows a cleared request and its answer to someone who opens that request', (
 
 it('has no removal notice when an object has no discussion', () => {
   expect(originRemoval(board(), undefined)).toBeUndefined();
+});
+
+it('counts a reply as one even when the reader has cleared it from view', () => {
+  let b = answer(start(board(), 'request'), 'request', 'answer');
+  expect(hasReply(b, 'answer')).toBe(false);
+  b = reply(b, 'thanks', 'answer');
+  expect(hasReply(b, 'answer')).toBe(true);
+  expect(discussionThread(b, null, { cleared: new Set(['thanks']), progress: idle }).messages.map(message => message.id)).not.toContain('thanks');
 });

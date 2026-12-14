@@ -54,7 +54,10 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     versions: { ...(record(v['versions']) ? clone(v['versions']) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },
     provenance: { ...(record(v['provenance']) ? clone(v['provenance']) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
   });
-  const stamp = (message: NewMessage): Message => ({ id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message), authorId: actorId, createdAt: now });
+  const stamp = (message: NewMessage): Message => ({
+    id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message),
+    ...(message.suggestions ? { suggestions: [...message.suggestions] } : {}), authorId: actorId, createdAt: now,
+  });
   let current: unknown;
   try {
     for (const command of request.commands) {

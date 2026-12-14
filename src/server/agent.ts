@@ -6,7 +6,8 @@ import { boardOutline, readObjects, searchBoard, readDocument, searchDocument, b
 import { argumentMessage, publish, type Schema } from './agent-schema.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
-import { writeAgentTool, writeTools } from './agent-write.ts';
+import { validate, writeAgentTool, writeTools } from './agent-write.ts';
+import { replyTools, suggestedOptions } from './agent-replies.ts';
 import { WriteError, writeLimit } from './agent-write-common.ts';
 import { listGuides, readGuide } from './guides.ts';
 import { viewObject } from './agent-visual.ts';
@@ -21,7 +22,7 @@ const limits = { ...READ_LIMITS, writeItems: writeLimit };
 
 /** Tool definitions for `GET /api/agent/tools`, in the shape MCP lists them. */
 export const AGENT_TOOLS: { name: string; description: string; inputSchema: Schema }[] =
-  Object.entries({ ...readTools, ...writeTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
+  Object.entries({ ...readTools, ...writeTools, ...replyTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
 export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${nameKey(name)}`).digest('hex').slice(0, 32)}`;
@@ -41,8 +42,26 @@ export function agentIdentity(board: Board, name: string):
   return problem ? { problem } : { participantId, profile: agentProfile(board, participantId, name) };
 }
 
+/** Notes the options for the answer of the task, and says whether that task is one this agent is running now. */
+export type OfferReplies = (taskId: string, options: string[]) => boolean;
+
+function suggestReplies(call: Record<string, unknown>, revision: number, offer: OfferReplies | undefined): AgentReply {
+  try {
+    validate(replyTools.suggest_replies.inputSchema, call['arguments']);
+    const options = suggestedOptions(call['arguments']), task = call['taskId'] ?? (call['arguments'] as { taskId?: unknown }).taskId;
+    if (task !== undefined && (typeof task !== 'string' || !requestId.test(task))) return failure(400, 'invalid_arguments', 'send an ID of letters, digits, and _ . : -', { path: 'taskId' });
+    if (typeof task !== 'string' || !offer?.(task, options)) {
+      return failure(403, 'suggestion_refused', 'Offer quick replies only while answering a mention. Send that mention’s taskId.');
+    }
+    return success({ revision, suggestions: options });
+  } catch (error) {
+    if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);
+    throw error;
+  }
+}
+
 /** Runs one tool call from the agent named `name`. */
-export async function callAgentTool(store: ProjectStore, name: string, call: unknown): Promise<AgentReply> {
+export async function callAgentTool(store: ProjectStore, name: string, call: unknown, offer?: OfferReplies): Promise<AgentReply> {
   const board = store.read();
   const identity = agentIdentity(board, name);
   if (identity.problem !== undefined) return failure(400, 'invalid_arguments', `X-Frames-Agent: ${identity.problem}`, { path: 'X-Frames-Agent' });
@@ -76,6 +95,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   if (call['tool'] === 'search_document') return reply(await searchDocument(view, call['arguments']));
 
   if (call['tool'] === 'read_guide') return readGuideTool(call['arguments']);
+  if (call['tool'] === 'suggest_replies') return suggestReplies(call, board.revision, offer);
 
   try {
     const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),

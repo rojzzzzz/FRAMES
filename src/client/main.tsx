@@ -540,7 +540,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       {discussionView === 'list' && <DiscussionList board={board} cleared={cleared} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
         openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
       }}/>}
-      {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} objectId={discussionView.objectId} name={originName}
+      {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
         requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
 import { agentMentions } from '../domain/agent-mentions.ts';
-import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply } from './agent.ts';
+import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, type OfferReplies } from './agent.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
@@ -62,6 +62,10 @@ type Dispatch = {
   objectId: string | null;
   fingerprint: string;
   record: Run;
+  /** Quick replies the agent offered for its answer. */
+  suggestions?: string[];
+  /** The agent's run has returned: options offered from here on would miss the saved answer. */
+  ended?: true;
 };
 
 /** Argument values stay out of the record, including nested content and paths. */
@@ -117,7 +121,13 @@ export class AgentSessions {
     if (progress?.status === 'active' && (taskId === undefined || taskId === progress.taskId)) {
       progress.activity = boardActivity(this.store.read(), call);
     }
-    const reply = await callAgentTool(this.store, name, call);
+    const offer: OfferReplies = (offered, options) => {
+      const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
+      if (dispatch?.progress.status !== 'active' || dispatch.ended) return false;
+      dispatch.suggestions = options;
+      return true;
+    };
+    const reply = await callAgentTool(this.store, name, call, offer);
     const run = current;
     // A write names its task: a late call from an earlier task's process is not this task's.
     if (run && (taskId === undefined || taskId === run.taskId)) {
@@ -262,6 +272,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       outcome = runtimeFailure;
     } finally {
       running = false;
+      task.ended = true;
     }
     const resultId = this.resultId(progress.requestId);
     try {
@@ -272,6 +283,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
           id: resultId, taskId: progress.taskId,
           commands: [{ type: 'reply', discussionId, message: {
             id: resultId, text: outcome.explanation.slice(0, MAX_MESSAGE_LENGTH), mentions: [],
+            ...outcome.status === 'completed' && task.suggestions && { suggestions: task.suggestions },
           } }],
         },
       }));

@@ -60,7 +60,7 @@ export const writeTools = {
 type ToolName = keyof typeof writeTools;
 type EdgeInput = { from?: string; to?: string; label?: string; arrow?: Connection['style']['arrow']; fromSide?: Handle; toSide?: Handle; stroke?: string };
 /** Rejects arguments the tool's schema does not accept, saying where. */
-function validate(schema: Schema, value: unknown) {
+export function validate(schema: Schema, value: unknown) {
   const problem: Problem | undefined = findProblem(schema, value, 'arguments', { order: 'given' });
   if (problem?.tooLarge === 'items') throw new WriteError(413, 'too_large', 'Too many items in the call.', { limit: problem.limit });
   if (problem?.tooLarge === 'text') throw new WriteError(413, 'too_large', 'Text exceeds the tool limit.', { limit: problem.limit, path: problem.path });

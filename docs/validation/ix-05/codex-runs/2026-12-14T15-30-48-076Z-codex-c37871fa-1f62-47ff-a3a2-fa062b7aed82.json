@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "c37871fa-1f62-47ff-a3a2-fa062b7aed82",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2227,
+    "contextChars": 576
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-14T15:30:48.076Z",
+    "started": "2026-12-14T15:30:48.081Z",
+    "process": "2026-12-14T15:30:48.282Z",
+    "firstOutput": "2026-12-14T15:31:01.196Z",
+    "ended": "2026-12-14T15:31:18.107Z"
+  },
+  "durationMs": 30026,
+  "usage": {
+    "inputTokens": 170771,
+    "cacheReadTokens": 153856,
+    "cacheWriteTokens": 0,
+    "outputTokens": 428,
+    "reasoningTokens": 37,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 2,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-14T20:25:04.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 74,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-19T03:59:48.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 119,
+      "argumentShape": {},
+      "status": 200,
+      "latencyMs": 3
+    },
+    {
+      "tool": "read_guide",
+      "argChars": 16,
+      "resultChars": 4138,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 6
+    },
+    {
+      "tool": "search_board",
+      "argChars": 16,
+      "resultChars": 275,
+      "argumentShape": {
+        "query": {
+          "type": "string",
+          "length": 4
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 16,
+      "resultChars": 709,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 3
+    },
+    {
+      "tool": "suggest_replies",
+      "argChars": 135,
+      "resultChars": 137,
+      "argumentShape": {
+        "taskId": {
+          "type": "string",
+          "length": 36
+        },
+        "basedOn": {
+          "type": "number"
+        },
+        "options": {
+          "type": "array",
+          "length": 3
+        }
+      },
+      "status": 400,
+      "errorCode": "invalid_arguments",
+      "errorMessage": "arguments/basedOn: remove this unknown argument",
+      "latencyMs": 2
+    },
+    {
+      "tool": "suggest_replies",
+      "argChars": 123,
+      "resultChars": 92,
+      "argumentShape": {
+        "taskId": {
+          "type": "string",
+          "length": 36
+        },
+        "options": {
+          "type": "array",
+          "length": 3
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [
+    "voice"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 326
+  }
+}

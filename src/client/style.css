@@ -630,6 +630,16 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .discussion-branch > ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .discussion-branch > ol > li > article { padding: 10px 0 10px 48px; }
 .discussion-branch > ol > li > article > header > .participant-icon { left: 14px; }
+/* Replies an agent offers with its answer. */
+.discussion-messages .quick-replies { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.discussion-messages .quick-replies button {
+  min-height: 32px; padding: 4px 12px; border: 1px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: 600; cursor: pointer; transition: background-color 140ms;
+}
+.discussion-messages .quick-replies button:not(:disabled):hover { background: var(--accent-hover); color: var(--on-accent); }
+.discussion-messages .quick-replies button:not(:disabled):active { background: var(--accent-press); color: var(--on-accent); }
+.discussion-messages .quick-replies button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .discussion-messages .quick-replies button { transition: none; } }
 .discussion-task .discussion-branch { margin: 0 0 4px 34px; }
 .discussion-task .discussion-branch > ol > li > article { padding-left: 40px; }
 .discussion-task .discussion-branch > ol > li > article > header > .participant-icon { left: 8px; }
