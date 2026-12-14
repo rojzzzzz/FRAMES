@@ -1,12 +1,13 @@
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
+import type { LinkFetchOptions } from '../../src/server/link-preview';
 
 /**
  * A host with a Share link, `localhost` standing in for the public address. The page that opens `url` is the host, who always
  * saves as the Host participant; every other person is a Share-link guest who opens `publicUrl` through `guestPage`.
  */
-export async function startSharedHost(folder: string) {
-  const running = await launch(folder, { noOpen: true, share: true, funnel: async (local, sharing) => {
+export async function startSharedHost(folder: string, links?: LinkFetchOptions) {
+  const running = await launch(folder, { noOpen: true, share: true, ...(links && { links }), funnel: async (local, sharing) => {
     sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
     return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
   } });

@@ -75,6 +75,16 @@ it('shows a private Google Doc as a Google Doc that needs sign-in when it sends 
   expect(await fetchLinkPreview(`http://docs.google.com:${port}/document/d/1Qx/edit`, save, local())).toEqual({ text: 'Google Doc', status: 'sign-in', site: 'docs.google.com' });
 });
 
+it('shows a page that sends the reader to its own login page as needing sign-in', async () => {
+  const { port } = await webServer((request, response) => {
+    if (request.url === '/team/plan') { response.writeHead(302, { Location: '/login?next=/team/plan' }); response.end(); return; }
+    page('<title>Log in</title>')(request, response);
+  });
+  const { save } = await saving();
+  expect(await fetchLinkPreview(`http://wiki.test:${port}/team/plan`, save, local())).toEqual({ text: 'wiki.test', status: 'sign-in', site: 'wiki.test' });
+  expect((await fetchLinkPreview(`http://wiki.test:${port}/login`, save, local())).status).toBe('ready');
+});
+
 it('shows a page that answers 401 or 403 as needing sign-in, titled by its host when its kind is not known', async () => {
   const { port } = await webServer((_, response) => { response.writeHead(403); response.end('Forbidden'); });
   const { save } = await saving();

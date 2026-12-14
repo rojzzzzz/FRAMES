@@ -4,11 +4,9 @@ import { lookup as resolveName } from 'node:dns/promises';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5';
 import { ASSET_TYPES, isImageType, type NewAsset } from '../domain/board.ts';
-import { isLinkAddress, linkHost, linkKind, type LinkStatus } from '../domain/link.ts';
+import { isLinkAddress, linkHost, linkKind, type LinkPreviewResult } from '../domain/link.ts';
 import { decodeHtml } from './html-preview.ts';
 
-/** What the host saves for a link: the title shown on the card and its preview, with its pictures already stored as assets. */
-export type LinkPreviewResult = { text: string; status: LinkStatus; site: string; description?: string; image?: NewAsset; icon?: NewAsset };
 export type SaveAsset = (bytes: Buffer, mediaType: string, name: string) => Promise<NewAsset>;
 export type LinkFetchOptions = {
   /** How long the whole preview may take, in milliseconds. */
@@ -125,7 +123,7 @@ export async function fetchLinkPreview(address: string, save: SaveAsset, options
   try {
     const page = await get(address, settings, signal, true);
     const final = linkHost(page.url), kind = linkKind(address);
-    if (page.status === 401 || page.status === 403 || SIGN_IN_HOST.test(final) && final !== host || SIGN_IN_PATH.test(new URL(page.url).pathname) && final !== host) {
+    if (page.status === 401 || page.status === 403 || SIGN_IN_HOST.test(final) && final !== host || SIGN_IN_PATH.test(new URL(page.url).pathname) && !SIGN_IN_PATH.test(new URL(address).pathname)) {
       return { text: kind?.label ?? host, status: 'sign-in', site: host };
     }
     if (page.status >= 400 || !page.type.includes('html')) return unavailable;

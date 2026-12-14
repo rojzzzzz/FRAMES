@@ -1,6 +1,8 @@
-import { ASSET_ID_PATTERN } from './board-model.ts';
+import { ASSET_ID_PATTERN, type NewAsset } from './board-model.ts';
 import { isRecord } from './validation.ts';
 
+/** What the host answers for a link address: the card's title and preview, with its pictures already stored as files. */
+export type LinkPreviewResult = { text: string; status: LinkStatus; site: string; description?: string; image?: NewAsset; icon?: NewAsset };
 export const MAX_LINK_LENGTH = 2048;
 export const LINK_STATUSES = ['ready', 'sign-in', 'unavailable'] as const;
 export type LinkStatus = (typeof LINK_STATUSES)[number];
@@ -21,6 +23,15 @@ export function parseLinkUrl(typed: string): string | undefined {
   const address = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : /^[^/?#.]+\.[^/?#]*[^/?#.]/.test(text.split(/[/?#]/, 1)[0]!) ? `https://${text}` : undefined;
   const url = address === undefined ? null : URL.parse(address);
   return url && isLinkAddress(url.href) ? url.href : undefined;
+}
+/** An address pasted on the canvas: the whole text must be one web address that names its scheme, so ordinary text stays text. */
+export function pastedLinkUrl(pasted: string): string | undefined {
+  return /^https?:\/\//i.test(pasted.trim()) ? parseLinkUrl(pasted) : undefined;
+}
+/** An address dropped on the canvas: the first entry of the dropped URI list, else the dropped text. */
+export function droppedLinkUrl(uriList: string, text: string): string | undefined {
+  const first = uriList.split(/\r?\n/).find(line => line.trim() && !line.startsWith('#'));
+  return pastedLinkUrl(first ?? text);
 }
 /** The site an address belongs to, as people name it: the host without `www.`. */
 export function linkHost(address: string): string {

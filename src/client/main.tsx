@@ -16,6 +16,8 @@ import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
+import { requestLinkPreview } from './link-card';
+import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
 import { ShareButton } from './share-button';
@@ -166,7 +168,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   }
   function runTool(id: BoardTool) {
     setMenu(null);
-    if (id === 'shape' || id === 'stickers') {
+    if (id === 'shape' || id === 'stickers' || id === 'link') {
       setOpenPicker(open => open === id ? null : id);
       return;
     }
@@ -249,7 +251,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       const clip = readClip(e.clipboardData?.getData(CLIP_TYPE) ?? '');
       if (clip) { e.preventDefault(); place(clip, ++pastes.current); return; }
       const files = [...e.clipboardData?.files ?? []].filter(isBoardFile);
-      if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); }
+      if (files.length) { e.preventDefault(); void addFiles(files, undefined, live.length === 1 ? live[0] : undefined); return; }
+      const address = pastedLinkUrl(e.clipboardData?.getData('text/plain') ?? '');
+      if (address) { e.preventDefault(); void addLink(address); }
     };
     const removeSelection = (e: KeyboardEvent) => {
       if (joining) return;
@@ -358,9 +362,24 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       choose(added); setNotice('');
     } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
   }
+  /** Adds a link card once the host has fetched its preview, at `at` or the middle of the view. */
+  async function addLink(address: string, at?: { x: number; y: number }) {
+    try {
+      const preview = await requestLinkPreview(address, editor.getSnapshot().board.id), point = at ?? viewCenter(), { width, height } = objectSize('link');
+      choose([editor.addLink(address, preview, { x: point.x - width / 2, y: point.y - height / 2 })]); setNotice('');
+    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+  }
+  async function refreshLink(object: BoardObject) {
+    try { editor.refreshLink(object.id, await requestLinkPreview(String(object.content.url), editor.getSnapshot().board.id)); setNotice(''); }
+    catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+  }
   function drop(e: DragEvent) {
     const files = [...e.dataTransfer.files].filter(isBoardFile);
-    if (!files.length) return;
+    if (!files.length) {
+      const address = droppedLinkUrl(e.dataTransfer.getData('text/uri-list'), e.dataTransfer.getData('text/plain'));
+      if (address) { e.preventDefault(); void addLink(address, flow.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY })); }
+      return;
+    }
     const onto = (e.target as Element | null)?.closest?.('.react-flow__node')?.getAttribute('data-id') ?? undefined;
     e.preventDefault(); void addFiles(files, flow.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY }), onto);
   }
@@ -383,7 +402,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
   function objectMenu(ids: string[], cell?: [number, number], origin = ids[0] ?? null) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
-    const colourable = objects.filter(o => !['text', 'image', 'document', 'group', 'sticker'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
+    const colourable = objects.filter(o => !['text', 'image', 'document', 'group', 'sticker', 'link'].includes(o.type)), byOrder = [...ids].sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b));
     const strokesOnly = colourable.every(o => o.type === 'stroke');
     const run = (action: () => void) => () => { action(); setMenu(null); };
     /** Moves one layer, unless the neighbour it would pass is also being moved: selected objects keep their order among themselves. */
@@ -404,6 +423,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
       <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
       {single && <><Separator/><MenuItem onSelect={run(() => setRenaming(single.id))}>Rename</MenuItem><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
+        {single.type === 'link' && <><MenuItem onSelect={run(() => { window.open(String(single.content.url), '_blank', 'noopener,noreferrer'); })}>Open link</MenuItem>
+          <MenuItem onSelect={run(() => { void refreshLink(single); })}>Refresh</MenuItem></>}
         {isAssetObjectType(single.type) && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
           onSelect={run(() => download(single))}>Download</MenuItem>}</>}
       {(ids.length > 1 || single?.type === 'group') && <><Separator/>
@@ -479,7 +500,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         const box = (e.target as HTMLElement).getBoundingClientRect();
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
-    }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
+    }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
@@ -534,7 +555,12 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       </div>
       <BoardToolbar mode={mode} openPicker={openPicker} onTool={runTool} onClosePicker={closePicker}
         onPickShape={kind => { closePicker(); setBoardMode('select'); add('shape', kind); }}
-        onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}/>
+        onPickSticker={emoji => { closePicker(); setBoardMode('select'); addSticker(emoji); }}
+        onAddLink={typed => {
+          const address = parseLinkUrl(typed);
+          if (!address) { setNotice('Enter a web address, such as https://example.com.'); return false; }
+          closePicker(); setBoardMode('select'); void addLink(address); return true;
+        }}/>
       <input ref={picker} type="file" hidden multiple accept={[...Object.keys(ASSET_TYPES), '.md', '.markdown', '.html', '.htm'].join(',')} onChange={e => {
         const files = [...e.target.files ?? []].filter(isBoardFile); e.target.value = '';
         if (files.length) { setBoardMode('select'); void addFiles(files); }

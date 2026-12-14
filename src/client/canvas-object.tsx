@@ -11,6 +11,7 @@ import { ShapeSvg } from './shape-svg';
 import { Icon } from './icon';
 import { held, pressed, SHORTCUTS } from './shortcuts';
 import { StrokeBody } from './pen';
+import { LinkBody } from './link-card';
 import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
@@ -77,6 +78,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
         boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={uploadAsset} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
+  else if (object.type === 'link') body = <LinkBody object={object}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object} overImage={data.overImage}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
