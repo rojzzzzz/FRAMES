@@ -1,0 +1,170 @@
+{
+  "task": "LK-06",
+  "date": "2026-12-14T21:49:42.177Z",
+  "port": 49993,
+  "folder": "C:\\Users\\jerez\\AppData\\Local\\Temp\\frames-lk06-rzqtj9",
+  "listSeconds": 6.03,
+  "listed": [
+    "Claude Docs",
+    "Google Slides",
+    "Figma",
+    "Google Calendar",
+    "Monid MCP\nUnavailable",
+    "ElevenLabs",
+    "Canva",
+    "Google Docs",
+    "Google Sheets",
+    "Google Drive",
+    "Gmail"
+  ],
+  "guestOffered": [
+    "Google Docs"
+  ],
+  "beforeRestart": {
+    "id": "claude-code",
+    "enabled": true,
+    "name": "Claude Code",
+    "model": "default",
+    "effort": "default",
+    "speed": "default",
+    "connectors": {
+      "mode": "choose",
+      "ids": [
+        "https://docsmcp.googleapis.com/mcp/v1"
+      ]
+    },
+    "guestConnectors": {
+      "mode": "choose",
+      "ids": [
+        "https://docsmcp.googleapis.com/mcp/v1"
+      ]
+    },
+    "product": "Claude Code",
+    "models": [
+      {
+        "id": "default",
+        "label": "Default",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "fast": true
+      },
+      {
+        "id": "opus",
+        "label": "Opus",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "fast": true
+      },
+      {
+        "id": "sonnet",
+        "label": "Sonnet",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "id": "haiku",
+        "label": "Haiku"
+      }
+    ]
+  },
+  "connectorsFor": {
+    "note": "saved choice; the host asks connectorsFor for LK-07",
+    "file": {
+      "enabled": true,
+      "name": "Claude Code",
+      "model": "default",
+      "effort": "default",
+      "speed": "default",
+      "connectors": {
+        "mode": "choose",
+        "ids": [
+          "https://docsmcp.googleapis.com/mcp/v1"
+        ]
+      },
+      "guestConnectors": {
+        "mode": "choose",
+        "ids": [
+          "https://docsmcp.googleapis.com/mcp/v1"
+        ]
+      }
+    }
+  },
+  "afterRestart": {
+    "id": "claude-code",
+    "enabled": true,
+    "name": "Claude Code",
+    "model": "default",
+    "effort": "default",
+    "speed": "default",
+    "connectors": {
+      "mode": "choose",
+      "ids": [
+        "https://docsmcp.googleapis.com/mcp/v1"
+      ]
+    },
+    "guestConnectors": {
+      "mode": "choose",
+      "ids": [
+        "https://docsmcp.googleapis.com/mcp/v1"
+      ]
+    },
+    "product": "Claude Code",
+    "models": [
+      {
+        "id": "default",
+        "label": "Default",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "fast": true
+      },
+      {
+        "id": "opus",
+        "label": "Opus",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "fast": true
+      },
+      {
+        "id": "sonnet",
+        "label": "Sonnet",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "id": "haiku",
+        "label": "Haiku"
+      }
+    ]
+  },
+  "afterRestartChecked": true
+}
