@@ -36,7 +36,7 @@ export const writeTools = {
   react: tool('Add or remove your emoji reaction on a message in the discussion that mentioned you. Send that mention\'s taskId.', {
     messageId: id, emoji: choice(REACTION_EMOJIS), active: { type: 'boolean' },
   }, ['messageId', 'emoji', 'active']),
-  create_diagram: tool('Create a diagram with connected nodes and optional section in one change.', {
+  create_diagram: tool('Create a diagram of connected nodes, laid out by the host, with an optional section, in one change. `direction`: `right` (default) or `down`. `at`: the top-left corner; by default 80 units right of the rightmost object, at y 40. Pass it to place the diagram beside related work.', {
     nodes: writeArray(object({ ref: id, ...fields }, ['ref']), 1), edges: writeArray(edge), section: string(200_000),
     at: object({ x: coordinate, y: coordinate }, ['x', 'y']), direction: choice(['right', 'down']),
   }, ['nodes']),

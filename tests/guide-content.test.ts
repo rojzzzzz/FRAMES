@@ -125,7 +125,7 @@ test('the HTML apps guide gives the inline workflow, runtime limits and a static
 
 test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {
   const guide = (await readGuide('images'))!;
-  expect(guide.description).toBe('Use when adding a picture, chart or diagram to the board or a document.');
+  expect(guide.description).toBe('Use when adding a picture or chart, or a diagram inside a document.');
   for (const phrase of [
     'Diagrams and charts',
     '<svg',
@@ -146,7 +146,7 @@ test('the images guide sends diagrams and charts to code, photos to Codex, and n
 test('the diagrams guide picks the tool, finds free space, builds from the schema, styles from the palette, edits and checks the picture', async () => {
   expect((await listGuides()).map(guide => guide.name)).toContain('diagrams');
   const guide = (await readGuide('diagrams'))!;
-  expect(guide.description).toBe('Use when drawing a flowchart or a diagram of connected shapes on the board.');
+  expect(guide.description).toBe('Use when drawing a flowchart or diagram on the board with create_diagram.');
   for (const phrase of [
     '`create_diagram`', '`add_objects`', '`update_objects`', '`board_outline`', '`read_objects`', '`view_object`',
     'basedOn', 'taskId', '`stale`',
