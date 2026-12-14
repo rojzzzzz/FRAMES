@@ -57,7 +57,7 @@ Objects may carry `name` (a custom name, up to 120 characters; empty or absent r
 }
 ```
 
-Types are `note`, `text`, `shape`, `sticker`, `image`, `document`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields. Optional style fields `textStyle` (`default`, `regular`, `bold`, `italic`, or `bold-italic`) and `textSize` (an integer from 8 to 96 canvas pixels) apply to editable object text. Text boxes also support `textAlign` (`left`, `center`, `right`, or `justify`) and `textOpacity` (an integer from 0 to 100). The existing `color` field supplies its text color. Without the optional fields, each object uses its existing text defaults. Optional `style.fillTransparency` (an integer from 0 to 100) makes the fill that percent see-through; without it the fill is solid.
+Types are `note`, `text`, `shape`, `sticker`, `image`, `document`, `link`, `group`, `section` and `stroke`. Geometry uses canvas coordinates, unrotated box size and clockwise degrees around the box center. Rotation is normalized to `[0, 360)`. Geometry is one semantic field, preventing partially applied position/size/rotation changes. Content text and style have separate field revisions, so an independent text edit can coexist with a movement prepared against the earlier geometry revision. Geometry/style updates preserve their unfamiliar nested fields. Optional style fields `textStyle` (`default`, `regular`, `bold`, `italic`, or `bold-italic`) and `textSize` (an integer from 8 to 96 canvas pixels) apply to editable object text. Text boxes also support `textAlign` (`left`, `center`, `right`, or `justify`) and `textOpacity` (an integer from 0 to 100). The existing `color` field supplies its text color. Without the optional fields, each object uses its existing text defaults. Optional `style.fillTransparency` (an integer from 0 to 100) makes the fill that percent see-through; without it the fill is solid.
 
 Object identities are stable across saves and restarts. `incarnation` identifies creation; `revision` tracks the latest object write. Per-field versions protect changes from stale writers and provide the ownership information needed by subsequent conflict and task-undo slices.
 
@@ -80,6 +80,22 @@ Inside a cell, `|` and `\` are escaped with `\` and a line break is written `<br
 ## Pen strokes
 
 A `stroke` object stores its freehand path in `content.points`, an ordered array of 2 to 8192 `[x, y]` pairs. Coordinates range from 0 to 1 relative to the object's unrotated box. The renderer draws a smooth vector curve in `style.stroke`. Optional `style.strokeWidth` sets its width in canvas pixels (integer 1 to 32), and `style.strokePattern` is `solid`, `dashed`, or `dotted`. A stroke with no saved width or pattern uses 3 pixels and a solid line. Pen strokes use empty `content.text` and retain their point data when moved, resized or copied.
+
+## Links
+
+A `link` object holds a web address and the preview the host saved when the link was added. Its `content.text` is the card's title.
+
+```json
+"content": {
+  "text": "Q3 roadmap",
+  "url": "https://example.com/roadmap",
+  "preview": { "status": "ready", "site": "Acme Docs", "description": "What ships, and when.", "image": "<sha256>", "icon": "<sha256>" }
+}
+```
+
+`url` is an `http` or `https` address of up to 2,048 characters with no spaces. `preview.status` is `ready` (the page was read), `sign-in` (the page answered 401 or 403, or sent the host to a login page; `text` is the kind recognized from the address, such as "Google Doc", or the host) or `unavailable` (the host refused the address or could not read the page; `text` is the host). `site` (1 to 120 characters) is the site name or host. `description` (up to 500 characters), `image` (the page's picture) and `icon` are optional; the last two are IDs of image assets registered on the board, which `GET /api/assets/<id>` serves to every viewer. `text`, `url` and `preview` are separate fields with their own revisions, so a refresh is two ordinary field writes.
+
+The host fetches a link once, through `POST /api/link-preview` with `{ "url": "…" }`, which answers `{ text, status, site, description?, image?, icon? }` with the pictures already stored as assets; the browser then creates the object and registers them in one change. Guests see the saved preview and fetch nothing. The host never connects to a loopback, link-local, private (10/8, 172.16/12, 192.168/16), shared (100.64/10) or unspecified address, whether written as an address or reached by a name or a redirect, and gives up after 6 seconds. Redirects are followed up to five times, with no other size or image-type limit. Refresh in the object menu fetches the address again and writes `text` and `preview`.
 
 ## Groups and sections
 

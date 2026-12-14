@@ -3,9 +3,9 @@ import { isRecord } from './validation.ts';
 
 /** What the host answers for a link address: the card's title and preview, with its pictures already stored as files. */
 export type LinkPreviewResult = { text: string; status: LinkStatus; site: string; description?: string; image?: NewAsset; icon?: NewAsset };
-export const MAX_LINK_LENGTH = 2048;
-export const LINK_STATUSES = ['ready', 'sign-in', 'unavailable'] as const;
-export type LinkStatus = (typeof LINK_STATUSES)[number];
+const MAX_LINK_LENGTH = 2048;
+const LINK_STATUSES = ['ready', 'sign-in', 'unavailable'] as const;
+type LinkStatus = (typeof LINK_STATUSES)[number];
 /** What the host saved about a link: `ready` has a preview, `sign-in` needs the viewer's login, `unavailable` could not be read. */
 export type LinkPreview = { status: LinkStatus; site: string; description?: string; image?: string; icon?: string };
 const MAX_SITE_LENGTH = 120, MAX_DESCRIPTION_LENGTH = 500;
