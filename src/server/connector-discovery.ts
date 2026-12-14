@@ -27,7 +27,7 @@ export function parseCodexConnectors(answer: unknown): Connector[] {
 }
 
 /** Runs a program and gives what it printed, or rejects when it fails or outlives `timeoutMs`. */
-export function printed(command: string, args: string[], cwd: string, timeoutMs: number): Promise<string> {
+function printed(command: string, args: string[], cwd: string, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
