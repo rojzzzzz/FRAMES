@@ -372,7 +372,7 @@ export class Editor {
     try {
       const confirmed = await this.transport(pending.request);
       const later = diff(pending.sent, this.state.board);
-      if (hasNewerChanges(later, confirmed, pending.previousRevision)) {
+      if (hasNewerChanges(later, confirmed, pending.previousRevision, pending.request.id)) {
         this.undoRevisions = []; this.redoRevisions = [];
         this.dispatch({ type: 'reverse-conflict' });
         this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.' });
