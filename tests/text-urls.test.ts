@@ -13,6 +13,9 @@ it('leaves trailing commas, colons, question marks, exclamation marks and quotes
   expect(found('https://example.com/a, https://example.com/b: https://example.com/c? https://example.com/d! "https://example.com/e"'))
     .toEqual(['https://example.com/a', 'https://example.com/b', 'https://example.com/c', 'https://example.com/d', 'https://example.com/e']);
 });
+it('keeps an apostrophe inside the address and drops one that closes a quote', () => {
+  expect(found("https://en.wikipedia.org/wiki/Rock_'n'_Roll and 'https://example.com/a'")).toEqual(["https://en.wikipedia.org/wiki/Rock_'n'_Roll", 'https://example.com/a']);
+});
 it('leaves a closing bracket out of the link unless the address opened it', () => {
   expect(found('(see https://example.com/a)')).toEqual(['https://example.com/a']);
   expect(found('https://en.wikipedia.org/wiki/Frame_(film) is long')).toEqual(['https://en.wikipedia.org/wiki/Frame_(film)']);

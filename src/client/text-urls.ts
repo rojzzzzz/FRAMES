@@ -1,7 +1,7 @@
 export type UrlSpan = { start: number; end: number; url: string };
 
 const CODE = /(`+)[\s\S]*?\1|(~{3,})[\s\S]*?\2/g;
-const URL_START = /(?<![A-Za-z0-9+.\-])https?:\/\/[^\s<>"'`]+/gi;
+const URL_START = /(?<![A-Za-z0-9+.\-])https?:\/\/[^\s<>"`]+/gi;
 const TRAILING = /[.,;:!?'"*~]/;
 
 const OPENER: Record<string, string> = { ')': '(', ']': '[', '}': '{' };

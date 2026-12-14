@@ -50,6 +50,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const box = await link.evaluate(element => { const { x, y, width, height } = element.getClientRects()[0]!; return { x, y, width, height }; });
         await page.mouse.move(box.x + 6, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + 14, box.y + box.height / 2 + 3, { steps: 4 }); await page.mouse.up();
         const next = await tab; await next.waitForLoadState(); expect(next.url()).toBe(href); await next.close();
+        // A click does not leave the link focused, which would outline the object as if it were selected.
+        await expect(link).not.toBeFocused();
       }
       await saved(page);
       expect((await board(page, host.url)).objects.map(o => o.geometry)).toEqual(before);
@@ -66,6 +68,19 @@ test('other schemes and code stay plain text', async ({ page }) => {
     await expect(node(page, 'plain').getByRole('link')).toHaveCount(0);
     await expect(node(page, 'plain').getByRole('textbox', { name: 'Note text' })).toHaveValue('javascript:alert(1) and `https://example.test/code`');
     await expect(node(page, 'note').getByRole('link')).toHaveCount(1);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('the Hand tool pans over a link instead of opening it', async ({ page, context }) => {
+  const folder = await seeded('Text links hand '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await ready(page);
+    let tabs = 0; context.on('page', () => { tabs++; });
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Hand', exact: true }).click();
+    // The link no longer takes the pointer, so Playwright's own click would wait for it; press where it is.
+    const box = await node(page, 'note').getByRole('link').evaluate(element => { const { x, y, width, height } = element.getClientRects()[0]!; return { x, y, width, height }; });
+    await page.mouse.click(box.x + 6, box.y + box.height / 2);
+    await page.waitForTimeout(700); expect(tabs).toBe(0);
   } finally { await host.stop(); await cleanup(folder); }
 });
 

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { findUrls } from './text-urls';
 
 /** A second click this soon after the first is a double-click, which edits the text instead of opening the link. */
@@ -19,12 +19,13 @@ export function LinkedText({ text, className }: { text: string; className: strin
     clearTimeout(pending.current);
     pending.current = window.setTimeout(() => { window.open(url, '_blank', 'noopener,noreferrer'); }, DOUBLE_CLICK_MS);
   }
-  const parts = []; let end = 0;
+  const parts: ReactNode[] = []; let end = 0;
   for (const { start, end: to, url } of findUrls(text)) {
     parts.push(<span key={`t${start}`} aria-hidden="true">{text.slice(end, start)}</span>,
-      <a key={start} href={url} target="_blank" rel="noopener noreferrer" draggable={false} className="nodrag nopan" onClick={open} onDoubleClick={() => clearTimeout(pending.current)}>{text.slice(start, to)}</a>);
+      <a key={start} href={url} target="_blank" rel="noopener noreferrer" draggable={false} className="nodrag nopan" onMouseDown={event => event.preventDefault()} onClick={open} onDoubleClick={() => clearTimeout(pending.current)}>{text.slice(start, to)}</a>);
     end = to;
   }
-  parts.push(<span key="rest" aria-hidden="true">{text.slice(end)}</span>);
-  return <div className={`${className} object-text-links`}>{parts.map((part, index) => <Fragment key={index}>{part}</Fragment>)}</div>;
+  // A text field shows the empty last line after a final line break; a plain block would not.
+  parts.push(<span key="rest" aria-hidden="true">{text.slice(end)}{text.endsWith('\n') ? '\u200b' : ''}</span>);
+  return <div className={`${className} object-text-links`}>{parts}</div>;
 }
