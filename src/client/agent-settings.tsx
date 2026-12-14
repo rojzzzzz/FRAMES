@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import type { Board } from '../domain/board';
 import { MAX_NAME_LENGTH, nameFormatProblem, sameName } from '../domain/participants';
 import { ParticipantIcon } from './participant-icon';
-import { Switch } from './preferences-panel';
+import { narrowGuests, type Connector, type ConnectorChoice, type ConnectorMode } from '../domain/connectors';
+import { Segmented, Switch } from './preferences-panel';
 
 /** One agent as the host sets it up: whether collaborators can mention it, under which name, and with which model. */
-export type AgentSetting = { id: string; product: string; enabled: boolean; name: string; model: string; effort: string; speed: string; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>>; models: { id: string; label: string; efforts?: string[]; fast?: boolean }[] };
+export type AgentSetting = { id: string; product: string; enabled: boolean; name: string; model: string; effort: string; speed: string; connectors: ConnectorChoice; guestConnectors: ConnectorChoice; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>>; models: { id: string; label: string; efforts?: string[]; fast?: boolean }[] };
 
 /** The host's agent settings: undefined while they load, null when they cannot be read. Guests never load them. */
 export function useAgentSettings(host: boolean) {
@@ -36,7 +37,8 @@ export function agentsProblem(agents: readonly AgentSetting[]): string | undefin
 export async function saveAgentSettings(boardId: string, agents: readonly AgentSetting[]): Promise<AgentSetting[]> {
   const response = await fetch('/api/agent-settings', {
     method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId },
-    body: JSON.stringify({ agents: agents.map(({ id, enabled, name, model, effort, speed }) => ({ id, enabled, name: name.trim(), model, effort, speed })) }),
+    body: JSON.stringify({ agents: agents.map(({ id, enabled, name, model, effort, speed, connectors, guestConnectors }) =>
+      ({ id, enabled, name: name.trim(), model, effort, speed, connectors, guestConnectors })) }),
   });
   const reply = await response.json().catch(() => ({})) as { agents?: AgentSetting[]; error?: string };
   if (!response.ok || !reply.agents) throw new Error(reply.error ?? 'Could not save the agents. Try again.');
@@ -59,6 +61,64 @@ function useAgentProblems(boardId: string, agents: readonly AgentSetting[]) {
     return () => controller.abort();
   }, [boardId, on]);
   return problems;
+}
+
+/** What the agent lists as its connectors, loaded only while `wanted`; `refresh` asks the agent again. */
+function useConnectors(boardId: string, agentId: string, wanted: boolean) {
+  const [list, setList] = useState<{ connectors: Connector[]; problem?: string } | undefined>();
+  const [round, setRound] = useState({ count: 0, refresh: false });
+  useEffect(() => {
+    if (!wanted) return;
+    const controller = new AbortController();
+    fetch(`/api/agent-settings/connectors?agent=${encodeURIComponent(agentId)}${round.refresh ? '&refresh=1' : ''}`, { cache: 'no-store', headers: { 'X-Frames-Board': boardId }, signal: controller.signal })
+      .then(async response => (response.ok ? await response.json() : { connectors: [], problem: 'Could not list the connectors.' }) as { connectors: Connector[]; problem?: string })
+      .then(setList)
+      .catch(() => { if (!controller.signal.aborted) setList({ connectors: [], problem: 'Could not list the connectors.' }); });
+    return () => controller.abort();
+  }, [boardId, agentId, wanted, round]);
+  return { list, refresh: () => { setList(undefined); setRound(({ count }) => ({ count: count + 1, refresh: true })); } };
+}
+
+const CONNECTOR_MODES: [ConnectorMode, string][] = [['off', 'Off'], ['all', 'All'], ['choose', 'Choose']];
+
+/** The two connector switches of one agent, each with its own list of boxes under Choose. Guests are offered only what the general switch allows. */
+function ConnectorOptions({ boardId, agent, disabled, onChange }: { boardId: string; agent: AgentSetting; disabled: boolean; onChange: (change: Pick<AgentSetting, 'connectors' | 'guestConnectors'>) => void }) {
+  const choosing = agent.connectors.mode === 'choose' || agent.guestConnectors.mode === 'choose';
+  const { list, refresh } = useConnectors(boardId, agent.id, agent.enabled && choosing);
+  const set = (connectors: ConnectorChoice, guests: ConnectorChoice) => onChange({ connectors, guestConnectors: narrowGuests(connectors, guests) });
+  const general = agent.connectors;
+  const offered = (list?.connectors ?? []).filter(connector => connector.available && (general.mode === 'all' || general.ids.includes(connector.id)));
+  return <>
+    <div className="agent-option"><span>Connectors</span>
+      <Segmented label="Connectors" options={CONNECTOR_MODES} value={general.mode} disabled={disabled}
+        onChange={mode => set({ mode, ids: general.ids }, agent.guestConnectors)}/>
+    </div>
+    {general.mode === 'choose' && <ConnectorBoxes label="Choose connectors" list={list} connectors={list?.connectors ?? []} chosen={general.ids} disabled={disabled} onRefresh={refresh}
+      onChange={ids => set({ mode: 'choose', ids }, agent.guestConnectors)}/>}
+    <div className="agent-option"><span>Guests</span>
+      <Segmented label="Guests" options={CONNECTOR_MODES} value={agent.guestConnectors.mode} disabled={disabled || general.mode === 'off'}
+        onChange={mode => set(general, { mode, ids: agent.guestConnectors.ids })}/>
+    </div>
+    {agent.guestConnectors.mode === 'choose' && <ConnectorBoxes label="Choose guest connectors" list={list} connectors={offered} chosen={agent.guestConnectors.ids} disabled={disabled}
+      onChange={ids => set(general, { mode: 'choose', ids })}/>}
+  </>;
+}
+
+function ConnectorBoxes({ label, list, connectors, chosen, disabled, onChange, onRefresh }: {
+  label: string; list: { connectors: Connector[]; problem?: string } | undefined; connectors: readonly Connector[]; chosen: readonly string[]; disabled: boolean;
+  onChange: (ids: string[]) => void; onRefresh?: () => void;
+}) {
+  return <fieldset className="connector-list" aria-label={label} aria-busy={!list}>
+    {!list && <p>Loading…</p>}
+    {list?.problem && <p role="alert">{list.problem}</p>}
+    {list && !connectors.length && !list.problem && <p>No connectors</p>}
+    {connectors.map(connector => <label key={connector.id} data-unavailable={!connector.available}>
+      <input type="checkbox" checked={chosen.includes(connector.id)} disabled={disabled || !connector.available}
+        onChange={e => onChange(e.target.checked ? [...chosen, connector.id] : chosen.filter(id => id !== connector.id))}/>
+      <span>{connector.name}</span>{!connector.available && <em>Unavailable</em>}
+    </label>)}
+    {onRefresh && <button type="button" className="connector-refresh" disabled={disabled || !list} onClick={onRefresh}>Refresh</button>}
+  </fieldset>;
 }
 
 /** A tile per agent: its icon on the board, its @name, whether it is on, and how it runs. A disabled agent's settings rest. */
@@ -88,6 +148,7 @@ export function AgentTiles({ board, agents, busy, onChange }: { board: Board; ag
         choices={[{ id: 'default', label: 'Default' }, ...chosen.efforts.map(id => ({ id, label: EFFORT_LABELS[id] ?? id }))]} onChange={effort => update({ effort })}/>}
       {chosen?.fast && <Option label="Speed" problem={agent.settingProblems?.speed} value={agent.speed} disabled={!agent.enabled || busy}
         choices={[{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }]} onChange={speed => update({ speed })}/>}
+      <ConnectorOptions boardId={board.id} agent={agent} disabled={!agent.enabled || busy} onChange={update}/>
     </div>;
   })}</div>;
 }

@@ -7,6 +7,8 @@ import type { AgentAdapter } from './agent-sessions.ts';
 import { writeFileAtomic } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
 import { AgentFeedback } from './agent-feedback.ts';
+import { allowedConnectors, narrowGuests, NO_CONNECTORS, readConnectorChoice, type Connector, type ConnectorChoice, type Requester } from '../domain/connectors.ts';
+import { connectorCache, type ConnectorCache, type ConnectorList } from './connector-discovery.ts';
 
 /** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
 export type RunSettings = () => { model?: string | undefined; effort?: string; fast?: boolean };
@@ -21,18 +23,28 @@ export type AgentKind = {
   adapter: (settings: RunSettings) => AgentAdapter;
   /** Why this agent cannot work once enabled, or undefined when it can. Slow; the host's menu never waits for it. */
   check?: () => Promise<string | undefined>;
+  /** The connectors this agent has, as the agent itself lists them. Slow; it runs only when the host asks for the list or a mention needs it. */
+  connectors?: () => Promise<Connector[]>;
 };
 export type AgentCatalog = Record<string, AgentKind>;
 
 /** The host's choice for one agent. `default` leaves the agent's own model, reasoning level or speed. */
-type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string };
+type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string; connectors: ConnectorChoice; guestConnectors: ConnectorChoice };
 type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[]; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>> })[] };
 export interface AgentSettingsControl {
   read(): Promise<AgentSettingsView>;
   update(input: unknown): Promise<AgentSettingsView | { problem: string }>;
   /** What stops an agent from working, if anything. Checks only agents that are on, or that the host is turning on. */
   check(id: string): Promise<{ problem?: string }>;
+  /** What the agent lists as its connectors, from the cache unless `refresh` asks it again. An agent that lists none, or an unknown one, has none. */
+  connectors(id: string, options?: { refresh?: boolean }): Promise<ConnectorList>;
+  /** The connectors this agent may use for a request from the host or from a guest. The one place settings and mentions ask. */
+  connectorsFor(id: string, requester: Requester): Promise<Connector[]>;
 }
+
+/** How long an agent may take to list its connectors: `claude mcp list` checks each one and takes over ten seconds. */
+const CONNECTOR_TIMEOUT_MS = 40_000;
+const CONNECTORS_PROBLEM = 'Choose Off, All or Choose for connectors.';
 
 const DEFAULT_MODEL: ModelChoice = { id: 'default', label: 'Default' };
 const settingsFile = (project: string) => join(project, '.frames', 'agents.json');
@@ -48,7 +60,8 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     const entry = record(saved[id]) ? saved[id] : {};
     const name = typeof entry['name'] === 'string' && !nameFormatProblem(entry['name']) ? entry['name'] : kind.name;
     return { id, enabled: entry['enabled'] === true, name, model: typeof entry['model'] === 'string' && entry['model'] ? entry['model'] : DEFAULT_MODEL.id,
-      effort: typeof entry['effort'] === 'string' && entry['effort'] ? entry['effort'] : 'default', speed: entry['speed'] === 'fast' ? 'fast' : 'default' };
+      effort: typeof entry['effort'] === 'string' && entry['effort'] ? entry['effort'] : 'default', speed: entry['speed'] === 'fast' ? 'fast' : 'default',
+      ...savedConnectors(entry) };
   });
 
   const choice = (id: string) => choices.find(item => item.id === id)!;
@@ -70,6 +83,14 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     // A saved model the agent no longer lists stays selectable, so reading the settings never changes them.
     const current = choice(id).model;
     return all.some(model => model.id === current) ? all : [...all, { id: current, label: current }];
+  };
+  const caches = new Map<string, ConnectorCache>();
+  const connectors = async (id: string, options?: { refresh?: boolean }): Promise<ConnectorList> => {
+    const discover = Object.hasOwn(catalog, id) ? catalog[id]?.connectors : undefined;
+    if (!discover) return { connectors: [] };
+    let cache = caches.get(id);
+    if (!cache) caches.set(id, cache = connectorCache(discover, { timeoutMs: CONNECTOR_TIMEOUT_MS }));
+    return cache.get(options);
   };
   const read = async (): Promise<AgentSettingsView> => ({
     agents: await Promise.all(choices.map(async item => {
@@ -107,6 +128,13 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     settings: {
       read,
       check: id => check(id),
+      connectors,
+      async connectorsFor(id, requester) {
+        const item = choices.find(candidate => candidate.id === id);
+        // Nothing is asked of the agent while the switches allow nothing.
+        if (!item || item.connectors.mode === 'off' || (requester === 'guest' && item.guestConnectors.mode === 'off')) return [];
+        return allowedConnectors({ host: item.connectors, guests: item.guestConnectors }, (await connectors(id)).connectors, requester);
+      },
       update(input) {
         const next = pending.then(async () => {
           if (!record(input) || !Array.isArray(input['agents'])) return { problem: 'Send the agents to change.' };
@@ -127,7 +155,10 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
             const speed = entry['speed'] ?? (accepted.fast ? target.speed : 'default');
             if (speed !== 'default' && speed !== 'fast') return { problem: 'Choose a speed.' };
             if (speed === 'fast' && !accepted.fast) return { problem: `${kindOf(target.id).product} does not offer a fast speed.` };
-            Object.assign(target, { enabled: entry['enabled'], name: entry['name'], model: entry['model'], effort, speed });
+            const general = 'connectors' in entry ? readConnectorChoice(entry['connectors']) : target.connectors;
+            const guests = 'guestConnectors' in entry ? readConnectorChoice(entry['guestConnectors']) : target.guestConnectors;
+            if (!general || !guests) return { problem: CONNECTORS_PROBLEM };
+            Object.assign(target, { enabled: entry['enabled'], name: entry['name'], model: entry['model'], effort, speed, connectors: general, guestConnectors: narrowGuests(general, guests) });
           }
           if (new Set(changed.map(item => nameKey(item.name))).size !== changed.length) return { problem: 'Give each agent a different name.' };
           await save(project, changed);
@@ -139,6 +170,12 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
       },
     },
   };
+}
+
+/** The connector switches an agent's entry saved; a missing or unreadable choice is Off, and guests never keep more than the host allows. */
+function savedConnectors(entry: Record<string, unknown>): Pick<AgentChoice, 'connectors' | 'guestConnectors'> {
+  const connectors = readConnectorChoice(entry['connectors']) ?? NO_CONNECTORS;
+  return { connectors, guestConnectors: narrowGuests(connectors, readConnectorChoice(entry['guestConnectors']) ?? NO_CONNECTORS) };
 }
 
 async function readSaved(project: string): Promise<Record<string, unknown>> {
@@ -154,6 +191,7 @@ async function readSaved(project: string): Promise<Record<string, unknown>> {
 
 async function save(project: string, choices: AgentChoice[]) {
   await mkdir(join(project, '.frames'), { recursive: true });
-  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model, effort, speed }) => [id, { enabled, name, model, effort, speed }]));
+  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model, effort, speed, connectors, guestConnectors }) =>
+    [id, { enabled, name, model, effort, speed, connectors, guestConnectors }]));
   await writeFileAtomic(settingsFile(project), JSON.stringify({ version: 1, agents }, null, 2) + '\n');
 }

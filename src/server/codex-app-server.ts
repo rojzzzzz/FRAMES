@@ -211,6 +211,48 @@ export async function codexModels({ executable, prefix = [], cwd, timeoutMs = 15
   });
 }
 
+/** The apps (connectors) the installed Codex has, as its App Server lists them in `app/installed`. Rejects when Codex cannot answer in time. */
+export async function codexInstalledApps({ executable, prefix = [], cwd, timeoutMs = 15_000 }: {
+  executable?: string; prefix?: string[]; cwd: string; timeoutMs?: number;
+}): Promise<unknown> {
+  const command = executable ?? await findCodex();
+  if (!command) throw new Error('Codex is not installed.');
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, [...prefix, 'app-server', '--listen', 'stdio://'], { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    let buffer = '', done = false;
+    const finish = (answer: unknown, error?: Error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      child.kill();
+      if (error) reject(error); else resolve(answer);
+    };
+    const timeout = setTimeout(() => finish(undefined, new Error('timed out')), timeoutMs);
+    child.once('error', error => finish(undefined, error));
+    child.once('close', () => finish(undefined, new Error('Codex stopped.')));
+    child.stdin.on('error', () => finish(undefined, new Error('Codex stopped.')));
+    const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      buffer += chunk;
+      let newline: number;
+      while (!done && (newline = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        let message: unknown;
+        try { message = JSON.parse(line); } catch { continue; }
+        if (!record(message)) continue;
+        if (message['id'] === rpc.initialize) { send({ method: 'initialized' }); send({ id: rpc.thread, method: 'app/installed', params: {} }); }
+        if (message['id'] === rpc.thread) {
+          if (record(message['result'])) finish(message['result']); else finish(undefined, new Error('Codex did not list its apps.'));
+        }
+      }
+      if (buffer.length > 1024 * 1024) finish(undefined, new Error('Codex sent too much.'));
+    });
+    send({ id: rpc.initialize, method: 'initialize', params: { clientInfo: { name: 'frames', title: 'FRAMES', version: '0.1.0' }, capabilities: { experimentalApi: true } } });
+  });
+}
+
 /** What an approval request says Codex tried, as ` to run \`git push\``, or nothing when the request names no step. */
 function attempt(params: unknown): string {
   if (!record(params)) return '';

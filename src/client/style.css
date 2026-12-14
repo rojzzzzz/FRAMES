@@ -765,6 +765,16 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 /* A disabled agent keeps its place, but its settings rest. */
 .agent-tile[data-enabled="false"] .agent-option { opacity: .38; }
 .agent-option select:disabled { cursor: not-allowed; }
+.agent-tile[data-enabled="false"] .connector-list { opacity: .38; }
+.connector-list { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.connector-list p { margin: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.connector-list p[role="alert"] { color: var(--warning); }
+.connector-list label { display: flex; align-items: center; gap: 10px; min-height: 32px; font-weight: 600; cursor: pointer; }
+.connector-list label[data-unavailable="true"] { color: var(--muted); cursor: not-allowed; }
+.connector-list label em { font-style: normal; font-size: 12px; color: var(--muted); }
+.connector-list input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.connector-list input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.connector-refresh { justify-self: start; min-height: 28px; height: 28px; padding: 0 10px; border: 1px solid var(--boundary); border-radius: var(--radius-control); background: transparent; color: var(--ink); font-weight: 600; }
 @media (max-width: 640px) {
   .join-header { padding: 24px 20px 0; }
   .join-agents { padding: 24px 20px 28px; }

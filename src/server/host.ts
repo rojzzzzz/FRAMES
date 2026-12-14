@@ -10,8 +10,9 @@ import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
 import { guideLocations, installGuides } from './guides.ts';
 import { codexAgent } from './codex.ts';
-import { codexModels, codexSandboxProblem } from './codex-app-server.ts';
-import { CLAUDE_MODELS, claudeCodeAgent } from './claude-code.ts';
+import { codexInstalledApps, codexModels, codexSandboxProblem } from './codex-app-server.ts';
+import { claudeConnectors, parseCodexConnectors } from './connector-discovery.ts';
+import { CLAUDE_MODELS, claudeCodeAgent, findClaude } from './claude-code.ts';
 import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
 import { fileSink, HostLog } from './host-log.ts';
@@ -69,10 +70,12 @@ export async function launch(projectPath: string, options: {
     };
     // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
-      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides, log) },
+      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides, log),
+        connectors: claudeConnectors(store.project, () => findClaude(log)) },
       codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings, guides),
         // Run outside the project, so the check never holds the folder open.
-        check: () => codexSandboxProblem({ cwd: tmpdir() }) },
+        check: () => codexSandboxProblem({ cwd: tmpdir() }),
+        connectors: async () => parseCodexConnectors(await codexInstalledApps({ cwd: tmpdir() })) },
     }, log);
     const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing, log, options.links);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
