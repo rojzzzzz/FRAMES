@@ -26,18 +26,20 @@ Send a self-contained HTML page inline. Never write project or scratch files to 
 Build them on `shared`. Votes and scores show only after Run, so put the question and options in the static preview, with a prompt such as "Run to vote". Render the options from the HTML, not the store, and redraw from `shared.onChange`.
 
 - Poll: one vote in each participant's own value. Vote with `shared.mine.set(option)`; count with `Object.values(shared.get().owned)`; name voters with `shared.people[id].name`.
-- Decision wheel: the person who spins picks once and writes it for everyone: `shared.set('spin', { by: shared.me.name, pick })`. Every copy animates to `keys.spin.pick`.
+- Decision wheel: the person who spins picks once and writes it for everyone: `shared.set('spin', { by: shared.me?.name, pick })`. Every copy animates to `keys.spin.pick`.
 - Scoreboard: each player's score is their own value, `shared.mine.set(score)`; sort `Object.entries(owned)`. Concurrent writes to one key lose all but the last, so never keep a score in a shared key.
-- Agents read the result with `read_objects`: the card's `shared` with `keys` and `owned` lists each voter's `name` and `value`, so count there to say who won. Agents never write the store.
+- Agents read the result with `read_objects`: the card's `shared` with `keys` and `owned` lists each voter's `name` and `value`. Agents never write the store.
 
-```js
-const options = ['Atlas', 'Beacon'];
-const draw = ({ owned }) => {
-  const votes = Object.values(owned);
-  list.replaceChildren(...options.map(o => Object.assign(document.createElement('li'), { textContent: `${o} ${votes.filter(v => v === o).length}` })));
-};
-shared.onChange(draw); draw(shared.get());
-for (const b of document.querySelectorAll('button')) b.onclick = () => shared.mine.set(b.value);
+```html
+<ul id="list"><li><button value="Atlas">Atlas</button> <output></output></li><li><button value="Beacon">Beacon</button> <output></output></li></ul>
+<script>
+  const draw = ({ owned }) => {
+    const votes = Object.values(owned);
+    for (const li of list.children) li.querySelector('output').value = votes.filter(v => v === li.querySelector('button').value).length;
+  };
+  shared.onChange(draw); draw(shared.get());
+  for (const b of list.querySelectorAll('button')) b.onclick = () => shared.mine.set(b.value);
+</script>
 ```
 
 ## Style and starter

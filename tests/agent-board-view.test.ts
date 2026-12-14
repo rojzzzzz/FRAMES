@@ -187,3 +187,19 @@ it('leaves out a single value that alone passes the shared read limit instead of
   expect(body['truncated']).toBe(true);
   expect(body['omitted']).toEqual({ keys: 1, owned: 0 });
 });
+
+it('cuts the shared values to a smaller limit when the caller asks, never past the read limit', async () => {
+  const votes = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`voter-${i}`, 'x'.repeat(100)]));
+  const { board, sources, shared } = pollCard({ owned: votes });
+  const view = agentBoardView(board, sources, shared);
+  const poll = must(board.objects.find(item => item.id === 'poll'), 'poll');
+  const small = (await view.body(poll, { sharedChars: 1000 }))['shared'] as { owned: unknown[]; omitted: { owned: number } };
+  expect(small.owned.length).toBeGreaterThan(0);
+  expect(small.owned.length).toBeLessThan(10);
+  expect(small.omitted.owned).toBe(40 - small.owned.length);
+  expect(JSON.stringify(small).length).toBeLessThanOrEqual(1000);
+  const larger = (await view.body(poll, { sharedChars: SHARED_READ_CHARS * 10 }))['shared'] as { owned: unknown[] };
+  expect(larger.owned.length).toBe(40);
+  const { items } = await view.bodies([poll], { chars: 100_000, sharedChars: 1000 });
+  expect(((items[0] as Record<string, any>)['shared'] as { owned: unknown[] }).owned.length).toBe(small.owned.length);
+});

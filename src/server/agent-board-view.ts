@@ -61,7 +61,7 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
     return typeof id === 'string' && Object.hasOwn(board.assets, id) ? board.assets[id] : undefined;
   };
 
-  async function body(object: BoardObject, options: { sourceChars?: number } = {}): Promise<ObjectBody> {
+  async function body(object: BoardObject, options: { sourceChars?: number; sharedChars?: number } = {}): Promise<ObjectBody> {
     const item = { ...object, title: objectName(board, object) };
     if (!isAssetObjectType(item.type)) return item;
     const file = asset(item);
@@ -70,12 +70,12 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
     const source = await sources(file.id);
     if (source === undefined) return { ...object, missingSource: true };
     const capped = capText(source, Math.min(options.sourceChars ?? READ_LIMITS.sourceChars, READ_LIMITS.sourceChars));
-    const store = file.mediaType === HTML_TYPE && stores ? await sharedValues(await stores({ objectId: object.id, incarnation: object.incarnation })) : undefined;
+    const store = file.mediaType === HTML_TYPE && stores ? sharedValues(await stores({ objectId: object.id, incarnation: object.incarnation }), Math.min(options.sharedChars ?? SHARED_READ_CHARS, SHARED_READ_CHARS)) : undefined;
     return { ...item, asset: file, source: capped, ...(capped.length < source.length ? { truncated: true } : {}), ...(store && { shared: store }) };
   }
 
   /** A card's shared keys and each vote with its voter's name, or `undefined` for a card with no store. Whole entries only, so a cut says what it left out. */
-  function sharedValues(view: SharedView) {
+  function sharedValues(view: SharedView, limit: number) {
     if (view.revision === 0) return undefined;
     const keys = Object.entries(view.keys);
     const owned = Object.entries(view.owned).map(([participantId, value]) => {
@@ -83,7 +83,7 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
       return { participantId, ...(name !== undefined && { name }), value };
     });
     // Leaves room for the wrapper and the cut report, which are counted below.
-    let room = SHARED_READ_CHARS - 80;
+    let room = limit - 80;
     const fit = <T>(entries: T[], size: (entry: T) => number) => {
       const kept: T[] = [];
       for (const entry of entries) {
@@ -128,12 +128,12 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
     body,
 
     /** Bodies in order while their JSON fits `chars`; everything after the first that does not fit becomes an outline entry. */
-    async bodies(list: BoardObject[], options: { chars: number }): Promise<ContextPart> {
+    async bodies(list: BoardObject[], options: { chars: number; sharedChars?: number }): Promise<ContextPart> {
       const part: ContextPart = { items: [], omitted: [], truncated: false };
       let used = 2;
       for (const object of list) {
         if (!part.truncated) {
-          const item = await body(object);
+          const item = await body(object, options.sharedChars === undefined ? {} : { sharedChars: options.sharedChars });
           const size = JSON.stringify(item).length + (part.items.length ? 1 : 0);
           if (used + size <= options.chars) { part.items.push(item); used += size; continue; }
           part.truncated = true;

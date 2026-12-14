@@ -589,6 +589,7 @@ Opening a discussion another way sends no selection. FRAMES sends the agent this
 | Limit | Value |
 | --- | --- |
 | Selection bodies (serialized JSON) | 16,000 characters |
+| An HTML card's shared values in a mention body | 2,000 characters of JSON; `read_objects` returns more |
 | Attachments per mention | 4 |
 | Source per attachment or document origin | 20,000 characters, with `truncated: true` |
 | Board hint | 4 section names of up to 32 characters each, plus counts |

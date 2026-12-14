@@ -8,6 +8,8 @@ import type { ProjectStore } from './store.ts';
 export const MENTION_LIMITS = {
   /** Serialized JSON of the selected objects' bodies. */
   selectionChars: 16_000,
+  /** A card's shared values in a mention; `read_objects` returns them up to its own limit. */
+  sharedChars: 2_000,
   /** Board artifacts (documents and images) sent in full with one mention. */
   attachments: 4,
   /** Source characters per attached document. */
@@ -46,7 +48,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const prior = [...new Set([...agentTasks(board).values()]
     .filter(task => task.discussion.id === discussion.id && before.has(task.request.id))
     .flatMap(task => task.created))].filter(id => !included.has(id)).flatMap(id => view.object(id) ?? []).reverse();
-  const capped = (object: BoardObject) => view.body(object, { sourceChars: MENTION_LIMITS.attachmentChars });
+  const capped = (object: BoardObject) => view.body(object, { sourceChars: MENTION_LIMITS.attachmentChars, sharedChars: MENTION_LIMITS.sharedChars });
   return fitPayload(view, {
     request: {
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
@@ -56,8 +58,8 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
     },
     origin: origin ? await capped(origin) : originId === null ? null
       : { id: originId, type: discussion.origin.type, removed: true },
-    selection: await view.bodies(selected.filter(item => !artifacts.includes(item)), { chars: MENTION_LIMITS.selectionChars }),
-    priorObjects: await view.bodies(prior, { chars: MENTION_LIMITS.selectionChars }),
+    selection: await view.bodies(selected.filter(item => !artifacts.includes(item)), { chars: MENTION_LIMITS.selectionChars, sharedChars: MENTION_LIMITS.sharedChars }),
+    priorObjects: await view.bodies(prior, { chars: MENTION_LIMITS.selectionChars, sharedChars: MENTION_LIMITS.sharedChars }),
     attachments: {
       items: await Promise.all(artifacts.slice(0, MENTION_LIMITS.attachments).map(capped)),
       omitted: artifacts.slice(MENTION_LIMITS.attachments).map(view.entry),

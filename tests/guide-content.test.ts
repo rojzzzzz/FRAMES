@@ -119,8 +119,8 @@ test('the HTML apps guide gives the inline workflow, runtime limits and a static
     'does not run JavaScript',
     'never claim a live interaction check',
   ]) expect(guide.content, phrase).toContain(phrase);
-  // 5,300 before group polls and games (IX-08) added a section with one example; 6,500 leaves room for a fix but not for three full apps.
-  expect(guide.content.length).toBeLessThan(6500);
+  // 5,300 before group polls and games (IX-08) added a section with one example; 6,800 leaves room for a fix but not for three full apps.
+  expect(guide.content.length).toBeLessThan(6800);
 });
 
 test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {
