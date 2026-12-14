@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  .mock { position:relative; display:grid; grid-template-columns:1fr 250px; border:1px solid #DADDD7; border-radius:12px; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; line-height:20px; color:#16171A; }
+  .canvas { position:relative; height:420px; background:#F5F6F3;
+    background-image:linear-gradient(#CCD1C9 1px,transparent 1px),linear-gradient(90deg,#CCD1C9 1px,transparent 1px); background-size:20px 20px; }
+  .note { position:absolute; width:140px; min-height:96px; padding:12px; border-radius:2px; box-shadow:0 1px 0 rgba(0,0,0,.06); font-size:13px; }
+  .note h4 { margin:0 0 6px; font-size:13px; } .note p { margin:0; font-size:12px; line-height:17px; color:#50545F; }
+  .mint { background:#D9F8E5; } .lilac { background:#EBE4FF; } .amber { background:#FFF0C4; }
+  .panel { background:#fff; border-left:1px solid #DADDD7; display:flex; flex-direction:column; }
+  .panel header { padding:12px 16px; font-weight:700; border-bottom:1px solid #DADDD7; }
+  .thread { padding:12px 16px; display:flex; flex-direction:column; gap:14px; }
+  .who { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; margin-bottom:4px; }
+  .av { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; }
+  .h { background:#A491F7; color:#0A0A0A; } .c { background:#0A0A0A; color:#88F4B3; }
+  .reply { margin-left:14px; padding-left:12px; border-left:2px solid #DADDD7; }
+  .emoji { font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif; }
+  #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .cloud { position:absolute; top:6px; left:-60px; font-size:44px; line-height:1; opacity:0; pointer-events:none; }
+  .toast { position:absolute; top:14px; left:50%; transform:translate(-50%,-8px); opacity:0; display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; background:#fff; border:1px solid #DADDD7; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,.12); font-weight:600; font-size:13px; transition:opacity 160ms, transform 160ms; z-index:2; }
+  .toast.on { opacity:1; transform:translate(-50%,0); }
+  .controls { display:flex; gap:8px; margin-top:12px; font-family:"Segoe UI",system-ui,sans-serif; font-size:13px; }
+  .controls button { min-height:32px; padding:4px 12px; border:1px solid #0A0A0A; border-radius:6px; background:#88F4B3; color:#0A0A0A; font:inherit; font-weight:600; cursor:pointer; }
+  .controls button.alt { background:#fff; }
+  .controls button:hover { background:#72E8A1; }
+  .controls button:focus-visible { outline:2px solid #5233AA; outline-offset:3px; }
+</style></head>
+<body>
+<div class="mock" id="mock">
+  <div class="canvas">
+    <div class="note mint" style="left:40px;top:50px"><h4>Demo day</h4><p>Live demo for the investors at 3 pm.</p></div>
+    <div class="note lilac" style="left:210px;top:120px"><h4>Backup plan</h4><p>Recorded video, just in case.</p></div>
+    <div class="note amber" style="left:70px;top:250px"><h4>Retro</h4><p>What went well? What didn't?</p></div>
+  </div>
+  <aside class="panel"><header>Discussion</header><div class="thread">
+    <div><div class="who"><span class="av h">R</span>Roberto</div>The demo crashed in front of everyone <span class="emoji">😭</span> @Claude Code</div>
+    <div class="reply"><div class="who"><span class="av c">C</span>Claude Code</div><span class="emoji">🫂</span> Oof. That's rough. Want me to dig through the logs with you?</div>
+  </div></aside>
+  <canvas id="fx"></canvas>
+  <span class="cloud emoji" id="cloud">🌧️</span>
+  <div class="toast" id="toast"><span class="av c">C</span><span class="emoji">🫂</span><span id="toastText">Claude Code</span></div>
+</div>
+<div class="controls">
+  <button id="play">Commiserate</button>
+  <button class="alt" id="still">Reduced motion</button>
+</div>
+<script>
+  const mock = document.getElementById('mock'), cv = document.getElementById('fx'), ctx = cv.getContext('2d');
+  const toast = document.getElementById('toast'), toastText = document.getElementById('toastText'), cloud = document.getElementById('cloud');
+  const DURATION = 3800;
+  let drops = [], splashes = [], raf, hideToast;
+  function size() { const r = mock.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+  function showToast(text) { toastText.textContent = text; toast.classList.add('on'); clearTimeout(hideToast); hideToast = setTimeout(() => toast.classList.remove('on'), 2800); }
+  function newDrop(w, h, anywhere) {
+    return { x: Math.random() * (w + 60) - 30, y: anywhere ? Math.random() * h : -20 - Math.random() * 80,
+      v: 5 + Math.random() * 4, len: 10 + Math.random() * 10, floor: h * (0.6 + Math.random() * 0.4), a: 0.35 + Math.random() * 0.4 };
+  }
+  function step(w, h, t) {
+    for (const d of drops) {
+      d.y += d.v; d.x -= d.v * 0.18;
+      if (d.y > d.floor) { splashes.push({ x: d.x, y: d.floor, r: 1, a: 0.5 }); Object.assign(d, newDrop(w, h, false)); d.dead = t > DURATION - 900; }
+    }
+    for (const s of splashes) { s.r += 0.6; s.a -= 0.03; }
+    splashes = splashes.filter(s => s.a > 0);
+  }
+  function draw(w, h, t) {
+    ctx.clearRect(0, 0, w, h);
+    const fade = Math.min(1, t / 400, Math.max(0, (DURATION - t) / 700));
+    ctx.fillStyle = `rgba(60, 72, 96, ${0.12 * fade})`; ctx.fillRect(0, 0, w, h);
+    ctx.lineCap = 'round'; ctx.lineWidth = 2;
+    for (const d of drops) {
+      if (d.dead) continue;
+      ctx.strokeStyle = `rgba(92, 118, 168, ${d.a * fade})`;
+      ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.len * 0.18, d.y - d.len); ctx.stroke();
+    }
+    ctx.lineWidth = 1.2;
+    for (const s of splashes) {
+      ctx.strokeStyle = `rgba(92, 118, 168, ${s.a * fade})`;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r * 2, s.r * 0.6, 0, Math.PI, Math.PI * 2); ctx.stroke();
+    }
+    const x = -60 + (w + 120) * (t / DURATION);
+    cloud.style.left = x + 'px'; cloud.style.opacity = fade;
+  }
+  function rain(skip = 0) {
+    size(); const w = mock.clientWidth, h = mock.clientHeight;
+    drops = Array.from({ length: 140 }, () => newDrop(w, h, skip > 0)); splashes = [];
+    showToast('Claude Code');
+    cancelAnimationFrame(raf); const start = performance.now() - skip;
+    for (let i = 0; i < skip / 16; i++) step(w, h, i * 16);
+    (function frame(now) {
+      const t = now - start; step(w, h, t); draw(w, h, t);
+      if (t < DURATION) raf = requestAnimationFrame(frame); else { ctx.clearRect(0, 0, w, h); cloud.style.opacity = 0; }
+    })(performance.now());
+  }
+  function still() { cancelAnimationFrame(raf); ctx.clearRect(0, 0, cv.width, cv.height); cloud.style.opacity = 0; showToast('Claude Code sends a hug'); }
+  document.getElementById('play').onclick = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? still() : rain();
+  document.getElementById('still').onclick = still;
+  addEventListener('load', () => rain(900));
+</script>
+</body></html>
