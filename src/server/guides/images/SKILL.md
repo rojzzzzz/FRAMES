@@ -1,6 +1,6 @@
 ---
 name: images
-description: Use when adding a picture, chart or diagram to the board or a document.
+description: Use when adding a picture or chart, or a diagram inside a document.
 ---
 
 # Images
