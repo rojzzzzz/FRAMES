@@ -40,6 +40,12 @@ export function LinkTool({ trigger, open, onClose, onAdd }: { trigger: ReactNode
 }
 
 const ART_COLORS = { doc: ['#4285f4', '#a1c2fa'], sheet: ['#0f9d58', '#87ceac'], slides: ['#f4b400', '#fad87a'] } as const;
+/** A saved picture. The browser that adds a card shows it before the host has saved the board, so a load that fails is retried a few times. */
+function SavedImage({ assetId, className }: { assetId: string; className?: string }) {
+  const [attempt, setAttempt] = useState(0);
+  return <img className={className} src={attempt ? `${assetUrl(assetId)}?retry=${attempt}` : assetUrl(assetId)} alt="" draggable={false}
+    onError={() => { if (attempt < 6) setTimeout(() => setAttempt(attempt + 1), 400 * (attempt + 1)); }}/>;
+}
 /** The page graphic of a document that needs sign-in. */
 function DocumentArt({ art, size = 64 }: { art: 'doc' | 'sheet' | 'slides'; size?: number }) {
   const [body, fold] = ART_COLORS[art];
@@ -63,7 +69,7 @@ function Cloud() {
 }
 
 function Favicon({ preview, kind, site }: { preview: LinkPreview; kind: LinkKind | undefined; site: string }) {
-  if (preview.icon) return <img className="link-fav" src={assetUrl(preview.icon)} alt="" draggable={false}/>;
+  if (preview.icon) return <SavedImage key={preview.icon} className="link-fav" assetId={preview.icon}/>;
   if (kind && kind.art !== 'generic') return <span className="link-fav"><DocumentArt art={kind.art} size={16}/></span>;
   return <span className="link-fav is-letter" aria-hidden="true">{site.slice(0, 1).toUpperCase()}</span>;
 }
@@ -73,7 +79,7 @@ export function LinkBody({ object }: { object: BoardObject }) {
   const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
   const preview: LinkPreview = isLinkPreview(saved) ? saved : { status: 'unavailable', site: linkHost(address) };
   const kind = linkKind(address), title = object.content.text || preview.site;
-  const art: ReactNode = preview.image ? <img src={assetUrl(preview.image)} alt="" draggable={false}/>
+  const art: ReactNode = preview.image ? <SavedImage key={preview.image} assetId={preview.image}/>
     : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
   return <div className="link-card" data-status={preview.status}>
     <div className="link-lift"><div className="link-face">

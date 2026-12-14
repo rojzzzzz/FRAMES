@@ -96,6 +96,8 @@ test('pasting or dropping an address adds a card the host fetched once, and a gu
     expect(site.hits.get('/roadmap')).toBe(1);
     expect(site.hits.get('/roadmap?again')).toBe(1);
 
+    // The host's own page showed the card before the board was saved, and still ends up showing its picture.
+    await expect.poll(() => links(page).first().locator('.link-art img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(2);
     const [first] = (await board(page, host.url)).objects;
     expect(first).toMatchObject({ type: 'link', content: { text: 'Q3 roadmap', url: site.roadmap, preview: { status: 'ready', site: 'Acme Docs', description: 'What ships, and when.' } } });
     await joinGuest(guest, host.publicUrl, 'Grace');
