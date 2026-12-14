@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { EMBED_ORIGINS, linkEmbedUrl } from '../src/domain/link-embed';
 
 it.each([
+  ['http://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ'],
   ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ'],
   ['https://youtube.com/watch?v=dQw4w9WgXcQ&t=42s', 'https://www.youtube.com/embed/dQw4w9WgXcQ?start=42'],
   ['https://m.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ'],
@@ -40,6 +41,17 @@ it.each([
   'https://miro.com/pricing/',
   'https://www.youtube.com/playlist?list=PL1',
   'not a link',
+  'https://www.google.com/maps/place/100%/x',
+  'https://www.google.com/mapsfoo?q=a',
+  'https://vimeo.com.evil.example/76979871',
+  'https://www.loom.com.evil.example/share/0281766fa2d04bb788eaf19e65135184',
+  'https://www.figma.com.evil.example/design/abc123/Onboarding',
+  'https://miro.com.evil.example/app/board/uXjVOabc123=/',
+  'https://docs.google.com.evil.example/document/d/1Qx/edit',
+  'https://www.google.com.evil.example/maps?q=Paris',
+  'https://evil.example/https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  'https://user:pw@www.youtube.com.evil.example/watch?v=dQw4w9WgXcQ',
+  'ftp://www.youtube.com/watch?v=dQw4w9WgXcQ',
 ])('keeps %s a preview card', address => {
   expect(linkEmbedUrl(address)).toBeUndefined();
 });

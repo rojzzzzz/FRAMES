@@ -21,3 +21,6 @@ export function readLiveSize(storage: Memory, boardId: string, objectId: string)
 export function writeLiveSize(storage: Memory, boardId: string, objectId: string, size: LiveSize) {
   try { storage.setItem(key(boardId, objectId), JSON.stringify(clampLiveSize(size))); } catch { /* a full or blocked store only forgets the size */ }
 }
+
+/** This browser's local storage, reached only inside the reads and writes above, which cope when the browser blocks it. */
+export const browserStorage: Memory = { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };

@@ -36,11 +36,11 @@ function google(url: URL): string | undefined {
     return kind === 'presentation' ? `https://docs.google.com/presentation/d/${id}/embed`
       : `https://docs.google.com/${kind}/d/${id}/edit${kind === 'spreadsheets' && /^#gid=\d+$/.test(url.hash) ? url.hash : ''}`;
   }
-  const maps = url.hostname === 'maps.google.com' ? url.pathname === '/' || url.pathname === '/maps' : /^(?:www\.)?google\.com$/.test(url.hostname) && url.pathname.startsWith('/maps');
+  const maps = url.hostname === 'maps.google.com' ? url.pathname === '/' || url.pathname === '/maps' : /^(?:www\.)?google\.com$/.test(url.hostname) && /^\/maps(?:\/|$)/.test(url.pathname);
   if (!maps) return undefined;
   const place = url.pathname.match(/^\/maps\/(?:place|search)\/([^/@]+)/)?.[1], at = url.pathname.match(/\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?)z)?/);
   const query = new URLSearchParams();
-  if (place) query.set('q', decodeURIComponent(place.replace(/\+/g, ' ')));
+  if (place) { try { query.set('q', decodeURIComponent(place.replace(/\+/g, ' '))); } catch { return undefined; } }
   else if (url.searchParams.get('q')) query.set('q', url.searchParams.get('q')!);
   else if (at) { query.set('q', `${at[1]},${at[2]}`); if (at[3]) query.set('z', String(Math.round(Number(at[3])))); }
   else return undefined;
@@ -48,9 +48,12 @@ function google(url: URL): string | undefined {
   return `https://www.google.com/maps?${query}`;
 }
 
+/** `URL.parse` is missing from older browsers, and this runs while a card draws. */
+function parse(address: string): URL | undefined { try { return new URL(address); } catch { return undefined; } }
+
 /** The provider's embed for a link address, or undefined when the site does not open live. */
 export function linkEmbedUrl(address: string): string | undefined {
-  const url = URL.parse(address);
+  const url = parse(address);
   if (!url || url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
   const host = url.hostname;
   if (/^(?:(?:www|m)\.)?youtube\.com$|^youtu\.be$/.test(host)) return youtube(url);

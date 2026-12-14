@@ -213,10 +213,11 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     const button = await open.evaluate(el => { const s = getComputedStyle(el); return { background: s.backgroundColor, border: s.borderTopWidth, radius: s.borderTopLeftRadius, height: s.height }; });
     expect(button).toEqual({ background: 'rgb(136, 244, 179)', border: '1px', radius: '6px', height: '28px' });
     await open.click();
+    await expect(youtube.getByRole('button', { name: 'Close live view' })).toBeFocused();
     const frame = youtube.locator('iframe');
     await expect(frame).toHaveAttribute('src', 'https://www.youtube.com/embed/dQw4w9WgXcQ');
     await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    await expect(frame).toHaveAttribute('title', /\S/);
+    await expect(frame).toHaveAttribute('title', 'youtube.com, live');
     await expect(page.frameLocator('iframe').getByText('The provider\'s own page')).toBeVisible();
     expect((await youtube.locator('.link-live').boundingBox())!.width).toBeCloseTo(500, 0);
     await expect(youtube.getByRole('button', { name: 'Open live' })).toHaveCount(0);
@@ -236,9 +237,15 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     await page.mouse.move(corner.x + 4, corner.y + 4); await page.mouse.down(); await page.mouse.move(corner.x + 124, corner.y + 84, { steps: 5 }); await page.mouse.up();
     const resized = (await youtube.locator('.link-live').boundingBox())!;
     expect(resized.width).toBeGreaterThan(600);
+    // The corner also takes the arrow keys, 20 px at a time.
+    const wide = await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth);
+    await youtube.getByRole('button', { name: 'Resize live view' }).focus(); await page.keyboard.press('ArrowLeft');
+    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(wide - 20);
+    await page.keyboard.press('ArrowRight');
     await youtube.getByRole('button', { name: 'Close live view' }).click();
     await expect(frame).toHaveCount(0);
     await expect(open).toBeVisible();
+    await expect(open).toBeFocused();
     await open.click();
     expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
     await page.reload(); await saved(page);
@@ -246,7 +253,8 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
 
     // A guest opens the Google Doc live for themselves.
-    await guest.getByRole('button', { name: 'Open live' }).first().click();
-    await expect(guest.locator('iframe')).toHaveAttribute('src', /^https:\/\/(www\.youtube\.com\/embed\/|docs\.google\.com\/document\/d\/1Qx\/edit)/);
+    await links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open live' }).click();
+    await expect(guest.locator('iframe')).toHaveCount(1);
+    await expect(guest.locator('iframe')).toHaveAttribute('src', 'https://docs.google.com/document/d/1Qx/edit');
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
