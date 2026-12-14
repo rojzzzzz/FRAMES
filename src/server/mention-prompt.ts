@@ -14,7 +14,10 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload['request']) && typeof payload['request']['taskId'] === 'string' && typeof payload['request']['text'] === 'string';
 }
 
-/** Codex generates pictures itself; every other agent draws charts and diagrams inside documents as code and hands photos and illustrations to Codex by mentioning it (the `images` guide). Board diagrams go to create_diagram through the `diagrams` guide's catalog line, for every agent. */
+/**
+ * Codex generates pictures itself; every other agent draws charts and diagrams inside documents as code and hands photos and
+ * illustrations to Codex by mentioning it (the `images` guide). Board diagrams go to create_diagram through the `diagrams` guide's catalog line.
+ */
 const imageInstruction = (agent: string) => agent === 'Codex'
   ? 'You can generate images; attach them by file path, never as text.'
   : 'Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide); for a photo or an illustration, hand off by mentioning @Codex in your reply.';
