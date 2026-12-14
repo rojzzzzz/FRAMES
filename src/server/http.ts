@@ -16,6 +16,7 @@ import { RunRecords } from './run-records.ts';
 import { HostLog } from './host-log.ts';
 import { fetchLinkPreview, type LinkFetchOptions } from './link-preview.ts';
 import { isLinkAddress } from '../domain/link.ts';
+import { EMBED_ORIGINS } from '../domain/link-embed.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
 async function readRequestBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
@@ -295,7 +296,7 @@ export function createBoardServer(
           if (pathname === '/index.html' && !token) {
             response.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${randomUUID()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`);
           }
-          response.writeHead(200, { 'Content-Type': `${types[extname(actual)] ?? 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'" });
+          response.writeHead(200, { 'Content-Type': `${types[extname(actual)] ?? 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' ${EMBED_ORIGINS.join(' ')}; frame-ancestors 'none'` });
           response.end(data);
           return;
         }

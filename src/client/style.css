@@ -853,12 +853,29 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .link-cloud { position: absolute; z-index: 1; left: -22.4%; width: 144.7%; bottom: -33px; height: 113px; overflow: visible; transition: transform 220ms; }
 .link-ground { position: absolute; left: 0; width: 100%; top: calc(100% + 39px); height: 16px; border-radius: 50%; background: radial-gradient(var(--ground), transparent 70%); transition: transform 220ms, opacity 220ms; }
 /* At rest it stays still. On hover or keyboard focus, unless the card is selected, it rises and then bobs gently. */
-.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-lift { transform: translateY(-10px); animation: link-bob 3.2s ease-in-out 220ms infinite; }
-.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-face { box-shadow: 0 24px 34px -14px var(--lift), 0 2px 6px rgba(0, 0, 0, .06); }
-.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-cloud { transform: translateY(2px) scaleX(1.02); }
-.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-ground { transform: scaleX(.85); opacity: .65; }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-lift { transform: translateY(-10px); animation: link-bob 3.2s ease-in-out 220ms infinite; }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-face { box-shadow: 0 24px 34px -14px var(--lift), 0 2px 6px rgba(0, 0, 0, .06); }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-cloud { transform: translateY(2px) scaleX(1.02); }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-ground { transform: scaleX(.85); opacity: .65; }
+/* Open live: the card widens into the provider's embed at its own size, and the cloud stretches under it. */
+.link-open-live { height: 28px; min-height: 28px; margin-left: auto; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: 12px; pointer-events: auto; }
+.link-open-live svg { width: 12px; height: 12px; }
+.link-card.is-live { position: absolute; top: 0; left: 0; }
+.link-card.is-live .link-cloud { left: -12%; width: 124%; bottom: -46px; height: 150px; }
+.link-card.is-live .link-ground { left: 6%; width: 88%; top: calc(100% + 52px); }
+.link-live { position: relative; }
+.link-live-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); pointer-events: auto; cursor: grab; }
+.link-live-bar strong { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #5edb8f; box-shadow: 0 0 0 3px light-dark(#d9f8e5, #253d32); }
+.link-live-close { flex: none; width: 28px; height: 28px; min-height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--card); color: var(--ink); cursor: pointer; pointer-events: auto; }
+.link-live-close:hover { background: light-dark(#f1f1f1, #2c2e37); }
+.link-live-close:focus-visible, .link-live-resize:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.link-live-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.link-live-embed { position: relative; flex: 1 1 0; min-height: 0; background: light-dark(#e5e5e5, #2c2e37); pointer-events: auto; cursor: auto; }
+.link-live-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.link-live-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; background: linear-gradient(135deg, transparent 50%, light-dark(#70776e, #7e8492) 50%, light-dark(#70776e, #7e8492) 60%, transparent 60%, transparent 72%, light-dark(#70776e, #7e8492) 72%, light-dark(#70776e, #7e8492) 82%, transparent 82%); cursor: nwse-resize; pointer-events: auto; }
 @keyframes link-bob { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) {
   .link-lift, .link-cloud, .link-ground, .link-face { transition: none !important; }
-  .react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-lift { animation: none; transform: translateY(-6px); }
+  .react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-lift { animation: none; transform: translateY(-6px); }
 }

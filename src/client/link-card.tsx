@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useViewport } from '@xyflow/react';
 import type { BoardObject } from '../domain/board';
+import { linkEmbedUrl } from '../domain/link-embed';
 import { isLinkPreview, linkHost, linkKind, type LinkKind, type LinkPreview, type LinkPreviewResult } from '../domain/link';
 import { assetUrl } from './board-assets';
 import { Icon } from './icon';
+import { LIVE_DEFAULT, clampLiveSize, readLiveSize, writeLiveSize, type LiveSize } from './link-live-size';
 
 /** Asks the host to fetch a link's preview. It answers a card even when the page could not be read. */
 export async function requestLinkPreview(address: string, boardId: string): Promise<LinkPreviewResult> {
@@ -74,13 +77,46 @@ function Favicon({ preview, kind, site }: { preview: LinkPreview; kind: LinkKind
   return <span className="link-fav is-letter" aria-hidden="true">{site.slice(0, 1).toUpperCase()}</span>;
 }
 
+const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>;
+
+/** The provider's own embed, loaded in this browser only and signed in as this viewer. The board never learns it is open. */
+function LiveView({ object, boardId, embed, title, favicon, onClose }: { object: BoardObject; boardId: string; embed: string; title: string; favicon: ReactNode; onClose: () => void }) {
+  const { zoom } = useViewport(), [size, setSize] = useState<LiveSize>(() => readLiveSize(localStorage, boardId, object.id));
+  const gesture = useRef<{ x: number; y: number; start: LiveSize; zoom: number } | null>(null);
+  function end(e: ReactPointerEvent<HTMLButtonElement>) {
+    const g = gesture.current;
+    if (!g) return;
+    gesture.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    writeLiveSize(localStorage, boardId, object.id, size);
+  }
+  return <div className="link-card is-live" style={{ width: size.width, height: 40 + size.height }}>
+    <div className="link-lift"><div className="link-face link-live">
+      <div className="link-live-bar"><span className="link-live-dot" aria-hidden="true"/>{favicon}<strong>{title}</strong>
+        <button type="button" className="link-live-close nodrag nopan" aria-label="Close live view" onPointerDown={e => e.stopPropagation()} onClick={onClose}><Icon name="close"/></button></div>
+      <div className="link-live-embed nodrag nopan nowheel">
+        <iframe src={embed} title={`${title}, live`} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"/>
+        <button type="button" className="link-live-resize nodrag nopan" aria-label="Resize live view"
+          onPointerDown={e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); gesture.current = { x: e.clientX, y: e.clientY, start: size, zoom }; }}
+          onPointerMove={e => { const g = gesture.current; if (g) setSize(clampLiveSize({ width: g.start.width + (e.clientX - g.x) / g.zoom, height: g.start.height + (e.clientY - g.y) / g.zoom })); }}
+          onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/>
+      </div>
+    </div></div>
+    <Cloud/><div className="link-ground"/>
+  </div>;
+}
+
 /** A link card: the saved preview on a cloud. The host fetched it once; nobody's browser fetches the page. */
-export function LinkBody({ object }: { object: BoardObject }) {
+export function LinkBody({ object, boardId }: { object: BoardObject; boardId: string }) {
+  const [live, setLive] = useState(false);
   const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
   const preview: LinkPreview = isLinkPreview(saved) ? saved : { status: 'unavailable', site: linkHost(address) };
-  const kind = linkKind(address), title = object.content.text || preview.site;
+  const kind = linkKind(address), title = object.content.text || preview.site, embed = linkEmbedUrl(address);
   const art: ReactNode = preview.image ? <SavedImage key={preview.image} assetId={preview.image}/>
     : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
+  if (live && embed) return <LiveView object={object} boardId={boardId} embed={embed} title={title} onClose={() => setLive(false)}
+    favicon={<Favicon preview={preview} kind={kind} site={preview.site}/>}/>;
   return <div className="link-card" data-status={preview.status}>
     <div className="link-lift"><div className="link-face">
       <div className={`link-art${preview.image ? ' has-image' : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? ' is-document' : ' is-plain'}`}>
@@ -91,7 +127,10 @@ export function LinkBody({ object }: { object: BoardObject }) {
         <strong className="link-title">{title}</strong>
         {preview.status === 'ready' && preview.description && <p className="link-description">{preview.description}</p>}
         {preview.status === 'unavailable' && <span className="link-url">{address}</span>}
-        {preview.status !== 'unavailable' && <div className="link-row"><span className="link-site"><Favicon preview={preview} kind={kind} site={preview.site}/><span>{preview.site}</span></span></div>}
+        {(preview.status !== 'unavailable' || embed) && <div className="link-row">
+          {preview.status !== 'unavailable' && <span className="link-site"><Favicon preview={preview} kind={kind} site={preview.site}/><span>{preview.site}</span></span>}
+          {embed && <button type="button" className="primary link-open-live nodrag nopan" onPointerDown={e => e.stopPropagation()} onClick={() => setLive(true)}><Play/>Open live</button>}
+        </div>}
       </div>
     </div></div>
     <Cloud/><div className="link-ground"/>

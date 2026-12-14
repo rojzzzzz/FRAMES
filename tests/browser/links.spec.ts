@@ -189,3 +189,64 @@ test('the cloud and card follow the theme: a white cloud in light mode, a dark g
     expect(await links(page).locator('.link-face').evaluate(face => getComputedStyle(face).backgroundColor)).toBe('rgb(34, 36, 43)');
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
+
+test('a video link opens live in the viewer\'s own browser and closes back to the preview, a Google Doc keeps Open live while it needs sign-in, and other sites have none', async ({ page, browser }) => {
+  const site = await website(), folder = await project('Link live '), host = await startSharedHost(folder, site.links);
+  const guest = await (await guestContext(browser)).newPage();
+  for (const context of [page.context(), guest.context()]) await context.route(/^https:\/\/(www\.youtube\.com|docs\.google\.com)\//, route =>
+    route.fulfill({ contentType: 'text/html', body: '<title>embed</title><p>The provider\'s own page</p>' }));
+  try {
+    await page.goto(host.url); await saved(page);
+    for (const [address, x] of [[`http://www.youtube.com:${site.port}/watch?v=dQw4w9WgXcQ`, 200], [`http://docs.google.com:${site.port}/document/d/1Qx/edit`, 800], [site.reachable, 1200]] as const) {
+      const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, address);
+      await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: x, clientY: 300 });
+    }
+    await expect(links(page)).toHaveCount(3);
+    const video = links(page).filter({ has: page.getByRole('button', { name: 'Open live' }) }), doc = video.filter({ hasText: 'Google Doc' });
+    await expect(video).toHaveCount(2);
+    await expect(doc.getByRole('img', { name: 'Needs sign-in' })).toBeVisible();
+    await expect(links(page).filter({ hasText: 'Acme Docs' }).getByRole('button', { name: 'Open live' })).toHaveCount(0);
+    await saved(page);
+    const before = JSON.stringify((await board(page, host.url)).objects);
+
+    const youtube = links(page).filter({ hasText: 'youtube.com' }), open = youtube.getByRole('button', { name: 'Open live' });
+    const button = await open.evaluate(el => { const s = getComputedStyle(el); return { background: s.backgroundColor, border: s.borderTopWidth, radius: s.borderTopLeftRadius, height: s.height }; });
+    expect(button).toEqual({ background: 'rgb(136, 244, 179)', border: '1px', radius: '6px', height: '28px' });
+    await open.click();
+    const frame = youtube.locator('iframe');
+    await expect(frame).toHaveAttribute('src', 'https://www.youtube.com/embed/dQw4w9WgXcQ');
+    await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    await expect(frame).toHaveAttribute('title', /\S/);
+    await expect(page.frameLocator('iframe').getByText('The provider\'s own page')).toBeVisible();
+    expect((await youtube.locator('.link-live').boundingBox())!.width).toBeCloseTo(500, 0);
+    await expect(youtube.getByRole('button', { name: 'Open live' })).toHaveCount(0);
+    await expect(youtube.locator('.link-live-bar .link-live-dot')).toBeVisible();
+
+    // Only this browser is live: the board holds the same objects, and a guest still sees the preview.
+    await saved(page);
+    expect(JSON.stringify((await board(page, host.url)).objects)).toBe(before);
+    await joinGuest(guest, host.publicUrl, 'Grace');
+    await expect(links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open live' })).toBeVisible();
+    await expect(guest.locator('iframe')).toHaveCount(0);
+
+    // The card stays put on hover, and resizes by its corner and remembers it.
+    await youtube.hover(); await page.waitForTimeout(400);
+    expect(await youtube.locator('.link-lift').evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    const corner = (await youtube.getByRole('button', { name: 'Resize live view' }).boundingBox())!;
+    await page.mouse.move(corner.x + 4, corner.y + 4); await page.mouse.down(); await page.mouse.move(corner.x + 124, corner.y + 84, { steps: 5 }); await page.mouse.up();
+    const resized = (await youtube.locator('.link-live').boundingBox())!;
+    expect(resized.width).toBeGreaterThan(600);
+    await youtube.getByRole('button', { name: 'Close live view' }).click();
+    await expect(frame).toHaveCount(0);
+    await expect(open).toBeVisible();
+    await open.click();
+    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
+    await page.reload(); await saved(page);
+    await open.click();
+    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
+
+    // A guest opens the Google Doc live for themselves.
+    await guest.getByRole('button', { name: 'Open live' }).first().click();
+    await expect(guest.locator('iframe')).toHaveAttribute('src', /^https:\/\/(www\.youtube\.com\/embed\/|docs\.google\.com\/document\/d\/1Qx\/edit)/);
+  } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
