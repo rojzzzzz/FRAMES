@@ -107,3 +107,35 @@ it('counts a reply as one even when the reader has cleared it from view', () => 
   expect(hasReply(b, 'answer')).toBe(true);
   expect(discussionThread(b, null, { cleared: new Set(['thanks']), progress: idle }).messages.map(message => message.id)).not.toContain('thanks');
 });
+
+const codex = { id: 'codex', name: 'Codex', kind: 'agent' as const };
+/** A person asks Claude; Claude answers handing over to Codex, Codex to Claude, and so on, each answer being the next request. */
+function handoffs(count: number) {
+  let b = board();
+  b.participants[codex.id] = codex;
+  b = start(b, 'm0');
+  for (let hop = 1; hop <= count; hop++) {
+    const by = hop % 2 ? agent : codex, other = hop % 2 ? codex : agent;
+    b = applyRequest(b, { id: `m${hop}`, taskId: `m${hop - 1}`, commands: [{ type: 'reply', discussionId: 'thread', message: { id: `m${hop}`, text: `Over to @${other.name}`, mentions: [other.id] } }] }, by.id);
+  }
+  return b;
+}
+
+it('shows each agent that took over under the answer that handed it the work', () => {
+  const { roots } = discussionThread(handoffs(2), null, { cleared: none, progress: idle });
+  const first = must(roots[0], 'root').agent, second = first?.answer?.agent;
+  expect([first?.name, first?.answer?.message.id, second?.name, second?.answer?.message.id]).toEqual(['Claude', 'm1', 'Codex', 'm2']);
+  expect(first?.answer?.agent?.answer?.agent).toBeUndefined();
+});
+
+it('shows the agent that is queued behind a handoff before it has answered', () => {
+  const b = handoffs(1), queued: ReadonlyMap<string, AgentTaskProgress> = new Map([['m1', { taskId: 'm1', requestId: 'm1', agentId: codex.id, agentName: 'Codex', status: 'queued' }]]);
+  const { roots } = discussionThread(b, null, { cleared: none, progress: queued });
+  expect(must(roots[0], 'root').agent?.answer?.agent).toMatchObject({ name: 'Codex', progress: { status: 'queued' } });
+});
+
+it('marks only the answer that tried a third hop as a stopped handoff', () => {
+  const { roots } = discussionThread(handoffs(3), null, { cleared: none, progress: idle });
+  const first = must(roots[0], 'root').agent!, third = first.answer!.agent!.answer!.agent!.answer!;
+  expect([first.answer!.stopped, first.answer!.agent!.answer!.stopped, third.stopped]).toEqual([undefined, undefined, true]);
+});

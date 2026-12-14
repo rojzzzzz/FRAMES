@@ -256,3 +256,137 @@ test('a mention finds a connected note and follows bounded outline, search and r
     });
   } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
 });
+
+/** An agent that answers each request with the text it is given for that agent, or a plain answer. */
+function handoffAgent(name: string, runs: Run[], says: (request: Run['payload']['request']) => string | undefined): AgentAdapter {
+  return { async open() { return { async run(payload) {
+    runs.push({ agent: name, payload: payload as MentionPayload });
+    return { status: 'completed', explanation: says((payload as MentionPayload).request) ?? `${name} answered.` };
+  } }; } };
+}
+const asks = (runs: Run[]) => runs.map(run => `${run.agent}: ${run.payload.request.text}`);
+
+test('an agent that mentions another agent starts that agent\'s task, like a person\'s mention', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id, say } = await setup({
+    'Claude Code': handoffAgent('Claude Code', runs, () => '@Codex, illustrate this'), Codex: handoffAgent('Codex', runs, () => 'Here is the picture.'),
+  });
+  try {
+    await say('@Claude Code make a picture', [id('Claude Code')]);
+    await expect.poll(() => sessions.progress('origin').map(task => `${task.agentName}:${task.status}`)).toEqual(['Claude Code:completed', 'Codex:completed']);
+    expect(asks(runs)).toEqual(['Claude Code: @Claude Code make a picture', 'Codex: @Codex, illustrate this']);
+    expect(runs[1]!.payload.request).toMatchObject({ from: 'Claude Code', agent: 'Codex' });
+    const messages = must(store.read().discussions[0], 'discussion').messages;
+    expect(messages.map(message => message.text)).toEqual(['@Claude Code make a picture', '@Codex, illustrate this', 'Here is the picture.']);
+    expect(messages[1]!.mentions).toEqual([id('Codex')]);
+    expect(messages[2]!.authorId).toBe(id('Codex'));
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
+test('a chain a person started runs two agent hops, and the third mention is posted but starts nothing', async () => {
+  const runs: Run[] = [];
+  const handoffs: Record<string, string> = { 'Claude Code': '@Codex, illustrate this', Codex: '@Claude Code, caption it' };
+  const { folder, store, sessions, id, say } = await setup({
+    'Claude Code': handoffAgent('Claude Code', runs, () => handoffs['Claude Code']), Codex: handoffAgent('Codex', runs, () => handoffs['Codex']),
+  });
+  try {
+    await say('@Claude Code make a picture', [id('Claude Code')]);
+    await expect.poll(async () => { await sessions.idle(); return sessions.queue(); }).toEqual({ queued: 0, active: 0 });
+    // Person to Claude Code is hop 0. Claude Code to Codex is hop 1 and Codex to Claude Code is hop 2.
+    expect(asks(runs)).toEqual(['Claude Code: @Claude Code make a picture', 'Codex: @Codex, illustrate this', 'Claude Code: @Claude Code, caption it']);
+    // Claude Code's second answer mentions Codex a third time: it is saved and starts nothing.
+    const messages = must(store.read().discussions[0], 'discussion').messages;
+    expect(messages.map(message => message.text)).toEqual(['@Claude Code make a picture', '@Codex, illustrate this', '@Claude Code, caption it', '@Codex, illustrate this']);
+    expect(sessions.progress('origin')).toHaveLength(3);
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
+test('a person\'s next message starts a new chain with its own two hops', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id, say } = await setup({
+    'Claude Code': handoffAgent('Claude Code', runs, () => '@Codex, illustrate this'), Codex: handoffAgent('Codex', runs, () => '@Claude Code, caption it'),
+  });
+  try {
+    const settle = () => expect.poll(async () => { await sessions.idle(); return sessions.queue(); }).toEqual({ queued: 0, active: 0 });
+    await say('@Claude Code first', [id('Claude Code')]); await settle();
+    await say('@Claude Code second', [id('Claude Code')]); await settle();
+    expect(runs).toHaveLength(6);
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
+test('an agent that mentions itself starts no task', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id, say } = await setup({ 'Claude Code': handoffAgent('Claude Code', runs, () => 'I will keep going, @Claude Code.'), Codex: fakeAgent('Codex', runs) });
+  try {
+    await say('@Claude Code go', [id('Claude Code')]);
+    await expect.poll(async () => { await sessions.idle(); return sessions.queue(); }).toEqual({ queued: 0, active: 0 });
+    expect(asks(runs)).toEqual(['Claude Code: @Claude Code go']);
+    expect(must(store.read().discussions[0], 'discussion').messages.at(-1)).toMatchObject({ text: 'I will keep going, @Claude Code.' });
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
+test('an answer that did not complete hands nothing over, even when it names an agent', async () => {
+  const runs: Run[] = [];
+  const failing: AgentAdapter = { async open() { return { async run() { return { status: 'failed', code: 'runtime_error', explanation: 'Could not reach @Codex.' }; } }; } };
+  const { folder, store, sessions, id, say } = await setup({ 'Claude Code': failing, Codex: fakeAgent('Codex', runs) });
+  try {
+    await say('@Claude Code go', [id('Claude Code')]);
+    await expect.poll(async () => { await sessions.idle(); return sessions.queue(); }).toEqual({ queued: 0, active: 0 });
+    expect(runs).toHaveLength(0);
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});
+
+/** Saves an agent's answer to `requestId` the way FRAMES does, without running any agent. */
+const saveAnswer = (store: ProjectStore, agent: string, requestId: string, id: string, text: string, mentions: string[]) =>
+  store.changeAgent(agent, async () => ({ result: undefined, profile: { name: agent, kind: 'agent' }, request: {
+    id, taskId: requestId, commands: [{ type: 'reply', discussionId: 'thread', message: { id, text, mentions } }],
+  } }));
+
+/** A host that restarted: a new store reads the saved board, and new sessions know nothing of the chain. */
+async function restart(folder: string, agents: Record<string, AgentAdapter>) {
+  const reopened = await ProjectStore.open(folder), sessions = new AgentSessions(reopened, connectAgents(agents));
+  await sessions.connect();
+  const created = (messageId: string) => [{ discussionId: 'thread', message: must(reopened.read().discussions[0]!.messages.find(message => message.id === messageId), messageId) }];
+  return { reopened, sessions, created };
+}
+
+test('a restarted host starts the second hop from the saved board, once, however often the message is replayed', async () => {
+  const runs: Run[] = [];
+  const agents = () => ({ 'Claude Code': handoffAgent('Claude Code', runs, () => 'Done.'), Codex: handoffAgent('Codex', runs, () => 'Done.') });
+  const { folder, store, id } = await setup(agents());
+  try {
+    await store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'message-1', text: '@Claude Code start', mentions: [id('Claude Code')] } } }] }, 'browser-guest');
+    await saveAnswer(store, id('Claude Code'), 'message-1', 'a1', '@Codex, one', [id('Codex')]);
+    await saveAnswer(store, id('Codex'), 'a1', 'a2', '@Claude Code, two', [id('Claude Code')]);
+    await store.idle();
+    const first = await restart(folder, agents());
+    await first.sessions.dispatchMentions(first.created('a2'));
+    await first.sessions.dispatchMentions(first.created('a2'));
+    await first.sessions.idle();
+    expect(asks(runs)).toEqual(['Claude Code: @Claude Code, two']);
+    // Another restart finds the saved result and does not run the request again.
+    const second = await restart(folder, agents());
+    await second.sessions.dispatchMentions(second.created('a2'));
+    await second.sessions.idle();
+    expect(runs).toHaveLength(1);
+    await first.reopened.idle(); await second.reopened.idle();
+  } finally { await store.idle(); await cleanup(folder); }
+});
+
+test('a restarted host still stops the third hop, because the chain is read from the saved board', async () => {
+  const runs: Run[] = [];
+  const agents = () => ({ 'Claude Code': handoffAgent('Claude Code', runs, () => 'Done.'), Codex: handoffAgent('Codex', runs, () => 'Done.') });
+  const { folder, store, id } = await setup(agents());
+  try {
+    await store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'message-1', text: '@Claude Code start', mentions: [id('Claude Code')] } } }] }, 'browser-guest');
+    await saveAnswer(store, id('Claude Code'), 'message-1', 'a1', '@Codex, one', [id('Codex')]);
+    await saveAnswer(store, id('Codex'), 'a1', 'a2', '@Claude Code, two', [id('Claude Code')]);
+    await saveAnswer(store, id('Claude Code'), 'a2', 'a3', '@Codex, three', [id('Codex')]);
+    await store.idle();
+    const { reopened, sessions, created } = await restart(folder, agents());
+    await sessions.dispatchMentions(created('a3'));
+    await sessions.idle();
+    expect(runs).toHaveLength(0);
+    await reopened.idle();
+  } finally { await store.idle(); await cleanup(folder); }
+});

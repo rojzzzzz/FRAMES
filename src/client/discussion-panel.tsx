@@ -109,8 +109,26 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       <ol>{replies.map(renderMessage)}</ol>
     </details>;
   }
+  /** The agent working on or answering a message, and any agent the answer handed the work to. */
+  function renderTask(thread: ThreadMessage): ReactNode {
+    const { message } = thread, task = thread.agent?.progress, answer = thread.agent?.answer, result = answer?.message, agent = thread.agent?.name;
+    if (!agent) return null;
+    return <div className="discussion-task">
+      <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
+        <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{task.status === 'active' ? task.activity ?? 'Working…' : taskStatus[task.status]}</span>}{result && controls(result)}</header>
+        {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
+        {answer?.stopped && <p className="discussion-notice" role="note">{handoffStopped}</p>}
+        {result && reactions(result)}
+        {result?.suggestions && !hasReply(board, result.id) && <QuickReplies options={result.suggestions} disabled={!joined}
+          onPick={option => { revealSent.current = true; onSend(`${option} @${agent}`, result.id); field.current?.focus(); }}/>}
+      </section>
+      {answer && renderTask(answer)}
+      {answer && renderBranch(answer)}
+      <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
+    </div>;
+  }
   function renderMessage(thread: ThreadMessage): ReactNode {
-    const { message, quotes: answered } = thread, task = thread.agent?.progress, result = thread.agent?.answer?.message, agent = thread.agent?.name;
+    const { message, quotes: answered } = thread;
     return <li key={message.id}><article className="discussion-message" data-message-id={message.id} aria-label={`${who(message.authorId)}, ${when(message.createdAt)}`}
       tabIndex={-1}>
       <header><ParticipantIcon actor={board.participants[message.authorId === PENDING_AUTHOR ? me : message.authorId]}/><strong>{who(message.authorId)}</strong>
@@ -118,17 +136,7 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       {answered && quote(answered)}
       <p><MessageText parts={messageParts(message, board)}/></p>
       {reactions(message)}
-      {agent && <div className="discussion-task">
-        <section className="discussion-message" aria-label={agent} data-message-id={result?.id} tabIndex={result ? -1 : undefined}>
-          <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{task.status === 'active' ? task.activity ?? 'Working…' : taskStatus[task.status]}</span>}{result && controls(result)}</header>
-          {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
-          {result && reactions(result)}
-          {result?.suggestions && !hasReply(board, result.id) && <QuickReplies options={result.suggestions} disabled={!joined}
-            onPick={option => { revealSent.current = true; onSend(`${option} @${agent}`, result.id); field.current?.focus(); }}/>}
-        </section>
-        {thread.agent?.answer && renderBranch(thread.agent.answer)}
-        <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
-      </div>}
+      {renderTask(thread)}
     </article>{renderBranch(thread)}</li>;
   }
   return <aside className="discussion-panel" aria-label="Discussion" style={style} onKeyDown={e => {
@@ -175,6 +183,9 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       }}/>}
   </aside>;
 }
+
+/** Under an agent's answer that named another agent too late in a chain to start it. */
+const handoffStopped = 'No task started. Agents can pass work on at most twice in a row.';
 
 /** The replies an agent offered with its answer, until someone replies in that thread. */
 function QuickReplies({ options, disabled, onPick }: { options: string[]; disabled: boolean; onPick: (option: string) => void }) {

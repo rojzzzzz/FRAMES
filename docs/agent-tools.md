@@ -535,6 +535,33 @@ its requests one at a time, and different agents work in parallel. The discussio
 shows the request as queued, active, completed, interrupted or failed, followed by
 the agent's reply or the failure.
 
+An agent's reply can hand work to another agent. When a finished reply names
+another enabled agent, such as "@Codex, illustrate this", FRAMES saves the
+mention with the reply and starts that agent's task through the same queue as a
+person's mention; the reply's ID is the new task ID, and the discussion shows the
+second agent's answer under it. Three rules bound this:
+
+- **Two hops.** A chain a person started allows two agent-to-agent hops: person to
+  A is hop 0, A to B is hop 1, B to C (or back to A) is hop 2. A reply that would
+  be the third hop is saved, and starts nothing; the discussion says "No task
+  started. Agents can pass work on at most twice in a row." under it. A person's
+  next message starts a chain of its own.
+- **No self-start.** An agent that mentions itself starts nothing; its reply goes
+  to the first other agent it names.
+- **Saved, not remembered.** FRAMES reads the chain from the saved board: each
+  answer is saved for the request it answered, so the count survives a restart and
+  a reload. A reply saved twice, or a restarted host that sees a handed-off
+  request again, never runs it a second time. Only a finished reply hands work
+  over, and only mentions of agents count; a reply that names a person notifies no
+  one.
+
+The agent that receives a handed-off request sees the requester's name in
+`request.from` and, as `request.handoffs`, how many agents passed it on (absent
+when a person asked). At 2 its own reply cannot start another agent, and the
+`images` guide tells it to say what the person should ask instead. A non-Codex
+agent hands a photo or illustration to Codex by mentioning `@Codex` in its reply,
+rather than asking the person to.
+
 To discuss several objects at once, select them and choose **Discuss** on one
 of them. That object is the origin, and the others go with each message as its
 saved selection. Documents and images in that set become `attachments`; other
@@ -545,7 +572,7 @@ Opening a discussion another way sends no selection. FRAMES sends the agent this
 
 | Field | Content |
 | --- | --- |
-| `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's name), `agent`, and `replyTo` (`id`, `text`, `from`) when the request replies to a specific message |
+| `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's or handing-over agent's name), `agent`, `handoffs` when agents passed the request on (1 or 2), and `replyTo` (`id`, `text`, `from`) when the request replies to a specific message |
 | `origin` | Full content of the discussed object, as `read_objects` returns it. For a board discussion this is `null`, and the agent reads relevant board objects through the tools. |
 | `selection` | Full content of selected board objects within the budget; the rest as outline entries in `omitted`, with `truncated: true` |
 | `priorObjects` | Current objects created for earlier requests in this discussion, newest first, excluding the origin and selection; up to 16,000 characters of bodies, then outline entries in `omitted`. Removed objects and work in other discussions are excluded. |
