@@ -117,6 +117,20 @@ test('an agent that lists no connectors allows none, and listing never delays re
   } finally { await cleanup(folder); }
 });
 
+test('a request is answered by the switches as they are once discovery ends, not as they were when it began', async () => {
+  const folder = await project();
+  try {
+    let release = () => {};
+    const slow = new Promise<void>(resolve => { release = resolve; });
+    const settings = (await openAgentSettings(folder, agents(async () => { await slow; return [docs, drive]; }))).settings!;
+    await settings.update({ agents: [{ ...claude, connectors: { mode: 'all' }, guestConnectors: { mode: 'all' } }] });
+    const asking = settings.connectorsFor('claude-code', 'guest');
+    await settings.update({ agents: [{ ...claude, connectors: { mode: 'off' } }] });
+    release();
+    expect(await asking).toEqual([]);
+  } finally { await cleanup(folder); }
+});
+
 test('the host lists an agent’s connectors over HTTP, refreshing on demand, and a failure says so', async () => {
   const folder = await project();
   let listed = 0, failing = false;

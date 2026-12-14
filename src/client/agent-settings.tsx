@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Board } from '../domain/board';
 import { MAX_NAME_LENGTH, nameFormatProblem, sameName } from '../domain/participants';
 import { ParticipantIcon } from './participant-icon';
@@ -66,17 +66,20 @@ function useAgentProblems(boardId: string, agents: readonly AgentSetting[]) {
 /** What the agent lists as its connectors, loaded only while `wanted`; `refresh` asks the agent again. */
 function useConnectors(boardId: string, agentId: string, wanted: boolean) {
   const [list, setList] = useState<{ connectors: Connector[]; problem?: string } | undefined>();
-  const [round, setRound] = useState({ count: 0, refresh: false });
+  const [round, setRound] = useState(0);
+  const forced = useRef(false);
   useEffect(() => {
     if (!wanted) return;
     const controller = new AbortController();
-    fetch(`/api/agent-settings/connectors?agent=${encodeURIComponent(agentId)}${round.refresh ? '&refresh=1' : ''}`, { cache: 'no-store', headers: { 'X-Frames-Board': boardId }, signal: controller.signal })
+    const refresh = forced.current;
+    forced.current = false;
+    fetch(`/api/agent-settings/connectors?agent=${encodeURIComponent(agentId)}${refresh ? '&refresh=1' : ''}`, { cache: 'no-store', headers: { 'X-Frames-Board': boardId }, signal: controller.signal })
       .then(async response => (response.ok ? await response.json() : { connectors: [], problem: 'Could not list the connectors.' }) as { connectors: Connector[]; problem?: string })
       .then(setList)
       .catch(() => { if (!controller.signal.aborted) setList({ connectors: [], problem: 'Could not list the connectors.' }); });
     return () => controller.abort();
   }, [boardId, agentId, wanted, round]);
-  return { list, refresh: () => { setList(undefined); setRound(({ count }) => ({ count: count + 1, refresh: true })); } };
+  return { list, refresh: () => { forced.current = true; setList(undefined); setRound(count => count + 1); } };
 }
 
 const CONNECTOR_MODES: [ConnectorMode, string][] = [['off', 'Off'], ['all', 'All'], ['choose', 'Choose']];
@@ -113,7 +116,7 @@ function ConnectorBoxes({ label, list, connectors, chosen, disabled, onChange, o
     {list?.problem && <p role="alert">{list.problem}</p>}
     {list && !connectors.length && !list.problem && <p>No connectors</p>}
     {connectors.map(connector => <label key={connector.id} data-unavailable={!connector.available}>
-      <input type="checkbox" checked={chosen.includes(connector.id)} disabled={disabled || !connector.available}
+      <input type="checkbox" checked={chosen.includes(connector.id)} disabled={disabled || (!connector.available && !chosen.includes(connector.id))}
         onChange={e => onChange(e.target.checked ? [...chosen, connector.id] : chosen.filter(id => id !== connector.id))}/>
       <span>{connector.name}</span>{!connector.available && <em>Unavailable</em>}
     </label>)}

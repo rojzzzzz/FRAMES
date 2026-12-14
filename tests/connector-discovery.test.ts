@@ -72,12 +72,25 @@ test('a list older than its lifetime is asked again', async () => {
   expect(asked).toBe(2);
 });
 
-test('an agent that does not answer in time yields no connectors and a problem, then recovers on the next ask', async () => {
+test('an agent that does not answer in time yields no connectors and a problem, then recovers when refreshed', async () => {
   let stuck = true;
   const cache = connectorCache(() => stuck ? new Promise<never>(() => {}) : Promise.resolve([doc]), { timeoutMs: 20 });
   expect(await cache.get()).toEqual({ connectors: [], problem: 'The agent did not list its connectors in time.' });
   stuck = false;
-  expect(await cache.get()).toEqual({ connectors: [doc] });
+  expect(await cache.get({ refresh: true })).toEqual({ connectors: [doc] });
+});
+
+test('a failure is remembered briefly, so each ask does not wait out the timeout again', async () => {
+  let now = 0, asked = 0;
+  const cache = connectorCache(async () => { asked++; throw new Error('boom'); }, { timeoutMs: 1000, failureLifetimeMs: 30_000, now: () => now });
+  const failure = { connectors: [], problem: 'The agent could not list its connectors.' };
+  expect(await cache.get()).toEqual(failure);
+  now = 29_999; expect(await cache.get()).toEqual(failure);
+  expect(asked).toBe(1);
+  expect(await cache.get({ refresh: true })).toEqual(failure);
+  expect(asked).toBe(2);
+  now = 60_000; await cache.get();
+  expect(asked).toBe(3);
 });
 
 test('a failed discovery keeps the last good list and says so', async () => {

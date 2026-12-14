@@ -130,10 +130,14 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
       check: id => check(id),
       connectors,
       async connectorsFor(id, requester) {
-        const item = choices.find(candidate => candidate.id === id);
+        const switches = () => choices.find(candidate => candidate.id === id);
+        const closed = (item: AgentChoice | undefined) => !item || item.connectors.mode === 'off' || (requester === 'guest' && item.guestConnectors.mode === 'off');
         // Nothing is asked of the agent while the switches allow nothing.
-        if (!item || item.connectors.mode === 'off' || (requester === 'guest' && item.guestConnectors.mode === 'off')) return [];
-        return allowedConnectors({ host: item.connectors, guests: item.guestConnectors }, (await connectors(id)).connectors, requester);
+        if (closed(switches())) return [];
+        const found = (await connectors(id)).connectors;
+        // Discovery can take a while, so the switches are read again once it ends.
+        const item = switches();
+        return closed(item) ? [] : allowedConnectors({ host: item!.connectors, guests: item!.guestConnectors }, found, requester);
       },
       update(input) {
         const next = pending.then(async () => {

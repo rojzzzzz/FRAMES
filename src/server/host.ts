@@ -71,7 +71,7 @@ export async function launch(projectPath: string, options: {
     // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
       'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides, log),
-        connectors: claudeConnectors(store.project, () => findClaude(log)) },
+        connectors: claudeConnectors(tmpdir(), () => findClaude(log)) },
       codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings, guides),
         // Run outside the project, so the check never holds the folder open.
         check: () => codexSandboxProblem({ cwd: tmpdir() }),

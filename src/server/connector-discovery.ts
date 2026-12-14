@@ -51,9 +51,10 @@ export interface ConnectorCache {
  */
 export function connectorCache(
   discover: () => Promise<Connector[]>,
-  { timeoutMs, lifetimeMs = 5 * 60_000, now = Date.now }: { timeoutMs: number; lifetimeMs?: number; now?: () => number },
+  { timeoutMs, lifetimeMs = 5 * 60_000, failureLifetimeMs = 30_000, now = Date.now }: { timeoutMs: number; lifetimeMs?: number; failureLifetimeMs?: number; now?: () => number },
 ): ConnectorCache {
   let known: { connectors: Connector[]; at: number } | undefined;
+  let failure: { list: ConnectorList; at: number } | undefined;
   let running: Promise<ConnectorList> | undefined;
   const ask = (): Promise<ConnectorList> => running ??= (async (): Promise<ConnectorList> => {
     let timer: NodeJS.Timeout | undefined;
@@ -63,22 +64,29 @@ export function connectorCache(
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new TimeoutError()), timeoutMs); }),
       ]);
       known = { connectors, at: now() };
+      failure = undefined;
       return { connectors };
     } catch (error) {
-      return { connectors: known?.connectors ?? [], problem: error instanceof TimeoutError ? 'The agent did not list its connectors in time.' : 'The agent could not list its connectors.' };
+      const list = { connectors: known?.connectors ?? [], problem: error instanceof TimeoutError ? 'The agent did not list its connectors in time.' : 'The agent could not list its connectors.' };
+      failure = { list, at: now() };
+      return list;
     } finally { clearTimeout(timer); running = undefined; }
   })();
   return {
     async get({ refresh = false } = {}) {
-      if (!refresh && known && now() - known.at < lifetimeMs) return { connectors: known.connectors };
+      if (!refresh && failure && now() - failure.at < failureLifetimeMs) return failure.list;
+      if (!refresh && known && !failure && now() - known.at < lifetimeMs) return { connectors: known.connectors };
       return ask();
     },
   };
 }
 class TimeoutError extends Error {}
 
-/** Claude Code lists its claude.ai connectors with `claude mcp list`, which checks each one and can take over ten seconds. */
-export const claudeConnectors = (cwd: string, claude: () => Promise<string | undefined>, timeoutMs = 45_000) => async (): Promise<Connector[]> => {
+/**
+ * Claude Code lists its claude.ai connectors with `claude mcp list`, which checks each one and can take over ten seconds.
+ * It runs outside the project, so it never starts a server the project's own `.mcp.json` defines; account connectors are not project-scoped.
+ */
+export const claudeConnectors = (cwd: string, claude: () => Promise<string | undefined>, timeoutMs = 35_000) => async (): Promise<Connector[]> => {
   const executable = await claude();
   if (!executable) throw new Error('Claude Code is not installed.');
   return parseClaudeConnectors(await printed(executable, ['mcp', 'list'], cwd, timeoutMs));
