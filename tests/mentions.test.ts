@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
 import { agentId, callAgentTool } from '../src/server/agent';
-import { readGuide } from '../src/server/guides';
+import { listGuides, readGuide } from '../src/server/guides';
 import { mentionPrompt, standingMentionRules } from '../src/server/mention-prompt';
 import { must, cleanup, object, project  } from './helpers';
 
@@ -206,13 +206,28 @@ test('Codex is told it can generate images; the others are told they can draw di
   const codex = await prompt('Codex'), claude = await prompt('Claude Code');
   expect(codex).toContain('You can generate images');
   expect(codex).not.toContain('draw diagrams and charts');
-  expect(claude).toContain('You can draw diagrams and charts yourself');
+  expect(claude).toContain('Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide)');
   expect(claude).toContain('for a photo or an illustration, hand off by mentioning @Codex in your reply');
   expect(claude).not.toContain('ask them to mention');
   expect(claude).not.toContain('cannot generate images');
   expect(claude).not.toContain('You can generate images');
 }));
 
+
+
+test('every agent is sent to create_diagram for a diagram on the board, and to SVG only for charts and diagrams inside a document', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [
+    { type: 'create', object: note('origin', 'Support process') },
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Draw this as a flowchart', mentions: [] } } },
+  ] });
+  const guides = await listGuides();
+  for (const agentName of ['Codex', 'Claude Code']) {
+    const prompt = mentionPrompt(await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName }), guides);
+    expect(prompt, agentName).toContain('- diagrams: Use when drawing a flowchart or diagram on the board with create_diagram.');
+    expect(prompt, agentName).toContain('- images: Use when adding a picture or chart, or a diagram inside a document.');
+    expect(prompt, agentName).not.toContain('as SVG written into the document');
+  }
+}));
 
 test('system mention rules stay constant while all mention data stays in the user prompt', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [

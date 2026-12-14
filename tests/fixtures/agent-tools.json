@@ -227,7 +227,7 @@
   },
   {
     "name": "create_diagram",
-    "description": "Create a diagram with connected nodes and optional section in one change.",
+    "description": "Create a diagram of connected nodes, laid out by the host, with an optional section, in one change. `direction`: `right` (default) or `down`. `at`: the top-left corner; by default 80 units right of the rightmost object, at y 40. Pass it to place the diagram beside related work.",
     "inputSchema": {
       "type": "object",
       "properties": {

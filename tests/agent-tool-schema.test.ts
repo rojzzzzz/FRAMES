@@ -20,6 +20,13 @@ it('publishes the same tool schemas agents saw before the schema was defined onc
   expect(JSON.parse(JSON.stringify(AGENT_TOOLS))).toEqual(JSON.parse(readFileSync(new URL('./fixtures/agent-tools.json', import.meta.url), 'utf8')));
 });
 
+it('tells agents where create_diagram puts the diagram and which way it flows', () => {
+  expect(AGENT_TOOLS.find(tool => tool.name === 'create_diagram')!.description).toBe(
+    'Create a diagram of connected nodes, laid out by the host, with an optional section, in one change. '
+    + '`direction`: `right` (default) or `down`. '
+    + '`at`: the top-left corner; by default 80 units right of the rightmost object, at y 40. Pass it to place the diagram beside related work.');
+});
+
 const readCases: [string, unknown, number, string, string][] = [
   ['board_info', { x: 1 }, 0, 'arguments', 'board_info takes an empty arguments object.'],
   ['board_info', null, 0, 'arguments', 'board_info takes an empty arguments object.'],

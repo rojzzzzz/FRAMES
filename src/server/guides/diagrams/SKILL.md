@@ -1,6 +1,6 @@
 ---
 name: diagrams
-description: Use when drawing a flowchart or a diagram of connected shapes on the board.
+description: Use when drawing a flowchart or diagram on the board with create_diagram.
 ---
 
 # Diagrams

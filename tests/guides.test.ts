@@ -185,7 +185,7 @@ test('read_guide lists the diagrams guide with its one line and opens it by name
   try {
     const call = (args: unknown) => callAgentTool(store, 'Planner', { requestId: 'r' + Math.random().toString(36).slice(2), tool: 'read_guide', arguments: args });
     expect((await call({})).body).toMatchObject({ guides: expect.arrayContaining([
-      { name: 'diagrams', description: 'Use when drawing a flowchart or a diagram of connected shapes on the board.' },
+      { name: 'diagrams', description: 'Use when drawing a flowchart or diagram on the board with create_diagram.' },
     ]) });
     const opened = await call({ name: 'diagrams' });
     expect(opened.status).toBe(200);
