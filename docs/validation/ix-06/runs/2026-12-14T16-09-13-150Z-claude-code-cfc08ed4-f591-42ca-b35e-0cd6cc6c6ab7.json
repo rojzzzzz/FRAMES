@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "agent": "Claude Code",
+  "product": "Claude Code",
+  "taskId": "cfc08ed4-f591-42ca-b35e-0cd6cc6c6ab7",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2361,
+    "contextChars": 866
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "claude-sonnet-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    }
+  },
+  "times": {
+    "queued": "2026-12-14T16:09:13.150Z",
+    "started": "2026-12-14T16:09:13.152Z",
+    "process": "2026-12-14T16:09:13.165Z",
+    "firstOutput": "2026-12-14T16:09:18.193Z",
+    "ended": "2026-12-14T16:09:19.039Z"
+  },
+  "durationMs": 5887,
+  "usage": {
+    "inputTokens": 2,
+    "cacheReadTokens": 36640,
+    "cacheWriteTokens": 9285,
+    "outputTokens": 122,
+    "costUsd": 0.04227449999999999,
+    "turns": 1,
+    "agentDurationMs": 2790,
+    "apiDurationMs": 2851
+  },
+  "rateLimits": [
+    {
+      "window": "five_hour",
+      "usedPercent": 32,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-14T20:00:00.000Z"
+    },
+    {
+      "window": "seven_day",
+      "usedPercent": 4,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-21T08:00:00.000Z"
+    }
+  ],
+  "boardCalls": [],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 330
+  }
+}

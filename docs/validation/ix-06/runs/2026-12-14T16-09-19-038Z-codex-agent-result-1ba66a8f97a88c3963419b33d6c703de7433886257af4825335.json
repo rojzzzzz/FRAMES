@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "agent-result-1ba66a8f97a88c3963419b33d6c703de7433886257af482533575751b4527ac0",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2269,
+    "contextChars": 914
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-14T16:09:19.038Z",
+    "started": "2026-12-14T16:09:19.039Z",
+    "process": "2026-12-14T16:09:19.083Z",
+    "firstOutput": "2026-12-14T16:09:25.813Z",
+    "ended": "2026-12-14T16:10:45.721Z"
+  },
+  "durationMs": 86682,
+  "usage": {
+    "inputTokens": 334246,
+    "cacheReadTokens": 285696,
+    "cacheWriteTokens": 0,
+    "outputTokens": 1459,
+    "reasoningTokens": 263,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 4,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-14T20:25:04.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 74,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-19T03:59:48.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "board_outline",
+      "argChars": 12,
+      "resultChars": 120,
+      "argumentShape": {
+        "limit": {
+          "type": "number"
+        }
+      },
+      "status": 200,
+      "latencyMs": 3
+    },
+    {
+      "tool": "search_board",
+      "argChars": 33,
+      "resultChars": 198,
+      "argumentShape": {
+        "query": {
+          "type": "string",
+          "length": 10
+        },
+        "limit": {
+          "type": "number"
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "read_guide",
+      "argChars": 17,
+      "resultChars": 3554,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 6
+        }
+      },
+      "status": 200,
+      "latencyMs": 4
+    },
+    {
+      "tool": "read_guide",
+      "argChars": 16,
+      "resultChars": 4138,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 4
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 17,
+      "resultChars": 632,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "attach_asset",
+      "argChars": 280,
+      "resultChars": 165,
+      "argumentShape": {
+        "basedOn": {
+          "type": "number"
+        },
+        "taskId": {
+          "type": "string",
+          "length": 77
+        },
+        "path": {
+          "type": "string",
+          "length": 121
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "status": 200,
+      "latencyMs": 66
+    },
+    {
+      "tool": "view_object",
+      "argChars": 45,
+      "resultChars": 609908,
+      "argumentShape": {
+        "id": {
+          "type": "string",
+          "length": 36
+        }
+      },
+      "status": 200,
+      "latencyMs": 3298
+    },
+    {
+      "tool": "update_objects",
+      "argChars": 188,
+      "resultChars": 14,
+      "argumentShape": {
+        "basedOn": {
+          "type": "number"
+        },
+        "taskId": {
+          "type": "string",
+          "length": 77
+        },
+        "objects": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 11
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 1091,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    }
+  ],
+  "nativeTools": [
+    {
+      "name": "shell",
+      "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -LiteralPath '~/.codex/skills/.system/imagegen/SKILL.md'\""
+    },
+    {
+      "name": "imageGeneration"
+    }
+  ],
+  "toolSearches": 0,
+  "guides": [
+    "images",
+    "voice"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 150
+  }
+}
