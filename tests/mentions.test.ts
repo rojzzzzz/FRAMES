@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { MENTION_LIMITS, mentionPayload } from '../src/server/mention-context';
 import { ProjectStore } from '../src/server/store';
-import { callAgentTool } from '../src/server/agent';
+import { agentId, callAgentTool } from '../src/server/agent';
 import { readGuide } from '../src/server/guides';
 import { mentionPrompt, standingMentionRules } from '../src/server/mention-prompt';
 import { must, cleanup, object, project  } from './helpers';
@@ -197,7 +197,7 @@ test('a mention whose sources escape to more than the payload limit sheds attach
   expect(payload.origin).toMatchObject({ id: origin, truncated: true });
 }));
 
-test('Codex is told it can generate images; the others are told they can draw diagrams and charts and to ask @Codex for photos', async () => withBoard(async store => {
+test('Codex is told it can generate images; the others are told they can draw diagrams and charts and to hand photos to @Codex by mentioning it', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [
     { type: 'create', object: note('origin', 'Landing page') },
     { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Add a hero image', mentions: [] } } },
@@ -207,7 +207,8 @@ test('Codex is told it can generate images; the others are told they can draw di
   expect(codex).toContain('You can generate images');
   expect(codex).not.toContain('draw diagrams and charts');
   expect(claude).toContain('You can draw diagrams and charts yourself');
-  expect(claude).toContain('for a photo or an illustration, ask them to mention @Codex');
+  expect(claude).toContain('for a photo or an illustration, hand off by mentioning @Codex in your reply');
+  expect(claude).not.toContain('ask them to mention');
   expect(claude).not.toContain('cannot generate images');
   expect(claude).not.toContain('You can generate images');
 }));
@@ -239,3 +240,16 @@ test('the voice guide teaches when to offer quick replies', async () => {
   expect(guide?.content).toContain('When you ask the requester a question with a few clear answers, such as which direction to take, call `suggest_replies` with the mention’s `taskId` and up to 3 short options of a few words, for example Shorter, Punchier or More playful, and ask the question in your reply.');
   expect(guide?.content).toContain('Skip it for open questions and when you did the work.');
 });
+
+test('the payload tells an agent how many handoffs led to its request, only when agents handed it on', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Claude Code draw a lighthouse', mentions: [] } } }] });
+  const answer = (id: string, taskId: string, by: string, text: string) => store.changeAgent(agentId(store.boardId, by), async () => ({ result: undefined, profile: { name: by, kind: 'agent' }, request: {
+    id, taskId, commands: [{ type: 'reply', discussionId: 'thread', message: { id, text, mentions: [] } }],
+  } }));
+  await answer('one', 'ask', 'Claude Code', '@Codex, illustrate a lighthouse');
+  await answer('two', 'one', 'Codex', '@Claude Code, caption it');
+  const request = async (messageId: string, agentName: string) => (await mentionPayload(store, { discussionId: 'thread', messageId, agentName })).request;
+  expect(await request('ask', 'Claude Code')).not.toHaveProperty('handoffs');
+  expect(await request('one', 'Codex')).toMatchObject({ from: 'Claude Code', handoffs: 1 });
+  expect(await request('two', 'Claude Code')).toMatchObject({ from: 'Codex', handoffs: 2 });
+}));

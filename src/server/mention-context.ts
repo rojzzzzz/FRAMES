@@ -1,5 +1,6 @@
 import { isAssetObjectType, type BoardObject } from '../domain/board.ts';
 import { agentTasks } from '../domain/agent-task.ts';
+import { agentChain } from '../domain/agent-mentions.ts';
 import { agentBoardView, capText, storeSources, type AgentBoardView, type ContextPart } from './agent-board-view.ts';
 import type { ProjectStore } from './store.ts';
 
@@ -17,7 +18,9 @@ export const MENTION_LIMITS = {
 
 /** What FRAMES sends an agent with a mention (ADR 0003): the request, its origin, the selection, attachments and a one-line hint. */
 export type MentionPayload = {
-  request: { id: string; taskId: string; discussionId: string; text: string; from: string; agent: string; replyTo?: { id: string; text: string; from: string } };
+  request: { id: string; taskId: string; discussionId: string; text: string; from: string; agent: string;
+    /** How many agents handed the request on, when another agent made it. At 2 the answer cannot hand it to another agent. */
+    handoffs?: number; replyTo?: { id: string; text: string; from: string } };
   origin: unknown;
   selection: ContextPart;
   priorObjects: ContextPart;
@@ -31,6 +34,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const message = discussion?.messages.find(item => item.id === input.messageId);
   if (!discussion || !message) throw new Error('The request is not on this board.');
   const repliedTo = discussion.messages.find(item => item.id === message.replyTo);
+  const handoffs = agentChain(board).hops(message);
   const view = agentBoardView(board, storeSources(store));
   const originId = discussion.origin.objectId;
   const origin = originId === null ? undefined : view.object(originId);
@@ -47,6 +51,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
     request: {
       id: message.id, taskId: message.id, discussionId: discussion.id, text: message.text,
       from: board.participants[message.authorId]?.name ?? 'Someone', agent: input.agentName,
+      ...(handoffs > 0 && { handoffs }),
       ...(repliedTo && { replyTo: { id: repliedTo.id, text: repliedTo.text, from: board.participants[repliedTo.authorId]?.name ?? 'Someone' } }),
     },
     origin: origin ? await capped(origin) : originId === null ? null

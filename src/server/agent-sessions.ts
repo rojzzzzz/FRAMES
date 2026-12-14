@@ -1,10 +1,10 @@
-import { nameKey } from '../domain/participants.ts';
+import { mentionsIn, nameKey } from '../domain/participants.ts';
 import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
 import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
-import { agentMentions } from '../domain/agent-mentions.ts';
+import { agentChain, agentMentions, MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, type OfferReplies } from './agent.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
@@ -168,8 +168,9 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   }
 
   /**
-   * Starts a task for each message a person saved in the accepted change that mentions a connected agent.
-   * A message goes to the first connected agent it mentions; saving it again starts nothing.
+   * Starts a task for each message saved in the accepted change that mentions a connected agent: a person's, or
+   * an agent's answer handing the work to another agent (`start` enforces the hop limit).
+   * A message goes to the first connected agent it mentions other than its author; saving it again starts nothing.
    */
   async dispatchMentions(messages: readonly CreatedMessage[]): Promise<void> {
     const names = this.adapter.agents ?? [];
@@ -210,8 +211,12 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const { participantId, profile } = identity;
     const discussion = board.discussions.find(item => item.id === discussionId);
     const origin = discussion?.messages.find(message => message.id === requestId);
-    if (!discussion || !origin || board.participants[origin.authorId]?.kind !== 'human') {
-      return fault(404, 'request_missing', 'Use a saved request from this board’s discussion.');
+    const author = origin && board.participants[origin.authorId];
+    if (!discussion || !origin || !author) return fault(404, 'request_missing', 'Use a saved request from this board’s discussion.');
+    // An agent's answer may hand the work on, but never to itself and only twice in a chain a person started.
+    if (author.kind === 'agent') {
+      if (origin.authorId === participantId) return fault(409, 'request_self', 'An agent cannot start a task for itself.');
+      if (agentChain(board).hops(origin) > MAX_AGENT_HOPS) return fault(409, 'hop_limit', `Agents can hand work to each other at most ${MAX_AGENT_HOPS} times in a row.`);
     }
     const signature = fingerprint([discussion.id, participantId, payload]);
     const previous = this.requests.get(requestId);
@@ -275,18 +280,26 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       task.ended = true;
     }
     const resultId = this.resultId(progress.requestId);
+    let fresh = false;
     try {
-      await this.store.changeAgent(progress.agentId, async board => ({
-        result: undefined,
-        profile: agentProfile(board, progress.agentId, name),
-        request: {
-          id: resultId, taskId: progress.taskId,
-          commands: [{ type: 'reply', discussionId, message: {
-            id: resultId, text: outcome.explanation.slice(0, MAX_MESSAGE_LENGTH), mentions: [],
-            ...outcome.status === 'completed' && task.suggestions && { suggestions: task.suggestions },
-          } }],
-        },
-      }));
+      fresh = await this.store.changeAgent(progress.agentId, async board => {
+        const text = outcome.explanation.slice(0, MAX_MESSAGE_LENGTH);
+        // An answer that names another agent hands the work over; only a finished answer does.
+        const mentions = outcome.status === 'completed' ? mentionsIn(text, board.participants).filter(id => board.participants[id]?.kind === 'agent') : [];
+        // A replayed save adds nothing, so it hands nothing over a second time.
+        const isNew = !board.discussions.some(item => item.messages.some(message => message.id === resultId));
+        return {
+          result: isNew,
+          profile: agentProfile(board, progress.agentId, name),
+          request: {
+            id: resultId, taskId: progress.taskId,
+            commands: [{ type: 'reply', discussionId, message: {
+              id: resultId, text, mentions,
+              ...outcome.status === 'completed' && task.suggestions && { suggestions: task.suggestions },
+            } }],
+          },
+        };
+      });
     } catch (error) {
       this.log.error(`saving the ${name} agent's result`, error);
       outcome = { status: 'failed', code: 'result_save_failed', explanation: 'FRAMES could not save the agent result.' };
@@ -295,6 +308,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     progress.status = outcome.status;
     delete progress.activity;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
+    const answer = fresh ? this.store.read().discussions.find(item => item.id === discussionId)?.messages.find(message => message.id === resultId) : undefined;
+    if (answer?.mentions.length) await this.dispatchMentions([{ discussionId, message: answer }]).catch((error: unknown) => { this.log.error('starting agents for the saved mentions', error, { opaque: true }); });
     // The agent's next task starts without waiting for this record to reach the disk.
     this.writes = this.writes.then(() => task.record.finish(outcome));
   }

@@ -62,3 +62,21 @@ export function namesOf(board: Pick<Board, 'participants' | 'history'>, particip
   }
   return names.filter(Boolean);
 }
+
+const nameContinues = /[\p{L}\p{N}_]/u;
+/** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
+export function mentionAt(text: string, at: number, actors: Actor[]): Actor | undefined {
+  if (text[at] !== '@') return undefined;
+  return [...actors].sort((a, b) => b.name.length - a.name.length)
+    .find(a => text.startsWith(a.name, at + 1) && !nameContinues.test(text[at + 1 + a.name.length] ?? ''));
+}
+
+/** Participants a text addresses as `@Name`, in the order they appear. An `@` that follows a letter or digit, as in an address, addresses no one. */
+export function mentionsIn(text: string, participants: Record<string, Actor>): string[] {
+  const actors = Object.values(participants), found: string[] = [];
+  for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
+    const actor = nameContinues.test(text[at - 1] ?? '') ? undefined : mentionAt(text, at, actors);
+    if (actor && !found.includes(actor.id)) found.push(actor.id);
+  }
+  return found;
+}

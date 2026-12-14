@@ -5,7 +5,7 @@ import { iconProblem } from '../domain/participant-icons';
 import { bounds } from './geometry';
 import { pasteClip, type Clip } from './clipboard';
 import { decide, type ReviewKey } from '../domain/agent-review';
-import { mentionsIn } from './discussion';
+import { mentionsIn } from '../domain/participants';
 import { heldOf, inConflict, initialSync, isBusy, isQuiet, rejectedStatuses, transition, type Sync, type SyncEvent } from './editor-sync';
 
 import { createObject, CONNECTOR_STYLE, type ObjectOptions } from '../domain/object-defaults';

@@ -1,9 +1,9 @@
-import { namesOf } from '../domain/participants';
+import { mentionAt, namesOf } from '../domain/participants';
 import { PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task';
+import { agentChain } from '../domain/agent-mentions';
 import { pendingReviews } from './agent-conflicts';
 
-const nameContinues = /[\p{L}\p{N}_]/u;
 /** Usage reset instants are saved in UTC; each collaborator sees their own local time. */
 export function agentResultText(text: string, locale?: string, timeZone?: string): string {
   return text.replace(/((?:usage|rate) limit reached, resets )(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)/g, (whole: string, prefix: string, iso: string) => {
@@ -11,23 +11,6 @@ export function agentResultText(text: string, locale?: string, timeZone?: string
     return Number.isFinite(date.getTime()) ? prefix + date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }) : whole;
   });
 }
-/** The participant `text` addresses as `@Name` at index `at`. A longer name wins over a shorter one it starts with. */
-function mentionAt(text: string, at: number, actors: Actor[]): Actor | undefined {
-  if (text[at] !== '@') return undefined;
-  return [...actors].sort((a, b) => b.name.length - a.name.length)
-    .find(a => text.startsWith(a.name, at + 1) && !nameContinues.test(text[at + 1 + a.name.length] ?? ''));
-}
-
-/** Participants a text addresses as `@Name`, in the order they appear. */
-export function mentionsIn(text: string, participants: Record<string, Actor>): string[] {
-  const actors = Object.values(participants), found: string[] = [];
-  for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
-    const actor = mentionAt(text, at, actors);
-    if (actor && !found.includes(actor.id)) found.push(actor.id);
-  }
-  return found;
-}
-
 export type MessagePart = { text: string; mention?: string };
 /** A message split into plain text and the mentions it saved, each shown with the person's current name. */
 export function messageParts(message: Message, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {
@@ -85,6 +68,8 @@ export type ThreadMessage = {
   count: number;
   /** The agent that answered, is answering, or proposed a change for this request. */
   agent?: { name: string; answer?: ThreadMessage; progress?: AgentTaskProgress; proposer?: string };
+  /** An agent's message that names another agent too late in a chain to start its task. */
+  stopped?: true;
 };
 export type DiscussionThread = {
   roots: ThreadMessage[];
@@ -106,7 +91,7 @@ export function discussionThread(board: Board, objectId: string | null, { cleare
 }): DiscussionThread {
   const hidden = hiddenMessages(board, cleared, requestId), written = messagesOf(board, objectId);
   const messages = written.filter(message => !hidden.has(message.id)), inView = new Set(messages.map(message => message.id));
-  const byId = new Map(written.map(message => [message.id, message])), tasks = agentTasks(board);
+  const byId = new Map(written.map(message => [message.id, message])), tasks = agentTasks(board), chain = agentChain(board);
   const answers = new Map<string, Message>();
   for (const [request, task] of tasks) if (task.result && inView.has(request) && inView.has(task.result.id)) answers.set(request, task.result);
   const answerIds = new Set([...answers.values()].map(message => message.id));
@@ -119,8 +104,7 @@ export function discussionThread(board: Board, objectId: string | null, { cleare
   function node(message: Message): ThreadMessage {
     const replies = (children.get(message.id) ?? []).map(node);
     const count = replies.reduce((total, reply) => total + 1 + reply.count + (reply.agent?.answer?.count ?? 0), 0);
-    const thread: ThreadMessage = { message, quotes: message.replyTo ? byId.get(message.replyTo) : undefined, replies, count };
-    if (answerIds.has(message.id)) return thread;
+    const thread: ThreadMessage = { message, quotes: message.replyTo ? byId.get(message.replyTo) : undefined, replies, count, ...chain.stopped(message) && { stopped: true as const } };
     const answer = answers.get(message.id), running = progress.get(message.id), proposer = tasks.get(message.id)?.proposer;
     const agent = answer ? name(answer.authorId) : running?.agentName ?? (proposer && name(proposer));
     if (agent) thread.agent = { name: agent, ...answer && { answer: node(answer) }, ...running && { progress: running }, ...proposer && { proposer } };
