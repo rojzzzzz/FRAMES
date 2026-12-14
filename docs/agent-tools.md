@@ -56,6 +56,14 @@ The name in `X-Frames-Agent` is the agent's participant on the board: 1 to 40 ch
 
 ## IDs and revisions
 
+### `celebrate`
+
+Take an empty arguments object. `celebrate` plays confetti; `commiserate` sends a hug with brief rain. Everyone on the board sees a pill naming the agent. Reduced motion uses a still pill. One 10-second limit per board covers both effects; the result is `{ revision, played }`, with `played: false` when limited. Effects are transient and never saved or added to history. People can use `/celebrate` and `/rain` in discussion. Running HTML cards can use `frames.celebrate()` and `frames.rain()`; call only from the action deciding a winner, after its shared write succeeds, never from change listeners.
+
+### `commiserate`
+
+Takes an empty arguments object and returns `{ revision, played }`. Sends a hug with brief rain for sad news; offer help, and never rain on someone's work unprompted. Shares the transient delivery and 10-second limit of `celebrate`.
+
 - The board has one `revision`, increased by every change. Every result includes it.
 - Objects, connectors and discussions have stable IDs. The host creates IDs for new items; an ID is never reused after removal.
 - Within one call, new items can refer to each other by a `ref` the agent chooses. The result maps each `ref` to its new ID.

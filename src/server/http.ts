@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BoardError, HTML_TYPE, MARKDOWN_TYPE } from '../domain/board.ts';
+import { BoardError, HTML_TYPE, MARKDOWN_TYPE, objectName } from '../domain/board.ts';
 import { authorizedAgent, decide, joinRefusal, whereFrom } from './access.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { sharedPayload } from './shared-state.ts';
@@ -94,6 +94,20 @@ export function createBoardServer(
       const { route, match } = decision;
       routeId = route.id;
       switch (route.id) {
+        case 'effects':
+        case 'html-app-effect': {
+          const cardId = match?.at(1);
+          if (cardId && !store.htmlCardAsset(cardId, match!.at(2)!, match!.at(3)!)) return reply(404, { error: 'Not found.' });
+          const bytes = await readRequestBody(request, route.body!);
+          if (!bytes) return reply(413, { error: 'This effect request is too large.' });
+          let body: unknown;
+          try { body = JSON.parse(bytes.toString('utf8')); } catch { /* Refused below. */ }
+          const kind = (body as { kind?: unknown } | null)?.kind;
+          if (kind !== 'confetti' && kind !== 'rain') return reply(400, { error: 'Choose confetti or rain.' });
+          const board = store.read(), object = cardId ? board.objects.find(item => item.id === cardId) : undefined;
+          const card = object ? objectName(board, object).slice(0, 120) : undefined;
+          return reply(200, store.effects.play(kind, store.participants[participantId!]!.name, card, cardId));
+        }
         case 'health': return reply(200, { lastError: log.lastError ?? null, failedSaves: log.failedSaves, agentQueue: tasks?.queue() ?? { queued: 0, active: 0 } });
         case 'agent-tools': return reply(200, { tools: AGENT_TOOLS });
         case 'agent-call':
@@ -160,6 +174,8 @@ export function createBoardServer(
           return reply(200, await addMarks({ project: store.project, boardId: store.boardId, participantId: participantId!, mark: marks.mark }, ids.filter(id => messages.has(id))));
         }
         case 'board': {
+          const effect = store.effects.current();
+          if (effect) response.setHeader('X-Frames-Effect', encodeURIComponent(JSON.stringify(effect)));
           // Any board change may rename or admit someone a running card shows, so the version moves with the board too.
           response.setHeader('X-Frames-Shared', `${store.shared.version}.${store.revision}`);
           if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {

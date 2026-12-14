@@ -3,6 +3,7 @@ import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { moveAppStorage } from './html-app.ts';
 import { SharedStates } from './shared-state.ts';
+import { BoardEffects } from './board-effects.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ export async function writeAtomic(file: string, board: Board): Promise<void> {
   await writeFileAtomic(file, serializeBoard(board));
 }
 export class ProjectStore {
+  readonly effects = new BoardEffects();
   readonly project: string;
   readonly file: string;
   /** What each HTML card shares between the people running it. */

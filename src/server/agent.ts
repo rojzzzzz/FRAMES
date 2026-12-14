@@ -3,7 +3,7 @@ import { BoardError, type Board } from '../domain/board.ts';
 import { agentName, nameFormatProblem, nameKey } from '../domain/participants.ts';
 import { agentBoardView, READ_LIMITS, storeSources, type ToolError, type ViewResult } from './agent-board-view.ts';
 import { boardOutline, readObjects, searchBoard, readDocument, searchDocument, boardInfoProblem, readGuideProblem, readTools } from './agent-read-arguments.ts';
-import { argumentMessage, publish, type Schema } from './agent-schema.ts';
+import { argumentMessage, publish, object, findProblem, type Schema } from './agent-schema.ts';
 import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import { validate, writeAgentTool, writeTools } from './agent-write.ts';
@@ -20,10 +20,14 @@ const failure = (status: number, code: string, message: string, details?: Record
   ({ status, body: { error: { code, message: code === 'invalid_arguments' && typeof details?.['path'] === 'string' && !message.startsWith(`${details['path']}: `)
     ? argumentMessage(details['path'], message) : message, ...(details ? { details } : {}) } } });
 const limits = { ...READ_LIMITS, writeItems: writeLimit };
+const effectTools = {
+  celebrate: { description: 'Celebrate good news with confetti for everyone on the board. Nothing is saved. One effect per board every 10 seconds.', inputSchema: object({}) },
+  commiserate: { description: 'Send a hug with brief rain for everyone. Use for sad news; never rain on someone’s work unprompted. Nothing is saved. Shares the 10-second limit with celebrate.', inputSchema: object({}) },
+};
 
 /** Tool definitions for `GET /api/agent/tools`, in the shape MCP lists them. */
 export const AGENT_TOOLS: { name: string; description: string; inputSchema: Schema }[] =
-  Object.entries({ ...readTools, ...writeTools, ...replyTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
+  Object.entries({ ...readTools, ...writeTools, ...replyTools, ...effectTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
 export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${nameKey(name)}`).digest('hex').slice(0, 32)}`;
@@ -69,6 +73,11 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   const { participantId, profile } = identity;
 
   if (!record(call) || typeof call['requestId'] !== 'string' || !requestId.test(call['requestId'])) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
+  if (call['tool'] === 'celebrate' || call['tool'] === 'commiserate') {
+    const problem = findProblem(effectTools[call['tool']].inputSchema, call['arguments'], 'arguments', { order: 'given' });
+    if (problem) return failure(400, 'invalid_arguments', problem.say ?? 'Send an empty arguments object.', { path: problem.path });
+    return success(store.effects.play(call['tool'] === 'celebrate' ? 'confetti' : 'rain', profile.name, undefined, undefined, JSON.stringify([participantId, call['requestId']]), board.revision));
+  }
   const view = agentBoardView(board, storeSources(store), card => store.shared.read(card));
   if (call['tool'] === 'view_object') {
     const problem = readArguments('view_object', call['arguments']);

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  .mock { position:relative; display:grid; grid-template-columns:1fr 250px; border:1px solid #DADDD7; border-radius:12px; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; line-height:20px; color:#16171A; }
+  .canvas { position:relative; height:420px; background:#F5F6F3;
+    background-image:linear-gradient(#CCD1C9 1px,transparent 1px),linear-gradient(90deg,#CCD1C9 1px,transparent 1px); background-size:20px 20px; }
+  .note { position:absolute; width:140px; min-height:96px; padding:12px; border-radius:2px; box-shadow:0 1px 0 rgba(0,0,0,.06); font-size:13px; }
+  .note h4 { margin:0 0 6px; font-size:13px; } .note p { margin:0; font-size:12px; line-height:17px; color:#50545F; }
+  .mint { background:#D9F8E5; } .lilac { background:#EBE4FF; } .amber { background:#FFF0C4; }
+  .panel { background:#fff; border-left:1px solid #DADDD7; display:flex; flex-direction:column; }
+  .panel header { padding:12px 16px; font-weight:700; border-bottom:1px solid #DADDD7; }
+  .thread { padding:12px 16px; display:flex; flex-direction:column; gap:14px; }
+  .who { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; margin-bottom:4px; }
+  .av { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; }
+  .h { background:#A491F7; color:#0A0A0A; } .c { background:#0A0A0A; color:#88F4B3; }
+  .reply { margin-left:14px; padding-left:12px; border-left:2px solid #DADDD7; }
+  .emoji { font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif; }
+  #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .toast { position:absolute; top:14px; left:50%; transform:translate(-50%,-8px); opacity:0; display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; background:#fff; border:1px solid #DADDD7; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,.12); font-weight:600; font-size:13px; transition:opacity 160ms, transform 160ms; }
+  .toast.on { opacity:1; transform:translate(-50%,0); }
+  .controls { display:flex; gap:8px; margin-top:12px; font-family:"Segoe UI",system-ui,sans-serif; font-size:13px; }
+  .controls button { min-height:32px; padding:4px 12px; border:1px solid #0A0A0A; border-radius:6px; background:#88F4B3; color:#0A0A0A; font:inherit; font-weight:600; cursor:pointer; }
+  .controls button.alt { background:#fff; }
+  .controls button:hover { background:#72E8A1; }
+  .controls button:focus-visible { outline:2px solid #5233AA; outline-offset:3px; }
+</style></head>
+<body>
+<div class="mock" id="mock">
+  <div class="canvas">
+    <div class="note mint" style="left:40px;top:50px"><h4>v1.0</h4><p>Release notes, installer, docs.</p></div>
+    <div class="note lilac" style="left:210px;top:120px"><h4>Launch plan</h4><p>Week 1: free tier. Week 4: paid plans.</p></div>
+    <div class="note amber" style="left:70px;top:250px"><h4>Retro</h4><p>What went well? What didn't?</p></div>
+  </div>
+  <aside class="panel"><header>Discussion</header><div class="thread">
+    <div><div class="who"><span class="av h">R</span>Roberto</div>We shipped v1.0! <span class="emoji">🚀</span> @Claude Code</div>
+    <div class="reply"><div class="who"><span class="av c">C</span>Claude Code</div><span class="emoji">🎉</span> Huge. Go enjoy it.</div>
+  </div></aside>
+  <canvas id="fx"></canvas>
+  <div class="toast" id="toast"><span class="av c">C</span><span class="emoji">🎉</span> Claude Code</div>
+</div>
+<div class="controls">
+  <button id="play">Celebrate</button>
+  <button class="alt" id="still">Reduced motion</button>
+</div>
+<script>
+  const mock = document.getElementById('mock'), cv = document.getElementById('fx'), ctx = cv.getContext('2d'), toast = document.getElementById('toast');
+  const colors = ['#88F4B3', '#A491F7', '#FFD27C', '#0A0A0A', '#5EDB8F', '#C4B5FF'];
+  let parts = [], raf, hideToast;
+  function size() { const r = mock.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+  function showToast(text) { toast.lastChild.textContent = ' ' + text; toast.classList.add('on'); clearTimeout(hideToast); hideToast = setTimeout(() => toast.classList.remove('on'), 2400); }
+  function step(p) { p.vy += 0.28; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr; }
+  function burst(skip = 0) {
+    size(); const w = mock.clientWidth, h = mock.clientHeight;
+    parts = [];
+    for (const side of [0, 1]) for (let i = 0; i < 110; i++) {
+      const dir = side ? -1 : 1;
+      parts.push({ x: side ? w + 4 : -4, y: h * (0.55 + Math.random() * 0.4), vx: dir * (3 + Math.random() * 10), vy: -(6 + Math.random() * 12),
+        w: 6 + Math.random() * 5, h: 9 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .35,
+        c: colors[(Math.random() * colors.length) | 0], round: Math.random() < .25 });
+    }
+    showToast('Claude Code');
+    for (let i = 0; i < skip; i++) parts.forEach(step);
+    cancelAnimationFrame(raf); const start = performance.now() - skip * 16;
+    (function frame(t) {
+      ctx.clearRect(0, 0, w, h);
+      const fade = Math.max(0, Math.min(1, (3200 - (t - start)) / 700));
+      for (const p of parts) {
+        step(p);
+        ctx.save(); ctx.globalAlpha = fade; ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+        if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2); ctx.fill(); }
+        else ctx.fillRect(-p.w / 2, -p.h / 2 * Math.abs(Math.cos(p.r * 1.7)), p.w, p.h * Math.abs(Math.cos(p.r * 1.7)) + 1);
+        ctx.restore();
+      }
+      if (t - start < 3200) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, w, h);
+    })(start);
+  }
+  function still() { cancelAnimationFrame(raf); ctx.clearRect(0, 0, cv.width, cv.height); showToast('Claude Code is celebrating'); }
+  document.getElementById('play').onclick = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? still() : burst();
+  document.getElementById('still').onclick = still;
+  addEventListener('load', () => { burst(26); });
+</script>
+</body></html>

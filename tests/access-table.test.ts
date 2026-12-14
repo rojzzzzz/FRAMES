@@ -83,6 +83,8 @@ async function callers(url: string, boardId: string): Promise<Caller[]> {
 interface Probe { route?: RouteId; method: string; path: string; body?: (me: string) => unknown; type?: string; bytes?: Buffer; noOrigin?: boolean; extra?: Record<string, string> }
 const unique = () => crypto.randomUUID();
 const probes = (boardId: string, page: { asset: string; app: string }): Record<string, Probe> => ({
+  'POST /api/effects': { route: 'effects', method: 'POST', path: '/api/effects', type: json, body: () => ({ kind: 'confetti' }) },
+  'POST /api/html-apps/:card/:n/:id/effect': { route: 'html-app-effect', method: 'POST', path: page.app + '/effect', type: json, body: () => ({ kind: 'rain' }) },
   'GET /': { route: 'static', method: 'GET', path: '/' },
   'GET /missing.js': { route: 'static', method: 'GET', path: '/missing.js' },
   'GET /api/host': { route: 'host', method: 'GET', path: '/api/host' },
@@ -144,6 +146,8 @@ async function matrix(url: string, boardId: string, page: { asset: string; app: 
 
 /** One line per probe: the status each caller gets, in the order host, host-bare, other-page, guest-no-cookie, guest-not-joined, guest-joined, agent, agent-wrong-token. */
 const expected: Record<string, number[]> = {
+  'POST /api/effects': [200, 403, 403, 403, 403, 200, 403, 403],
+  'POST /api/html-apps/:card/:n/:id/effect': [200, 403, 403, 403, 403, 200, 403, 403],
   'GET /': [200, 200, 200, 200, 200, 200, 200, 200],
   'GET /missing.js': [404, 404, 404, 404, 404, 404, 404, 404],
   'GET /api/host': [200, 200, 200, 200, 200, 200, 200, 200],

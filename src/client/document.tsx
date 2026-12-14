@@ -86,6 +86,12 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
   }, [sharedUrl, learn, tell]);
   useEffect(() => {
     if (!running) return;
+    const effect = (event: MessageEvent) => {
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || event.data?.type !== 'frames-html-effect') return;
+      if (event.data.kind !== 'confetti' && event.data.kind !== 'rain') return;
+      void fetch(appUrl + '/effect', { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: event.data.kind }) }).catch(() => { /* Effects are transient; retrying might play one twice. */ });
+    };
+    window.addEventListener('message', effect);
     sharedTag.current = undefined;
     const stop = onSharedChange(() => { void refresh(); });
     async function save(event: MessageEvent) {
@@ -103,8 +109,8 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
     // One request at a time, so a card's writes reach the host in the order it made them.
     const write = (event: MessageEvent) => { sharedWrites.current = sharedWrites.current.then(() => save(event)); };
     window.addEventListener('message', write);
-    return () => { stop(); clearTimeout(retry.current); window.removeEventListener('message', write); };
-  }, [running, sharedUrl, boardId, refresh, learn, tell]);
+    return () => { stop(); clearTimeout(retry.current); window.removeEventListener('message', write); window.removeEventListener('message', effect); };
+  }, [running, appUrl, sharedUrl, boardId, refresh, learn, tell]);
   async function run() {
     if (!pending.current) {
       try { pending.current = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { /* No pending save. */ }
