@@ -3,6 +3,7 @@ import type { ShapeKind } from '../domain/board';
 import { SHAPE_PICKER } from './shapes';
 import { ShapeSvg } from './shape-svg';
 import { Icon } from './icon';
+import { LinkTool } from './link-card';
 
 export const BOARD_TOOLS = [
   { id: 'select', label: 'Select', key: 'V' },
@@ -14,11 +15,12 @@ export const BOARD_TOOLS = [
   { id: 'shape', label: 'Shape', key: 'R' },
   { id: 'stickers', label: 'Stickers', key: 'E' },
   { id: 'file', label: 'File', key: 'F' },
+  { id: 'link', label: 'Link', key: 'L' },
   { id: 'discussion', label: 'Discussion', key: 'D' },
 ] as const;
 export type BoardTool = typeof BOARD_TOOLS[number]['id'];
 export type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
-export type BoardPicker = Extract<BoardTool, 'shape' | 'stickers'>;
+export type BoardPicker = Extract<BoardTool, 'shape' | 'stickers' | 'link'>;
 const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
 const MENU_COLUMNS = 5;
 const SHAPE_OPTIONS = SHAPE_PICKER.map(kind => ({
@@ -57,9 +59,9 @@ function ToolPicker<T extends string>({ label, open, onClose, onPick, trigger, i
     </div>}
   </div>;
 }
-export function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, onPickSticker }: {
+export function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickShape, onPickSticker, onAddLink }: {
   mode: BoardMode; openPicker: BoardPicker | null; onTool: (tool: BoardTool) => void; onClosePicker: () => void;
-  onPickShape: (kind: ShapeKind) => void; onPickSticker: (emoji: string) => void;
+  onPickShape: (kind: ShapeKind) => void; onPickSticker: (emoji: string) => void; onAddLink: (typed: string) => boolean;
 }) {
   const [tabTool, setTabTool] = useState<BoardTool>('select');
   function moveToolbarFocus(e: ReactKeyboardEvent<HTMLDivElement>) {
@@ -79,12 +81,13 @@ export function BoardToolbar({ mode, openPicker, onTool, onClosePicker, onPickSh
   return <div className="board-tools" role="toolbar" aria-label="Board tools" {...{ focusgroup: 'toolbar wrap' }} onKeyDown={moveToolbarFocus}>
     {BOARD_TOOLS.map(({ id, label, key }) => {
       const isMode = id === 'select' || id === 'hand' || id === 'pen' || id === 'text';
-      const hasPicker = id === 'shape' || id === 'stickers';
+      const hasPicker = id === 'shape' || id === 'stickers' || id === 'link';
       const trigger = <button key={id} type="button" data-board-tool={id} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={key}
-        aria-pressed={isMode ? mode === id : undefined} aria-haspopup={hasPicker ? 'menu' : undefined} aria-expanded={hasPicker ? openPicker === id : undefined}
+        aria-pressed={isMode ? mode === id : undefined} aria-haspopup={hasPicker ? id === 'link' ? 'dialog' : 'menu' : undefined} aria-expanded={hasPicker ? openPicker === id : undefined}
         tabIndex={nativeToolbarFocus || tabTool === id ? 0 : -1} onFocus={() => setTabTool(id)} onClick={() => onTool(id)}><Icon name={id}/></button>;
       if (id === 'shape') return <ToolPicker key={id} label="Shapes" trigger={trigger} open={openPicker === id} onClose={onClosePicker} onPick={onPickShape} items={SHAPE_OPTIONS}/>;
       if (id === 'stickers') return <ToolPicker key={id} label={label} trigger={trigger} open={openPicker === id} onClose={onClosePicker} onPick={onPickSticker} items={STICKER_PICKER}/>;
+      if (id === 'link') return <LinkTool key={id} trigger={trigger} open={openPicker === id} onClose={onClosePicker} onAdd={onAddLink}/>;
       return trigger;
     })}
   </div>;

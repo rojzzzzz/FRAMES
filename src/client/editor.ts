@@ -1,6 +1,7 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
 import { OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import type { LinkPreview, LinkPreviewResult } from '../domain/link';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from '../domain/board-region';
 import { pasteClip, type Clip } from './clipboard';
@@ -16,6 +17,10 @@ function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
   for (const asset of added) if (!matchingAsset(assets, asset)) assets[asset.id] = { ...asset, path: assetPath(asset), provenance: { createdBy: board.ownerId, createdAt: now } };
   return assets;
 }
+const linkFiles = (preview: LinkPreviewResult) => [preview.image, preview.icon].filter((file): file is NewAsset => file !== undefined);
+/** The preview as a link card keeps it: pictures are named by their file. */
+const savedPreview = ({ status, site, description, image, icon }: LinkPreviewResult): LinkPreview =>
+  ({ status, site, ...(description && { description }), ...(image && { image: image.id }), ...(icon && { icon: icon.id }) });
 const imageIds = (images: Record<string, NewAsset>) => Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id]));
 export function newObject(board: Board, id: string, type: BoardObject['type'], input: ObjectOptions, parent: string | null = input.parent ?? null): BoardObject {
   const now = new Date().toISOString();
@@ -204,6 +209,21 @@ export class Editor {
     image.content = { text: asset.name, assetId: asset.id };
     this.changed({ ...board, assets: registered(board, [asset]), objects: [...board.objects, image], order: [...board.order, id] });
     return id;
+  }
+  /** Adds a link card for `address` with the preview the host fetched, registering the preview pictures in the same save. */
+  addLink(address: string, preview: LinkPreviewResult, geometry: Pick<Geometry, 'x' | 'y'>): string {
+    const board = this.state.board, id = crypto.randomUUID();
+    const card = newObject(board, id, 'link', { ...geometry, rotation: 0 }, null);
+    card.content = { text: preview.text, url: address, preview: savedPreview(preview) };
+    this.changed({ ...board, assets: registered(board, linkFiles(preview)), objects: [...board.objects, card], order: [...board.order, id] });
+    return id;
+  }
+  /** Replaces a link card's title and preview with a newer fetch. */
+  refreshLink(id: string, preview: LinkPreviewResult) {
+    const board = this.state.board;
+    if (!board.objects.some(o => o.id === id)) return;
+    this.changed({ ...board, assets: registered(board, linkFiles(preview)),
+      objects: board.objects.map(o => o.id === id ? setLocal(setLocal(o, 'text', preview.text), 'preview', savedPreview(preview)) : o) });
   }
   /** Registers a document's source and any named Markdown images in the same save. */
   addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  .stage { display:grid; gap:16px; font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; line-height:20px; }
+  .cap { font-size:12px; font-weight:600; color:var(--muted-foreground); margin:0 0 6px 2px; }
+  .scene { position:relative; height:200px; border-radius:12px; overflow:hidden; border:1px solid var(--line);
+    background-color:var(--canvas); background-image:radial-gradient(circle, var(--grid) .75px, transparent 1px); background-size:20px 20px; color:var(--ink); }
+  .light { color-scheme:light; --canvas:#f5f6f3; --surface:#fff; --ink:#16171a; --muted:#50545f; --line:#daddd7; --grid:#ccd1c9;
+    --toolbar-bg:#fff; --toolbar-line:#daddd7; --on-toolbar:#16171a; --note-mint:#d9f8e5; --success:#14633b; --focus:#5233aa; --hover:#f1f1f1; --pressed-hover:#c4efd5; --shadow:0 12px 32px #16171a21; }
+  .dark { color-scheme:dark; --canvas:#17181c; --surface:#22242b; --ink:#f4f3f7; --muted:#b9bcc8; --line:#3b3e48; --grid:#383c45;
+    --toolbar-bg:#202229; --toolbar-line:#3b3e48; --on-toolbar:#f4f3f7; --note-mint:#293a33; --success:#88f4b3; --focus:#c4b5ff; --hover:#33353d; --pressed-hover:#34483e; --shadow:0 12px 32px #0007; }
+  .tools { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:2px; padding:0 7px;
+    border:1px solid var(--toolbar-line); border-radius:16px; background:var(--toolbar-bg); color:var(--on-toolbar); }
+  .tools button { position:relative; width:44px; height:40px; display:grid; place-items:center; border:0; border-radius:9px; background:transparent; color:inherit; padding:0; cursor:pointer; transition:background 140ms; }
+  .tools button:hover { background:var(--hover); }
+  .tools button[aria-expanded="true"] { background:var(--note-mint); color:var(--success); }
+  .tools button[aria-expanded="true"]:hover { background:var(--pressed-hover); }
+  .tools button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+  .tools .sep { margin-inline-start:5px; }
+  .tools .sep::before { content:""; position:absolute; inset-block:11px; inset-inline-start:-6px; width:1px; background:color-mix(in srgb, var(--on-toolbar) 16%, transparent); }
+  .tools svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .tip { position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%); padding:2px 8px; border-radius:6px; background:var(--ink); color:var(--canvas); font-size:12px; white-space:nowrap; pointer-events:none; }
+  .pop { position:absolute; bottom:calc(100% + 10px); right:0; display:flex; gap:6px; padding:6px; width:340px;
+    background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow); color:var(--ink); }
+  .pop input { flex:1; min-width:0; height:32px; padding:0 10px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); font:inherit; }
+  .pop input:focus { outline:2px solid var(--focus); outline-offset:-1px; border-color:transparent; }
+  .pop .add { font-size:13px; height:32px; padding:0 14px; border:1px solid #0a0a0a; border-radius:6px; background:#88f4b3; color:#0a0a0a; font:inherit; font-weight:600; cursor:pointer; }
+  .pop .add:hover { background:#72e8a1; }
+  .pop .add:disabled { opacity:.45; cursor:default; }
+</style></head>
+<body>
+<div class="stage">
+  <div>
+    <p class="cap">Hover</p>
+    <div class="scene light"><div class="tools" data-tools data-tip="link"></div></div>
+  </div>
+  <div>
+    <p class="cap">Open, with a pasted link</p>
+    <div class="scene light"><div class="tools" data-tools data-open="link" data-value="https://docs.google.com/document/d/1Qx…/edit"></div></div>
+  </div>
+  <div>
+    <p class="cap">Open, dark</p>
+    <div class="scene dark"><div class="tools" data-tools data-open="link"></div></div>
+  </div>
+</div>
+<script>
+  const P = {
+    select:'<path d="m5 3 14 10-7 1-3 7z"/>',
+    hand:'<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.6l-3.6-5a1.6 1.6 0 0 1 2.5-2z"/>',
+    text:'<path d="M4 4h16M12 4v16M8 20h8M4 4v4M20 4v4"/>',
+    section:'<path d="M9 3 7 21M17 3l-2 18M4 9h16M3 15h16"/>',
+    note:'<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h4M8 12h8M8 16h5"/>',
+    pen:'<path d="m4 20 1-5L16 4a2.8 2.8 0 0 1 4 4L9 19zM14 6l4 4M5 15l4 4"/>',
+    shape:'<rect x="4" y="4" width="16" height="16" rx="3"/>',
+    stickers:'<path d="M13 21H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v5z"/><path d="M13 21v-5a3 3 0 0 1 3-3h5M8 8h.01M16 8h.01M8 13c1 1.3 2.5 1.6 4 .8"/>',
+    file:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    discussion:'<path d="M4 5h16v11H9l-5 4z"/>',
+  };
+  const TOOLS = [['select','Select','V'],['hand','Hand','H'],['text','Text','T'],['section','Section','S'],['note','Note','N'],['pen','Pen','P'],['shape','Shape','R'],['stickers','Stickers','E'],['file','File','F'],['link','Link','L'],['discussion','Discussion','D']];
+  document.querySelectorAll('[data-tools]').forEach(bar => {
+    for (const [id, label, key] of TOOLS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.title = `${label} (${key})`; b.setAttribute('aria-label', label);
+      if (id === 'discussion') b.className = 'sep';
+      b.innerHTML = `<svg viewBox="0 0 24 24">${P[id]}</svg>`;
+      if (id === 'link') {
+        const open = bar.dataset.open === 'link';
+        b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(open));
+        if (bar.dataset.tip === 'link') b.insertAdjacentHTML('beforeend', '<span class="tip">Link (L)</span>');
+        if (open) {
+          const pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Add link');
+          pop.innerHTML = `<input type="url" aria-label="Link" placeholder="https://" value="${bar.dataset.value ?? ''}"><button class="add" type="button"${bar.dataset.value ? '' : ' disabled'}>Add</button>`;
+          pop.addEventListener('click', e => e.stopPropagation());
+          pop.querySelector('input').addEventListener('input', e => { pop.querySelector('.add').disabled = !e.target.value.trim(); });
+          bar.appendChild(pop);
+        }
+      }
+      bar.appendChild(b);
+    }
+  });
+</script>
+</body></html>

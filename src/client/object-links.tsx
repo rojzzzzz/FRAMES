@@ -17,6 +17,7 @@ function ObjectLinkIcon({ type }: { type: BoardObject['type'] }) {
     case 'stroke': return <Icon name="pen"/>;
     case 'sticker': return <Icon name="stickers"/>;
     case 'document': return <Icon name="file"/>;
+    case 'link': return <Icon name="link"/>;
     default: return <Icon name="link"/>;
   }
 }

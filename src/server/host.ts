@@ -16,6 +16,7 @@ import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
 import { fileSink, HostLog } from './host-log.ts';
 import { waitForVisualCleanup } from './agent-visual.ts';
+import type { LinkFetchOptions } from './link-preview.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
 export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<void> {
@@ -31,6 +32,8 @@ export async function launch(projectPath: string, options: {
   port?: number; noOpen?: boolean; share?: boolean; funnel?: typeof startFunnel;
   opener?: (url: string) => Promise<void>; warn?: (message: string) => void;
   processStartedAt?: (pid: number) => Promise<number | undefined>;
+  /** How the host fetches link previews; tests point it at a server on this PC. */
+  links?: LinkFetchOptions;
 } = {}) {
   await access(join(clientDirectory, 'index.html')).catch(() => { throw new Error('FRAMES has not been built. Run npm ci and npm run build in the FRAMES source folder first.'); });
   const project = await realpath(projectPath);
@@ -71,7 +74,7 @@ export async function launch(projectPath: string, options: {
         // Run outside the project, so the check never holds the folder open.
         check: () => codexSandboxProblem({ cwd: tmpdir() }) },
     }, log);
-    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing, log);
+    const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing, log, options.links);
     server.listen(options.port ?? 0, '127.0.0.1'); await once(server, 'listening');
     await server.agentsConnected();
     const drainServer = async () => {

@@ -52,7 +52,7 @@ input, textarea { caret-color: currentColor; }
   --dock-row: calc(var(--dock-height) + var(--dock-gap));
   --above-tool-dock: calc(var(--dock-offset) + var(--board-dock-row));
   --above-docks: var(--above-tool-dock);
-  --tool-size: clamp(24px, calc((100vw - 44px) / 10), 44px);
+  --tool-size: clamp(24px, calc((100vw - 44px) / 11), 44px);
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -802,3 +802,49 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .board-effect-avatar { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; background:#0A0A0A; color:#88F4B3; }
 @media (prefers-reduced-motion: reduce) { .board-effect-pill { transition:none; } }
 .board-effect-emoji { font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif; }
+
+/* Link cards: the saved preview resting on a cloud. */
+.link-panel { position: absolute; bottom: calc(100% + 10px); right: 0; display: flex; gap: 6px; padding: 6px; width: min(340px, calc(100vw - 16px)); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-float); color: var(--ink); }
+.link-panel input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: inherit; }
+.link-panel input:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; }
+.link-panel .primary { height: 32px; padding-inline: 14px; font-size: 13px; }
+@media (max-width: 600px) { .link-panel { right: auto; left: 50%; transform: translateX(-50%); } }
+.canvas-object.link {
+  --card: var(--surface); --puff: light-dark(#ffffff, #2c2e37); --puff-edge: light-dark(#e3dcff, #4a4166);
+  --glow: light-dark(rgba(82, 51, 170, .14), rgba(196, 181, 255, .12)); --lift: light-dark(rgba(82, 51, 170, .35), rgba(0, 0, 0, .55));
+  --ground: light-dark(rgba(82, 51, 170, .18), rgba(196, 181, 255, .16)); --art: light-dark(#eef0ec, #2c2e37); --art-document: #e8f0fe;
+  border: 0; border-radius: 14px; overflow: visible; user-select: none;
+}
+.link-card { position: relative; width: 100%; height: 100%; pointer-events: none; }
+.link-lift { position: absolute; inset: 0; z-index: 2; transition: transform 220ms cubic-bezier(.2, .7, .2, 1); }
+.link-face { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; border-radius: 14px; background: var(--card); box-shadow: 0 14px 26px -14px var(--lift), 0 2px 6px rgba(0, 0, 0, .06); transition: box-shadow 220ms; }
+.link-art { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; background: var(--art); color: var(--boundary); overflow: hidden; }
+.link-art.is-document { background: var(--art-document); }
+.link-art.has-image { background: light-dark(#ebe4ff, #352c50); }
+.link-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.link-art > svg { width: 40px; height: 40px; }
+.link-art.is-document > svg { width: 52px; height: 64px; }
+.link-badge { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #50545f; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.link-art > .link-badge > svg { width: 12px; height: 12px; }
+.link-body { flex: none; display: grid; gap: 6px; padding: 10px 12px 12px; }
+.link-title { font-size: 14px; line-height: 19px; font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.link-description { margin: 0; font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.link-url { font: 12px/17px Consolas, ui-monospace, monospace; color: var(--muted); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The row keeps the height of its tallest member, so LK-04's Open live button fits beside the site without moving the card. */
+.link-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.link-site { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+.link-site > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-fav { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; object-fit: cover; }
+.link-fav.is-letter { background: var(--brand-ink); color: var(--brand-mint); font-size: 10px; font-weight: 800; outline: 1px solid light-dark(transparent, #3b3e48); }
+.link-cloud { position: absolute; z-index: 1; left: -22.4%; width: 144.7%; bottom: -33px; height: 113px; overflow: visible; transition: transform 220ms; }
+.link-ground { position: absolute; left: 0; width: 100%; top: calc(100% + 39px); height: 16px; border-radius: 50%; background: radial-gradient(var(--ground), transparent 70%); transition: transform 220ms, opacity 220ms; }
+/* At rest it stays still. On hover or keyboard focus, unless the card is selected, it rises and then bobs gently. */
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-lift { transform: translateY(-10px); animation: link-bob 3.2s ease-in-out 220ms infinite; }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-face { box-shadow: 0 24px 34px -14px var(--lift), 0 2px 6px rgba(0, 0, 0, .06); }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-cloud { transform: translateY(2px) scaleX(1.02); }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-ground { transform: scaleX(.85); opacity: .65; }
+@keyframes link-bob { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(-16px); } }
+@media (prefers-reduced-motion: reduce) {
+  .link-lift, .link-cloud, .link-ground, .link-face { transition: none !important; }
+  .react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-lift { animation: none; transform: translateY(-6px); }
+}

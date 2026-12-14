@@ -14,6 +14,8 @@ import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
 import { RunRecords } from './run-records.ts';
 import { HostLog } from './host-log.ts';
+import { fetchLinkPreview, type LinkFetchOptions } from './link-preview.ts';
+import { isLinkAddress } from '../domain/link.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
 async function readRequestBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | undefined> {
@@ -43,7 +45,7 @@ const MESSAGE_MARKS = {
 const browserToken = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export function createBoardServer(
   store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter,
-  sharing: { publicOrigin?: string | undefined } = {}, log = new HostLog(),
+  sharing: { publicOrigin?: string | undefined } = {}, log = new HostLog(), links: LinkFetchOptions = {},
 ) {
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
   // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.
@@ -107,6 +109,15 @@ export function createBoardServer(
           const board = store.read(), object = cardId ? board.objects.find(item => item.id === cardId) : undefined;
           const card = object ? objectName(board, object).slice(0, 120) : undefined;
           return reply(200, store.effects.play(kind, store.participants[participantId!]!.name, card, cardId));
+        }
+        case 'link-preview': {
+          const bytes = await readRequestBody(request, route.body!);
+          let body: unknown;
+          try { body = JSON.parse((bytes ?? Buffer.alloc(0)).toString('utf8')); } catch { /* Refused below. */ }
+          const address = (body as { url?: unknown } | null)?.url;
+          if (!bytes) return reply(413, { error: 'This link is too long.' });
+          if (!isLinkAddress(address)) return reply(400, { error: 'Enter a web address that starts with http:// or https://.' });
+          return reply(200, await fetchLinkPreview(address, (data, mediaType, name) => store.addAsset(data, mediaType, name), links));
         }
         case 'health': return reply(200, { lastError: log.lastError ?? null, failedSaves: log.failedSaves, agentQueue: tasks?.queue() ?? { queued: 0, active: 0 } });
         case 'agent-tools': return reply(200, { tools: AGENT_TOOLS });

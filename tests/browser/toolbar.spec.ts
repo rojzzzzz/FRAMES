@@ -50,9 +50,9 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     const tool = (name: string) => toolbar.getByRole('button', { name, exact: true });
-    await expect(toolbar.getByRole('button')).toHaveCount(10);
+    await expect(toolbar.getByRole('button')).toHaveCount(11);
     expect(await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
-      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File', 'Discussion']);
+      .toEqual(['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File', 'Link', 'Discussion']);
     const bar = (await toolbar.boundingBox())!;
     expect(bar.x).toBeGreaterThanOrEqual(0);
     expect(bar.x + bar.width).toBeLessThanOrEqual(320);

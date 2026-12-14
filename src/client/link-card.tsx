@@ -1,0 +1,99 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import type { BoardObject } from '../domain/board';
+import { isLinkPreview, linkHost, linkKind, type LinkKind, type LinkPreview, type LinkPreviewResult } from '../domain/link';
+import { assetUrl } from './board-assets';
+import { Icon } from './icon';
+
+/** Asks the host to fetch a link's preview. It answers a card even when the page could not be read. */
+export async function requestLinkPreview(address: string, boardId: string): Promise<LinkPreviewResult> {
+  const response = await fetch('/api/link-preview', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId },
+    body: JSON.stringify({ url: address }), signal: AbortSignal.timeout(30000) });
+  const body = await response.json().catch(() => ({})) as LinkPreviewResult & { error?: unknown };
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'The link could not be added. Try again.');
+  return body;
+}
+
+/** The toolbar's Link button and, while open, the panel above it that takes an address. */
+export function LinkTool({ trigger, open, onClose, onAdd }: { trigger: ReactNode; open: boolean; onClose: () => void; onAdd: (typed: string) => boolean }) {
+  const tool = useRef<HTMLDivElement>(null), [typed, setTyped] = useState('');
+  const restoreFocus = () => tool.current?.querySelector('button')?.focus();
+  useEffect(() => {
+    if (!open) { setTyped(''); return; }
+    const outside = (e: PointerEvent) => { if (!tool.current?.contains(e.target as Element)) onClose(); };
+    document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
+  }, [open, onClose]);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = typed.trim();
+    if (!text) return;
+    // An address that is not a web address leaves the panel open so it can be corrected.
+    if (onAdd(text)) restoreFocus();
+  }
+  function keys(e: ReactKeyboardEvent<HTMLElement>) { if (e.key === 'Escape') { e.stopPropagation(); onClose(); restoreFocus(); } }
+  return <div ref={tool}>
+    {trigger}
+    {open && <form className="link-panel" role="dialog" aria-label="Add link" noValidate onSubmit={submit} onKeyDown={keys}>
+      <input type="url" aria-label="Link" placeholder="https://" autoFocus autoComplete="off" spellCheck={false} value={typed} onChange={e => setTyped(e.target.value)}/>
+      <button type="submit" className="primary" disabled={!typed.trim()}>Add</button>
+    </form>}
+  </div>;
+}
+
+const ART_COLORS = { doc: ['#4285f4', '#a1c2fa'], sheet: ['#0f9d58', '#87ceac'], slides: ['#f4b400', '#fad87a'] } as const;
+/** A saved picture. The browser that adds a card shows it before the host has saved the board, so a load that fails is retried a few times. */
+function SavedImage({ assetId, className }: { assetId: string; className?: string }) {
+  const [attempt, setAttempt] = useState(0);
+  return <img className={className} src={attempt ? `${assetUrl(assetId)}?retry=${attempt}` : assetUrl(assetId)} alt="" draggable={false}
+    onError={() => { if (attempt < 6) setTimeout(() => setAttempt(attempt + 1), 400 * (attempt + 1)); }}/>;
+}
+/** The page graphic of a document that needs sign-in. */
+function DocumentArt({ art, size = 64 }: { art: 'doc' | 'sheet' | 'slides'; size?: number }) {
+  const [body, fold] = ART_COLORS[art];
+  return <svg width={size * 52 / 64} height={size} viewBox="0 0 52 64" aria-hidden="true">
+    <path d="M4 0h32l16 16v44a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill={body}/><path d="M36 0v12a4 4 0 0 0 4 4h12z" fill={fold}/>
+    <path d={art === 'sheet' ? 'M12 28h28M12 38h28M12 48h28M26 28v20' : art === 'slides' ? 'M12 30h28v18H12z' : 'M12 30h28M12 38h28M12 46h18'} stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+  </svg>;
+}
+const Lock = () => <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2"/></svg>;
+const CLOUD = [[62, 80, 38], [112, 56, 46], [178, 44, 54], [248, 54, 48], [306, 76, 38], [340, 94, 24], [30, 98, 22]] as const;
+/** The cloud the card rests on: still at rest, settling as the card rises. */
+function Cloud() {
+  const id = useId();
+  return <svg className="link-cloud" viewBox="0 0 380 130" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <radialGradient id={`${id}g`} cx="50%" cy="35%" r="70%"><stop offset="0" style={{ stopColor: 'var(--puff)' }}/><stop offset=".75" style={{ stopColor: 'var(--puff)' }}/><stop offset="1" style={{ stopColor: 'var(--puff-edge)' }}/></radialGradient>
+      <filter id={`${id}f`} x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" style={{ floodColor: 'var(--glow)' }}/></filter>
+    </defs>
+    <g fill={`url(#${id}g)`} filter={`url(#${id}f)`}>{CLOUD.map(([cx, cy, r]) => <circle key={cx} cx={cx} cy={cy} r={r}/>)}<rect x="30" y="80" width="320" height="38" rx="19"/></g>
+  </svg>;
+}
+
+function Favicon({ preview, kind, site }: { preview: LinkPreview; kind: LinkKind | undefined; site: string }) {
+  if (preview.icon) return <SavedImage key={preview.icon} className="link-fav" assetId={preview.icon}/>;
+  if (kind && kind.art !== 'generic') return <span className="link-fav"><DocumentArt art={kind.art} size={16}/></span>;
+  return <span className="link-fav is-letter" aria-hidden="true">{site.slice(0, 1).toUpperCase()}</span>;
+}
+
+/** A link card: the saved preview on a cloud. The host fetched it once; nobody's browser fetches the page. */
+export function LinkBody({ object }: { object: BoardObject }) {
+  const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
+  const preview: LinkPreview = isLinkPreview(saved) ? saved : { status: 'unavailable', site: linkHost(address) };
+  const kind = linkKind(address), title = object.content.text || preview.site;
+  const art: ReactNode = preview.image ? <SavedImage key={preview.image} assetId={preview.image}/>
+    : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
+  return <div className="link-card" data-status={preview.status}>
+    <div className="link-lift"><div className="link-face">
+      <div className={`link-art${preview.image ? ' has-image' : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? ' is-document' : ' is-plain'}`}>
+        {art}
+        {preview.status === 'sign-in' && <span className="link-badge" role="img" aria-label="Needs sign-in"><Lock/></span>}
+      </div>
+      <div className="link-body">
+        <strong className="link-title">{title}</strong>
+        {preview.status === 'ready' && preview.description && <p className="link-description">{preview.description}</p>}
+        {preview.status === 'unavailable' && <span className="link-url">{address}</span>}
+        {preview.status !== 'unavailable' && <div className="link-row"><span className="link-site"><Favicon preview={preview} kind={kind} site={preview.site}/><span>{preview.site}</span></span></div>}
+      </div>
+    </div></div>
+    <Cloud/><div className="link-ground"/>
+  </div>;
+}

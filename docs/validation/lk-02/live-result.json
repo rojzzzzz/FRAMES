@@ -1,0 +1,63 @@
+{
+  "addresses": {
+    "public": "https://github.com/microsoft/playwright",
+    "doc": "https://docs.google.com/document/d/1Qx7p4e0nlYxAmpleXAmpleXAmpleXAmple0/edit",
+    "lan": "http://192.168.1.5:4392/admin"
+  },
+  "cards": [
+    {
+      "url": "https://github.com/microsoft/playwright",
+      "text": "GitHub - microsoft/playwright: Playwright is a framework for Web Testing and Automation. It allows testing Chromium, Firefox and WebKit with a single API.",
+      "preview": {
+        "status": "ready",
+        "site": "GitHub",
+        "description": "Playwright is a framework for Web Testing and Automation. It allows testing Chromium, Firefox and WebKit with a single API. - microsoft/playwright",
+        "image": "2346853264fc60ac5124d31415dc1423db1c767084a2ffe6f12f5ab0e397db15",
+        "icon": "74cf90ac2fe6624ab1056cacea11cf7ed4f8bef54bbb0e869638013bba45bc08"
+      }
+    },
+    {
+      "url": "https://docs.google.com/document/d/1Qx7p4e0nlYxAmpleXAmpleXAmpleXAmple0/edit",
+      "text": "docs.google.com",
+      "preview": {
+        "status": "unavailable",
+        "site": "docs.google.com"
+      }
+    },
+    {
+      "url": "http://192.168.1.5:4392/admin",
+      "text": "192.168.1.5",
+      "preview": {
+        "status": "unavailable",
+        "site": "192.168.1.5"
+      }
+    }
+  ],
+  "hostSees": [
+    1280,
+    0,
+    0
+  ],
+  "guestSees": [
+    {
+      "title": "GitHub - microsoft/playwright: Playwright is a framework for Web Testing and Automation. It allows testing Chromium, Firefox and WebKit with a single API.",
+      "site": "GitHub",
+      "badge": false,
+      "url": null,
+      "image": 1280
+    },
+    {
+      "title": "docs.google.com",
+      "badge": false,
+      "url": "https://docs.google.com/document/d/1Qx7p4e0nlYxAmpleXAmpleXAmpleXAmple0/edit",
+      "image": 0
+    },
+    {
+      "title": "192.168.1.5",
+      "badge": false,
+      "url": "http://192.168.1.5:4392/admin",
+      "image": 0
+    }
+  ],
+  "privateNetworkRequests": []
+}

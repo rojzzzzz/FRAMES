@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; line-height:20px; }
+  .cap { font-size:12px; font-weight:600; color:var(--muted-foreground); margin:0 0 6px 2px; }
+  .wide { grid-column:1 / -1; }
+  .scene { color-scheme:light; --canvas:#f5f6f3; --grid:#ccd1c9; --card:#fff; --ink:#16171a; --muted:#50545f; --line:#daddd7;
+    --puff:#ffffff; --puff-edge:#e3dcff; --glow:rgba(82,51,170,.14); --lift:rgba(82,51,170,.35); --ground:rgba(82,51,170,.18);
+    position:relative; height:360px; border:1px solid var(--line); border-radius:12px; overflow:hidden; display:grid; place-items:center;
+    background:var(--canvas) radial-gradient(circle, var(--grid) .75px, transparent 1px) 0 0/20px 20px; color:var(--ink); }
+  .link { position:relative; display:grid; justify-items:center; outline:none; }
+  .lift { position:relative; z-index:2; transition:transform 220ms cubic-bezier(.2,.7,.2,1); }
+  .card { width:228px; background:var(--card); border-radius:14px; overflow:hidden; box-shadow:0 14px 26px -14px var(--lift), 0 2px 6px rgba(0,0,0,.06); transition:box-shadow 220ms; }
+  .body { padding:10px 12px 12px; display:grid; gap:6px; }
+  h5 { margin:0; font-size:14px; line-height:19px; font-weight:700; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .site { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); min-width:0; }
+  .site span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fav { width:16px; height:16px; border-radius:4px; display:grid; place-items:center; flex:none; }
+  .live { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border:1px solid #0a0a0a; border-radius:6px; background:#88f4b3; color:#0a0a0a; font:inherit; font-size:12px; font-weight:600; cursor:pointer; flex:none; }
+  .live:hover { background:#72e8a1; }
+  .live svg { width:12px; height:12px; }
+  .cloud { position:relative; z-index:1; margin-top:-80px; width:330px; height:113px; transition:transform 220ms; }
+  .ground { width:230px; height:16px; margin-top:6px; border-radius:50%; background:radial-gradient(var(--ground), transparent 70%); transition:transform 220ms, opacity 220ms; }
+  .link:not(.is-live):is(:hover, :focus-within) .lift { transform:translateY(-10px); animation:bob 3.2s ease-in-out 220ms infinite; }
+  .link:not(.is-live):is(:hover, :focus-within) .card { box-shadow:0 24px 34px -14px var(--lift), 0 2px 6px rgba(0,0,0,.06); }
+  .link:not(.is-live):is(:hover, :focus-within) .cloud { transform:translateY(2px) scaleX(1.02); }
+  .link:not(.is-live):is(:hover, :focus-within) .ground { transform:scaleX(.85); opacity:.65; }
+  @keyframes bob { 0%, 100% { transform:translateY(-10px); } 50% { transform:translateY(-16px); } }
+  @media (prefers-reduced-motion: reduce) { .lift, .cloud, .ground, .card { transition:none; } .link:not(.is-live):is(:hover, :focus-within) .lift { animation:none; transform:translateY(-6px); } }
+
+  /* Private Google Doc: type art instead of a screenshot */
+  .art { height:112px; display:grid; place-items:center; background:#e8f0fe; }
+  .art svg { width:52px; height:64px; }
+  .art { position:relative; }
+  .badge { position:absolute; top:8px; right:8px; width:24px; height:24px; border-radius:50%; background:#fff; color:#50545f; display:grid; place-items:center; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .badge svg { width:12px !important; height:12px !important; }
+
+  /* Failed preview: the URL is the card */
+  .plain .art { background:#eef0ec; }
+  .plain .art svg { width:40px; height:40px; color:#70776e; }
+  .url { font:12px/17px Consolas, ui-monospace, monospace; color:var(--muted); word-break:break-all; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+
+  /* Live: the card widens into the provider's embed, sits still on the cloud */
+  .is-live .card { width:500px; }
+  .is-live .cloud { width:620px; height:150px; margin-top:-104px; }
+  .is-live .ground { width:440px; }
+  .bar { display:flex; align-items:center; gap:8px; height:40px; padding:0 8px 0 12px; border-bottom:1px solid var(--line); }
+  .bar h5 { flex:1; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .close { width:28px; height:28px; display:grid; place-items:center; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); cursor:pointer; }
+  .close:hover { background:#f1f1f1; }
+  .close svg { width:14px; height:14px; }
+  .embed { position:relative; height:236px; background:#e5e5e5; overflow:hidden; }
+  .embed .frame { position:absolute; inset:0; background:#fff; }
+  .live-dot { width:8px; height:8px; border-radius:50%; background:#5edb8f; box-shadow:0 0 0 3px #d9f8e5; flex:none; }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
+    <symbol id="cloudShape" viewBox="0 0 380 130">
+      <circle cx="62" cy="80" r="38"/><circle cx="112" cy="56" r="46"/><circle cx="178" cy="44" r="54"/>
+      <circle cx="248" cy="54" r="48"/><circle cx="306" cy="76" r="38"/><circle cx="340" cy="94" r="24"/><circle cx="30" cy="98" r="22"/>
+      <rect x="30" y="80" width="320" height="38" rx="19"/>
+    </symbol>
+    <symbol id="doc" viewBox="0 0 52 64"><path d="M4 0h32l16 16v44a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill="#4285f4"/><path d="M36 0v12a4 4 0 0 0 4 4h12z" fill="#a1c2fa"/><path d="M12 30h28M12 38h28M12 46h18" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="linkIcon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+<template id="cloud">
+  <svg class="cloud" viewBox="0 0 380 130" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <radialGradient id="g-ID" cx="50%" cy="35%" r="70%"><stop offset="0" style="stop-color:var(--puff)"/><stop offset=".75" style="stop-color:var(--puff)"/><stop offset="1" style="stop-color:var(--puff-edge)"/></radialGradient>
+      <filter id="f-ID" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" style="flood-color:var(--glow)"/></filter>
+    </defs>
+    <g fill="url(#g-ID)" filter="url(#f-ID)"><use href="#cloudShape"/></g>
+  </svg>
+  <div class="ground"></div>
+</template>
+
+<div class="grid">
+  <div><p class="cap">Private Google Doc</p><div class="scene">
+    <div class="link" tabindex="0" data-cloud>
+      <div class="lift"><div class="card">
+        <div class="art"><svg><use href="#doc"/></svg><span class="badge" aria-label="Needs sign-in"><svg><use href="#lock"/></svg></span></div>
+        <div class="body"><h5>Google Doc</h5>
+          <div class="row"><span class="site"><span class="fav"><svg width="16" height="16" viewBox="0 0 52 64"><use href="#doc"/></svg></span><span>docs.google.com</span></span>
+            <button class="live" type="button"><svg><use href="#play"/></svg>Open live</button></div></div></div></div>
+    </div>
+  </div></div>
+
+  <div><p class="cap">Preview unavailable</p><div class="scene">
+    <div class="link plain" tabindex="0" data-cloud>
+      <div class="lift"><div class="card">
+        <div class="art"><svg><use href="#linkIcon"/></svg></div>
+        <div class="body"><h5>intranet.acme.local</h5><span class="url">http://intranet.acme.local/wiki/onboarding/checklist</span></div></div></div>
+    </div>
+  </div></div>
+
+  <div class="wide"><p class="cap">Live</p><div class="scene" style="height:470px">
+    <div class="link is-live" data-cloud>
+      <div class="lift"><div class="card">
+        <div class="bar"><span class="live-dot" aria-hidden="true"></span><span class="fav"><svg width="16" height="16" viewBox="0 0 52 64"><use href="#doc"/></svg></span><h5>Q3 plan</h5>
+          <button class="close" type="button" aria-label="Close live view"><svg><use href="#x"/></svg></button></div>
+        <div class="embed"><svg class="frame" viewBox="0 0 500 236" preserveAspectRatio="xMidYMin slice">
+          <rect width="500" height="236" fill="#f8f9fa"/>
+          <rect x="0" y="0" width="500" height="30" fill="#fff"/><rect x="12" y="10" width="160" height="10" rx="3" fill="#dadce0"/><rect x="420" y="8" width="68" height="14" rx="7" fill="#c2e7ff"/>
+          <rect x="90" y="40" width="320" height="200" fill="#fff" stroke="#e3e3e3"/>
+          <rect x="118" y="62" width="150" height="14" rx="3" fill="#202124"/>
+          <rect x="118" y="88" width="260" height="7" rx="3" fill="#bdc1c6"/><rect x="118" y="101" width="244" height="7" rx="3" fill="#bdc1c6"/><rect x="118" y="114" width="200" height="7" rx="3" fill="#bdc1c6"/>
+          <rect x="118" y="136" width="110" height="10" rx="3" fill="#5f6368"/>
+          <rect x="118" y="154" width="252" height="7" rx="3" fill="#bdc1c6"/><rect x="118" y="167" width="230" height="7" rx="3" fill="#bdc1c6"/>
+          <rect x="238" y="98" width="2" height="14" fill="#1a73e8"/>
+        </svg></div></div></div>
+    </div>
+  </div></div>
+</div>
+<script>
+  let n = 0;
+  document.querySelectorAll('[data-cloud]').forEach(link => {
+    link.insertAdjacentHTML('beforeend', document.getElementById('cloud').innerHTML.replaceAll('-ID', '-' + (n++)));
+  });
+</script>
+</body></html>

@@ -14,7 +14,7 @@ const tool = (id: typeof BOARD_TOOLS[number]['id']): Shortcut => {
 
 export const SHORTCUTS = {
   select: tool('select'), hand: tool('hand'), text: tool('text'), section: tool('section'), note: tool('note'),
-  pen: tool('pen'), shape: tool('shape'), stickers: tool('stickers'), file: tool('file'), discussion: tool('discussion'),
+  pen: tool('pen'), shape: tool('shape'), stickers: tool('stickers'), file: tool('file'), link: tool('link'), discussion: tool('discussion'),
   backToSelect: { action: 'Back to Select', keys: ['Escape'] },
   pan: { action: 'Pan while held', keys: ['Space'] },
   // Copy and paste arrive as the browser's copy and paste events, which these keys start.
@@ -37,7 +37,7 @@ export const SHORTCUTS = {
 const S = SHORTCUTS;
 /** The list, grouped by what the keys act on. */
 export const SHORTCUT_GROUPS: readonly { name: string; shortcuts: readonly Shortcut[] }[] = [
-  { name: 'Tools', shortcuts: [S.select, S.hand, S.text, S.section, S.note, S.pen, S.shape, S.stickers, S.file, S.discussion, S.backToSelect] },
+  { name: 'Tools', shortcuts: [S.select, S.hand, S.text, S.section, S.note, S.pen, S.shape, S.stickers, S.file, S.link, S.discussion, S.backToSelect] },
   { name: 'Edit', shortcuts: [S.copy, S.paste, S.duplicate, S.remove, S.save] },
   { name: 'Objects', shortcuts: [S.startTyping, S.stopTyping, S.nextCell, S.objectMenu, S.snapRotation] },
   { name: 'Text box', shortcuts: [S.sizeTextBox, S.placeTextBox, S.cancelTextBox] },

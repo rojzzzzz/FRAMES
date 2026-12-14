@@ -60,18 +60,19 @@ export const ASSET_ID_PATTERN = /^[0-9a-f]{64}$/;
 /** Ends a branch over a closed list: adding a member without handling it here fails to compile. */
 export function assertNever(value: never): never { throw new Error(`Unhandled case: ${JSON.stringify(value)}`); }
 
-export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape', 'crop'] as const;
+export const OBJECT_FIELDS = ['name', 'text', 'geometry', 'style', 'parent', 'assetId', 'images', 'shape', 'crop', 'url', 'preview'] as const;
 /** Board objects that can hold a registered artifact. */
 export const isAssetObjectType = (type: string) => type === 'document' || type === 'image';
 export type Field = (typeof OBJECT_FIELDS)[number];
 /** Fields stored in an object's content. */
-const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape', 'crop'] as const;
+const CONTENT_FIELDS = ['text', 'assetId', 'images', 'shape', 'crop', 'url', 'preview'] as const;
 /** The fields an object of `type` has. */
 export const fieldsOf = (type: string): readonly Field[] => OBJECT_FIELDS.filter(field => {
   if (field === 'assetId') return isAssetObjectType(type);
   if (field === 'crop') return type === 'image';
   if (field === 'images') return type === 'document';
   if (field === 'shape') return type === 'shape';
+  if (field === 'url' || field === 'preview') return type === 'link';
   return true;
 });
 /** Fields kept in an object's `content`. */
@@ -89,13 +90,13 @@ export type StrokePoint = [x: number, y: number];
 export const MAX_STROKE_POINTS = 8192;
 export type BoardObject = {
   id: string; type: ObjectType | UnknownObjectType; name?: string; nameNumber?: number;
-  content: { text: string; assetId?: unknown; images?: unknown; shape?: unknown; crop?: unknown; points?: unknown };
+  content: { text: string; assetId?: unknown; images?: unknown; shape?: unknown; crop?: unknown; points?: unknown; url?: unknown; preview?: unknown };
   geometry: Geometry; style: ObjectStyle; parent?: string | null; incarnation: number; revision: number;
   versions: Record<'text' | 'geometry' | 'style', number> & Partial<Record<Field, number>>;
   provenance: { createdBy: string; createdAt: string; updatedBy: string; updatedAt: string };
 };
 
-const objectTypes = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker' };
+const objectTypes = { note: 'Note', text: 'Text', shape: 'Shape', image: 'Image', document: 'Document', group: 'Group', section: 'Section', stroke: 'Pen stroke', sticker: 'Sticker', link: 'Link' };
 /** The object types this version can create and render by name. */
 export type ObjectType = keyof typeof objectTypes;
 declare const unknownObjectType: unique symbol;
@@ -304,6 +305,8 @@ export function valueAt(object: BoardObject, field: Field): unknown {
   if (field === 'shape') return object.content.shape ?? shapeKind(object);
   if (field === 'crop') return object.content.crop ?? null;
   if (field === 'images') return object.content.images ?? {};
+  if (field === 'url') return object.content.url ?? '';
+  if (field === 'preview') return object.content.preview ?? null;
   if (inContent(field)) return object.content[field];
   return field === 'parent' ? object.parent ?? null : object[field];
 }
