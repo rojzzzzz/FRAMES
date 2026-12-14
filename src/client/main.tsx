@@ -1,3 +1,4 @@
+import { announceShared } from './shared-channel';
 import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
@@ -184,6 +185,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        announceShared(response.headers.get('X-Frames-Shared'));
         reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { MAX_ASSET_BYTES } from '../domain/board.ts';
 import { maxAppStorageBytes } from '../domain/html-app.ts';
+import { maxSharedBytes } from '../domain/shared-state.ts';
 
 /**
  * Who may call each address of the host. Every route is one line of ROUTES and `decide` is the only place that enforces it:
@@ -15,7 +16,7 @@ import { maxAppStorageBytes } from '../domain/html-app.ts';
  *  - a forwarded request: it came through the Share-link proxy, so it is a guest, whatever Host it names.
  */
 export type RouteId =
-  | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save'
+  | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
   | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
 
@@ -68,9 +69,12 @@ export const ROUTES: readonly Route[] = [
   // What each browser marks for itself: the messages it cleared and the mentions it read.
   { id: 'marks-read',     method: 'GET',  path: /^\/api\/(?:cleared|read-mentions)$/,             who: 'anyone' },
   { id: 'marks-add',      method: 'POST', path: /^\/api\/(?:cleared|read-mentions)$/,             who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 4 * MB },
-  // An HTML card's page and its saved state belong to the browser that opens it.
-  { id: 'html-app',       method: 'GET',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})$/, who: 'member' },
+  // An HTML card's page and its personal state belong to the browser that opens it. A guest who has not joined may run the card, to read what it shares.
+  { id: 'html-app',       method: 'GET',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})$/, who: 'anyone' },
   { id: 'html-app-save',  method: 'PUT',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})$/, who: 'member', fromBoard: 'origin+header', refusal: CHANGES, body: maxAppStorageBytes },
+  // What everyone running a card shares: read by anyone, written by joined collaborators from the board page.
+  { id: 'html-app-shared',       method: 'GET',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})\/shared$/, who: 'anyone' },
+  { id: 'html-app-shared-write', method: 'POST', path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})\/shared$/, who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: maxSharedBytes + 4096 },
   // Managing agents starts processes and changes what runs, so only the host's board page may.
   { id: 'settings',       method: 'GET',  path: '/api/agent-settings',                            who: 'host' },
   { id: 'settings-save',  method: 'PUT',  path: '/api/agent-settings',                            who: 'host', fromBoard: 'origin+header', refusal: CHANGES, body: 64_000 },

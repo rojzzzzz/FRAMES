@@ -1,6 +1,6 @@
 # ADR 0007 — HTML cards share one live store
 
-Status: Accepted by the user, 2026-12-11. Not shipped yet; covers IX-07 and IX-08. Partly supersedes [ADR 0005](0005-html-cards-run-scripts.md): its isolation "from other collaborators" now allows one shared store per card. Every other isolation in ADR 0005 stands.
+Status: Accepted by the user, 2026-12-11. Covers IX-07 (cards) and IX-08 (agents). Partly supersedes [ADR 0005](0005-html-cards-run-scripts.md): its isolation "from other collaborators" now allows one shared store per card. Every other isolation in ADR 0005 stands.
 
 ## Context
 
@@ -61,5 +61,5 @@ A card still starts as a static preview, and live state is shown only to people 
 - Polls, wheels, voting and scoreboards work as HTML cards, with no new object types.
 - The host relays live changes to running cards and enforces key ownership, size and write rate for each card.
 - A card is still sandboxed: no network, no board access, no other cards' stores.
-- Until IX-07 ships, [HTML apps](../board-format.md#html-apps), the `html-apps` guide and `read_objects` still describe storage as personal only.
+- [HTML apps](../board-format.md#html-apps) and the `html-apps` guide describe shared state; `read_objects` still describes storage as personal only until IX-08.
 - Making cards that use shared state run automatically needs a new decision.

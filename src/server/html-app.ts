@@ -29,6 +29,38 @@ const bootstrap = String.raw`
       && report.body.allowlist.length === 0)) return;
 
   const send = parent.postMessage.bind(parent);
+  let view = JSON.parse(shared);
+  const watchers = new Set(), calls = new Map();
+  let lastCall = 0;
+  const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const snapshot = () => ({ keys: copy(view.keys), owned: copy(view.owned) });
+  function take(next) {
+    if (next.revision < view.revision) return;
+    const changed = JSON.stringify(next) !== JSON.stringify(view);
+    view = next;
+    if (!changed) return;
+    for (const watcher of [...watchers]) {
+      try { watcher(snapshot()); } catch (error) { setTimeout(() => { throw error; }); }
+    }
+  }
+  function write(body, value) {
+    return new Promise((resolve, reject) => {
+      if (!view.canWrite) throw Object.assign(new Error('Join the board before making changes.'), { status: 403 });
+      const text = JSON.stringify(value);
+      if (text === undefined && value !== undefined) throw new TypeError('Shared values must be JSON.');
+      const id = ++lastCall;
+      calls.set(id, { resolve, reject });
+      send({ type: 'frames-html-shared-write', id, body: text === undefined ? body : { ...body, value: JSON.parse(text) } }, boardOrigin);
+    });
+  }
+  Object.defineProperty(window, 'shared', { configurable: true, writable: true, value: Object.freeze({
+    get(...key) { return key.length ? Object.hasOwn(view.keys, key[0]) ? copy(view.keys[key[0]]) : undefined : snapshot(); },
+    set: (key, value) => write({ key: String(key) }, value),
+    mine: Object.freeze({ set: value => write({ mine: true }, value) }),
+    onChange(watcher) { watchers.add(watcher); return () => { watchers.delete(watcher); }; },
+    get me() { return copy(view.me); },
+    get people() { return copy(view.people); },
+  }) });
   let entries = new Map(initialState);
   const methods = new class {
     get length() { return entries.size; }
@@ -65,12 +97,24 @@ const bootstrap = String.raw`
   document.open();
   document.write(source);
   document.close();
+  // Document.open() drops listeners, so the card hears the board page only from here on.
+  addEventListener('message', event => {
+    const { data } = event;
+    if (event.source !== parent || event.origin !== boardOrigin || typeof data !== 'object' || data === null) return;
+    if (data.type === 'frames-html-shared') take(data.payload);
+    else if (data.type === 'frames-html-shared-result' && calls.has(data.id)) {
+      const { resolve, reject } = calls.get(data.id);
+      calls.delete(data.id);
+      if (data.ok) { take(data.payload); resolve(); }
+      else reject(Object.assign(new Error(data.error), { status: data.status }));
+    }
+  });
 `;
 
-export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string, images?: InlineImages): string {
-  const parameters = JSON.stringify([htmlWithImages(bytes, images ?? new Map()), JSON.parse(state), boardOrigin, maxAppStorageBytes]).replaceAll('<', '\\u003c');
+export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string, images: InlineImages, shared: unknown): string {
+  const parameters = JSON.stringify([htmlWithImages(bytes, images), JSON.parse(state), boardOrigin, maxAppStorageBytes, JSON.stringify(shared)]).replaceAll('<', '\\u003c');
   return `<!doctype html><meta charset="utf-8"><p>To run this app, open the board in an up-to-date browser such as Edge or Chrome.</p>
-<script>(([source, initialState, boardOrigin, limit]) => {${bootstrap}})(${parameters})</script>`;
+<script>(([source, initialState, boardOrigin, limit, shared]) => {${bootstrap}})(${parameters})</script>`;
 }
 
 type StorageScope = { project: string; boardId: string; participantId: string; objectId: string; incarnation: number; assetId: string };
