@@ -9,6 +9,8 @@ import { assetUrl, uploadAsset } from './board-assets';
 import { editTable, readTable, writeTable } from './table';
 import { ShapeSvg } from './shape-svg';
 import { Icon } from './icon';
+import { LinkedText } from './text-links';
+import { findUrls } from './text-urls';
 import { held, pressed, SHORTCUTS } from './shortcuts';
 import { StrokeBody } from './pen';
 import { LinkBody } from './link-card';
@@ -83,7 +85,12 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
   else if (kind === 'table') body = <TableBody object={object} editing={editing}/>;
-  else if (object.type !== 'group') body = <textarea {...text} className={`object-text ${editable}`} aria-label={`${name} text`}/>;
+  else if (object.type !== 'group') {
+    // Typed addresses open on click until the text is being edited; the field keeps the text and sits under the links.
+    const linked = !editing && findUrls(object.content.text).length > 0;
+    body = <>{linked && <LinkedText text={object.content.text} className="object-text"/>}
+      <textarea {...text} className={`object-text ${editable}${linked ? ' under-links' : ''}`} aria-label={`${name} text`}/></>;
+  }
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>

@@ -409,6 +409,10 @@ input, textarea { caret-color: currentColor; }
 .table-cell .object-text { padding: 6px 8px; font-size: var(--text-size, 15px); line-height: 1.35; overflow: hidden; }
 
 .object-text, .section-title { font-style: var(--text-slant, normal); }
+.canvas-object .object-text.under-links { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.object-text-links { white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; pointer-events: none; user-select: none; }
+.object-text-links a { color: var(--focus); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.select-tool .object-text-links a { pointer-events: auto; }
 .object-text { font-weight: var(--text-weight, inherit); }
 .object-formatting { position: absolute; left: 50%; bottom: var(--above-docks); transform: translateX(-50%); z-index: 19; width: max-content; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-dock); }
 .object-formatting label { display: flex; gap: 5px; align-items: center; font-size: 12px; }
