@@ -3,6 +3,8 @@ import { request } from 'node:http';
 import { once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { callAgentTool } from '../src/server/agent';
+import { mentionPayload } from '../src/server/mention-context';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
@@ -182,4 +184,33 @@ it('keeps the values when the card\'s source changes, and across a restart of th
   const reopened = await ProjectStore.open(folder);
   expect((await reopened.shared.read({ objectId: card.id, incarnation: card.incarnation })).keys).toEqual({ a: 1 });
   expect(get).toBeDefined();
+});
+
+it('lets an agent read the votes and who cast them through read_objects, and nothing extra before anyone has voted', async () => {
+  const { who, post, store } = await serve();
+  const read = async () => (await callAgentTool(store, 'Claude Code', { requestId: 'r' + Math.random(), tool: 'read_objects', arguments: { ids: ['poll-card'] } })).body as { items: { shared?: unknown; source: string }[] };
+  const before = (await read()).items[0]!;
+  expect(before.source).toBe('<h1>Poll</h1>');
+  expect(before).not.toHaveProperty('shared');
+  await post(who.host, { key: 'question', value: 'Pick a name' });
+  await post(who.ann, { mine: true, value: 'Atlas' });
+  await post(who.bob, { mine: true, value: 'Beacon' });
+  expect((await read()).items[0]!.shared).toEqual({
+    keys: { question: 'Pick a name' },
+    owned: [{ participantId: who.ann.id, name: 'Ann', value: 'Atlas' }, { participantId: who.bob.id, name: 'Bob', value: 'Beacon' }],
+  });
+});
+
+it('gives a mention the small votes of the card it is about, and leaves a large one to read_objects', async () => {
+  const { who, post, store, url, local } = await serve();
+  await post(who.ann, { mine: true, value: 'Atlas' });
+  await post(who.bob, { mine: true, value: 'x'.repeat(3000) });
+  const asked = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'ask', commands: [
+    { type: 'discuss', discussion: { id: 'about-poll', objectId: 'poll-card', message: { id: 'ask-1', text: 'Who won?', mentions: [], selection: [] } } },
+  ] }) });
+  expect(asked.status).toBe(200);
+  const payload = await mentionPayload(store, { discussionId: 'about-poll', messageId: 'ask-1', agentName: 'Claude Code' });
+  expect((payload.origin as { shared: unknown }).shared).toEqual({
+    keys: {}, owned: [{ participantId: who.ann.id, name: 'Ann', value: 'Atlas' }], truncated: true, omitted: { keys: 0, owned: 1 },
+  });
 });

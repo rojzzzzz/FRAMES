@@ -68,7 +68,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
   const { participantId, profile } = identity;
 
   if (!record(call) || typeof call['requestId'] !== 'string' || !requestId.test(call['requestId'])) return failure(400, 'invalid_arguments', 'Send a requestId of letters, digits, and _ . : - (up to 128).', { path: 'requestId' });
-  const view = agentBoardView(board, storeSources(store));
+  const view = agentBoardView(board, storeSources(store), card => store.shared.read(card));
   if (call['tool'] === 'view_object') {
     const problem = readArguments('view_object', call['arguments']);
     if (problem) return reply(problem);

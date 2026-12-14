@@ -68,6 +68,25 @@ test('the HTML apps guide teaches the shared store and a poll that keeps each vo
   ]) expect(content).toContain(phrase);
 });
 
+test('the HTML apps guide shows a poll, a decision wheel and a scoreboard on the shared store, with a preview that says Run to vote, and how an agent reads the result', async () => {
+  const { content } = (await readGuide('html-apps'))!;
+  for (const phrase of [
+    '## Group polls and games',
+    '"Run to vote"',
+    'one vote in each participant\'s own value',
+    'shared.mine.set(option)',
+    'Object.values(shared.get().owned)',
+    'shared.people',
+    'Decision wheel:',
+    "shared.set('spin',",
+    'Scoreboard:',
+    'never keep a score in a shared key',
+    '`read_objects`',
+    '`shared` with `keys` and `owned`',
+    'Agents never write the store',
+  ]) expect(content, phrase).toContain(phrase);
+});
+
 test('the HTML apps guide gives the inline workflow, runtime limits and a static preview check', async () => {
   const guide = (await readGuide('html-apps'))!;
   expect(guide.description).toBe('Use when building an interactive HTML app on the board.');
@@ -100,7 +119,8 @@ test('the HTML apps guide gives the inline workflow, runtime limits and a static
     'does not run JavaScript',
     'never claim a live interaction check',
   ]) expect(guide.content, phrase).toContain(phrase);
-  expect(guide.content.length).toBeLessThan(5300);
+  // 5,300 before group polls and games (IX-08) added a section with one example; 6,800 leaves room for a fix but not for three full apps.
+  expect(guide.content.length).toBeLessThan(6800);
 });
 
 test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {

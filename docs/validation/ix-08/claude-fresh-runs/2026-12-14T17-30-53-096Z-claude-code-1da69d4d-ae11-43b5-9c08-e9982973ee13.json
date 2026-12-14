@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "agent": "Claude Code",
+  "product": "Claude Code",
+  "taskId": "1da69d4d-ae11-43b5-9c08-e9982973ee13",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2368,
+    "contextChars": 638
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "claude-sonnet-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    }
+  },
+  "times": {
+    "queued": "2026-12-14T17:30:53.096Z",
+    "started": "2026-12-14T17:30:53.099Z",
+    "process": "2026-12-14T17:30:53.115Z",
+    "firstOutput": "2026-12-14T17:30:57.818Z",
+    "ended": "2026-12-14T17:31:13.099Z"
+  },
+  "durationMs": 20000,
+  "usage": {
+    "inputTokens": 8,
+    "cacheReadTokens": 180985,
+    "cacheWriteTokens": 13895,
+    "outputTokens": 1571,
+    "costUsd": 0.0896429,
+    "turns": 4,
+    "agentDurationMs": 16700,
+    "apiDurationMs": 13882
+  },
+  "rateLimits": [
+    {
+      "window": "five_hour",
+      "usedPercent": 70,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-14T20:00:00.000Z"
+    },
+    {
+      "window": "seven_day",
+      "usedPercent": 9,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-21T08:00:00.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "read_guide",
+      "argChars": 20,
+      "resultChars": 6550,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 9
+        }
+      },
+      "status": 200,
+      "latencyMs": 5
+    },
+    {
+      "tool": "attach_asset",
+      "argChars": 2575,
+      "resultChars": 165,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 9
+        },
+        "basedOn": {
+          "type": "number"
+        },
+        "taskId": {
+          "type": "string",
+          "length": 36
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string",
+          "length": 2365
+        }
+      },
+      "status": 200,
+      "latencyMs": 52
+    },
+    {
+      "tool": "view_object",
+      "argChars": 45,
+      "resultChars": 10850,
+      "argumentShape": {
+        "id": {
+          "type": "string",
+          "length": 36
+        }
+      },
+      "status": 200,
+      "latencyMs": 2535
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [
+    "html-apps"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 374
+  }
+}

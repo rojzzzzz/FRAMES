@@ -61,5 +61,5 @@ A card still starts as a static preview, and live state is shown only to people 
 - Polls, wheels, voting and scoreboards work as HTML cards, with no new object types.
 - The host relays live changes to running cards and enforces key ownership, size and write rate for each card.
 - A card is still sandboxed: no network, no board access, no other cards' stores.
-- [HTML apps](../board-format.md#html-apps) and the `html-apps` guide describe shared state; `read_objects` still describes storage as personal only until IX-08.
+- [HTML apps](../board-format.md#html-apps) and the `html-apps` guide describe shared state; `read_objects` returns a card's shared values to agents, read-only (IX-08).
 - Making cards that use shared state run automatically needs a new decision.
