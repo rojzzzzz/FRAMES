@@ -1,0 +1,638 @@
+{
+  "date": "2026-12-14",
+  "version": "codex-cli 0.177.4",
+  "prompt": "Reply exactly OK. Do not call any tools.",
+  "scope": "Isolated ephemeral threads; native tools, plugins and skills inherited unchanged. No FRAMES board server or guides. No connector tools called.",
+  "runs": [
+    {
+      "variant": "none",
+      "model": "gpt-6.2-sol",
+      "threadId": "01a2761f-01c1-7d01-87b2-b2e165ad3bab",
+      "config": {
+        "project_doc_max_bytes": 0,
+        "features": {
+          "apps": true
+        },
+        "apps": {
+          "_default": {
+            "enabled": false
+          },
+          "asdk_app_6a3293e129088191abf0875820e839da": {
+            "enabled": false
+          },
+          "asdk_app_6aa40a2537008191b7fae35c1db9e5c6": {
+            "enabled": false
+          },
+          "asdk_app_6abddd2c7e4c819191f1398c4bd8e9b3": {
+            "enabled": false
+          },
+          "connector_20205bf7d4e99a89d7154bb849718324": {
+            "enabled": false
+          },
+          "connector_2128aebfecb84f64a069897515042a44": {
+            "enabled": false
+          },
+          "connector_5f3c8c41a1e54ad7a76272c89e2554fa": {
+            "enabled": false
+          },
+          "connector_68df33b1a2d081918778431a9cfca8ba": {
+            "enabled": false
+          },
+          "connector_69312da8e4dc81919370cb86fd172b6c": {
+            "enabled": false
+          },
+          "connector_947e0d954944416db111db556030eea6": {
+            "enabled": false
+          },
+          "connector_openai_automations": {
+            "enabled": false
+          },
+          "connector_openai_chatgpt_pets": {
+            "enabled": false
+          },
+          "connector_openai_codex_document_control": {
+            "enabled": false
+          },
+          "connector_openai_hotline": {
+            "enabled": false
+          },
+          "connector_openai_olympic": {
+            "enabled": false
+          },
+          "connector_openai_pages": {
+            "enabled": false
+          },
+          "connector_openai_plugin_management": {
+            "enabled": false
+          },
+          "connector_openai_safety_settings": {
+            "enabled": false
+          },
+          "connector_openai_video_tool": {
+            "enabled": false
+          }
+        }
+      },
+      "installed": [
+        {
+          "id": "asdk_app_6a3293e129088191abf0875820e839da",
+          "runtimeName": "Higgsfield",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "asdk_app_6aa40a2537008191b7fae35c1db9e5c6",
+          "runtimeName": "AIsa GTM",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "asdk_app_6abddd2c7e4c819191f1398c4bd8e9b3",
+          "runtimeName": "OpenSEO",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_20205bf7d4e99a89d7154bb849718324",
+          "runtimeName": "Sites",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_2128aebfecb84f64a069897515042a44",
+          "runtimeName": "Gmail",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_5f3c8c41a1e54ad7a76272c89e2554fa",
+          "runtimeName": "Google Drive",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_68df33b1a2d081918778431a9cfca8ba",
+          "runtimeName": "Canva",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_69312da8e4dc81919370cb86fd172b6c",
+          "runtimeName": "Adobe",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_947e0d954944416db111db556030eea6",
+          "runtimeName": "Google Calendar",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_automations",
+          "runtimeName": "Automations",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_chatgpt_pets",
+          "runtimeName": "Pets",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_codex_document_control",
+          "runtimeName": "Codex Document Control",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_hotline",
+          "runtimeName": "Hotline",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_olympic",
+          "runtimeName": "Health",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_pages",
+          "runtimeName": "ChatGPT Space",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_plugin_management",
+          "runtimeName": "Plugin Management",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_safety_settings",
+          "runtimeName": "Safety Settings",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_video_tool",
+          "runtimeName": "Video Understanding",
+          "enabled": false,
+          "callable": false
+        }
+      ],
+      "usage": {
+        "total": {
+          "totalTokens": 22646,
+          "inputTokens": 22641,
+          "cachedInputTokens": 13184,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "last": {
+          "totalTokens": 22646,
+          "inputTokens": 22641,
+          "cachedInputTokens": 13184,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 475000
+      },
+      "turn": {
+        "id": "01a2761f-3ecc-7d92-81d9-36d641edbff5",
+        "status": "completed",
+        "startedAt": 1797278089,
+        "completedAt": 1797278092,
+        "durationMs": 2992,
+        "reply": "OK",
+        "items": [
+          "agentMessage"
+        ]
+      }
+    },
+    {
+      "variant": "one",
+      "model": "gpt-6.2-sol",
+      "threadId": "01a2761f-4bd9-70e3-a45a-5ecd24e3d9a0",
+      "config": {
+        "project_doc_max_bytes": 0,
+        "features": {
+          "apps": true
+        },
+        "apps": {
+          "_default": {
+            "enabled": false
+          },
+          "asdk_app_6a3293e129088191abf0875820e839da": {
+            "enabled": false
+          },
+          "asdk_app_6aa40a2537008191b7fae35c1db9e5c6": {
+            "enabled": false
+          },
+          "asdk_app_6abddd2c7e4c819191f1398c4bd8e9b3": {
+            "enabled": false
+          },
+          "connector_20205bf7d4e99a89d7154bb849718324": {
+            "enabled": false
+          },
+          "connector_2128aebfecb84f64a069897515042a44": {
+            "enabled": false
+          },
+          "connector_5f3c8c41a1e54ad7a76272c89e2554fa": {
+            "enabled": true
+          },
+          "connector_68df33b1a2d081918778431a9cfca8ba": {
+            "enabled": false
+          },
+          "connector_69312da8e4dc81919370cb86fd172b6c": {
+            "enabled": false
+          },
+          "connector_947e0d954944416db111db556030eea6": {
+            "enabled": false
+          },
+          "connector_openai_automations": {
+            "enabled": false
+          },
+          "connector_openai_chatgpt_pets": {
+            "enabled": false
+          },
+          "connector_openai_codex_document_control": {
+            "enabled": false
+          },
+          "connector_openai_hotline": {
+            "enabled": false
+          },
+          "connector_openai_olympic": {
+            "enabled": false
+          },
+          "connector_openai_pages": {
+            "enabled": false
+          },
+          "connector_openai_plugin_management": {
+            "enabled": false
+          },
+          "connector_openai_safety_settings": {
+            "enabled": false
+          },
+          "connector_openai_video_tool": {
+            "enabled": false
+          }
+        }
+      },
+      "installed": [
+        {
+          "id": "asdk_app_6a3293e129088191abf0875820e839da",
+          "runtimeName": "Higgsfield",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "asdk_app_6aa40a2537008191b7fae35c1db9e5c6",
+          "runtimeName": "AIsa GTM",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "asdk_app_6abddd2c7e4c819191f1398c4bd8e9b3",
+          "runtimeName": "OpenSEO",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_20205bf7d4e99a89d7154bb849718324",
+          "runtimeName": "Sites",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_2128aebfecb84f64a069897515042a44",
+          "runtimeName": "Gmail",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_5f3c8c41a1e54ad7a76272c89e2554fa",
+          "runtimeName": "Google Drive",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_68df33b1a2d081918778431a9cfca8ba",
+          "runtimeName": "Canva",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_69312da8e4dc81919370cb86fd172b6c",
+          "runtimeName": "Adobe",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_947e0d954944416db111db556030eea6",
+          "runtimeName": "Google Calendar",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_automations",
+          "runtimeName": "Automations",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_chatgpt_pets",
+          "runtimeName": "Pets",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_codex_document_control",
+          "runtimeName": "Codex Document Control",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_hotline",
+          "runtimeName": "Hotline",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_olympic",
+          "runtimeName": "Health",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_pages",
+          "runtimeName": "ChatGPT Space",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_plugin_management",
+          "runtimeName": "Plugin Management",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_safety_settings",
+          "runtimeName": "Safety Settings",
+          "enabled": false,
+          "callable": false
+        },
+        {
+          "id": "connector_openai_video_tool",
+          "runtimeName": "Video Understanding",
+          "enabled": false,
+          "callable": false
+        }
+      ],
+      "usage": {
+        "total": {
+          "totalTokens": 22673,
+          "inputTokens": 22668,
+          "cachedInputTokens": 6272,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "last": {
+          "totalTokens": 22673,
+          "inputTokens": 22668,
+          "cachedInputTokens": 6272,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 475000
+      },
+      "turn": {
+        "id": "01a2761f-5cc1-7d30-9ba3-534f54f35084",
+        "status": "completed",
+        "startedAt": 1797278096,
+        "completedAt": 1797278098,
+        "durationMs": 2078,
+        "reply": "OK",
+        "items": [
+          "agentMessage"
+        ]
+      }
+    },
+    {
+      "variant": "all",
+      "model": "gpt-6.2-sol",
+      "threadId": "01a2761f-65bc-7272-b458-b769bbf688c8",
+      "config": {
+        "project_doc_max_bytes": 0,
+        "features": {
+          "apps": true
+        },
+        "apps": {
+          "_default": {
+            "enabled": true
+          },
+          "asdk_app_6a3293e129088191abf0875820e839da": {
+            "enabled": true
+          },
+          "asdk_app_6aa40a2537008191b7fae35c1db9e5c6": {
+            "enabled": true
+          },
+          "asdk_app_6abddd2c7e4c819191f1398c4bd8e9b3": {
+            "enabled": true
+          },
+          "connector_20205bf7d4e99a89d7154bb849718324": {
+            "enabled": true
+          },
+          "connector_2128aebfecb84f64a069897515042a44": {
+            "enabled": true
+          },
+          "connector_5f3c8c41a1e54ad7a76272c89e2554fa": {
+            "enabled": true
+          },
+          "connector_68df33b1a2d081918778431a9cfca8ba": {
+            "enabled": true
+          },
+          "connector_69312da8e4dc81919370cb86fd172b6c": {
+            "enabled": true
+          },
+          "connector_947e0d954944416db111db556030eea6": {
+            "enabled": true
+          },
+          "connector_openai_automations": {
+            "enabled": true
+          },
+          "connector_openai_chatgpt_pets": {
+            "enabled": true
+          },
+          "connector_openai_codex_document_control": {
+            "enabled": true
+          },
+          "connector_openai_hotline": {
+            "enabled": true
+          },
+          "connector_openai_olympic": {
+            "enabled": true
+          },
+          "connector_openai_pages": {
+            "enabled": true
+          },
+          "connector_openai_plugin_management": {
+            "enabled": true
+          },
+          "connector_openai_safety_settings": {
+            "enabled": true
+          },
+          "connector_openai_video_tool": {
+            "enabled": true
+          }
+        }
+      },
+      "installed": [
+        {
+          "id": "asdk_app_6a3293e129088191abf0875820e839da",
+          "runtimeName": "Higgsfield",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "asdk_app_6aa40a2537008191b7fae35c1db9e5c6",
+          "runtimeName": "AIsa GTM",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "asdk_app_6abddd2c7e4c819191f1398c4bd8e9b3",
+          "runtimeName": "OpenSEO",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_20205bf7d4e99a89d7154bb849718324",
+          "runtimeName": "Sites",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_2128aebfecb84f64a069897515042a44",
+          "runtimeName": "Gmail",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_5f3c8c41a1e54ad7a76272c89e2554fa",
+          "runtimeName": "Google Drive",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_68df33b1a2d081918778431a9cfca8ba",
+          "runtimeName": "Canva",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_69312da8e4dc81919370cb86fd172b6c",
+          "runtimeName": "Adobe",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_947e0d954944416db111db556030eea6",
+          "runtimeName": "Google Calendar",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_automations",
+          "runtimeName": "Automations",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_chatgpt_pets",
+          "runtimeName": "Pets",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_codex_document_control",
+          "runtimeName": "Codex Document Control",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_hotline",
+          "runtimeName": "Hotline",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_olympic",
+          "runtimeName": "Health",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_pages",
+          "runtimeName": "ChatGPT Space",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_plugin_management",
+          "runtimeName": "Plugin Management",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_safety_settings",
+          "runtimeName": "Safety Settings",
+          "enabled": true,
+          "callable": true
+        },
+        {
+          "id": "connector_openai_video_tool",
+          "runtimeName": "Video Understanding",
+          "enabled": true,
+          "callable": true
+        }
+      ],
+      "usage": {
+        "total": {
+          "totalTokens": 23377,
+          "inputTokens": 23372,
+          "cachedInputTokens": 6272,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "last": {
+          "totalTokens": 23377,
+          "inputTokens": 23372,
+          "cachedInputTokens": 6272,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 475000
+      },
+      "turn": {
+        "id": "01a2761f-7a60-7a81-be03-03eb7805f830",
+        "status": "completed",
+        "startedAt": 1797278104,
+        "completedAt": 1797278106,
+        "durationMs": 2074,
+        "reply": "OK",
+        "items": [
+          "agentMessage"
+        ]
+      }
+    }
+  ]
+}

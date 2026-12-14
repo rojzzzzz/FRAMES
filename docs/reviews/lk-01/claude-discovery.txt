@@ -1,0 +1,14 @@
+Claude Code 2.1.346, 2026-12-14, --setting-sources project,local mcp list
+Checking MCP server health…
+
+claude.ai Claude Docs: https://api.anthropic.com/v1/pages/mcp - √ Connected
+claude.ai Google Slides: https://slidesmcp.googleapis.com/mcp/v1 - √ Connected
+claude.ai Figma: https://mcp.figma.com/mcp - √ Connected
+claude.ai Google Calendar: https://calendarmcp.googleapis.com/mcp/v1 - √ Connected
+claude.ai Monid MCP: https://mcp.monid.ai/v1 - ! Needs authentication
+claude.ai ElevenLabs: https://api.elevenlabs.io/v1/mcp - √ Connected
+claude.ai Canva: https://mcp.canva.com/mcp - √ Connected
+claude.ai Google Docs: https://docsmcp.googleapis.com/mcp/v1 - √ Connected
+claude.ai Google Sheets: https://sheetsmcp.googleapis.com/mcp/v1 - √ Connected
+claude.ai Google Drive: https://drivemcp.googleapis.com/mcp/v1 - √ Connected
+claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - √ Connected
