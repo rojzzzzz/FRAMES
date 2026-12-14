@@ -14,7 +14,7 @@ const MAX_SITE_LENGTH = 120, MAX_DESCRIPTION_LENGTH = 500;
 export function isLinkAddress(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > MAX_LINK_LENGTH || /[\s\p{Cc}]/u.test(value)) return false;
   const url = URL.parse(value);
-  return url !== null && (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
+  return url !== null && (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '' && url.username === '' && url.password === '';
 }
 /** The address a person typed, pasted or dropped: `https://` is assumed for a bare `host.tld/path`. Undefined when it is not a web address. */
 export function parseLinkUrl(typed: string): string | undefined {

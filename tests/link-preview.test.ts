@@ -37,8 +37,9 @@ async function saving() {
 
 it.each([
   '127.0.0.1', '127.8.8.8', '::1', '0.0.0.0', '169.254.169.254', '10.0.0.5', '172.16.0.1', '172.31.255.255', '192.168.1.20', '100.64.0.1', 'fe80::1', 'fc00::1', 'fd12:3456::1', '::ffff:127.0.0.1', '::ffff:10.0.0.5', '::',
+  '::7f00:1', '64:ff9b::7f00:1', '64:ff9b::a00:5', '2002:7f00:1::', '2002:c0a8:101::', 'fec0::1', 'ff02::1', '224.0.0.1', '240.0.0.1', '255.255.255.255', '192.0.0.8', '198.18.0.1',
 ])('refuses the loopback, link-local or private address %s', address => { expect(isBlockedAddress(address)).toBe(true); });
-it.each(['8.8.8.8', '93.184.216.34', '172.32.0.1', '172.15.0.1', '192.169.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8'])('allows the public address %s', address => { expect(isBlockedAddress(address)).toBe(false); });
+it.each(['8.8.8.8', '93.184.216.34', '172.32.0.1', '172.15.0.1', '192.169.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::'])('allows the public address %s', address => { expect(isBlockedAddress(address)).toBe(false); });
 
 it('saves the title, site, description and image of a public page, and its icon, as board assets', async () => {
   const { port } = await webServer((request, response) => {
@@ -133,4 +134,28 @@ it('does not follow a redirect from a public page to a private address', async (
   const preview = await fetchLinkPreview(`http://public.test:${port}/start`, save, local({ 'internal.test': '10.0.0.5' }));
   expect(preview.status).toBe('unavailable');
   expect(asked).toEqual(['/start']);
+});
+
+it('reads no more than a limit of a page that never ends its head, and still shows what it said', async () => {
+  const { port } = await webServer((_, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html' }); response.write('<title>Endless</title>');
+    const timer = setInterval(() => { response.write('x'.repeat(65536)); }, 1);
+    response.on('close', () => { clearInterval(timer); });
+  });
+  const { save } = await saving();
+  const started = Date.now();
+  const result = await fetchLinkPreview(`http://endless.test:${port}/`, save, { ...local(), timeoutMs: 5000 });
+  expect(result).toMatchObject({ status: 'ready', text: 'Endless' });
+  expect(Date.now() - started).toBeLessThan(3000);
+});
+
+it('leaves out a preview image larger than the limit', async () => {
+  const { port } = await webServer((request, response) => {
+    if (request.url === '/big.png') { response.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': 9 * 1024 * 1024 }); response.end(Buffer.alloc(9 * 1024 * 1024)); }
+    else page('<title>Big</title><meta property="og:image" content="/big.png">')(request, response);
+  });
+  const { save } = await saving();
+  const result = await fetchLinkPreview(`http://big.test:${port}/`, save, local());
+  expect(result.status).toBe('ready');
+  expect(result.image).toBeUndefined();
 });

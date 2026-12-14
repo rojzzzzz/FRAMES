@@ -16,7 +16,7 @@ it.each([
   expect(parseLinkUrl(typed)).toBe(address);
 });
 
-it.each(['', '   ', 'hello', 'two words.com', 'javascript:alert(1)', 'ftp://example.com/file', 'file:///C:/secret.txt', 'https://exa mple.com', 'https://example.com\nhttps://other.com', `https://example.com/${'a'.repeat(2100)}`])(
+it.each(['', '   ', 'hello', 'two words.com', 'javascript:alert(1)', 'ftp://example.com/file', 'file:///C:/secret.txt', 'https://exa mple.com', 'https://user:secret@example.com/', 'https://user@example.com/', 'https://example.com\nhttps://other.com', `https://example.com/${'a'.repeat(2100)}`])(
   'does not take %j for a link', typed => { expect(parseLinkUrl(typed)).toBeUndefined(); });
 
 it('names the host without a leading www', () => {

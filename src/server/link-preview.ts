@@ -18,22 +18,35 @@ export type LinkFetchOptions = {
 };
 
 const BLOCKED = new BlockList();
-for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]] as const) BLOCKED.addSubnet(network, prefix, 'ipv4');
-for (const [network, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) BLOCKED.addSubnet(network, prefix, 'ipv6');
-/** Whether `address` is loopback, link-local, private, shared or unspecified, written as IPv4 or IPv6 (also IPv4 inside IPv6). */
+for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) BLOCKED.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]] as const) BLOCKED.addSubnet(network, prefix, 'ipv6');
+/** The IPv4 address an IPv6 address carries (mapped, compatible, NAT64 or 6to4), if any. */
+function embeddedV4(address: string): string | undefined {
+  const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+  const head = dotted ? `${dotted[1]}0:0` : address;
+  const [left = '', right = ''] = head.split('::');
+  const part = (text: string) => (text === '' ? [] : text.split(':').map(group => parseInt(group, 16)));
+  const groups = head.includes('::') ? [...part(left), ...Array<number>(8 - part(left).length - part(right).length).fill(0), ...part(right)] : part(head);
+  if (groups.length !== 8) return undefined;
+  const octets = (high: number, low: number) => [high >> 8, high & 255, low >> 8, low & 255];
+  const tail = dotted ? dotted[2]!.split('.').map(Number) : octets(groups[6]!, groups[7]!);
+  if (groups.slice(0, 5).every(group => group === 0) && (groups[5] === 0 || groups[5] === 0xffff)) return tail.join('.');
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every(group => group === 0)) return tail.join('.');
+  if (groups[0] === 0x2002) return octets(groups[1]!, groups[2]!).join('.');
+  return undefined;
+}
+/** Whether `address` is loopback, link-local, private, shared, multicast or unspecified, written as IPv4 or IPv6 (also IPv4 carried inside IPv6). */
 export function isBlockedAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 0) return true;
-  const mapped = /^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i.exec(address);
-  if (mapped) {
-    const v4 = mapped[1] ?? [parseInt(mapped[2]!, 16), parseInt(mapped[3]!, 16)].flatMap(part => [part >> 8, part & 255]).join('.');
-    return BLOCKED.check(v4, 'ipv4');
-  }
-  return BLOCKED.check(address, family === 4 ? 'ipv4' : 'ipv6');
+  if (family === 4) return BLOCKED.check(address, 'ipv4');
+  const v4 = embeddedV4(address);
+  return BLOCKED.check(address, 'ipv6') || (v4 !== undefined && BLOCKED.check(v4, 'ipv4'));
 }
 
 const DEFAULT_TIMEOUT_MS = 6000;
 const MAX_REDIRECTS = 5;
+const MAX_PAGE_BYTES = 512 * 1024, MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 class Refused extends Error {}
 
 type Fetched = { status: number; url: string; type: string; body: Buffer };
@@ -67,11 +80,16 @@ async function get(address: string, options: Required<Pick<LinkFetchOptions, 'lo
       if (hop >= MAX_REDIRECTS) throw new Refused('Too many redirects.');
       current = new URL(location, url).href; continue;
     }
+    const limit = headOnly ? MAX_PAGE_BYTES : MAX_IMAGE_BYTES;
+    if (!headOnly && Number(response.headers['content-length'] ?? 0) > limit) { response.destroy(); throw new Refused('Too large.'); }
     const chunks: Buffer[] = [];
+    let size = 0, tail = '';
     for await (const chunk of response as AsyncIterable<Buffer>) {
-      chunks.push(chunk);
-      // A page's description lives in its head, so reading stops there.
-      if (headOnly && /<\/head\s*>/i.test(Buffer.concat(chunks).toString('latin1'))) { response.destroy(); break; }
+      chunks.push(chunk); size += chunk.length;
+      if (!headOnly) { if (size > limit) { response.destroy(); throw new Refused('Too large.'); } continue; }
+      // A page's description lives in its head, so reading stops there, or at a size limit.
+      tail = (tail + chunk.toString('latin1')).slice(-(chunk.length + 8));
+      if (/<\/head\s*>/i.test(tail) || size > limit) { response.destroy(); break; }
     }
     return { status, url: url.href, type: (response.headers['content-type'] ?? '').split(';', 1)[0]!.trim().toLowerCase(), body: Buffer.concat(chunks) };
   }
