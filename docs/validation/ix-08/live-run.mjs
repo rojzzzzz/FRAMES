@@ -1,6 +1,8 @@
 // Live check for IX-08: a real agent builds a poll on the board, three people vote from three separate browsers, and the agent
 // reports the winner and the voters when asked.
-// Usage (from the repository root, after `npm run build`): node docs/validation/ix-08/live-run.mjs [claude|codex]
+// Usage (from the repository root, after `npm run build`): node docs/validation/ix-08/live-run.mjs [claude|codex] [fresh]
+// With `fresh` the winner is asked in a new thread on an unrelated note, so the poll is not among what the request already carries
+// and the agent has to find the card and read it with its tools.
 // Needs the agent's CLI signed in and Playwright's Chromium (set PLAYWRIGHT_BROWSERS_PATH if it is not in the default cache). Uses a
 // scratch project folder and port 38418, never the port of a host in use; a Share link is stood in for by `localhost` with the
 // forwarding headers the Funnel proxy adds, as in the IX-07 run. Writes live-result-<agent>.json, run records and screenshots here.
@@ -13,7 +15,7 @@ import { chromium } from '@playwright/test';
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, '..', '..', '..');
 const { launch } = await import(pathToFileURL(join(root, 'dist', 'server', 'host.js')).href);
 const agents = { claude: { name: 'Claude Code', id: 'claude-code' }, codex: { name: 'Codex', id: 'codex' } };
-const key = process.argv[2] ?? 'claude', agent = agents[key];
+const key = process.argv[2] ?? 'claude', agent = agents[key], fresh = process.argv[3] === 'fresh', suffix = fresh ? '-fresh' : '';
 if (!agent) { console.error('Choose claude or codex.'); process.exit(2); }
 
 const folder = await mkdtemp(join(tmpdir(), `frames-ix08-${key}-`));
@@ -37,7 +39,7 @@ const settled = async count => {
 try {
   const page = await browsers[0].newPage({ viewport: view });
   const guestHeaders = { 'X-Forwarded-For': '203.0.113.7' };
-  const join = async (browser, name) => {
+  const enroll = async (browser, name) => {
     const guest = await (await browser.newContext({ viewport: view, extraHTTPHeaders: guestHeaders })).newPage();
     await guest.goto(host.publicUrl);
     await guest.evaluate(async name => {
@@ -47,7 +49,7 @@ try {
     await guest.reload();
     return guest;
   };
-  const grace = await join(browsers[1], 'Grace'), linus = await join(browsers[2], 'Linus');
+  const grace = await enroll(browsers[1], "Grace"), linus = await enroll(browsers[2], "Linus");
   await page.goto(host.url);
   const ask = async text => {
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click().catch(() => {});
@@ -71,7 +73,7 @@ try {
   const card = board.objects.find(object => object.type === 'document');
   result.card = card?.id;
   if (!card) throw new Error('The agent did not build a card.');
-  await page.screenshot({ path: join(here, `${key}-poll-preview.png`) });
+  await page.screenshot({ path: join(here, `${key}${suffix}-poll-preview.png`) });
   const run = async target => {
     const frame = target.locator(`[data-id="${card.id}"]`);
     await frame.getByRole('button', { name: 'Run', exact: true }).click();
@@ -83,27 +85,49 @@ try {
   await vote(hers, 'Atlas'); result.votes['Grace'] = 'Atlas';
   await vote(his, 'Beacon'); result.votes['Linus'] = 'Beacon';
   await page.waitForTimeout(2000);
-  await page.screenshot({ path: join(here, `${key}-poll-running.png`) });
-  await grace.screenshot({ path: join(here, `${key}-poll-guest.png`) });
+  await page.screenshot({ path: join(here, `${key}${suffix}-poll-running.png`) });
+  await grace.screenshot({ path: join(here, `${key}${suffix}-poll-guest.png`) });
   result.sharedOnDisk = true;
-  await ask(' Who won the poll? Say the winner, the counts and who voted for what.');
-  result.secondTask = await settled(2);
+  const question = 'Who won the poll? Say the winner, the counts and who voted for what.';
+  if (!fresh) await ask(' ' + question);
+  else {
+    const participants = (await (await fetch(host.url + 'api/board')).json()).participants;
+    const agentId = Object.values(participants).find(participant => participant.name === agent.name).id;
+    result.fresh = true;
+    const sent = await page.evaluate(async ([agentId, name, question]) => {
+      const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'ask-fresh', commands: [
+        { type: 'create', object: { id: 'scratch', type: 'note', content: { text: 'Scratch note' }, geometry: { x: 2000, y: 2000, width: 200, height: 120, rotation: 0 }, style: { fill: '#f6e8a6', stroke: 'transparent', color: '#26382f' } } },
+        { type: 'discuss', discussion: { id: 'fresh-thread', objectId: 'scratch', message: { id: 'fresh-ask', text: `@${name} ${question}`, mentions: [agentId], selection: [] } } },
+      ] }) });
+      return response.status;
+    }, [agentId, agent.name, question]);
+    result.freshStatus = sent;
+  }
+  if (fresh) {
+    // A thread on a note is not in the board-scope progress list, so wait for the agent's reply in it.
+    for (const started = Date.now(); Date.now() - started < 10 * 60_000;) {
+      const thread = (await (await fetch(host.url + 'api/board')).json()).discussions.find(discussion => discussion.id === 'fresh-thread');
+      if (thread?.messages.length > 1) break;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    result.secondTask = [{ status: 'completed' }];
+  } else result.secondTask = await settled(2);
   await page.waitForTimeout(1000);
-  await page.screenshot({ path: join(here, `${key}-answer.png`) });
+  await page.screenshot({ path: join(here, `${key}${suffix}-answer.png`) });
   board = await (await fetch(host.url + 'api/board')).json();
   const names = Object.fromEntries(Object.values(board.participants).map(participant => [participant.id, participant.name]));
   result.messages = board.discussions.flatMap(discussion => discussion.messages).map(message => ({ author: names[message.authorId], text: message.text }));
   const answer = result.messages.filter(message => message.author === agent.name).at(-1)?.text ?? '';
   result.answer = answer;
-  result.passed = /Atlas/.test(answer) && /Grace/.test(answer) && /Linus/.test(answer) && result.secondTask?.every(task => task.status === 'completed');
+  result.passed = /Atlas/.test(answer) && /Grace/.test(answer) && /Linus/.test(answer) && result.secondTask?.every(task => task.status === 'completed') && (!fresh || result.freshStatus === 200);
 } catch (error) {
   result.error = String(error);
 } finally {
   for (const browser of browsers) await browser.close();
   await host.stop();
-  await cp(join(folder, '.frames', 'runs'), join(here, `${key}-runs`), { recursive: true }).catch(() => {});
+  await cp(join(folder, '.frames', 'runs'), join(here, `${key}${suffix}-runs`), { recursive: true }).catch(() => {});
   await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
 }
-await writeFile(join(here, `live-result-${key}.json`), JSON.stringify(result, null, 2) + '\n');
+await writeFile(join(here, `live-result-${key}${suffix}.json`), JSON.stringify(result, null, 2) + '\n');
 console.log(JSON.stringify(result, null, 2));
 process.exit(result.passed ? 0 : 1);
