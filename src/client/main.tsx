@@ -7,10 +7,11 @@ import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMedi
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
-import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, isTextSize, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
+import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
-import { bounds, GRID_SIZE, snapPosition } from './geometry';
+import { GRID_SIZE, snapPosition } from './geometry';
+import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
@@ -49,6 +50,8 @@ const STROKES: [string, string][] = [
 ];
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
 const MIN_BOARD_ZOOM = 0.15;
+/** A visual read opens the canvas on one board region, without the application around it. */
+const region = regionOf(location.search);
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const OBJECT_PULSE_MS = 2200;
 const STATIC_RING_MS = 800;
@@ -440,15 +443,10 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   }
   function fit(animate = true) {
     if (!board.objects.length) return;
-    const objects = board.objects.map(o => {
-      const geometry = editor.absolute(o.id);
-      if (o.type !== 'section' || !isTextSize(o.style.textSize)) return { geometry };
-      const titleSpace = Math.ceil(o.style.textSize * 1.3) + 14;
-      return { geometry: { ...geometry, y: geometry.y - titleSpace, height: geometry.height + titleSpace } };
-    });
+    const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
     void flow.current?.fitBounds(bounds(objects), { padding: matchMedia('(max-width: 600px)').matches ? '8%' : '14%', duration: animate ? viewportTransition() : 0 });
   }
-  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className="app-shell">
+  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : 'app-shell'}>
     <header className="top-bar">
       <div className="island"><Brand/><span className="island-divider"/><BoardTitle title={board.title} version={titleVersion(board)} onSave={(title, version) => {
         if (version !== titleVersion(editor.getSnapshot().board)) { setNotice('The board name changed. Try again.'); return; }
@@ -479,7 +477,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}

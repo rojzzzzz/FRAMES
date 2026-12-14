@@ -81,7 +81,7 @@ test('an object mention tells the agent to summarize in place and keep its reply
   expect(prompt).toContain('Use only the board tools when board content is enough to complete the request');
   expect(prompt).toContain('Report a tool limitation only if it prevented part of the requested work');
   expect(prompt).toContain('follow `next` only as far as you need');
-  expect(prompt).toContain('view_object shows image/document pixels with a board coordinate mapping');
+  expect(prompt).toContain('view_object shows images, documents and diagrams with a board coordinate mapping');
   expect(prompt).toContain('priorObjects created earlier in this discussion (newest first)');
 }));
 

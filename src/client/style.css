@@ -167,6 +167,10 @@ input, textarea { caret-color: currentColor; }
 .primary:disabled { background: var(--hover); border-color: var(--line); color: var(--muted); opacity: 1; }
 .board-stage, .board-surface { display: flex; flex: 1; min-height: 0; position: relative; }
 .board-surface > .react-flow { position: absolute; inset: 0; }
+/* A visual read shows the drawn board alone, on the canvas colour. */
+.region-view * { visibility: hidden; }
+.region-view .board-surface { position: fixed; inset: 0; background: var(--canvas); visibility: visible; }
+.region-view .react-flow__viewport, .region-view .react-flow__viewport * { visibility: visible; }
 .board-loading {
   display: grid;
   place-items: center;

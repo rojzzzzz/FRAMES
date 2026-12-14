@@ -48,6 +48,45 @@ it('shows the cropped image and maps thumbnail fractions onto a rotated card ins
   } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);
 
+it('shows a diagram as the canvas draws it, framing the shapes its connectors join', async () => {
+  const folder = await project('Visual diagram ');
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, env: edgeEnv });
+  try {
+    const store = await ProjectStore.open(folder);
+    const shape = (id: string, x: number, fill: string) => ({ ...object(id, 'shape'), content: { text: '', shape: 'rectangle' },
+      geometry: { x, y: 100, width: 240, height: 180, rotation: 0 }, style: { fill, stroke: '#000000', color: '#16171a' } });
+    await store.change({ id: 'seed', commands: [
+      { type: 'create', object: shape('start', 100, '#ff0000') },
+      { type: 'create', object: shape('end', 420, '#00ff00') },
+      { type: 'create', object: { ...object('far'), geometry: { x: 3000, y: 3000, width: 240, height: 180, rotation: 0 } } },
+      { type: 'connect', connection: { id: 'link', ends: { source: { objectId: 'start', handle: 'right' }, target: { objectId: 'end', handle: 'left' } }, label: '', style: { stroke: '#0000ff', arrow: 'none' } } },
+    ] });
+    for (const id of ['start', 'link']) {
+      const result = await callAgentTool(store, 'Planner', { requestId: 'look-' + id, tool: 'view_object', arguments: { id } });
+      expect(result.status).toBe(200);
+      const body = result.body as { id: string; image: { data: string; mimeType: string; width: number; height: number };
+        mapping: { origin: { x: number; y: number }; xAxis: { x: number; y: number }; yAxis: { x: number; y: number } } };
+      // Both shapes, 40 board units of margin around them, and nothing of the far note: x 60 to 700, y 60 to 320, at 100%.
+      expect(body).toMatchObject({ id, image: { mimeType: 'image/png', width: 640, height: 260 },
+        mapping: { origin: { x: 60, y: 60 }, xAxis: { x: 640, y: 0 }, yAxis: { x: 0, y: 260 } } });
+      const page = await browser.newPage();
+      const pixels = await page.evaluate(async data => {
+        const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+        const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+        const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+        return { start: at(160, 140), end: at(480, 140), connector: at(320, 130), margin: at(10, 10) };
+      }, body.image.data);
+      await page.close();
+      expect(pixels.start).toEqual([255, 0, 0, 255]);
+      expect(pixels.end).toEqual([0, 255, 0, 255]);
+      expect(pixels.connector).toEqual([0, 0, 255, 255]);
+      // The light canvas, so the colours read as the hex values the agent chose.
+      expect(pixels.margin).toEqual([245, 246, 243, 255]);
+    }
+  } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
+}, 60_000);
+
 it.each(['text/markdown', 'text/html'])('shows the rendered %s card, including pictures', async mediaType => {
   const folder = await project('Visual document ');
   const browser = await chromium.launch({ channel: 'msedge', headless: true, env: edgeEnv });
@@ -72,12 +111,12 @@ it.each(['text/markdown', 'text/html'])('shows the rendered %s card, including p
   } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);
 
-it('rejects invalid arguments, missing objects and cards that cannot be viewed', async () => {
+it('rejects invalid arguments and missing objects', async () => {
   const folder = await project('Visual errors ');
   try {
     const store = await ProjectStore.open(folder);
     await store.change({ id: 'seed', commands: [{ type: 'create', object: object('note') }] });
-    for (const [args, status, code] of [[{}, 400, 'invalid_arguments'], [{ id: 'absent' }, 404, 'not_found'], [{ id: 'note' }, 400, 'invalid_arguments']] as const) {
+    for (const [args, status, code] of [[{}, 400, 'invalid_arguments'], [{ id: 'absent' }, 404, 'not_found']] as const) {
       expect(await callAgentTool(store, 'Planner', { requestId: 'look', tool: 'view_object', arguments: args })).toMatchObject({ status, body: { error: { code } } });
     }
   } finally { await waitForVisualCleanup(); await cleanup(folder); }
