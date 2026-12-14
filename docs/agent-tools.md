@@ -552,8 +552,8 @@ second agent's answer under it. Three rules bound this:
   answer is saved for the request it answered, so the count survives a restart and
   a reload. A reply saved twice, or a restarted host that sees a handed-off
   request again, never runs it a second time. Only a finished reply hands work
-  over, and only mentions of agents count; a reply that names a person notifies no
-  one.
+  over, and only a standalone `@Name` of an agent counts (an address such as
+  `support@Codex.io` does not); a reply that names a person notifies no one.
 
 The agent that receives a handed-off request sees the requester's name in
 `request.from` and, as `request.handoffs`, how many agents passed it on (absent

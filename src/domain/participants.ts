@@ -71,11 +71,11 @@ export function mentionAt(text: string, at: number, actors: Actor[]): Actor | un
     .find(a => text.startsWith(a.name, at + 1) && !nameContinues.test(text[at + 1 + a.name.length] ?? ''));
 }
 
-/** Participants a text addresses as `@Name`, in the order they appear. */
+/** Participants a text addresses as `@Name`, in the order they appear. An `@` that follows a letter or digit, as in an address, addresses no one. */
 export function mentionsIn(text: string, participants: Record<string, Actor>): string[] {
   const actors = Object.values(participants), found: string[] = [];
   for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
-    const actor = mentionAt(text, at, actors);
+    const actor = nameContinues.test(text[at - 1] ?? '') ? undefined : mentionAt(text, at, actors);
     if (actor && !found.includes(actor.id)) found.push(actor.id);
   }
   return found;

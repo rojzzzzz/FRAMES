@@ -390,3 +390,17 @@ test('a restarted host still stops the third hop, because the chain is read from
     await reopened.idle();
   } finally { await store.idle(); await cleanup(folder); }
 });
+
+test('an agent\'s reply starts a task only for an @Name that stands alone, not for an address that ends in an agent\'s name or a person who shares its first word', async () => {
+  const runs: Run[] = [];
+  const { folder, store, sessions, id, say } = await setup({
+    'Claude Code': handoffAgent('Claude Code', runs, request => request.text.includes('start') ? 'Write to support@Codex.io, and ask @Codex Lee about it.' : undefined), Codex: fakeAgent('Codex', runs),
+  });
+  try {
+    await store.change({ id: 'lee', commands: [{ type: 'rename', participantId: 'browser-guest', name: 'Codex Lee' }] }, 'browser-guest');
+    await say('@Claude Code start', [id('Claude Code')]);
+    await expect.poll(async () => { await sessions.idle(); return sessions.queue(); }).toEqual({ queued: 0, active: 0 });
+    expect(asks(runs)).toEqual(['Claude Code: @Claude Code start']);
+    expect(must(store.read().discussions[0], 'discussion').messages.at(-1)!.mentions).toEqual([]);
+  } finally { await sessions.idle(); await store.idle(); await cleanup(folder); }
+});

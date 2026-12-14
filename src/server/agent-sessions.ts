@@ -285,7 +285,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       fresh = await this.store.changeAgent(progress.agentId, async board => {
         const text = outcome.explanation.slice(0, MAX_MESSAGE_LENGTH);
         // An answer that names another agent hands the work over; only a finished answer does.
-        const mentions = outcome.status === 'completed' ? mentionsIn(text, Object.fromEntries(Object.entries(board.participants).filter(([, actor]) => actor.kind === 'agent'))) : [];
+        const mentions = outcome.status === 'completed' ? mentionsIn(text, board.participants).filter(id => board.participants[id]?.kind === 'agent') : [];
         // A replayed save adds nothing, so it hands nothing over a second time.
         const isNew = !board.discussions.some(item => item.messages.some(message => message.id === resultId));
         return {
