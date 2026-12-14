@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { FULL_IMAGE, OBJECT_SIZE_LIMITS, type BoardObject, type ImageCrop } from '../domain/board';
 import type { Editor } from './editor';
 import { imagePlacement } from '../domain/image-placement';
+
+export type ImageSize = { width: number; height: number };
+/** Natural dimensions are transient renderer state, never board edits. */
+export const ImageSizeContext = createContext<(assetId: string, size: ImageSize) => void>(() => {});
 
 const handles = [
   ['left', -1, 0], ['right', 1, 0], ['top', 0, -1], ['bottom', 0, 1],
@@ -12,6 +16,7 @@ export function ImageBody({ object, url, editor, active, close }: {
   object: BoardObject; url: string; editor: Editor; active: boolean; close: () => void;
 }) {
   const [natural, setNatural] = useState({ width: 0, height: 0 });
+  const imageLoaded = useContext(ImageSizeContext);
   const saved = (object.content.crop ?? FULL_IMAGE) as ImageCrop;
   const [draft, setDraft] = useState(saved), root = useRef<HTMLDivElement>(null);
   const baseline = useRef(object);
@@ -69,7 +74,11 @@ export function ImageBody({ object, url, editor, active, close }: {
     <div className="cropped-image" data-crop={`${saved.x} ${saved.y} ${saved.width} ${saved.height}`}
       style={{ position: 'absolute', left: insetX, top: insetY, width: shownWidth, height: shownHeight }}>
       <img src={url} alt={object.content.text} draggable={false}
-        onLoad={e => setNatural({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
+        onLoad={e => {
+          const size = { width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight };
+          setNatural(size); imageLoaded(String(object.content.assetId), size);
+        }}
+        onError={() => imageLoaded(String(object.content.assetId), { width: 0, height: 0 })}
         style={{ position: 'absolute', width: fullWidth, height: fullHeight, left: -saved.x * fullWidth, top: -saved.y * fullHeight }}/>
     </div>
     {active && <div className="crop-original" style={{ left: insetX - saved.x * fullWidth, top: insetY - saved.y * fullHeight, width: fullWidth, height: fullHeight }}>

@@ -1,6 +1,7 @@
 import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
+import { ImageSizeContext, type ImageSize } from './image-crop';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -60,6 +61,11 @@ function Brand() {
 
 type MenuTarget = { type: 'objects'; ids: string[]; cell?: [number, number] | undefined; origin?: string } | { type: 'connector'; id: string } | { type: 'canvas' };
 function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me: string; host: boolean; savedCleared: string[]; savedRead: string[] }) {
+  const [imageSizes, setImageSizes] = useState<ReadonlyMap<string, ImageSize>>(new Map());
+  const imageLoaded = useCallback((assetId: string, size: ImageSize) => setImageSizes(current => {
+    const old = current.get(assetId);
+    return old?.width === size.width && old.height === size.height ? current : new Map(current).set(assetId, size);
+  }), []);
   const surface = useRef<HTMLElement>(null);
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [cleared, clearMessages] = useMessageMarks('/api/cleared', board.id, savedCleared);
@@ -440,7 +446,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     });
     void flow.current?.fitBounds(bounds(objects), { padding: matchMedia('(max-width: 600px)').matches ? '8%' : '14%', duration: animate ? viewportTransition() : 0 });
   }
-  return <EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className="app-shell">
+  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className="app-shell">
     <header className="top-bar">
       <div className="island"><Brand/><span className="island-divider"/><BoardTitle title={board.title} version={titleVersion(board)} onSave={(title, version) => {
         if (version !== titleVersion(editor.getSnapshot().board)) { setNotice('The board name changed. Try again.'); return; }
@@ -471,7 +477,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
@@ -552,7 +558,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     {myself && editingMe && <JoinMenu board={board} me={me} host={host} onCancel={() => setEditingMe(false)} onJoin={async (name, icon) => {
       if (name !== myself.name || icon !== myself.icon) await editor.join(me, name, icon);
       setEditingMe(false);
-    }}/>}<ShortcutsList/></div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider>;
+    }}/>}<ShortcutsList/></div></DiscussionContext.Provider></TypingContext.Provider></EditorContext.Provider></ImageSizeContext.Provider>;
 }
 unlockMentionSound();
 const root = createRoot(document.getElementById('root')!);

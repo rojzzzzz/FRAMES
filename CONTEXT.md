@@ -22,7 +22,7 @@ Agent context selection (Q13) was resolved by the user in [ADR 0003: agent conte
 
 [Object defaults](src/domain/object-defaults.ts) owns initial object content, styles, dimensions and placement, plus connector style defaults for both the editor and agent writes. The Editor owns drag settling and table edits; browser handlers supply user intent.
 
-[Agent text fitting](src/server/agent-text.ts) grows newly created text boxes using conservative wrapping bounds before writes and diagram layout. Requested sizes are minima; existing objects are not resized. On the canvas, objects overlapping an image above it in board order keep their saved paints because the image does not change with the theme.
+[Agent text fitting](src/server/agent-text.ts) grows newly created text boxes using conservative wrapping bounds before writes and diagram layout. Requested sizes are minima; existing objects are not resized. Objects drawn over the displayed, contained/cropped rectangle of a loaded image keep their saved paints; transparent card margins retain the canvas theme. Image dimensions are transient renderer state reported by `ImageBody`.
 
 [Board](src/domain/board.ts) is the public entry point. Inside the domain, [the model](src/domain/board-model.ts) defines the document, commands, effects and field operations shared with agent reviews. [Validation](src/domain/board-validation.ts) checks saved records and command preconditions. [The board file module](src/domain/board-file.ts) handles serialization and checks references, history and agent conflicts when loading a board.
 

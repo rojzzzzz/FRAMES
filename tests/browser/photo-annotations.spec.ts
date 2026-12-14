@@ -61,3 +61,22 @@ test('text beside a rotated photo still uses the canvas theme, outside the actua
     await expect(node(page, 'beside').locator('.canvas-object')).not.toHaveCSS('color', 'rgb(20, 36, 60)');
   } finally { await host.stop(); await cleanup(folder); }
 });
+
+test('empty margins inside an image card keep canvas contrast while text over its pixels keeps saved ink', async ({ page }) => {
+  const folder = await project('Photo margins ');
+  const store = await ProjectStore.open(folder);
+  const asset = await store.addAsset(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="500" height="100"><rect width="500" height="100" fill="#dddddd"/></svg>'), 'image/svg+xml', 'wide.svg');
+  await store.change({ id: 'seed', commands: [
+    { type: 'asset', asset },
+    { type: 'create', object: { id: 'photo', type: 'image', content: { text: '', assetId: asset.id }, geometry: { x: 100, y: 100, width: 500, height: 500, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' } } },
+    ...[{ id: 'margin', y: 120 }, { id: 'pixels', y: 310 }].map(({ id, y }) => ({ type: 'create' as const, object: { id, type: 'text' as const, content: { text: id }, geometry: { x: 150, y, width: 130, height: 48, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' } } })),
+  ] });
+  await store.idle();
+  const host = await startHost(folder);
+  try {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(host.url); await saved(page);
+    await expect(node(page, 'pixels').locator('.canvas-object')).toHaveCSS('color', 'rgb(22, 23, 26)');
+    await expect(node(page, 'margin').locator('.canvas-object')).toHaveCSS('color', 'rgb(244, 243, 247)');
+  } finally { await host.stop(); await cleanup(folder); }
+});

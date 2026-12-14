@@ -1,5 +1,7 @@
 import { MarkerType, type Edge } from '@xyflow/react';
-import { canvasGeometry, CONTAINER_TYPES, objectName, type Board, type Geometry } from '../domain/board';
+import { canvasGeometry, CONTAINER_TYPES, FULL_IMAGE, objectName, type Board, type Geometry, type ImageCrop } from '../domain/board';
+import { imagePlacement } from '../domain/image-placement';
+import type { ImageSize } from './image-crop';
 import type { ObjectNode } from './canvas-object';
 import { objectMediaType } from './board-assets';
 import { hiddenMessages, messageCount } from './discussion';
@@ -8,7 +10,7 @@ import { boardPaint } from './theme';
 import { overlaps } from './geometry';
 
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-export function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>): ObjectNode[] {
+export function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>, imageSizes: ReadonlyMap<string, ImageSize> = new Map()): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
   const images: Geometry[] = [], overlays = new Set<string>();
   for (const id of board.order) {
@@ -16,7 +18,12 @@ export function nodesFor(board: Board, selected: string[], editing: string | nul
     if (!object || CONTAINER_TYPES.includes(object.type)) continue;
     if (!images.length && object.type !== 'image') continue;
     const box = canvasGeometry(board, id);
-    if (object.type === 'image') images.push(box);
+    if (object.type === 'image') {
+      const natural = imageSizes.get(String(object.content.assetId));
+      if (!natural?.width || !natural.height) continue;
+      const { insetX, insetY, shownWidth, shownHeight } = imagePlacement(box.width, box.height, natural, (object.content.crop ?? FULL_IMAGE) as ImageCrop);
+      images.push({ ...box, x: box.x + insetX, y: box.y + insetY, width: shownWidth, height: shownHeight });
+    }
     else if (images.some(image => overlaps(box, image))) overlays.add(id);
   }
   const reviews = pendingReviews(board), hidden = hiddenMessages(board, cleared);
