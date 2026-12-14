@@ -1,0 +1,432 @@
+{
+  "date": "2026-12-14",
+  "version": "Claude Code 2.1.346",
+  "model": "claude-sonnet-5-5",
+  "prompt": "Reply exactly OK. Do not call any tools.",
+  "method": "Fresh streaming print process per variant. Warmup reply, 12-second startup allowance, mcp_status, then measured reply in the same process. No session persistence, no board server or guides.",
+  "runs": [
+    {
+      "variant": "none",
+      "timestamp": 1797278496.8353734,
+      "args": [
+        "--print",
+        "--verbose",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project,local",
+        "--disable-slash-commands",
+        "--settings",
+        "{\"disableClaudeAiConnectors\": true}",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\": {}}"
+      ],
+      "warmup": {
+        "session_id": "7810bee2-77ef-4bdd-8ab0-d345dbe4614c",
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 18902,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 0,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 18902,
+              "cache_creation_input_tokens": 0,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 0
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        }
+      },
+      "mcpStatus": [],
+      "statusRequest": {
+        "type": "control_request",
+        "request": {
+          "subtype": "mcp_status"
+        }
+      },
+      "measured": {
+        "session_id": "7810bee2-77ef-4bdd-8ab0-d345dbe4614c",
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 4,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 18924,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 0,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 4,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 18924,
+              "cache_creation_input_tokens": 0,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 0
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "num_turns": 1,
+        "total_cost_usd": 0.0038745999999999997
+      },
+      "stderr": "",
+      "inputContextTokens": 18928,
+      "toolCalls": []
+    },
+    {
+      "variant": "one",
+      "timestamp": 1797278470.5325005,
+      "args": [
+        "--print",
+        "--verbose",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project,local",
+        "--disable-slash-commands",
+        "--settings",
+        "{\"allowedMcpServers\": [{\"serverUrl\": \"https://docsmcp.googleapis.com/mcp/v1\"}]}"
+      ],
+      "warmup": {
+        "session_id": "4d315fa6-0ad2-4b60-b388-d4cb56c0c01a",
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 4107,
+          "cache_read_input_tokens": 14795,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 4107,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 14795,
+              "cache_creation_input_tokens": 4107,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 4107
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        }
+      },
+      "mcpStatus": [
+        {
+          "name": "claude.ai Google Docs",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://docsmcp.googleapis.com/mcp/v1",
+          "tools": [
+            "read_doc",
+            "update_doc"
+          ],
+          "toolCount": 2
+        }
+      ],
+      "statusRequest": {
+        "type": "control_request",
+        "request": {
+          "subtype": "mcp_status"
+        }
+      },
+      "measured": {
+        "session_id": "4d315fa6-0ad2-4b60-b388-d4cb56c0c01a",
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 1999,
+          "cache_read_input_tokens": 17126,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 1999,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 17126,
+              "cache_creation_input_tokens": 1999,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 1999
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "num_turns": 1,
+        "total_cost_usd": 0.027704100000000002
+      },
+      "stderr": "",
+      "inputContextTokens": 19127,
+      "toolCalls": []
+    },
+    {
+      "variant": "all",
+      "timestamp": 1797278507.4169588,
+      "args": [
+        "--print",
+        "--verbose",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project,local",
+        "--disable-slash-commands",
+        "--settings",
+        "{}"
+      ],
+      "warmup": {
+        "session_id": "1470c389-dc48-4777-8eb2-4bfcffd88c26",
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 1709,
+          "cache_read_input_tokens": 17126,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 1709,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 17126,
+              "cache_creation_input_tokens": 1709,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 1709
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        }
+      },
+      "mcpStatus": [
+        {
+          "name": "claude.ai Claude Docs",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://api.anthropic.com/v1/pages/mcp",
+          "toolCount": 9
+        },
+        {
+          "name": "claude.ai Google Slides",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://slidesmcp.googleapis.com/mcp/v1",
+          "toolCount": 4
+        },
+        {
+          "name": "claude.ai Figma",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://mcp.figma.com/mcp",
+          "toolCount": 56
+        },
+        {
+          "name": "claude.ai Google Calendar",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://calendarmcp.googleapis.com/mcp/v1",
+          "toolCount": 9
+        },
+        {
+          "name": "claude.ai Monid MCP",
+          "status": "needs-auth",
+          "source": "claudeai",
+          "url": "https://mcp.monid.ai/v1",
+          "toolCount": 0
+        },
+        {
+          "name": "claude.ai ElevenLabs",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://api.elevenlabs.io/v1/mcp",
+          "toolCount": 270
+        },
+        {
+          "name": "claude.ai Canva",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://mcp.canva.com/mcp",
+          "toolCount": 43
+        },
+        {
+          "name": "claude.ai Google Docs",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://docsmcp.googleapis.com/mcp/v1",
+          "toolCount": 2
+        },
+        {
+          "name": "claude.ai Google Sheets",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+          "toolCount": 9
+        },
+        {
+          "name": "claude.ai Google Drive",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://drivemcp.googleapis.com/mcp/v1",
+          "toolCount": 15
+        },
+        {
+          "name": "claude.ai Gmail",
+          "status": "connected",
+          "source": "claudeai",
+          "url": "https://gmailmcp.googleapis.com/mcp/v1",
+          "toolCount": 31
+        }
+      ],
+      "statusRequest": {
+        "type": "control_request",
+        "request": {
+          "subtype": "mcp_status"
+        }
+      },
+      "measured": {
+        "session_id": "1470c389-dc48-4777-8eb2-4bfcffd88c26",
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 18810,
+          "cache_read_input_tokens": 17126,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 18810,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 17126,
+              "cache_creation_input_tokens": 18810,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 18810
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "num_turns": 1,
+        "total_cost_usd": 0.0855892
+      },
+      "stderr": "",
+      "inputContextTokens": 35938,
+      "toolCalls": []
+    }
+  ]
+}

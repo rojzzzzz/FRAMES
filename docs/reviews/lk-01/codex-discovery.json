@@ -1,0 +1,77 @@
+{
+  "method": "app/list",
+  "params": {
+    "limit": 100,
+    "forceRefetch": true
+  },
+  "nextCursor": "100",
+  "returnedCount": 100,
+  "accessibleOnFirstPage": [
+    {
+      "id": "asdk_app_6aa40a2537008191b7fae35c1db9e5c6",
+      "name": "AIsa GTM",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_69312da8e4dc81919370cb86fd172b6c",
+      "name": "Adobe",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_68df33b1a2d081918778431a9cfca8ba",
+      "name": "Canva",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_openai_pages",
+      "name": "ChatGPT Space",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_openai_codex_document_control",
+      "name": "Codex Document Control",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_2128aebfecb84f64a069897515042a44",
+      "name": "Gmail",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_947e0d954944416db111db556030eea6",
+      "name": "Google Calendar",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_5f3c8c41a1e54ad7a76272c89e2554fa",
+      "name": "Google Drive",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_openai_olympic",
+      "name": "Health",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_20205bf7d4e99a89d7154bb849718324",
+      "name": "Sites",
+      "isAccessible": true,
+      "isEnabled": true
+    },
+    {
+      "id": "connector_openai_video_tool",
+      "name": "Video Understanding",
+      "isAccessible": true,
+      "isEnabled": true
+    }
+  ]
+}
