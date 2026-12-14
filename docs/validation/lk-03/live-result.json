@@ -1,0 +1,23 @@
+{
+  "url": "http://127.0.0.1:4803/",
+  "runs": [
+    {
+      "colorScheme": "light",
+      "href": "https://example.com/docs",
+      "rel": "noopener noreferrer",
+      "linkText": "https://example.com/docs",
+      "openedOnClick": "https://example.com/docs",
+      "doubleClickEdits": true,
+      "tabsOpenedByDoubleClick": 0
+    },
+    {
+      "colorScheme": "dark",
+      "href": "https://example.com/docs",
+      "rel": "noopener noreferrer",
+      "linkText": "https://example.com/docs",
+      "openedOnClick": "https://example.com/docs",
+      "doubleClickEdits": true,
+      "tabsOpenedByDoubleClick": 0
+    }
+  ]
+}
