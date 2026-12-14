@@ -130,6 +130,34 @@ it('retries a lost undo acknowledgement with the same receipt', async () => {
   } finally { editor.dispose(); }
 });
 
+it('still refuses to overwrite a collaborator edit returned with an undo acknowledgement', async () => {
+  let authority = initial();
+  authority.participants['other'] = { id: 'other', name: 'Other', kind: 'human' };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const requests: ChangeRequest[] = [];
+  const editor = new Editor(authority, async request => {
+    requests.push(clone(request));
+    authority = applyRequest(authority, request, actor.id);
+    if (request.revert) await gate;
+    return clone(authority);
+  });
+  try {
+    editor.update('note', 'text', 'Mine'); await editor.save();
+    const undo = editor.reverse('undo');
+    editor.update('note', 'text', 'My later draft');
+    const note = must(authority.objects.find(item => item.id === 'note'), 'note');
+    authority = applyRequest(authority, { id: 'remote-after-undo', commands: [
+      { type: 'set', objectId: 'note', field: 'text', value: 'Collaborator edit', expected: note.versions.text, incarnation: note.incarnation },
+    ] }, 'other');
+    release(); await undo; await editor.save();
+    expect(editor.getSnapshot()).toMatchObject({ status: 'error', conflict: true, error: 'This draft has newer changes on the saved board.' });
+    expect(must(editor.getSnapshot().board.objects[0], 'local note').content.text).toBe('My later draft');
+    expect(must(authority.objects[0], 'saved note').content.text).toBe('Collaborator edit');
+    expect(requests).toHaveLength(2);
+  } finally { release(); editor.dispose(); }
+});
+
 it('recovers from an undo rejected because another participant saved', async () => {
   let authority = initial(); authority.participants['other'] = { id: 'other', name: 'Other', kind: 'human' };
   const editor = new Editor(authority, async request => clone(authority = applyRequest(authority, request, actor.id)));

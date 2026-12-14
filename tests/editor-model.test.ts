@@ -109,6 +109,52 @@ async function recover(r: Real) {
 }
 
 describe('Editor against a connection that drops, delays and refuses', () => {
+  it('recovers an edit made during undo after its acknowledgement was lost without applying undo twice', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'First saved edit');
+      const saving = editor.save(); connection.settleOldest('deliver'); await saving;
+      const undo = editor.reverse('undo');
+      const undoId = must(connection.sent.at(-1), 'undo receipt');
+      editor.update('n0', 'text', 'Kept after reconnect');
+      connection.settleOldest('lose-response'); await undo;
+      expect(editor.getSnapshot().status).toBe('error');
+      await recover({ editor, connection, joins: [] });
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '', conflict: false });
+      expect(text(connection.host, 'n0')).toBe('Kept after reconnect');
+      expect(text(editor.getSnapshot().board, 'n0')).toBe('Kept after reconnect');
+      expect(connection.sent.filter(id => id === undoId)).toHaveLength(2);
+      expect(connection.host.history.filter(entry => entry.id === undoId)).toHaveLength(1);
+      expect(connection.resentRefused).toEqual([]);
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('saves an edit made while undo is in flight, then can undo and redo that edit', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'First saved edit');
+      const saving = editor.save(); connection.settleOldest('deliver'); await saving;
+      const undo = editor.reverse('undo');
+      editor.update('n0', 'text', 'Typed while undo was saving');
+      connection.settleOldest('deliver'); await undo;
+      await recover({ editor, connection, joins: [] });
+
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '', conflict: false });
+      expect(editor.hasUnsaved()).toBe(false);
+      expect(text(editor.getSnapshot().board, 'n0')).toBe('Typed while undo was saving');
+      expect(text(connection.host, 'n0')).toBe('Typed while undo was saving');
+      expect(editor.canUndo).toBe(true);
+      const undoEdit = editor.reverse('undo'); connection.settleOldest('deliver'); await undoEdit;
+      expect(text(connection.host, 'n0')).toBe('Original · 日本語');
+      expect(editor.canRedo).toBe(true);
+      const redoEdit = editor.reverse('redo'); connection.settleOldest('deliver'); await redoEdit;
+      expect(text(connection.host, 'n0')).toBe('Typed while undo was saving');
+      expect(connection.resentRefused).toEqual([]);
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
   it('never loses a confirmed edit, saves once the connection recovers, never resends a refused change and joins only after acceptance', async () => {
     await fc.assert(fc.asyncProperty(fc.commands(commands, { maxCommands: 24 }), async cmds => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
