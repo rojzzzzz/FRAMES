@@ -186,3 +186,32 @@ it('archives or removes a later thread without touching the first, and replies t
   expect(save(board, [reply('topic', answer)]).discussions[1]?.messages[2]).toMatchObject(answer);
   expect(board.history.at(-1)?.effects[0]).toMatchObject({ target: 'discussion', after: { exists: true, value: board.discussions[0] } });
 });
+
+it('saves up to three quick replies on an agent message and shows them on reopening', () => {
+  const asked = save(room(), [discuss('topic', null, say('ask'))]);
+  const options = ['Shorter', 'Punchier', 'More playful'];
+  const answered = save(asked, [reply('topic', { id: 'answer', text: 'Which direction?', mentions: [], suggestions: options })], 'bot');
+  expect(answered.discussions[0]?.messages[1]).toMatchObject({ id: 'answer', authorId: 'bot', suggestions: options });
+  expect(parseBoard(JSON.stringify(answered)).discussions[0]?.messages[1]?.suggestions).toEqual(options);
+  expect(save(asked, [reply('topic', { id: 'plain', text: 'Done', mentions: [] })], 'bot').discussions[0]?.messages[1]).not.toHaveProperty('suggestions');
+});
+
+it('refuses quick replies a person sends, and any that are not one to three short single-line options', () => {
+  const asked = save(room(), [discuss('topic', null, say('ask'))]);
+  const send = (suggestions: unknown, actor = 'bot') => save(asked, [reply('topic', { id: 'answer', text: 'Which?', mentions: [], suggestions } as NewMessage)], actor);
+  expect(() => send(['Shorter'], 'guest')).toThrow('Only an agent can offer quick replies.');
+  const message = 'Offer one to 3 different quick replies of up to 40 characters, each on one line and without @.';
+  for (const bad of [[], ['a', 'b', 'c', 'd'], ['  '], ['x'.repeat(41)], ['Same', 'same'], ['Two\nlines'], ['Ask @Host'], [7], 'Shorter']) {
+    expect(() => send(bad)).toThrow(message);
+  }
+  expect(send(['x'.repeat(40)]).discussions[0]?.messages[1]?.suggestions).toEqual(['x'.repeat(40)]);
+});
+
+it('rejects a saved board whose quick replies are malformed', () => {
+  const asked = save(room(), [discuss('topic', null, say('ask'))]);
+  const answered = save(asked, [reply('topic', { id: 'answer', text: 'Which?', mentions: [], suggestions: ['Shorter'] })], 'bot');
+  const [thread] = answered.discussions;
+  const reopenWith = (suggestions: unknown) => reopen(answered, { ...thread, messages: [thread!.messages[0], { ...thread!.messages[1], suggestions }] });
+  expect(reopenWith(['Shorter', 'Longer']).discussions[0]?.messages[1]?.suggestions).toEqual(['Shorter', 'Longer']);
+  for (const bad of [[], ['a', 'b', 'c', 'd'], [''], ['x'.repeat(41)], ['A', 'a'], 'Shorter']) expect(() => reopenWith(bad)).toThrow('Invalid or duplicate discussion.');
+});

@@ -1,0 +1,51 @@
+{
+  "task": "IX-05",
+  "date": "2026-12-14T15:30:16.297Z",
+  "agent": "Claude Code",
+  "request": "@Claude Code Make the hero copy better. Check with me which direction I want before you change it.",
+  "offered": [
+    "Punchier & shorter",
+    "Warmer & friendlier",
+    "More professional"
+  ],
+  "clicked": "Warmer & friendlier",
+  "buttonsGoneAfterClick": true,
+  "tasks": [
+    {
+      "status": "completed"
+    },
+    {
+      "status": "completed"
+    }
+  ],
+  "messages": [
+    {
+      "id": "7e6154c8-5cdd-44b8-9a24-5be4fbf0aa80",
+      "author": "Host",
+      "text": "@Claude Code Make the hero copy better. Check with me which direction I want before you change it."
+    },
+    {
+      "id": "agent-result-a7daeefa6ef180ab3129006a1642cc5daa39b93217335f2ee970b88e5d98b4da",
+      "author": "Claude Code",
+      "text": "I read the [hero copy](frames:hero) and haven't changed it yet. Which direction do you want?\n\n- **Punchier & shorter:** something like \"One board. People and AI, building together.\"\n- **Warmer & friendlier:** an inviting tone, like \"Your ideas, your teammates, and your AI, all around one table.\"\n- **More professional:** polished and benefit-led, with emphasis on getting from idea to delivery faster.\n\nPick one, or tell me a different angle, and I'll rewrite it.",
+      "suggestions": [
+        "Punchier & shorter",
+        "Warmer & friendlier",
+        "More professional"
+      ]
+    },
+    {
+      "id": "797b6c80-8a35-4004-bbb8-db90437fe996",
+      "author": "Host",
+      "text": "Warmer & friendlier @Claude Code",
+      "replyTo": "agent-result-a7daeefa6ef180ab3129006a1642cc5daa39b93217335f2ee970b88e5d98b4da"
+    },
+    {
+      "id": "agent-result-ca4825177e216069504a78367954fa803df512ad8736d921bb5578937486a999",
+      "author": "Claude Code",
+      "text": "I rewrote the [hero copy](frames:hero) in a warmer, friendlier voice. It now opens with \"Pull up a chair!\" and talks about you, your teammates and your AI helpers creating side by side. If you'd like it a bit shorter or more playful, I can adjust it."
+    }
+  ],
+  "heroCopy": "Hero copy: Pull up a chair! FRAMES is a shared board where you, your teammates and your AI helpers create side by side, so great ideas become finished work without ever leaving the table.",
+  "passed": true
+}

@@ -56,12 +56,12 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
 }
 
 /** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack,
+export function DiscussionPanel({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack,
   onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete }: {
   onPreviewObject: (id: string) => void; onFollowObject: (id: string) => void;
   onArchive: (archived: boolean) => void; onDelete: () => void;
   onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null;
-  requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
+  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
@@ -123,6 +123,8 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
           <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{task.status === 'active' ? task.activity ?? 'Working…' : taskStatus[task.status]}</span>}{result && controls(result)}</header>
           {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
           {result && reactions(result)}
+          {result?.suggestions && !thread.agent?.answer?.replies.length && <QuickReplies options={result.suggestions} disabled={!joined}
+            onPick={option => onSend(`${option} @${agent}`, result.id)}/>}
         </section>
         {thread.agent?.answer && renderBranch(thread.agent.answer)}
         <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
@@ -172,6 +174,13 @@ export function DiscussionPanel({ board, me, objectId, requestId, revealKey, cle
         field.current?.blur(); field.current?.focus();
       }}/>}
   </aside>;
+}
+
+/** The replies an agent offered with its answer, until someone replies in that thread. */
+function QuickReplies({ options, disabled, onPick }: { options: string[]; disabled: boolean; onPick: (option: string) => void }) {
+  return <div className="quick-replies" role="group" aria-label="Quick replies">
+    {options.map(option => <button key={option} type="button" disabled={disabled} onClick={() => onPick(option)}>{option}</button>)}
+  </div>;
 }
 
 function Confirm({ question, action, onConfirm, onClose }: { question: string; action: string; onConfirm: () => Promise<void>; onClose: () => void }) {

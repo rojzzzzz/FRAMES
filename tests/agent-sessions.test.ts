@@ -211,3 +211,71 @@ test('board calls from two agents running at once go to each agent\'s own record
     expect(byAgent).toEqual({ Planner: [['board_outline'], []], Reviewer: [['read_guide'], ['images']] });
   } finally { await cleanup(folder); }
 });
+
+async function running(folder: string, outcome: AgentOutcome = { status: 'completed', explanation: 'Which direction?' }) {
+  const store = await board(folder);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const sessions = new AgentSessions(store, { async open() { return { async run() { await gate; return outcome; } }; } });
+  expect(sessions.dispatch('Planner', request('one', null)).status).toBe(202);
+  await expect.poll(() => sessions.progress('origin')[0]?.status).toBe('active');
+  const suggest = (options: unknown, taskId: string | null = 'one') =>
+    sessions.call('Planner', { requestId: crypto.randomUUID(), ...taskId && { taskId }, tool: 'suggest_replies', arguments: { options } });
+  const answer = () => store.read().discussions[0]!.messages.find(message => message.authorId !== 'host' && message.text === outcome.explanation);
+  return { sessions, suggest, answer, finish: async () => { release(); await sessions.idle(); } };
+}
+
+test('an agent offers quick replies during its task and its saved answer carries them, the last offer winning', async () => {
+  const folder = await project();
+  const { suggest, answer, finish } = await running(folder);
+  try {
+    expect(await suggest(['Shorter', 'Punchier'])).toMatchObject({ status: 200, body: { suggestions: ['Shorter', 'Punchier'] } });
+    expect(await suggest(['Shorter', 'Punchier', 'More playful'])).toMatchObject({ status: 200 });
+    await finish();
+    expect(answer()?.suggestions).toEqual(['Shorter', 'Punchier', 'More playful']);
+  } finally { await cleanup(folder); }
+});
+
+test('a task that offered nothing, or did not complete, saves an answer without quick replies', async () => {
+  const folder = await project();
+  const { finish, answer } = await running(folder);
+  const failed = await project();
+  const second = await running(failed, { status: 'failed', code: 'runtime_error', explanation: 'It broke.' });
+  try {
+    await finish();
+    expect(answer()).not.toHaveProperty('suggestions');
+    expect(await second.suggest(['Retry'])).toMatchObject({ status: 200 });
+    await second.finish();
+    expect(second.answer()).not.toHaveProperty('suggestions');
+  } finally { await cleanup(folder); await cleanup(failed); }
+});
+
+test('quick replies are refused with the usual error shapes when the input or the task is wrong', async () => {
+  const folder = await project();
+  const { suggest, finish } = await running(folder);
+  try {
+    const rule = 'arguments/options: Offer one to 3 different quick replies of up to 40 characters, each on one line and without @.';
+    const invalid = (path: string, message: string) => ({ status: 400, body: { error: { code: 'invalid_arguments', message, details: { path } } } });
+    expect(await suggest([])).toMatchObject(invalid('arguments/options', 'arguments/options: send at least 1 item'));
+    expect(await suggest(['a', 'b', 'c', 'd'])).toMatchObject({ status: 413, body: { error: { code: 'too_large', details: { limit: 3 } } } });
+    expect(await suggest(['x'.repeat(41)])).toMatchObject({ status: 413, body: { error: { code: 'too_large', details: { limit: 40, path: 'arguments/options/0' } } } });
+    expect(await suggest(['Yes', 'yes'])).toMatchObject(invalid('arguments/options', rule));
+    expect(await suggest(['Ask @Host'])).toMatchObject(invalid('arguments/options', rule));
+    expect(await suggest(['Two\nlines'])).toMatchObject(invalid('arguments/options', rule));
+    expect(await suggest(['   '])).toMatchObject(invalid('arguments/options', rule));
+    expect(await suggest([4])).toMatchObject(invalid('arguments/options/0', 'arguments/options/0: send a string'));
+    const refused = { status: 403, body: { error: { code: 'suggestion_refused' } } };
+    expect(await suggest(['Shorter'], null)).toMatchObject(refused);
+    expect(await suggest(['Shorter'], 'other-task')).toMatchObject(refused);
+  } finally { await finish(); await cleanup(folder); }
+});
+
+test('quick replies are refused when no task of that agent is running', async () => {
+  const folder = await project();
+  const store = await board(folder);
+  try {
+    const call = { requestId: 'idle', taskId: 'one', tool: 'suggest_replies', arguments: { options: ['Shorter'] } };
+    expect(await callAgentTool(store, 'Planner', call)).toMatchObject({ status: 403, body: { error: { code: 'suggestion_refused' } } });
+    expect(await new AgentSessions(store, deterministicAgent).call('Planner', call)).toMatchObject({ status: 403, body: { error: { code: 'suggestion_refused' } } });
+  } finally { await cleanup(folder); }
+});

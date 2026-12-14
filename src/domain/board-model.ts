@@ -169,9 +169,11 @@ type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
 /** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
 export type Message = {
   id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string | undefined; reactions?: Reaction[];
+  /** Up to `MAX_SUGGESTIONS` replies an agent offers with its answer, shown as buttons until someone replies. */
+  suggestions?: string[];
   authorId: string; createdAt: string;
 };
-export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo'>;
+export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo' | 'suggestions'>;
 
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
@@ -183,6 +185,8 @@ export type Discussion = {
 };
 type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
+export const MAX_SUGGESTIONS = 3, MAX_SUGGESTION_LENGTH = 40;
+export const SUGGESTIONS_RULE = `Offer one to ${MAX_SUGGESTIONS} different quick replies of up to ${MAX_SUGGESTION_LENGTH} characters, each on one line and without @.`;
 
 type Cell = { exists: boolean; value?: unknown };
 type EffectValues = { before: Cell; after: Cell; beforeVersion: number };

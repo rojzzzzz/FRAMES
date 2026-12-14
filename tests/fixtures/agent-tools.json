@@ -1184,5 +1184,26 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "suggest_replies",
+    "description": "Offer up to 3 quick replies as buttons under your answer, for when you ask the requester a question with a few clear answers. Send the mention's taskId. A person's click replies with that option and mentions you. Calling it again replaces the earlier options.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+        },
+        "options": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 40 },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      "required": ["options"],
+      "additionalProperties": false
+    }
   }
 ]
