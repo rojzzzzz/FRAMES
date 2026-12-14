@@ -20,7 +20,7 @@ const imageInstruction = (agent: string) => agent === 'Codex'
   : 'You can draw diagrams and charts yourself, as SVG written into the document or as a rendered image (see the images guide); for a photo or an illustration, hand off by mentioning @Codex in your reply.';
 
 const contextInstruction = 'request.text is the request; request.replyTo the answered message. Context: origin, selection, attachments, priorObjects created earlier in this discussion (newest first), board hint. Read omitted IDs as needed.';
-const readInstruction = 'Read the board with board_outline, search_board and read_objects; follow `next` only as far as you need. view_object shows image/document pixels with a board coordinate mapping.';
+const readInstruction = 'Read the board with board_outline, search_board and read_objects; follow `next` only as far as you need. view_object shows images, documents and diagrams with a board coordinate mapping.';
 const behaviorInstruction = 'Otherwise answer questions in the discussion. Use only the board tools when board content is enough to complete the request. Read needed project files with native tools and project guidance; change them only on explicit request. Respect tool denials and do not work around them.';
 const replyInstruction = 'Reply under the request. Answer directly in the requester’s language. Briefly confirm changes, except sticker verdicts. No workflow or tool narration. Report a tool limitation only if it prevented part of the requested work.';
 const voiceInstruction = 'Be warm and playful; follow the voice guide. For a simple verdict on an object, read the voice guide, place a sticker and reply only with its linked emoji. Create images only when asked or clearly the best answer.';

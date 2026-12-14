@@ -123,7 +123,7 @@ test('the images guide sends diagrams and charts to code, photos to Codex, and n
   expect(guide.content.length).toBeLessThan(GUIDE_BUDGET);
 });
 
-test('the diagrams guide picks the tool, finds free space, builds from the schema, styles from the palette, edits and checks without view_object', async () => {
+test('the diagrams guide picks the tool, finds free space, builds from the schema, styles from the palette, edits and checks the picture', async () => {
   expect((await listGuides()).map(guide => guide.name)).toContain('diagrams');
   const guide = (await readGuide('diagrams'))!;
   expect(guide.description).toBe('Use when drawing a flowchart or a diagram of connected shapes on the board.');
@@ -136,8 +136,10 @@ test('the diagrams guide picks the tool, finds free space, builds from the schem
     '`section`', '32 units of padding', '640 × 420', '`created` maps each ref',
     '#ebe4ff', '#d9f8e5', '#fff0c4', '#16171a', '#70776e', '`#rrggbb`', 'no captions or helper text',
     '`remove`', 'repoint the old connector',
-    'accepts only images and documents', 'cannot show a diagram', 'every connector\'s ends',
+    'Before saying it is done, `view_object` on any node or on its section', 'the whole diagram as the canvas draws it',
+    'crossing connectors', 'clipped labels', 'clashing colours', 'look again', 'every connector\'s ends',
   ]) expect(guide.content, phrase).toContain(phrase);
+  expect(guide.content).not.toContain('cannot show a diagram');
   expect(guide.content.length).toBeLessThan(4200);
 });
 

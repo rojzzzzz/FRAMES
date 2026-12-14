@@ -67,17 +67,17 @@ Unknown fields already on the board are kept when an agent updates an object.
 
 ### `view_object`
 
-See an image card or the visible part of a rendered Markdown/HTML card. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. No object is changed. Requires Microsoft Edge on the host. Each render uses a temporary browser profile; no Playwright browser download is needed.
+See part of the board as a picture. An image card or the visible part of a rendered Markdown/HTML card shows on its own. Any other object or a connector shows the board region around it as the canvas draws it: a section or group with what it holds; anything else with every object its connectors join, directly or through others, and the sections and groups holding them, plus 40 units of margin. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. A region renders in the light theme, so fills and strokes show the colours stored on the board, without the grid, selection or discussion marks. No object is changed. Requires Microsoft Edge on the host. Each render uses a temporary browser profile; no Playwright browser download is needed.
 
 | Argument | Meaning |
 | --- | --- |
-| `id` | Image or document object ID |
+| `id` | Object or connector ID |
 
-The upright thumbnail is at most 1,024 pixels per side and is never enlarged. Over HTTP, `image` contains `mimeType`, base64 `data`, `width` and `height`. Over MCP, the bytes arrive once as an image block; dimensions remain in the JSON. `revision` identifies the snapshot.
+The picture is at most 1,024 pixels per side and is never enlarged. Over HTTP, `image` contains `mimeType`, base64 `data`, `width` and `height`. Over MCP, the bytes arrive once as an image block; dimensions remain in the JSON. `revision` identifies the snapshot.
 
-`mapping` maps thumbnail fractions to canvas coordinates: `board = origin + x * xAxis + y * yAxis`, with `x` and `y` from 0 to 1, measured from the thumbnail's top left. For a feature at 42%, 31%, use `x = 0.42`, `y = 0.31`. This includes any letterboxing in the card; the pictured crop is already applied. The axes account for the card's scale, rotation about its center and containing sections/groups. `crop` gives image-source fractions for image cards. Use the mapping returned with that thumbnail; read again after the card changes. This tool locates features and does not create annotations.
+`mapping` maps thumbnail fractions to canvas coordinates: `board = origin + x * xAxis + y * yAxis`, with `x` and `y` from 0 to 1, measured from the thumbnail's top left. For a feature at 42%, 31%, use `x = 0.42`, `y = 0.31`. This includes any letterboxing in the card; the pictured crop is already applied. For a region the axes are upright: `origin` is its top-left corner on the board, `xAxis` its width and `yAxis` its height. The axes account for the card's scale, rotation about its center and containing sections/groups. `crop` gives image-source fractions for image cards. Use the mapping returned with that thumbnail; read again after the card changes. This tool locates features and does not create annotations.
 
-A missing object returns `not_found`; a missing registered file returns `file_not_found`. A card that cannot render returns `render_unavailable` (HTTP 503). Non-image/document IDs and invalid arguments return `invalid_arguments`.
+A missing object returns `not_found`; a missing registered file returns `file_not_found`. A card or region that cannot render returns `render_unavailable` (HTTP 503). Invalid arguments return `invalid_arguments`.
 
 ## Limits
 

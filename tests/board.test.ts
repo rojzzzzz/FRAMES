@@ -1,7 +1,8 @@
 import './board-types';
 import { describe, it, expect } from 'vitest';
 import { applyRequest, clone, createBoard, diff, parseBoard, serializeBoard, setLocal } from '../src/domain/board';
-import { bounds, resizeGeometry } from '../src/client/geometry';
+import { resizeGeometry } from '../src/client/geometry';
+import { bounds } from '../src/domain/board-region';
 import { must, object  } from './helpers';
 
 const actor = { id: 'host-1', name: 'Host', kind: 'human' as const, extensions: { unknown: true } };

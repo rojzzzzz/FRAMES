@@ -44,4 +44,4 @@ Defaults are the FRAMES palette: shapes lilac #ebe4ff with a #70776e outline, no
 
 ## Check
 
-`view_object` accepts only images and documents and answers `invalid_arguments` for a shape, so it cannot show a diagram. Before saying it is done, `read_objects` on the created IDs: every node has its text and a `geometry` clear of the boxes you read; every connector's ends are the intended nodes; every edge out of a decision has a label.
+Before saying it is done, `view_object` on any node or on its section: it returns the whole diagram as the canvas draws it, as a picture. Look at it and fix what a person would notice: cramped or overlapping boxes, crossing connectors, clipped labels, clashing colours or ink hard to read on its fill. Fix with `update_objects`, then look again. Then `read_objects` on the created IDs: every connector's ends are the intended nodes; every edge out of a decision has a label.
