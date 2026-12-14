@@ -18,7 +18,7 @@ import { maxSharedBytes } from '../domain/shared-state.ts';
 export type RouteId =
   | 'effects' | 'html-app-effect' | 'link-preview'
   | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
-  | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other'
+  | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other' | 'connectors' | 'connectors-other'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
 
 export interface Route {
@@ -86,6 +86,8 @@ export const ROUTES: readonly Route[] = [
   { id: 'settings-other', method: '*',    path: '/api/agent-settings',                            who: 'host', fromBoard: 'origin+header', refusal: CHANGES },
   { id: 'check',          method: 'GET',  path: '/api/agent-settings/check',                      who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
   { id: 'check-other',    method: '*',    path: '/api/agent-settings/check',                      who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
+  { id: 'connectors',     method: 'GET',  path: '/api/agent-settings/connectors',                 who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
+  { id: 'connectors-other', method: '*',   path: '/api/agent-settings/connectors',                 who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
   // Agent tools: the local address and the agent secret, nothing else.
   { id: 'agent-tools',    method: 'GET',  path: '/api/agent/tools',                               who: 'agent' },
   { id: 'agent-call',     method: 'POST', path: '/api/agent/call',                                who: 'agent', body: 2 * MB },

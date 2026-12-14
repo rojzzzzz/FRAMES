@@ -10,7 +10,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange?: (checked: boolean) => void }) {
   return <button type="button" className="switch" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange?.(!checked)}/>;
 }
-function Segmented<T extends string>({ label, options, value, disabled, onChange }: { label: string; options: [T, string][]; value: T; disabled?: boolean; onChange?: (value: T) => void }) {
+export function Segmented<T extends string>({ label, options, value, disabled, onChange }: { label: string; options: [T, string][]; value: T; disabled?: boolean; onChange?: (value: T) => void }) {
   return <span className="segmented" role="group" aria-label={label}>{options.map(([id, name]) =>
     <button key={id} type="button" aria-pressed={id === value} disabled={disabled} onClick={() => onChange?.(id)}>{name}</button>)}</span>;
 }

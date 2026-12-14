@@ -27,8 +27,8 @@ test('a new project lists every agent turned off under its product name, using i
 
     expect(agents.agents).toEqual([]);
     expect(await agents.settings!.read()).toEqual({ agents: [
-      { id: 'claude-code', product: 'Claude Code', enabled: false, name: 'Claude Code', model: 'default', effort: 'default', speed: 'default', models: [{ id: 'default', label: 'Default' }, { id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
-      { id: 'codex', product: 'Codex', enabled: false, name: 'Codex', model: 'default', effort: 'default', speed: 'default', models: [{ id: 'default', label: 'Default' }, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }] },
+      { id: 'claude-code', product: 'Claude Code', enabled: false, name: 'Claude Code', model: 'default', effort: 'default', speed: 'default', connectors: { mode: 'off', ids: [] }, guestConnectors: { mode: 'off', ids: [] }, models: [{ id: 'default', label: 'Default' }, { id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
+      { id: 'codex', product: 'Codex', enabled: false, name: 'Codex', model: 'default', effort: 'default', speed: 'default', connectors: { mode: 'off', ids: [] }, guestConnectors: { mode: 'off', ids: [] }, models: [{ id: 'default', label: 'Default' }, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }] },
     ] });
   } finally { await cleanup(folder); }
 });

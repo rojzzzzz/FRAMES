@@ -98,7 +98,7 @@ export function claudeCodeAgent(
   };
 }
 
-async function findClaude(log: HostLog) {
+export async function findClaude(log: HostLog) {
   const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
   // Resolve against the host PATH before switching to the project directory.
   for (const directory of (process.env['PATH'] ?? '').split(delimiter)) {

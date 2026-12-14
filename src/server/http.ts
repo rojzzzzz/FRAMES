@@ -151,6 +151,8 @@ export function createBoardServer(
         }
         case 'check': return reply(200, await (adapter?.settings?.check(url.searchParams.get('agent') ?? '') ?? {}));
         case 'check-other': return reply(405, { error: 'Agents are checked with GET.' });
+        case 'connectors': return reply(200, await (adapter?.settings?.connectors(url.searchParams.get('agent') ?? '', { refresh: url.searchParams.get('refresh') === '1' }) ?? { connectors: [] }));
+        case 'connectors-other': return reply(405, { error: 'Connectors are listed with GET.' });
         case 'settings': return reply(200, adapter?.settings ? await adapter.settings.read() : { agents: (adapter?.agents ?? []).map(name => ({ name })) });
         case 'settings-other': return reply(405, { error: 'Agent settings cannot be changed here.' });
         case 'settings-save': {

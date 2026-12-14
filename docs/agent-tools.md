@@ -530,11 +530,38 @@ out of Git so that cloning a project never turns agents on:
 {
   "version": 1,
   "agents": {
-    "claude-code": { "enabled": true, "name": "Claude", "model": "sonnet" },
+    "claude-code": {
+      "enabled": true, "name": "Claude", "model": "sonnet",
+      "connectors": { "mode": "choose", "ids": ["https://docsmcp.googleapis.com/mcp/v1"] },
+      "guestConnectors": { "mode": "choose", "ids": ["https://docsmcp.googleapis.com/mcp/v1"] }
+    },
     "codex": { "enabled": false, "name": "Codex", "model": "default" }
   }
 }
 ```
+
+#### Connectors
+
+Each agent also has two connector switches, **Connectors** for the host's own
+requests and **Guests** for requests from the Share link. Each is `off` (the
+default and what a missing entry means), `all` or `choose`. `ids` lists the
+connectors ticked under `choose` and is ignored otherwise. Guests are never
+offered, and never keep, more than the general switch allows: when it narrows,
+guest ids it no longer allows are dropped, and when it is `off` so are the
+guests. A connector that is signed out or disconnected cannot be ticked and is
+never allowed, though its id stays saved.
+
+The list comes from the agent itself: Claude Code's `claude.ai` entries in
+`claude mcp list` (the id is the connector's address; plugin and local servers
+are not connectors), and Codex's installed apps (`app/installed`, the id is the
+app id). FRAMES keeps the answer for five minutes, asks again when the host
+presses Refresh, and gives up after 40 seconds, so opening the menu never waits
+for it. Only the host can read it (`GET /api/agent-settings/connectors?agent=<id>`,
+add `&refresh=1` to ask again) or change the switches.
+
+`connectorsFor(agentId, 'host' | 'guest')` on the agent settings answers which
+connectors an agent may use for a requester; mentions use the same answer.
+Choosing connectors does not load them into mentions yet.
 
 ### Mentioning agents
 
