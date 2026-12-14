@@ -5,8 +5,8 @@ import { isFillTransparency, type BoardObject } from '../domain/board';
 export const LEGACY_INK = '#26382f';
 
 /** An object's fill on the canvas, faded by its saved transparency. */
-export function fillPaint(style: BoardObject['style']) {
-  const paint = boardPaint(style.fill, 'fill'), transparency = isFillTransparency(style.fillTransparency) ? style.fillTransparency : 0;
+export function fillPaint(style: BoardObject['style'], overImage = false) {
+  const paint = boardPaint(style.fill, 'fill', overImage), transparency = isFillTransparency(style.fillTransparency) ? style.fillTransparency : 0;
   return transparency && paint !== 'transparent' ? `color-mix(in srgb, ${paint} ${100 - transparency}%, transparent)` : paint;
 }
 
@@ -18,8 +18,8 @@ const themeFills = new Map<string, string>([
 ]);
 
 /** Map the palette to the active theme without writing it back to the board. */
-export function boardPaint(color: string, paint: 'fill' | 'ink' | 'outline') {
-  if (color === 'transparent') return color;
+export function boardPaint(color: string, paint: 'fill' | 'ink' | 'outline', overImage = false) {
+  if (overImage || color === 'transparent') return color;
   const key = color.toLowerCase();
   if (paint === 'fill') {
     const token = themeFills.get(key);

@@ -1,0 +1,24 @@
+tested: The post-review full npm test run found an existing editor model failure.
+Seed: 537596026
+Shrunk path: 40:3:2:4
+Counterexample: edit n0, save, deliver #0, undo, edit n0 (commands replayPath d:B)
+Failure: This draft has newer changes on the saved board. Expected saved; received error.
+
+tested: Repeating tests/editor-model.test.ts with fc.configureGlobal({ seed: 537596026 })
+reproduces the same failure. Passing the shrunk path alone could not replay fc.commands;
+the seed alone replays and shrinks successfully.
+
+tested: A second replay loads src/client/geometry.ts from origin/main through a
+checkout-local Vite load plugin. It fails identically. git diff origin/main is empty
+for src/client/editor.ts, src/client/editor-sync.ts, src/client/discussion.ts,
+src/client/clipboard.ts and src/domain. Geometry is the only AG-42-modified dependency
+of this existing test; the main version removes AG-42's unused overlap helper.
+
+The baseline and feature replays each report:
+  Error: Property failed after 41 tests
+  seed: 537596026
+  Counterexample: edit n0,save,deliver #0,undo,edit n0
+  AssertionError at tests/editor-model.test.ts:123
+  This draft has newer changes on the saved board.: expected 'error' to be 'saved'
+
+not verified: A fix for editor undo/save recovery; tracked separately on Kanvas.

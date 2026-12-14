@@ -13,6 +13,17 @@ const INSTRUCTIONS_BEFORE_GUIDES = 2166;
 
 const sample = (name: string, description: string, body = 'Body.') => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 
+test('read_guide teaches agents to annotate photos with readable colours and text boxes', async () => {
+  const folder = await project('Photo guide ');
+  const store = await ProjectStore.open(folder);
+  try {
+    const result = await callAgentTool(store, 'Annotator', { requestId: 'images-guide', tool: 'read_guide', arguments: { name: 'images' } });
+    expect(result.status).toBe(200);
+    const content = (result.body as { content: string }).content;
+    for (const phrase of ['view_object', 'bright colour', 'opaque backdrop', 'light and dark', 'grow vertically', 'read_objects']) expect(content, phrase).toContain(phrase);
+  } finally { await store.idle(); await cleanup(folder); }
+});
+
 test('the voice guide example creates a linked verdict that survives an emoji replacement and reopening', async () => {
   const folder = await project('Voice verdict ');
   let store = await ProjectStore.open(folder);

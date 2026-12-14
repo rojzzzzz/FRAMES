@@ -115,6 +115,8 @@ Write tools describe objects in a flat form:
 
 Images and documents are created with `attach_asset` and changed in place with `edit_document`; pen strokes and other content with `apply_changes`.
 
+New agent-created `text` objects treat width and height as minima, including raw `apply_changes` creates. The host conservatively grows height for wrapping and padding; width grows only to accommodate a glyph larger than the requested inner width. Read back the saved geometry before laying out nearby labels. Text that cannot fit within the 8192-pixel height limit is refused without saving the call. Existing objects and human-created text keep their dimensions.
+
 ## Reading
 
 ### `board_info`

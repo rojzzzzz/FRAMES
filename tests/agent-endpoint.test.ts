@@ -56,6 +56,49 @@ async function callTool(board: { url: string; secret: string }, agent: string, b
   return { status: response.status, body: await response.json() };
 }
 
+it('agent-created annotation text grows to fit instead of retaining a clipped 130 by 48 box', async () => {
+  const host = await openBoard();
+  const added = await callTool(host, 'Annotator', { requestId: 'label', tool: 'add_objects', arguments: {
+    basedOn: 0, objects: [{ ref: 'label', type: 'text', text: 'Highest peak', x: 100, y: 100, width: 130, height: 48, style: { textSize: 18, textStyle: 'bold' } }],
+  } });
+  expect(added.status).toBe(200);
+  const label = added.body.created.label as string;
+  const read = await callTool(host, 'Annotator', { requestId: 'read-label', tool: 'read_objects', arguments: { ids: [label] } });
+  expect(read.body.items[0]).toMatchObject({ content: { text: 'Highest peak' }, geometry: { x: 100, y: 100, width: 130 }, style: { textSize: 18, textStyle: 'bold' } });
+  expect(read.body.items[0].geometry.height).toBeGreaterThanOrEqual(91);
+});
+
+it('diagram layout leaves space for text after it grows', async () => {
+  const host = await openBoard();
+  const added = await callTool(host, 'Annotator', { requestId: 'diagram-text', tool: 'create_diagram', arguments: {
+    basedOn: 0, direction: 'down', edges: [{ from: 'first', to: 'next' }], nodes: [
+      { ref: 'first', type: 'text', text: 'Highest peak in the photograph', width: 130, height: 48, style: { textSize: 18, textStyle: 'bold' } },
+      { ref: 'next', type: 'text', text: 'Next feature', width: 130, height: 48 },
+    ],
+  } });
+  expect(added.status).toBe(200);
+  const read = await callTool(host, 'Annotator', { requestId: 'read-diagram-text', tool: 'read_objects', arguments: { ids: [added.body.created.first, added.body.created.next] } });
+  const [first, next] = read.body.items;
+  expect(next.geometry.y).toBeGreaterThanOrEqual(first.geometry.y + first.geometry.height + 72);
+});
+
+it('agent text widens for a glyph larger than the requested box and rejects text beyond board limits atomically', async () => {
+  const host = await openBoard();
+  const added = await callTool(host, 'Annotator', { requestId: 'wide-glyph', tool: 'add_objects', arguments: {
+    basedOn: 0, objects: [{ ref: 'label', type: 'text', text: 'Ｗ', x: 100, y: 100, width: 64, height: 48, style: { textSize: 96 } }],
+  } });
+  expect(added.status).toBe(200);
+  const read = await callTool(host, 'Annotator', { requestId: 'read-glyph', tool: 'read_objects', arguments: { ids: [added.body.created.label] } });
+  expect(read.body.items[0].geometry.width).toBeGreaterThanOrEqual(122);
+  const refused = await callTool(host, 'Annotator', { requestId: 'too-tall', tool: 'add_objects', arguments: {
+    basedOn: read.body.revision, objects: [{ type: 'text', text: 'W\n'.repeat(1000), x: 0, y: 0, width: 64, height: 48, style: { textSize: 96 } }],
+  } });
+  expect(refused.status).toBe(413);
+  expect(refused.body.error.message).toBe('Text does not fit within an 8192-pixel-tall text box. Widen the box, reduce the text size or shorten the text.');
+  const current = await callTool(host, 'Annotator', { requestId: 'check-refusal', tool: 'board_info', arguments: {} });
+  expect(current.body.revision).toBe(read.body.revision);
+});
+
 async function reactionBoard() {
   const board = await openBoard();
   await callTool(board, 'Planner', { requestId: 'join', tool: 'apply_changes', arguments: {
