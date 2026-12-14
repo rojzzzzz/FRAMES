@@ -400,7 +400,9 @@ function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosi
     return { ...node, x: section === undefined && !node.parent ? at.x + x : x, y: section === undefined && !node.parent ? at.y + y : y };
   });
   const frame = section === undefined ? undefined : createObject(randomUUID(), 'section', { ...at, text: section });
-  return createObjects(board, positioned, edges, frame, 'nodes');
+  const plan = createObjects(board, positioned, edges, frame, 'nodes');
+  return { ...plan, result: { ...plan.result,
+    next: 'Before finishing, call view_object on any created node or the section to see the whole diagram. Fix cramped boxes, crossing connectors, clipped labels and clashing colours with update_objects, then view_object again.' } };
 }
 
 type UpdateInput = { basedOn: number; objects: (ObjectInput & { id: string })[]; connectors?: (EdgeInput & { id: string })[]; remove?: string[] };

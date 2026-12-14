@@ -496,6 +496,7 @@ it('creates a diagram atomically and returns the original IDs for concurrent ret
 
   const [first, retry] = await Promise.all([callTool(board, 'Planner', call), callTool(board, 'Planner', call)]);
   expect(first.status).toBe(200);
+  expect(first.body.next).toBe('Before finishing, call view_object on any created node or the section to see the whole diagram. Fix cramped boxes, crossing connectors, clipped labels and clashing colours with update_objects, then view_object again.');
   expect(retry).toEqual(first);
   const changed = await callTool(board, 'Planner', { ...call, arguments: {} });
   expect(changed).toMatchObject({ status: 409, body: { error: { code: 'request_conflict' } } });
