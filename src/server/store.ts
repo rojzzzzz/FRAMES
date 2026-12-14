@@ -2,6 +2,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { moveAppStorage } from './html-app.ts';
+import { SharedStates } from './shared-state.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -18,12 +19,15 @@ export async function writeAtomic(file: string, board: Board): Promise<void> {
 export class ProjectStore {
   readonly project: string;
   readonly file: string;
+  /** What each HTML card shares between the people running it. */
+  readonly shared: SharedStates;
   private current: Board;
   private chain: Promise<void> = Promise.resolve();
   private writer: (file: string, board: Board) => Promise<void>;
   private readonly log: HostLog;
   private constructor(project: string, board: Board, writer = writeAtomic, log = new HostLog()) {
     this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
+    this.shared = new SharedStates(project, board.id);
   }
   static async open(project: string, writer = writeAtomic, log = new HostLog()): Promise<ProjectStore> {
     const folder = join(project, '.frames'); await mkdir(folder, { recursive: true });
@@ -43,7 +47,9 @@ export class ProjectStore {
         try { await writer(file, board); } catch (error) { log.error('saving the board', error, { save: true }); throw new Error(`Could not save ${file}: ${(error as Error).message} Check that the folder is writable and retry.`); }
       }
     }
-    return new ProjectStore(project, board, writer, log);
+    const store = new ProjectStore(project, board, writer, log);
+    await store.forgetRemovedCards();
+    return store;
   }
   read(): Board { return clone(this.current); }
   get boardId(): string { return this.current.id; }
@@ -156,7 +162,14 @@ export class ProjectStore {
       try { await this.writer(this.file, next); }
       catch (error) { throw this.saveFailed(error); }
       this.current = next;
+      await this.forgetRemovedCards();
     }
     return { board: this.read(), createdMessages };
+  }
+
+  /** A card's shared data goes with the card, so a removal that is later undone brings the card back with none. */
+  private async forgetRemovedCards() {
+    try { await this.shared.keepOnly(this.current.objects.map(({ id, incarnation }) => ({ objectId: id, incarnation }))); }
+    catch (error) { this.log.error('removing the shared data of removed cards', error); }
   }
 }

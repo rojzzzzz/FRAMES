@@ -157,7 +157,7 @@ Images dropped onto a Markdown document, or pasted while it is the only selected
 
 HTML cards run their scripts ([ADR 0005](adr/0005-html-cards-run-scripts.md)). A card shows the static preview until a collaborator presses **Run**, and **Stop** returns it to the preview. Running affects only that collaborator's browser and doesn't change the board.
 
-`GET /api/html-apps/<objectId>/<incarnation>/<assetId>` serves the card's original HTML, decoded like the preview, inside a small bootstrap page. The address works only while that object, at that incarnation, shows that HTML asset, and only for a browser with a board participant cookie. The response policy:
+`GET /api/html-apps/<objectId>/<incarnation>/<assetId>` serves the card's original HTML, decoded like the preview, inside a small bootstrap page. The address works only while that object, at that incarnation, shows that HTML asset, and for any browser, including a guest who has not joined or has no cookie; such a guest runs the card read-only. The response policy:
 
 - sandboxes the page with scripts and forms allowed, but no same-origin access, so the app cannot read the board, its cookie or other host endpoints;
 - allows only inline and `data:`/`blob:` scripts, styles, images, fonts and media, and blocks workers, navigation of the board and form submission;
@@ -166,6 +166,15 @@ HTML cards run their scripts ([ADR 0005](adr/0005-html-cards-run-scripts.md)). A
 The bootstrap parses the app only after the browser reports that it enforces the network block. Otherwise the card asks for an up-to-date browser such as Edge or Chrome. The app's source is unchanged, and Download still returns the uploaded bytes.
 
 The app's `localStorage` is replaced by card storage: one key-value store per collaborator per card, up to 48 KB of JSON. Each change is posted to the board page, which saves it with `PUT` to the same address, with the `X-Frames-Board` header and an increasing `X-Frames-App-Revision`. The host keeps the highest revision, so late or reordered saves from reloads and other tabs can't roll state back. A save the host hasn't confirmed is kept in the tab's session storage and sent before the app runs again. Card storage lives in `.frames/app-storage/<participant>/<card>.json`, where `<card>` hashes the board, object, incarnation and asset IDs. It is not part of `board.json`, history or undo, and replacing the card's file or recreating the card starts with empty storage.
+
+Everyone running a card also shares one live store, `shared` in the app, with the card's object and incarnation as its scope. The source can change without losing it. Removing the card deletes it, and undoing the removal brings the card back with an empty store. Its API is `shared.get(key)`, `shared.get()` (`{ keys, owned }`, `owned` mapping participant IDs to their own values), `shared.set(key, value)`, `shared.mine.set(value)`, `shared.onChange(listener)`, `shared.me` (`{ id, name, icon }`, or `null` for someone who cannot write) and `shared.people` (name and icon of each owner and of the reader). A missing value removes the key.
+
+- Writes go key by key and the last write wins. Only a joined collaborator writes, and only their own value through `mine`; a guest who has not joined reads. Agents don't read it yet.
+- The board page relays: the app posts a write, the page sends `POST` to `/api/html-apps/<objectId>/<incarnation>/<assetId>/shared` with the `X-Frames-Board` header and the body `{ "key": "…", "value": … }` or `{ "mine": true, "value": … }`, and the host answers with the new state or an error (400 not valid, 403 not joined, 413 over the limit, 429 too frequent) that the write's promise rejects with. The same address answers `GET` with `{ revision, keys, owned, me, people, canWrite }`, or 204 when `?after=<revision>` is current.
+- Every answer to `GET /api/board` carries `X-Frames-Shared`, a version that changes after each write and each host start. A board page whose cards are running reads each card again when it changes, so a vote shows in every running copy within about a second.
+- Limits: 64 KiB of JSON per card, counting keys and owned values, and 10 writes a second for each participant in each card. The host drops what exceeds either and says why.
+- The store is board data, not history or undo: `.frames/shared-state/<card>.json`, one file for each card (`<card>` hashes the board, object and incarnation), written atomically, with the object ID, incarnation, a revision and the entries. `.frames/.gitignore` does not list it, so it is committed and exported with `board.json` and `assets/`.
+- The app gets the participant's ID, name and icon and those of the owners of values, and no cookies, agent secret, board contents or network.
 
 ## Commands and history
 

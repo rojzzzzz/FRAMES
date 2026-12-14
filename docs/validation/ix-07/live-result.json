@@ -1,0 +1,47 @@
+{
+  "task": "IX-07",
+  "date": "2026-12-14T16:56:44.700Z",
+  "hostUrl": "http://127.0.0.1:38417/",
+  "checks": [
+    {
+      "name": "the host runs the card as a participant",
+      "passed": true
+    },
+    {
+      "name": "the joined guest runs it as Grace",
+      "passed": true
+    },
+    {
+      "name": "the guest who has not joined runs it read-only",
+      "passed": true
+    },
+    {
+      "name": "the joined guest sees the host's vote without reloading",
+      "passed": true
+    },
+    {
+      "name": "the unjoined guest sees the host's vote without reloading",
+      "passed": true
+    },
+    {
+      "name": "the host sees the joined guest's vote without reloading",
+      "passed": true
+    },
+    {
+      "name": "the unjoined guest sees the second vote",
+      "passed": true
+    },
+    {
+      "name": "the unjoined guest's vote is refused with a reason",
+      "passed": true
+    },
+    {
+      "name": "the refused vote changed nothing for anyone",
+      "passed": true
+    },
+    {
+      "name": "votes added no board history",
+      "passed": true
+    }
+  ]
+}

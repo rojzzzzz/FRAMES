@@ -1,0 +1,174 @@
+import { afterEach, expect, it } from 'vitest';
+import { request } from 'node:http';
+import { once } from 'node:events';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createBoardServer } from '../src/server/http';
+import { ProjectStore } from '../src/server/store';
+import { cleanup, object, project } from './helpers';
+
+const publicOrigin = 'https://board.example.ts.net';
+const json = 'application/json';
+let stops: (() => Promise<void>)[] = [];
+afterEach(async () => { for (const stop of stops) await stop(); stops = []; });
+
+async function send(url: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
+  const headers = options.body === undefined ? options.headers : { ...options.headers, 'Content-Length': String(Buffer.byteLength(options.body)) };
+  const req = request(url, { ...options, headers });
+  const response = once(req, 'response'); req.end(options.body);
+  const [res] = await response;
+  const chunks: Buffer[] = [];
+  for await (const chunk of res) chunks.push(chunk);
+  const text = Buffer.concat(chunks).toString();
+  let body: unknown = text;
+  try { body = JSON.parse(text); } catch { /* A page. */ }
+  return { status: res.statusCode!, headers: res.headers, setCookie: res.headers['set-cookie']?.[0]?.split(';')[0], text, body: body as any };
+}
+
+async function serve() {
+  const folder = await project();
+  await writeFile(join(folder, 'index.html'), '<!doctype html><title>FRAMES</title>');
+  const store = await ProjectStore.open(folder);
+  const server = createBoardServer(store, 'shared-test', folder, 'secret', undefined, { publicOrigin });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  stops.push(async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); await cleanup(folder); });
+  const local = { Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
+  const asset = (await send(url + '/api/assets', { method: 'POST', headers: { ...local, 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'poll.html' }, body: '<h1>Poll</h1>' })).body as { id: string };
+  const created = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'poll', commands: [
+    { type: 'asset', asset }, { type: 'create', object: { ...object('poll-card', 'document'), content: { text: 'poll.html', assetId: asset.id } } },
+  ] }) });
+  expect(created.status).toBe(200);
+  const card = store.read().objects.find(item => item.id === 'poll-card')!;
+  const guest = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7', Origin: publicOrigin, 'X-Frames-Board': store.boardId };
+  const cookie = async () => (await send(url + '/', { headers: guest })).setCookie!;
+  const enroll = async (name: string) => {
+    const Cookie = await cookie();
+    const { id } = (await send(url + '/api/me', { headers: { ...guest, Cookie } })).body as { id: string };
+    await send(url + '/api/commands', { method: 'POST', headers: { ...guest, Cookie, 'Content-Type': json }, body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name }] }) });
+    return { id, headers: { ...guest, Cookie } };
+  };
+  const path = `/api/html-apps/poll-card/${card.incarnation}/${asset.id}`;
+  const who = {
+    host: { headers: local },
+    ann: await enroll('Ann'), bob: await enroll('Bob'),
+    unjoined: { headers: { ...guest, Cookie: await cookie() } },
+    stranger: { headers: guest },
+  };
+  const get = (as: { headers: Record<string, string> }, query = '') => send(url + path + '/shared' + query, { headers: as.headers });
+  const post = (as: { headers: Record<string, string> }, body: unknown) => send(url + path + '/shared', { method: 'POST', headers: { ...as.headers, 'Content-Type': json }, body: JSON.stringify(body) });
+  return { url, store, folder, path, local, who, get, post, asset: asset.id, card };
+}
+
+it('lets joined collaborators write keys and their own value and shows every one of them the result with names and icons', async () => {
+  const { who, get, post, store } = await serve();
+  expect((await post(who.host, { key: 'question', value: 'Pick a name' })).status).toBe(200);
+  expect((await post(who.ann, { mine: true, value: 'Atlas' })).status).toBe(200);
+  const last = await post(who.bob, { mine: true, value: 'Beacon' });
+  expect(last.body).toMatchObject({ revision: 3, keys: { question: 'Pick a name' }, owned: { [who.ann.id]: 'Atlas', [who.bob.id]: 'Beacon' } });
+  const seen = (await get(who.bob)).body;
+  const board = store.read().participants;
+  expect(seen.me).toEqual({ id: who.bob.id, name: 'Bob', icon: board[who.bob.id]!.icon });
+  expect(seen.people).toEqual({ [who.ann.id]: { name: 'Ann', icon: board[who.ann.id]!.icon }, [who.bob.id]: { name: 'Bob', icon: board[who.bob.id]!.icon } });
+  expect(seen.canWrite).toBe(true);
+  expect(Object.keys(seen).sort()).toEqual(['canWrite', 'keys', 'me', 'owned', 'people', 'revision']);
+});
+
+it('lets a guest who has not joined read but refuses their writes with a reason', async () => {
+  const { who, get, post } = await serve();
+  await post(who.ann, { key: 'question', value: 'Pick a name' });
+  for (const reader of [who.unjoined, who.stranger]) {
+    const seen = await get(reader);
+    expect(seen.status).toBe(200);
+    expect(seen.body).toMatchObject({ keys: { question: 'Pick a name' }, me: null, canWrite: false });
+    const refused = await post(reader, { mine: true, value: 'Sneaky' });
+    expect([refused.status, refused.body.error]).toEqual([403, reader === who.stranger ? 'Enable cookies in your browser to join this board.' : 'Join the board before making changes.']);
+  }
+  expect((await get(who.host)).body.owned).toEqual({});
+});
+
+it('refuses a write from another page or without the board header, and a change to anyone else\'s value', async () => {
+  const { who, post, get, url, path, local } = await serve();
+  const foreign = await send(url + path + '/shared', { method: 'POST', headers: { ...local, Origin: 'https://other.example', 'Content-Type': json }, body: JSON.stringify({ key: 'a', value: 1 }) });
+  const bare = await send(url + path + '/shared', { method: 'POST', headers: { Host: local.Host, 'Content-Type': json }, body: JSON.stringify({ key: 'a', value: 1 }) });
+  expect([foreign.status, bare.status]).toEqual([403, 403]);
+  const other = await post(who.ann, { mine: true, participant: who.bob.id, value: 'x' });
+  expect([other.status, other.body.error]).toEqual([400, 'This change to shared data is not valid.']);
+  expect((await get(who.bob)).body).toMatchObject({ keys: {}, owned: {} });
+});
+
+it('answers 204 when a reader already has the latest revision, and 404 for a card that is not there', async () => {
+  const { who, get, post, url, path } = await serve();
+  await post(who.ann, { key: 'a', value: 1 });
+  expect((await get(who.bob, '?after=1')).status).toBe(204);
+  expect((await get(who.bob, '?after=0')).status).toBe(200);
+  expect((await send(url + path.replace('poll-card', 'missing') + '/shared', { headers: who.bob.headers })).status).toBe(404);
+});
+
+it('answers 413 past 64 KiB and 429 for a burst, each with its reason', async () => {
+  const { who, post } = await serve();
+  const big = await post(who.ann, { key: 'big', value: 'x'.repeat(70 * 1024) });
+  expect([big.status, big.body.error]).toEqual([413, 'A card can keep up to 64 KiB of shared data.']);
+  const burst = await Promise.all(Array.from({ length: 30 }, (_, n) => post(who.bob, { key: 'n', value: n })));
+  const dropped = burst.filter(answer => answer.status === 429);
+  expect(dropped.length).toBeGreaterThanOrEqual(10);
+  expect(dropped.every(answer => answer.body.error === 'A card can make 10 changes a second. Wait a moment and try again.')).toBe(true);
+  expect(burst.filter(answer => answer.status === 200)).toHaveLength(30 - dropped.length);
+});
+
+it('serves the running card its current shared state, and keeps votes out of the board history', async () => {
+  const { who, post, url, path, store, get } = await serve();
+  await post(who.ann, { key: 'question', value: 'Pick a name' });
+  const before = store.read();
+  for (let n = 0; n < 5; n++) await post(who.bob, { mine: true, value: n });
+  expect(store.read()).toEqual(before);
+  const page = await send(url + path, { headers: who.unjoined.headers });
+  expect(page.status).toBe(200);
+  expect(page.text).toContain('Pick a name');
+  expect(page.text).toContain('"canWrite":false');
+  const noCookie = await send(url + path, { headers: who.stranger.headers });
+  expect(noCookie.status).toBe(200);
+  expect((await get(who.host)).body.canWrite).toBe(true);
+});
+
+it('announces every change on the board poll, also when the board itself has not changed', async () => {
+  const { who, post, url, store, local } = await serve();
+  const poll = () => send(`${url}/api/board?board=${store.boardId}&after=${store.revision}`, { headers: local });
+  const first = await poll();
+  expect(first.status).toBe(204);
+  expect(first.headers['x-frames-shared']).toMatch(/^[0-9a-f]{8}\.0$/);
+  expect((await poll()).headers['x-frames-shared']).toBe(first.headers['x-frames-shared']);
+  await post(who.ann, { key: 'a', value: 1 });
+  const second = await poll();
+  expect(second.headers['x-frames-shared']).toBe(first.headers['x-frames-shared']!.replace(/0$/, '1'));
+  expect((await send(url + '/api/board', { headers: local })).headers['x-frames-shared']).toBe(second.headers['x-frames-shared']);
+});
+
+it('removes the store with the card, and an undone removal brings the card back empty', async () => {
+  const { who, post, get, url, local, store, folder } = await serve();
+  await post(who.ann, { key: 'a', value: 1 });
+  const card = store.read().objects.find(item => item.id === 'poll-card')!;
+  const removed = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'remove', commands: [{ type: 'delete', objectId: card.id, expected: card.revision, incarnation: card.incarnation }] }) });
+  expect(removed.status).toBe(200);
+  expect((await get(who.ann)).status).toBe(404);
+  const undone = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'undo', commands: [], revert: store.revision, expectedRevision: store.revision }) });
+  expect(undone.status).toBe(200);
+  expect((await get(who.ann)).body).toMatchObject({ keys: {}, owned: {}, revision: 0 });
+  expect(await readFile(join(folder, '.frames', 'board.json'), 'utf8')).toContain('poll-card');
+});
+
+it('keeps the values when the card\'s source changes, and across a restart of the host', async () => {
+  const { who, post, url, local, store, folder, card, path, get } = await serve();
+  await post(who.ann, { key: 'a', value: 1 });
+  const edited = (await send(url + '/api/assets', { method: 'POST', headers: { ...local, 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'poll.html' }, body: '<h1>Poll, fixed</h1>' })).body as { id: string };
+  const saved = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'edit', commands: [
+    { type: 'asset', asset: edited }, { type: 'set', objectId: card.id, field: 'assetId', value: edited.id, expected: Number(card.revision), incarnation: card.incarnation },
+  ] }) });
+  expect(saved.status).toBe(200);
+  const next = path.replace(/[0-9a-f]{64}$/, edited.id);
+  expect((await send(url + next + '/shared', { headers: who.bob.headers })).body).toMatchObject({ keys: { a: 1 }, revision: 1 });
+  await store.idle();
+  const reopened = await ProjectStore.open(folder);
+  expect((await reopened.shared.read({ objectId: card.id, incarnation: card.incarnation })).keys).toEqual({ a: 1 });
+  expect(get).toBeDefined();
+});

@@ -3,6 +3,7 @@ import { BoardError, MARKDOWN_TYPE, portableName, type BoardObject, type NewAsse
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app';
 import type { Editor } from './editor';
 import { Markdown } from './markdown';
+import { onSharedChange } from './shared-channel';
 import { imagePaths } from '../domain/markdown-images';
 
 /** Markdown sources already read, by asset: a document added in this browser shows before the host serves its file. */
@@ -62,6 +63,40 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
     window.addEventListener('message', saveState);
     return () => window.removeEventListener('message', saveState);
   }, [pendingKey, savePending]);
+  // What everyone running this card shares: the card asks through this page, and the host's poll tells it when to look again.
+  const sharedUrl = appUrl + '/shared', sharedRevision = useRef<number | undefined>(undefined);
+  const tell = useCallback((message: object) => { frame.current?.contentWindow?.postMessage({ ...message }, '*'); }, []);
+  const learn = useCallback((payload: { revision: number }) => { sharedRevision.current = payload.revision; }, []);
+  const refresh = useCallback(async () => {
+    try {
+      const after = sharedRevision.current;
+      const response = await fetch(after === undefined ? sharedUrl : `${sharedUrl}?after=${after}`);
+      if (response.status !== 200) return;
+      const payload = await response.json() as { revision: number };
+      learn(payload);
+      tell({ type: 'frames-html-shared', payload });
+    } catch { /* The next announcement asks again. */ }
+  }, [sharedUrl, learn, tell]);
+  useEffect(() => {
+    if (!running) return;
+    sharedRevision.current = undefined;
+    const stop = onSharedChange(() => { void refresh(); });
+    async function save(event: MessageEvent) {
+      const { data } = event as { data?: { type?: unknown; id?: unknown; body?: unknown } };
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || data?.type !== 'frames-html-shared-write') return;
+      try {
+        const response = await fetch(sharedUrl, { method: 'POST', body: JSON.stringify(data.body), headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' } });
+        const answer = await response.json().catch(() => ({})) as { revision?: number; error?: string };
+        if (response.ok) learn(answer as { revision: number });
+        tell({ type: 'frames-html-shared-result', id: data.id, ok: response.ok, payload: answer, error: answer.error ?? 'The host could not save this change.', status: response.status });
+      } catch {
+        tell({ type: 'frames-html-shared-result', id: data.id, ok: false, error: 'The host could not be reached.', status: 0 });
+      }
+    }
+    const write = (event: MessageEvent) => { void save(event); };
+    window.addEventListener('message', write);
+    return () => { stop(); window.removeEventListener('message', write); };
+  }, [running, sharedUrl, boardId, refresh, learn, tell]);
   async function run() {
     if (!pending.current) {
       try { pending.current = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { /* No pending save. */ }
@@ -80,7 +115,7 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
     {storageFailed && <div className="document-error" role="alert">Couldn’t save app state.</div>}
     {ready && (running
       ? <iframe key="app" ref={frame} className="html-document-preview nodrag nopan nowheel" sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer" title={name} src={appUrl}/>
+          referrerPolicy="no-referrer" title={name} src={appUrl} onLoad={() => { void refresh(); }}/>
       : <iframe key="preview" className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer"
           title={name} src={`/api/assets/${assetId}/preview?card=${encodeURIComponent(object.id)}&images=${imagesKey}`}/>)}
   </>;

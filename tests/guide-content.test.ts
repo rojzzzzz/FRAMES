@@ -52,6 +52,22 @@ test('the guides that need each other name each other', async () => {
   expect((await readGuide('large-documents'))!.content).toContain('`images` guide');
 });
 
+test('the HTML apps guide teaches the shared store and a poll that keeps each vote in its voter\'s own value', async () => {
+  const { content } = (await readGuide('html-apps'))!;
+  for (const phrase of [
+    '`shared.get(key)`',
+    '`shared.get()` returns `{ keys, owned }`',
+    '`shared.set(key, value)`',
+    '`shared.mine.set(value)`',
+    '`shared.onChange(listener)`',
+    'the last write wins',
+    '64 KiB',
+    '10 writes a second',
+    'or `null` for a guest who has not joined, whose writes reject',
+    'one vote in each participant\'s own value',
+  ]) expect(content).toContain(phrase);
+});
+
 test('the HTML apps guide gives the inline workflow, runtime limits and a static preview check', async () => {
   const guide = (await readGuide('html-apps'))!;
   expect(guide.description).toBe('Use when building an interactive HTML app on the board.');
@@ -84,7 +100,7 @@ test('the HTML apps guide gives the inline workflow, runtime limits and a static
     'does not run JavaScript',
     'never claim a live interaction check',
   ]) expect(guide.content, phrase).toContain(phrase);
-  expect(guide.content.length).toBeLessThan(4200);
+  expect(guide.content.length).toBeLessThan(5300);
 });
 
 test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {

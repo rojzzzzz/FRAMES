@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { BoardError, HTML_TYPE, MARKDOWN_TYPE } from '../domain/board.ts';
 import { authorizedAgent, decide, joinRefusal, whereFrom } from './access.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
+import { sharedPayload } from './shared-state.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { dataAddress, htmlPreview, htmlPreviewPolicy, type InlineImages } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
@@ -159,6 +160,7 @@ export function createBoardServer(
           return reply(200, await addMarks({ project: store.project, boardId: store.boardId, participantId: participantId!, mark: marks.mark }, ids.filter(id => messages.has(id))));
         }
         case 'board': {
+          response.setHeader('X-Frames-Shared', store.shared.version);
           if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
@@ -187,15 +189,34 @@ export function createBoardServer(
           return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase(), name));
         }
         case 'html-app':
-        case 'html-app-save': {
+        case 'html-app-save':
+        case 'html-app-shared':
+        case 'html-app-shared-write': {
           const objectId = match?.at(1), incarnation = match?.at(2), assetId = match?.at(3);
           if (objectId === undefined || incarnation === undefined || assetId === undefined) return reply(404, { error: 'Not found.' });
           const asset = store.htmlCardAsset(objectId, incarnation, assetId);
           if (!asset) return reply(404, { error: 'Not found.' });
+          const card = { objectId, incarnation: asset.incarnation };
+          const shared = (view: Awaited<ReturnType<typeof store.shared.read>>) => sharedPayload(view, store.read().participants, participantId, joined);
+          if (route.id === 'html-app-shared') {
+            const view = await store.shared.read(card);
+            if (url.searchParams.get('after') === String(view.revision)) {
+              response.writeHead(204, { 'Cache-Control': 'no-store' });
+              return response.end();
+            }
+            return reply(200, shared(view));
+          }
+          if (route.id === 'html-app-shared-write') {
+            const body = await readRequestBody(request, route.body!);
+            if (!body) return reply(413, { error: 'A card can keep up to 64 KiB of shared data.' });
+            let change: unknown;
+            try { change = JSON.parse(body.toString('utf8')); } catch { /* Refused as not valid below. */ }
+            return reply(200, shared(await store.shared.write(card, participantId!, change)));
+          }
           const scope = { project: store.project, boardId: store.boardId, participantId: participantId!, objectId, incarnation: asset.incarnation, assetId };
           if (route.id === 'html-app') {
-            const [source, state] = await Promise.all([readFile(asset.file), readAppStorage(scope)]);
-            const rendered = htmlApp(source, state, origin, await cardImages(objectId, assetId));
+            const [source, state, view] = await Promise.all([readFile(asset.file), participantId ? readAppStorage(scope) : '[]', store.shared.read(card)]);
+            const rendered = htmlApp(source, state, origin, await cardImages(objectId, assetId), shared(view));
             response.writeHead(200, { ...htmlAppHeaders, 'Content-Length': Buffer.byteLength(rendered) });
             return response.end(rendered);
           }
