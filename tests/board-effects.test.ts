@@ -11,6 +11,7 @@ it('shares one ten second limit between confetti and rain, drops card repeats an
   expect(effects.play('confetti', 'Grace', 'Roulette', 'card')).toMatchObject({ played: true });
   const first = effects.current();
   expect(first).toMatchObject({ kind: 'confetti', name: 'Grace', card: 'Roulette' });
+  expect(effects.play('confetti', 'Bob', 'Roulette', 'card')).toEqual({ played: false });
   expect(effects.play('rain', 'Claude Code')).toEqual({ played: false });
   now += 4000;
   expect(effects.current()).toBeUndefined();

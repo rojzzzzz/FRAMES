@@ -14,7 +14,7 @@ const host = await launch(folder, {port:38419,noOpen:true,share:true,funnel:asyn
   sharing.publicOrigin = new URL(local.replace('127.0.0.1','localhost')).origin;
   return {publicUrl:sharing.publicOrigin+'/',closed:new Promise(()=>{}),stop:async()=>{}};
 }});
-const browser = await chromium.launch({executablePath:'C:/Users/jerez/AppData/Local/ms-playwright/chromium-1255/chrome-win64/chrome.exe'});
+const browser = await chromium.launch();
 const page = await browser.newPage({viewport:{width:1280,height:900}});
 const peer = await (await browser.newContext({viewport:{width:1280,height:900},extraHTTPHeaders:{'X-Forwarded-For':'203.0.113.7'}})).newPage();
 const result = {task:'IX-09', date:new Date().toISOString(),folder,host:host.url,events:[]};
