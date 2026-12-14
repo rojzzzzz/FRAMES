@@ -24,7 +24,7 @@ async function host(links?: Parameters<typeof createBoardServer>[7]) {
   stops.push(async () => { await store.idle(); await cleanup(folder); });
   const port = await listen(server), origin = `http://127.0.0.1:${port}`;
   const ask = (body: unknown) => fetch(origin + '/api/link-preview', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, 'X-Frames-Board': store.boardId }, body: JSON.stringify(body) });
-  return { ask };
+  return { ask, origin };
 }
 
 it('answers a link address with the preview the host saved', async () => {
@@ -51,4 +51,11 @@ it('does not fetch a private-network address, and still answers with a card that
   const { ask } = await host();
   expect(await (await ask({ url: `http://127.0.0.1:${port}/admin` })).json()).toEqual({ text: '127.0.0.1', status: 'unavailable', site: '127.0.0.1' });
   expect(asked).toBe(0);
+});
+
+it('lets the board page frame only its own cards and the providers that open live', async () => {
+  const { origin } = await host();
+  const policy = (await fetch(origin + '/index.html')).headers.get('content-security-policy');
+  expect(policy).toContain("frame-src 'self' https://www.youtube.com https://player.vimeo.com https://www.loom.com https://embed.figma.com https://docs.google.com https://www.google.com https://miro.com;");
+  expect(policy).toContain("frame-ancestors 'none'");
 });
