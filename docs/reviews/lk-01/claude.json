@@ -428,5 +428,334 @@
       "inputContextTokens": 35938,
       "toolCalls": []
     }
+  ],
+  "excludedColdFirstTurns": [
+    {
+      "variant": "none",
+      "timestamp": "2026-12-14T20:00:18.519449+00:00",
+      "args": [
+        "--print",
+        "--verbose",
+        "--output-format",
+        "stream-json",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project,local",
+        "--disable-slash-commands",
+        "--settings",
+        "{\"disableClaudeAiConnectors\": true}",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\": {}}"
+      ],
+      "init": {
+        "tools": [
+          "Task",
+          "Bash",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DesignSync",
+          "Edit",
+          "EnterWorktree",
+          "ExitWorktree",
+          "Glob",
+          "Grep",
+          "ListAgents",
+          "McpTaskCheck",
+          "Monitor",
+          "NotebookEdit",
+          "PowerShell",
+          "PushNotification",
+          "Read",
+          "RemoteTrigger",
+          "ReportFindings",
+          "ScheduleWakeup",
+          "SendMessage",
+          "TaskStop",
+          "ToolSearch",
+          "WebSearch",
+          "Write"
+        ],
+        "mcp_servers": [],
+        "model": "claude-sonnet-5-5"
+      },
+      "result": {
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 4107,
+          "cache_read_input_tokens": 14791,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 4107,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 14791,
+              "cache_creation_input_tokens": 4107,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 4107
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "modelUsage": {
+          "claude-sonnet-5-5": {
+            "inputTokens": 2,
+            "outputTokens": 4,
+            "cacheReadInputTokens": 14791,
+            "cacheCreationInputTokens": 4107,
+            "webSearchRequests": 0,
+            "costUSD": 0.0179511,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 4107,
+            "canonicalModel": "claude-sonnet-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "num_turns": 1,
+        "total_cost_usd": 0.0179511
+      }
+    },
+    {
+      "variant": "one",
+      "timestamp": "2026-12-14T20:00:21.644272+00:00",
+      "args": [
+        "--print",
+        "--verbose",
+        "--output-format",
+        "stream-json",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project,local",
+        "--disable-slash-commands",
+        "--settings",
+        "{\"allowedMcpServers\": [{\"serverUrl\": \"https://docsmcp.googleapis.com/mcp/v1\"}]}"
+      ],
+      "init": {
+        "tools": [
+          "Task",
+          "Bash",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DesignSync",
+          "Edit",
+          "EnterWorktree",
+          "ExitWorktree",
+          "Glob",
+          "Grep",
+          "ListAgents",
+          "McpTaskCheck",
+          "Monitor",
+          "NotebookEdit",
+          "PowerShell",
+          "PushNotification",
+          "Read",
+          "RemoteTrigger",
+          "ReportFindings",
+          "ScheduleWakeup",
+          "SendMessage",
+          "TaskStop",
+          "ToolSearch",
+          "WebSearch",
+          "Write"
+        ],
+        "mcp_servers": [],
+        "model": "claude-sonnet-5-5"
+      },
+      "result": {
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 18898,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 0,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 18898,
+              "cache_creation_input_tokens": 0,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 0
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "modelUsage": {
+          "claude-sonnet-5-5": {
+            "inputTokens": 2,
+            "outputTokens": 4,
+            "cacheReadInputTokens": 18898,
+            "cacheCreationInputTokens": 0,
+            "webSearchRequests": 0,
+            "costUSD": 0.0019338000000000003,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 0,
+            "canonicalModel": "claude-sonnet-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "num_turns": 1,
+        "total_cost_usd": 0.0019338000000000003
+      }
+    },
+    {
+      "variant": "all",
+      "timestamp": "2026-12-14T20:00:25.922132+00:00",
+      "args": [
+        "--print",
+        "--verbose",
+        "--output-format",
+        "stream-json",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project,local",
+        "--disable-slash-commands",
+        "--settings",
+        "{}"
+      ],
+      "init": {
+        "tools": [
+          "Task",
+          "Bash",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DesignSync",
+          "Edit",
+          "EnterWorktree",
+          "ExitWorktree",
+          "Glob",
+          "Grep",
+          "ListAgents",
+          "McpTaskCheck",
+          "Monitor",
+          "NotebookEdit",
+          "PowerShell",
+          "PushNotification",
+          "Read",
+          "RemoteTrigger",
+          "ReportFindings",
+          "ScheduleWakeup",
+          "SendMessage",
+          "TaskStop",
+          "ToolSearch",
+          "WebSearch",
+          "Write"
+        ],
+        "mcp_servers": [],
+        "model": "claude-sonnet-5-5"
+      },
+      "result": {
+        "is_error": false,
+        "result": "OK",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 18898,
+          "output_tokens": 4,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 0,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 4,
+              "cache_read_input_tokens": 18898,
+              "cache_creation_input_tokens": 0,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 0
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "modelUsage": {
+          "claude-sonnet-5-5": {
+            "inputTokens": 2,
+            "outputTokens": 4,
+            "cacheReadInputTokens": 18898,
+            "cacheCreationInputTokens": 0,
+            "webSearchRequests": 0,
+            "costUSD": 0.0019338000000000003,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 0,
+            "canonicalModel": "claude-sonnet-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "num_turns": 1,
+        "total_cost_usd": 0.0019338000000000003
+      }
+    }
   ]
 }
