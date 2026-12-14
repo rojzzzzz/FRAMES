@@ -70,7 +70,8 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
     const source = await sources(file.id);
     if (source === undefined) return { ...object, missingSource: true };
     const capped = capText(source, Math.min(options.sourceChars ?? READ_LIMITS.sourceChars, READ_LIMITS.sourceChars));
-    const store = file.mediaType === HTML_TYPE && stores ? sharedValues(await stores({ objectId: object.id, incarnation: object.incarnation }), Math.min(options.sharedChars ?? SHARED_READ_CHARS, SHARED_READ_CHARS)) : undefined;
+    const sharedChars = Math.min(options.sharedChars ?? SHARED_READ_CHARS, SHARED_READ_CHARS);
+    const store = file.mediaType === HTML_TYPE && stores ? sharedValues(await stores({ objectId: object.id, incarnation: object.incarnation }), sharedChars) : undefined;
     return { ...item, asset: file, source: capped, ...(capped.length < source.length ? { truncated: true } : {}), ...(store && { shared: store }) };
   }
 
