@@ -7,6 +7,7 @@ import { callAgentTool } from '../src/server/agent';
 import { mentionPayload } from '../src/server/mention-context';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
+import { versionOf } from '../src/domain/board';
 import { cleanup, object, project } from './helpers';
 
 const publicOrigin = 'https://board.example.ts.net';
@@ -47,7 +48,8 @@ async function serve() {
   const enroll = async (name: string) => {
     const Cookie = await cookie();
     const { id } = (await send(url + '/api/me', { headers: { ...guest, Cookie } })).body as { id: string };
-    await send(url + '/api/commands', { method: 'POST', headers: { ...guest, Cookie, 'Content-Type': json }, body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name }] }) });
+    await send(url + '/api/commands', { method: 'POST', headers: { ...guest, Cookie, 'Content-Type': json },
+      body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name }] }) });
     return { id, headers: { ...guest, Cookie } };
   };
   const path = `/api/html-apps/poll-card/${card.incarnation}/${asset.id}`;
@@ -58,7 +60,8 @@ async function serve() {
     stranger: { headers: guest },
   };
   const get = (as: { headers: Record<string, string> }, query = '') => send(url + path + '/shared' + query, { headers: as.headers });
-  const post = (as: { headers: Record<string, string> }, body: unknown) => send(url + path + '/shared', { method: 'POST', headers: { ...as.headers, 'Content-Type': json }, body: JSON.stringify(body) });
+  const post = (as: { headers: Record<string, string> }, body: unknown) => send(url + path + '/shared', { method: 'POST', headers: { ...as.headers, 'Content-Type': json },
+    body: JSON.stringify(body) });
   return { url, store, folder, path, local, who, get, post, asset: asset.id, card };
 }
 
@@ -161,10 +164,12 @@ it('removes the store with the card, and an undone removal brings the card back 
   const { who, post, get, url, local, store, folder } = await serve();
   await post(who.ann, { key: 'a', value: 1 });
   const card = store.read().objects.find(item => item.id === 'poll-card')!;
-  const removed = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'remove', commands: [{ type: 'delete', objectId: card.id, expected: card.revision, incarnation: card.incarnation }] }) });
+  const removed = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json },
+    body: JSON.stringify({ id: 'remove', commands: [{ type: 'delete', objectId: card.id, expected: card.revision, incarnation: card.incarnation }] }) });
   expect(removed.status).toBe(200);
   expect((await get(who.ann)).status).toBe(404);
-  const undone = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'undo', commands: [], revert: store.revision, expectedRevision: store.revision }) });
+  const undone = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json },
+    body: JSON.stringify({ id: 'undo', commands: [], revert: store.revision, expectedRevision: store.revision }) });
   expect(undone.status).toBe(200);
   expect((await get(who.ann)).body).toMatchObject({ keys: {}, owned: {}, revision: 0 });
   expect(await readFile(join(folder, '.frames', 'board.json'), 'utf8')).toContain('poll-card');
@@ -188,7 +193,9 @@ it('keeps the values when the card\'s source changes, and across a restart of th
 
 it('lets an agent read the votes and who cast them through read_objects, and nothing extra before anyone has voted', async () => {
   const { who, post, store } = await serve();
-  const read = async () => (await callAgentTool(store, 'Claude Code', { requestId: 'r' + Math.random(), tool: 'read_objects', arguments: { ids: ['poll-card'] } })).body as { items: { shared?: unknown; source: string }[] };
+  const read = async () => (await callAgentTool(store, 'Claude Code', {
+    requestId: 'r' + Math.random(), tool: 'read_objects', arguments: { ids: ['poll-card'] },
+  })).body as { items: { shared?: unknown; source: string }[] };
   const before = (await read()).items[0]!;
   expect(before.source).toBe('<h1>Poll</h1>');
   expect(before).not.toHaveProperty('shared');
@@ -213,4 +220,41 @@ it('gives a mention the small votes of the card it is about, and leaves a large 
   expect((payload.origin as { shared: unknown }).shared).toEqual({
     keys: {}, owned: [{ participantId: who.ann.id, name: 'Ann', value: 'Atlas' }], truncated: true, omitted: { keys: 0, owned: 1 },
   });
+});
+
+it('delivers transient card and discussion effects to every browser through unchanged board polls', async () => {
+  const { url, store, path, who, local } = await serve();
+  const before = store.read();
+  const trigger = await send(url + path + '/effect', { method: 'POST', headers: { ...who.ann.headers, 'Content-Type': json }, body: JSON.stringify({ kind: 'confetti' }) });
+  expect(trigger.status).toBe(200);
+  for (const reader of [who.host, who.bob, who.unjoined]) {
+    const poll = await send(`${url}/api/board?board=${store.boardId}&after=${store.revision}`, { headers: reader.headers });
+    expect(poll.status).toBe(204);
+    expect(JSON.parse(decodeURIComponent(String(poll.headers['x-frames-effect'])))).toMatchObject({ kind: 'confetti', name: 'Ann', card: 'poll.html' });
+  }
+  expect((await send(url + '/api/effects', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ kind: 'rain' }) })).body).toEqual({ played: false });
+  expect(store.read()).toEqual(before);
+});
+it('accepts rain from discussion and refuses effects from unjoined people and stale cards', async () => {
+  const { url, path, who, store } = await serve();
+  const post = (address: string, headers: Record<string, string>) => send(url + address, { method: 'POST', headers: { ...headers, 'Content-Type': json }, body: JSON.stringify({ kind: 'rain' }) });
+  expect((await post('/api/effects', who.unjoined.headers)).status).toBe(403);
+  expect((await post(path.replace('poll-card', 'gone') + '/effect', who.ann.headers)).status).toBe(404);
+  expect((await post('/api/effects', who.bob.headers)).body).toEqual({ played: true });
+  expect(store.effects.current()).toMatchObject({ kind: 'rain', name: 'Bob' });
+});
+
+it('attributes effects to the displayed card name and bounds headers even for large card source text', async () => {
+  const { url, path, who, store, card } = await serve();
+  await store.change({ id: 'rename-card', commands: [
+    { type: 'set', objectId: card.id, incarnation: card.incarnation, expected: versionOf(card, 'name'), field: 'name', value: 'Roulette' },
+    { type: 'set', objectId: card.id, incarnation: card.incarnation, expected: versionOf(card, 'text'), field: 'text', value: 'x'.repeat(100000) },
+  ] }, store.ownerId);
+  const effect = await send(url + path + '/effect', { method: 'POST', headers: { ...who.ann.headers, 'Content-Type': json }, body: JSON.stringify({ kind: 'rain' }) });
+  expect(effect.status).toBe(200);
+  const poll = await send(`${url}/api/board?board=${store.boardId}&after=${store.revision}`, { headers: who.bob.headers });
+  expect(poll.status).toBe(204);
+  const header = String(poll.headers['x-frames-effect']);
+  expect(header.length).toBeLessThan(2000);
+  expect(JSON.parse(decodeURIComponent(header))).toMatchObject({ name: 'Ann', card: 'Roulette' });
 });

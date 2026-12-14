@@ -23,6 +23,8 @@ Send a self-contained HTML page inline. Never write project or scratch files to 
 
 ## Group polls and games
 
+Games celebrate their winners: call `frames.celebrate()` from only the action that decides the winner, after its shared write succeeds. Never fire effects from shared.onChange, redraws or page load. `frames.rain()` sends a hug. Effects name the person and card for everyone, save nothing, and share one 10-second board limit; the host drops card repeats. Guests who have not joined cannot trigger them.
+
 Build them on `shared`. Votes and scores show only after Run, so put the question and options in the static preview, with a prompt such as "Run to vote". Render the options from the HTML, not the store, and redraw from `shared.onChange`.
 
 - Poll: one vote in each participant's own value. Vote with `shared.mine.set(option)`; count with `Object.values(shared.get().owned)`; name voters with `shared.people[id].name`.

@@ -29,6 +29,10 @@ const bootstrap = String.raw`
       && report.body.allowlist.length === 0)) return;
 
   const send = parent.postMessage.bind(parent);
+  Object.defineProperty(window, 'frames', { value: Object.freeze({
+    celebrate: () => { if (view.canWrite) send({ type: 'frames-html-effect', kind: 'confetti' }, boardOrigin); },
+    rain: () => { if (view.canWrite) send({ type: 'frames-html-effect', kind: 'rain' }, boardOrigin); },
+  }) });
   let view = JSON.parse(shared);
   const watchers = new Set(), calls = new Map();
   let lastCall = 0;

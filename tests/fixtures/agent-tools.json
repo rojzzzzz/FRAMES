@@ -227,7 +227,7 @@
   },
   {
     "name": "create_diagram",
-    "description": "Create a diagram with connected nodes and optional section in one change.",
+    "description": "Create a diagram of connected nodes, laid out by the host, with an optional section, in one change. `direction`: `right` (default) or `down`. `at`: the top-left corner; by default 80 units right of the rightmost object, at y 40. Pass it to place the diagram beside related work.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1203,6 +1203,24 @@
         }
       },
       "required": ["options"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "celebrate",
+    "description": "Celebrate good news with confetti for everyone on the board. Nothing is saved. One effect per board every 10 seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "commiserate",
+    "description": "Send a hug with brief rain for everyone. Use for sad news; never rain on someone’s work unprompted. Nothing is saved. Shares the 10-second limit with celebrate.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
       "additionalProperties": false
     }
   }

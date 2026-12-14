@@ -1,4 +1,5 @@
 import { announceShared } from './shared-channel';
+import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
 import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
@@ -189,6 +190,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
         announceShared(response.headers.get('X-Frames-Shared'));
+        announceEffect(response.headers.get('X-Frames-Effect'));
         reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {
@@ -465,6 +467,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       {preferencesMenu.popover}
     </header>
     <main className="board-stage">
+    <BoardEffectOverlay/>
     {state.error && connected && <div className="save-error" role="alert"><span>{state.error}</span>{state.conflict && <button onClick={() => location.reload()}>Reload saved board</button>}</div>}
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
     <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => {
@@ -542,7 +545,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       }}/>}
       {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
-        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo)}
+        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => {
+          const command = text.trim().toLowerCase();
+          if (command === '/celebrate' || command === '/rain') { void triggerEffect(board.id, command === '/rain' ? 'rain' : 'confetti'); return; }
+          editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo);
+        }}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}

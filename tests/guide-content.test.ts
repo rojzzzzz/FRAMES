@@ -166,3 +166,10 @@ test('the diagrams guide picks the tool, finds free space, builds from the schem
 test('the images guide sends a flowchart of connected shapes to the diagrams guide', async () => {
   expect((await readGuide('images'))!.content).toContain('A flowchart of connected shapes on the board is not a picture: follow the `diagrams` guide.');
 });
+
+test('the guides teach winner-only celebrations and gentle commiseration', async () => {
+  const html = (await readGuide('html-apps'))!.content;
+  for (const phrase of ['frames.celebrate()', 'frames.rain()', 'only the action that decides the winner', 'Never fire effects from shared.onChange']) expect(html).toContain(phrase);
+  const voice = (await readGuide('voice'))!.content;
+  for (const phrase of ['`celebrate`', '`commiserate`', 'never rain on someone', 'offer help']) expect(voice).toContain(phrase);
+});

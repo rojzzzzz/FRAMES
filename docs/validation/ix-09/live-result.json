@@ -1,0 +1,56 @@
+{
+  "task": "IX-09",
+  "date": "2026-12-14T18:25:02.043Z",
+  "folder": "C:\\Users\\jerez\\AppData\\Local\\Temp\\frames-ix09-x4FZVf",
+  "host": "http://127.0.0.1:38419/",
+  "events": [
+    {
+      "who": "guest",
+      "id": "58dfc6c1-d67a-4662-9afd-8666917d9e7f",
+      "kind": "confetti",
+      "name": "Claude Code",
+      "started": 1797272708238
+    },
+    {
+      "who": "host",
+      "id": "58dfc6c1-d67a-4662-9afd-8666917d9e7f",
+      "kind": "confetti",
+      "name": "Claude Code",
+      "started": 1797272708238
+    },
+    {
+      "who": "host",
+      "id": "1d4488b9-5d03-45c8-8a89-0458f8541f68",
+      "kind": "confetti",
+      "name": "Grace",
+      "card": "roulette.html",
+      "started": 1797272751870
+    },
+    {
+      "who": "guest",
+      "id": "1d4488b9-5d03-45c8-8a89-0458f8541f68",
+      "kind": "confetti",
+      "name": "Grace",
+      "card": "roulette.html",
+      "started": 1797272751870
+    },
+    {
+      "who": "guest",
+      "id": "c757e0c7-29c5-4e97-ab7b-c782c96573da",
+      "kind": "rain",
+      "name": "Host",
+      "started": 1797272763914
+    },
+    {
+      "who": "host",
+      "id": "c757e0c7-29c5-4e97-ab7b-c782c96573da",
+      "kind": "rain",
+      "name": "Host",
+      "started": 1797272763914
+    }
+  ],
+  "request1": "We shipped! Celebrate with us.",
+  "request2": "Build a small roulette HTML game named Roulette with a Spin button and three choices. Use shared state so everyone sees the winner, and make it celebrate the winner.",
+  "card": "81af7e2f-d018-4078-9f27-5a92b26fb653",
+  "passed": true
+}

@@ -16,6 +16,7 @@ import { maxSharedBytes } from '../domain/shared-state.ts';
  *  - a forwarded request: it came through the Share-link proxy, so it is a guest, whatever Host it names.
  */
 export type RouteId =
+  | 'effects' | 'html-app-effect'
   | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
   | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
@@ -55,6 +56,8 @@ const MB = 1_000_000;
 
 /** First match wins, so an exact method comes before its '*' line. A route not listed here does not exist. */
 export const ROUTES: readonly Route[] = [
+  { id: 'effects', method: 'POST', path: '/api/effects', who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 1024 },
+  { id: 'html-app-effect', method: 'POST', path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})\/effect$/, who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 1024 },
   // The board page and its files.
   { id: 'static',         method: 'GET',  path: /^\/(?!api\/)/,                                   who: 'anyone' },
   { id: 'host',           method: 'GET',  path: '/api/host',                                      who: 'anyone' },
