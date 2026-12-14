@@ -29,7 +29,7 @@ const bootstrap = String.raw`
       && report.body.allowlist.length === 0)) return;
 
   const send = parent.postMessage.bind(parent);
-  let view = shared;
+  let view = JSON.parse(shared);
   const watchers = new Set(), calls = new Map();
   let lastCall = 0;
   const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -47,12 +47,13 @@ const bootstrap = String.raw`
     return new Promise((resolve, reject) => {
       if (!view.canWrite) throw Object.assign(new Error('Join the board before making changes.'), { status: 403 });
       const text = JSON.stringify(value);
+      if (text === undefined && value !== undefined) throw new TypeError('Shared values must be JSON.');
       const id = ++lastCall;
       calls.set(id, { resolve, reject });
       send({ type: 'frames-html-shared-write', id, body: text === undefined ? body : { ...body, value: JSON.parse(text) } }, boardOrigin);
     });
   }
-  Object.defineProperty(window, 'shared', { configurable: true, value: Object.freeze({
+  Object.defineProperty(window, 'shared', { configurable: true, writable: true, value: Object.freeze({
     get(...key) { return key.length ? Object.hasOwn(view.keys, key[0]) ? copy(view.keys[key[0]]) : undefined : snapshot(); },
     set: (key, value) => write({ key: String(key) }, value),
     mine: Object.freeze({ set: value => write({ mine: true }, value) }),
@@ -111,7 +112,7 @@ const bootstrap = String.raw`
 `;
 
 export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string, images: InlineImages, shared: unknown): string {
-  const parameters = JSON.stringify([htmlWithImages(bytes, images), JSON.parse(state), boardOrigin, maxAppStorageBytes, shared]).replaceAll('<', '\\u003c');
+  const parameters = JSON.stringify([htmlWithImages(bytes, images), JSON.parse(state), boardOrigin, maxAppStorageBytes, JSON.stringify(shared)]).replaceAll('<', '\\u003c');
   return `<!doctype html><meta charset="utf-8"><p>To run this app, open the board in an up-to-date browser such as Edge or Chrome.</p>
 <script>(([source, initialState, boardOrigin, limit, shared]) => {${bootstrap}})(${parameters})</script>`;
 }

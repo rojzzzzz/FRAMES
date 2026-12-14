@@ -44,9 +44,11 @@ export class SharedStates {
 
   read(card: CardId): Promise<SharedView> { return this.serialize(async () => viewOf(await this.load(card))); }
 
-  /** Applies a write by `participantId`, answering the new state; refuses one that is invalid, too big or too frequent. */
-  write(card: CardId, participantId: string, input: unknown): Promise<SharedView> {
+  /** Applies a write by `participantId`, answering the new state; refuses one that is invalid, too big or too frequent, or for a card no longer on the board. */
+  write(card: CardId, participantId: string, input: unknown, onBoard: () => boolean = () => true): Promise<SharedView> {
     return this.serialize(async () => {
+      // Checked in turn with removals, so a write queued behind a card's removal cannot bring its store back.
+      if (!onBoard()) throw new BoardError('Not found.', 404);
       const write = parseSharedWrite(input);
       const state = await this.load(card), name = this.name(card);
       const counted = admitWrite(this.writes.get(name + participantId) ?? [], this.now());
@@ -86,5 +88,8 @@ export function sharedPayload(view: SharedView, participants: Record<string, Per
     const person = known(id);
     if (person) people[id] = person;
   }
-  return { ...view, me: canWrite ? { id: participantId, ...known(participantId)! } : null, people, canWrite };
+  const me = canWrite ? { id: participantId, ...known(participantId)! } : null;
+  // Changes when the state or anything the card learns about people changes, so a reader can tell when it is current.
+  const tag = createHash('sha256').update(JSON.stringify([view.revision, me, people])).digest('hex').slice(0, 16);
+  return { ...view, me, people, canWrite, tag };
 }

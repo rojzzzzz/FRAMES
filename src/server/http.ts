@@ -160,7 +160,8 @@ export function createBoardServer(
           return reply(200, await addMarks({ project: store.project, boardId: store.boardId, participantId: participantId!, mark: marks.mark }, ids.filter(id => messages.has(id))));
         }
         case 'board': {
-          response.setHeader('X-Frames-Shared', store.shared.version);
+          // Any board change may rename or admit someone a running card shows, so the version moves with the board too.
+          response.setHeader('X-Frames-Shared', `${store.shared.version}.${store.revision}`);
           if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
@@ -197,10 +198,10 @@ export function createBoardServer(
           const asset = store.htmlCardAsset(objectId, incarnation, assetId);
           if (!asset) return reply(404, { error: 'Not found.' });
           const card = { objectId, incarnation: asset.incarnation };
-          const shared = (view: Awaited<ReturnType<typeof store.shared.read>>) => sharedPayload(view, store.read().participants, participantId, joined);
+          const shared = (view: Awaited<ReturnType<typeof store.shared.read>>) => sharedPayload(view, store.participants, participantId, joined);
           if (route.id === 'html-app-shared') {
             const view = await store.shared.read(card);
-            if (url.searchParams.get('after') === String(view.revision)) {
+            if (url.searchParams.get('after') === shared(view).tag) {
               response.writeHead(204, { 'Cache-Control': 'no-store' });
               return response.end();
             }
@@ -211,7 +212,7 @@ export function createBoardServer(
             if (!body) return reply(413, { error: 'A card can keep up to 64 KiB of shared data.' });
             let change: unknown;
             try { change = JSON.parse(body.toString('utf8')); } catch { /* Refused as not valid below. */ }
-            return reply(200, shared(await store.shared.write(card, participantId!, change)));
+            return reply(200, shared(await store.shared.write(card, participantId!, change, () => store.htmlCardAsset(objectId, incarnation, assetId) !== undefined)));
           }
           const scope = { project: store.project, boardId: store.boardId, participantId: participantId!, objectId, incarnation: asset.incarnation, assetId };
           if (route.id === 'html-app') {

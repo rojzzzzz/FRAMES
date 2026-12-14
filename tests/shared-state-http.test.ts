@@ -71,7 +71,7 @@ it('lets joined collaborators write keys and their own value and shows every one
   expect(seen.me).toEqual({ id: who.bob.id, name: 'Bob', icon: board[who.bob.id]!.icon });
   expect(seen.people).toEqual({ [who.ann.id]: { name: 'Ann', icon: board[who.ann.id]!.icon }, [who.bob.id]: { name: 'Bob', icon: board[who.bob.id]!.icon } });
   expect(seen.canWrite).toBe(true);
-  expect(Object.keys(seen).sort()).toEqual(['canWrite', 'keys', 'me', 'owned', 'people', 'revision']);
+  expect(Object.keys(seen).sort()).toEqual(['canWrite', 'keys', 'me', 'owned', 'people', 'revision', 'tag']);
 });
 
 it('lets a guest who has not joined read but refuses their writes with a reason', async () => {
@@ -100,8 +100,17 @@ it('refuses a write from another page or without the board header, and a change 
 it('answers 204 when a reader already has the latest revision, and 404 for a card that is not there', async () => {
   const { who, get, post, url, path } = await serve();
   await post(who.ann, { key: 'a', value: 1 });
-  expect((await get(who.bob, '?after=1')).status).toBe(204);
-  expect((await get(who.bob, '?after=0')).status).toBe(200);
+  const current = (await get(who.bob)).body.tag as string;
+  expect((await get(who.bob, '?after=' + current)).status).toBe(204);
+  expect((await get(who.bob, '?after=stale')).status).toBe(200);
+  await post(who.ann, { key: 'a', value: 2 });
+  expect((await get(who.bob, '?after=' + current)).status).toBe(200);
+  // A reader who has a name change still to learn is not current either.
+  const named = (await get(who.bob)).body.tag as string;
+  await send(url + '/api/commands', { method: 'POST', headers: { ...who.ann.headers, 'Content-Type': json }, body: JSON.stringify({ id: 'rename-ann', commands: [{ type: 'rename', participantId: who.ann.id, name: 'Annie' }] }) });
+  await post(who.ann, { mine: true, value: 'x' });
+  const renamed = await get(who.bob, '?after=' + named);
+  expect([renamed.status, renamed.body.people[who.ann.id].name]).toEqual([200, 'Annie']);
   expect((await send(url + path.replace('poll-card', 'missing') + '/shared', { headers: who.bob.headers })).status).toBe(404);
 });
 
@@ -125,7 +134,9 @@ it('serves the running card its current shared state, and keeps votes out of the
   const page = await send(url + path, { headers: who.unjoined.headers });
   expect(page.status).toBe(200);
   expect(page.text).toContain('Pick a name');
-  expect(page.text).toContain('"canWrite":false');
+  expect(page.text).toContain('\\"canWrite\\":false');
+  await post(who.ann, { key: '__proto__', value: { polluted: true } });
+  expect((await send(url + path, { headers: who.bob.headers })).text).toContain('\\"__proto__\\":{\\"polluted\\":true}');
   const noCookie = await send(url + path, { headers: who.stranger.headers });
   expect(noCookie.status).toBe(200);
   expect((await get(who.host)).body.canWrite).toBe(true);
@@ -136,11 +147,11 @@ it('announces every change on the board poll, also when the board itself has not
   const poll = () => send(`${url}/api/board?board=${store.boardId}&after=${store.revision}`, { headers: local });
   const first = await poll();
   expect(first.status).toBe(204);
-  expect(first.headers['x-frames-shared']).toMatch(/^[0-9a-f]{8}\.0$/);
+  expect(first.headers['x-frames-shared']).toMatch(/^[0-9a-f]{8}\.0\.\d+$/);
   expect((await poll()).headers['x-frames-shared']).toBe(first.headers['x-frames-shared']);
   await post(who.ann, { key: 'a', value: 1 });
   const second = await poll();
-  expect(second.headers['x-frames-shared']).toBe(first.headers['x-frames-shared']!.replace(/0$/, '1'));
+  expect(second.headers['x-frames-shared']).toBe(first.headers['x-frames-shared']!.replace(/\.0\./, '.1.'));
   expect((await send(url + '/api/board', { headers: local })).headers['x-frames-shared']).toBe(second.headers['x-frames-shared']);
 });
 

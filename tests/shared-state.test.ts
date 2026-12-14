@@ -109,6 +109,12 @@ it('removes the store of a card that is no longer on the board, and does not bri
   expect((await shared.read({ objectId: 'wheel', incarnation: 1 })).keys).toEqual({ k: 2 });
 });
 
+it('refuses a write for a card that has left the board, so it cannot bring its store back', async () => {
+  const { folder, states: shared } = await states();
+  await expect(shared.write(card, 'ann', { key: 'k', value: 1 }, () => false)).rejects.toEqual(rejection(404, 'Not found.'));
+  expect(await readdir(join(folder, '.frames')).catch(() => [])).not.toContain('shared-state');
+});
+
 it('tells every reader that something changed with a version that differs after each write and each restart', async () => {
   const { folder, states: shared } = await states();
   const first = shared.version;

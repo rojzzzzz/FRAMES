@@ -7,6 +7,7 @@ import { joinGuest, guestContext, startSharedHost } from './shared-host';
 const poll = Buffer.from(`<!doctype html><title>Poll</title>
 <h1>Pick a name</h1><p>Run to vote.</p><main></main><p id="problem"></p>
 <script>
+  try { localStorage.setItem('visited', 'yes'); } catch { /* Personal storage is optional. */ }
   const names = ['Atlas', 'Beacon'], main = document.querySelector('main');
   main.innerHTML = names.map(name => '<button data-name="' + name + '">Vote ' + name + '</button><output id="' + name + '"></output>').join('') + '<output id="who"></output>';
   for (const button of main.querySelectorAll('button')) {
@@ -56,6 +57,30 @@ test('two sessions running the same poll see each other\'s votes live, and a gue
     await expect(guest.locator('#problem')).toHaveText('Join the board before making changes.');
     await expect(mine.locator('#Beacon')).toHaveText('Beacon: 0');
     await expect(guest.locator('#Atlas')).toHaveText('Atlas: 2');
+    // A guest who has not joined has nothing to save for the card, and no error about it.
+    await expect(visitor.getByText('Couldn’t save app state.')).toHaveCount(0);
+    await node(visitor, id).getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect((await running(visitor)).locator('#who')).toHaveText('Read only');
+
+    // A card's writes reach the host in the order the card made them, and a value that is not JSON is refused, not saved as nothing.
+    await mine.locator('body').evaluate(async () => {
+      const shared = (window as unknown as { shared: { mine: { set: (value: string) => Promise<void> } } }).shared;
+      await Promise.all([shared.mine.set('Atlas'), shared.mine.set('Beacon'), shared.mine.set('Atlas'), shared.mine.set('Beacon')]);
+    });
+    await expect(theirs.locator('#Beacon')).toHaveText('Beacon: 1');
+    await expect(theirs.locator('#Atlas')).toHaveText('Atlas: 1');
+    expect(await mine.locator('body').evaluate(async () => {
+      try { await (window as unknown as { shared: { set: (key: string, value: unknown) => Promise<void> } }).shared.set('k', () => 1); return 'saved'; } catch (error) { return (error as Error).message; }
+    })).toBe('Shared values must be JSON.');
+
+    // The same guest joins while running the card: it learns that without Stop and Run, and can vote.
+    await visitor.evaluate(async () => {
+      const { id } = await (await fetch('/api/me')).json();
+      await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'join-' + id, commands: [{ type: 'rename', participantId: id, name: 'Visitor' }] }) });
+    });
+    await expect(guest.locator('#who')).toHaveText('You are Visitor');
+    await guest.getByRole('button', { name: 'Vote Beacon' }).click();
+    await expect(mine.locator('#Beacon')).toHaveText('Beacon: 2');
   } finally {
     await peer.context().close();
     await visitor.context().close();

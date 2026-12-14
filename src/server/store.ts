@@ -55,6 +55,8 @@ export class ProjectStore {
   get boardId(): string { return this.current.id; }
   get ownerId(): string { return this.current.ownerId; }
   get revision(): number { return this.current.revision; }
+  /** Who is on the board now, without copying it: read only. */
+  get participants(): Readonly<Board['participants']> { return this.current.participants; }
   /** Stores original image or document bytes by content hash. The board references them only after an `asset` command. */
   async addAsset(bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {
     if (!Object.hasOwn(ASSET_TYPES, mediaType)) throw new BoardError(ASSET_TYPES_MESSAGE, 415);

@@ -39,8 +39,10 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
         const response = await fetch(appUrl, { method: 'PUT', body: snapshot.entries, keepalive: true, headers: {
           'X-Frames-Board': boardId, 'X-Frames-App-Revision': String(snapshot.revision), 'Content-Type': 'application/json',
         } });
-        setStorageFailed(!response.ok);
-        if (!response.ok || pending.current !== snapshot) return;
+        // A guest who has not joined is refused every save; there is nothing to keep for them, and nothing to keep trying.
+        const refused = response.status === 403;
+        setStorageFailed(!response.ok && !refused);
+        if ((!response.ok && !refused) || pending.current !== snapshot) return;
         pending.current = undefined;
         try { sessionStorage.removeItem(pendingKey); } catch { /* The host has saved it. */ }
       } catch { setStorageFailed(true); }
@@ -64,22 +66,27 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
     return () => window.removeEventListener('message', saveState);
   }, [pendingKey, savePending]);
   // What everyone running this card shares: the card asks through this page, and the host's poll tells it when to look again.
-  const sharedUrl = appUrl + '/shared', sharedRevision = useRef<number | undefined>(undefined);
+  const sharedUrl = appUrl + '/shared', sharedTag = useRef<string | undefined>(undefined), sharedWrites = useRef(Promise.resolve()), retry = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tell = useCallback((message: object) => { frame.current?.contentWindow?.postMessage({ ...message }, '*'); }, []);
-  const learn = useCallback((payload: { revision: number }) => { sharedRevision.current = payload.revision; }, []);
+  const learn = useCallback((payload: { tag?: string }) => { sharedTag.current = payload.tag; }, []);
   const refresh = useCallback(async () => {
     try {
-      const after = sharedRevision.current;
+      const after = sharedTag.current;
       const response = await fetch(after === undefined ? sharedUrl : `${sharedUrl}?after=${after}`);
-      if (response.status !== 200) return;
-      const payload = await response.json() as { revision: number };
+      if (response.status === 204) return;
+      if (response.status !== 200) throw new Error('The host did not answer.');
+      const payload = await response.json() as { tag?: string };
       learn(payload);
       tell({ type: 'frames-html-shared', payload });
-    } catch { /* The next announcement asks again. */ }
+    } catch {
+      // An announcement comes only once, so ask again.
+      clearTimeout(retry.current);
+      retry.current = setTimeout(() => { void refresh(); }, 1000);
+    }
   }, [sharedUrl, learn, tell]);
   useEffect(() => {
     if (!running) return;
-    sharedRevision.current = undefined;
+    sharedTag.current = undefined;
     const stop = onSharedChange(() => { void refresh(); });
     async function save(event: MessageEvent) {
       const { data } = event as { data?: { type?: unknown; id?: unknown; body?: unknown } };
@@ -87,15 +94,16 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
       try {
         const response = await fetch(sharedUrl, { method: 'POST', body: JSON.stringify(data.body), headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' } });
         const answer = await response.json().catch(() => ({})) as { revision?: number; error?: string };
-        if (response.ok) learn(answer as { revision: number });
+        if (response.ok) learn(answer as { tag?: string });
         tell({ type: 'frames-html-shared-result', id: data.id, ok: response.ok, payload: answer, error: answer.error ?? 'The host could not save this change.', status: response.status });
       } catch {
         tell({ type: 'frames-html-shared-result', id: data.id, ok: false, error: 'The host could not be reached.', status: 0 });
       }
     }
-    const write = (event: MessageEvent) => { void save(event); };
+    // One request at a time, so a card's writes reach the host in the order it made them.
+    const write = (event: MessageEvent) => { sharedWrites.current = sharedWrites.current.then(() => save(event)); };
     window.addEventListener('message', write);
-    return () => { stop(); window.removeEventListener('message', write); };
+    return () => { stop(); clearTimeout(retry.current); window.removeEventListener('message', write); };
   }, [running, sharedUrl, boardId, refresh, learn, tell]);
   async function run() {
     if (!pending.current) {
