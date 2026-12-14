@@ -7,6 +7,8 @@ import { attachAsset, editDocument } from './agent-asset.ts';
 import { array as arraySchema, choice, findProblem, id, integer, number, object as objectSchema, string, type Problem, type Schema } from './agent-schema.ts';
 import type { ProjectStore } from './store.ts';
 import { REACTION_EMOJIS, type ReactionEmoji } from '../domain/board.ts';
+import { isNewObject } from '../domain/board.ts';
+import { fitAgentText } from './agent-text.ts';
 
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
@@ -106,6 +108,9 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
       return { commands: [], conflicts: [conflict], result: undefined };
     });
     const planningConflicts = 'conflicts' in plan ? plan.conflicts : [];
+    for (const command of plan.commands) {
+      if (command.type === 'create' && isNewObject(command.object)) command.object = fitAgentText(command.object);
+    }
     if (!plan.commands.length && !planningConflicts.length) invalid('arguments', 'Send at least one change.');
     if (plan.commands.length > writeLimit) throw new WriteError(413, 'too_large', 'Too many changes in the call.', { limit: writeLimit });
     const { commands, conflicts } = partitionChanges(board, basedOn, plan.commands, name);
@@ -286,7 +291,7 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
   const added = inputs.map((item, index) => {
     const type = item.type ?? 'shape';
     if (item.shape && type !== 'shape') invalid('arguments/' + list + '/' + index + '/shape', 'Only shapes have an outline.');
-    const object = createObject(randomUUID(), type, item);
+    const object = fitAgentText(createObject(randomUUID(), type, item));
     if (item.ref) {
       if (refs.has(item.ref)) invalid('arguments/' + list + '/' + index + '/ref', 'Refs must be unique within a call.');
       refs.set(item.ref, object.id);
@@ -351,6 +356,11 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
 
 type DiagramInput = { nodes: (ObjectInput & { ref: string })[]; edges?: EdgeInput[]; section?: string; at?: { x: number; y: number }; direction?: 'right' | 'down' };
 function createDiagram(board: Board, { nodes, edges = [], section, at = nextPosition(board), direction }: DiagramInput): WritePlan {
+  nodes = nodes.map(node => {
+    if (node.type !== 'text') return node;
+    const { width, height } = fitAgentText(createObject(node.ref, 'text', node)).geometry;
+    return { ...node, width, height };
+  });
   const down = direction === 'down', padding = section === undefined ? 0 : 32;
   type LayoutNode = { input: DiagramInput['nodes'][number]; size: ReturnType<typeof objectSize>; outgoing: LayoutNode[]; incoming: number; depth: number };
   const layout: LayoutNode[] = nodes.map(input => ({ input, size: objectSize(input.type ?? 'shape', input), outgoing: [], incoming: 0, depth: 0 }));

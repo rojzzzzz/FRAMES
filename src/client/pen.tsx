@@ -69,18 +69,18 @@ function fitStroke(points: StrokePoint[], strokeWidth: number) {
   return { geometry, points: relative };
 }
 
-function StrokePath({ path, appearance }: { path: string; appearance: StrokeAppearance }) {
+function StrokePath({ path, appearance, overImage = false }: { path: string; appearance: StrokeAppearance; overImage?: boolean | undefined }) {
   const { stroke, strokeWidth, strokePattern } = appearance;
   const dashes = strokePattern === 'solid' ? undefined : `${strokePattern === 'dotted' ? 0 : strokeWidth * 3} ${strokeWidth * 2}`;
-  return <path d={path} fill="none" stroke={stroke} style={{ stroke: boardPaint(stroke, 'outline') }}
+  return <path d={path} fill="none" stroke={stroke} style={{ stroke: boardPaint(stroke, 'outline', overImage) }}
     strokeWidth={strokeWidth} strokeDasharray={dashes} strokeLinecap="round" strokeLinejoin="round"/>;
 }
 
-export function StrokeBody({ object }: { object: BoardObject }) {
+export function StrokeBody({ object, overImage }: { object: BoardObject; overImage?: boolean | undefined }) {
   const { width, height } = object.geometry, points = object.content.points as StrokePoint[];
   const path = useMemo(() => strokePath(points.map(([x, y]) => [x * width, y * height])), [points, width, height]);
   return <svg className="stroke-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-    <StrokePath path={path} appearance={strokeAppearance(object.style)}/>
+    <StrokePath path={path} appearance={strokeAppearance(object.style)} overImage={overImage}/>
   </svg>;
 }
 

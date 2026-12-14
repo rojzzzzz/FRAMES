@@ -22,6 +22,8 @@ Agent context selection (Q13) was resolved by the user in [ADR 0003: agent conte
 
 [Object defaults](src/domain/object-defaults.ts) owns initial object content, styles, dimensions and placement, plus connector style defaults for both the editor and agent writes. The Editor owns drag settling and table edits; browser handlers supply user intent.
 
+[Agent text fitting](src/server/agent-text.ts) grows newly created text boxes using conservative wrapping bounds before writes and diagram layout. Requested sizes are minima; existing objects are not resized. On the canvas, objects overlapping an image above it in board order keep their saved paints because the image does not change with the theme.
+
 [Board](src/domain/board.ts) is the public entry point. Inside the domain, [the model](src/domain/board-model.ts) defines the document, commands, effects and field operations shared with agent reviews. [Validation](src/domain/board-validation.ts) checks saved records and command preconditions. [The board file module](src/domain/board-file.ts) handles serialization and checks references, history and agent conflicts when loading a board.
 
 [The board authority](src/domain/board-changes.ts) applies a request once, enforces review decisions and records its effects. [Revert](src/domain/board-revert.ts) checks intervening history and records the inverse effects of an undo. [The draft module](src/domain/board-draft.ts) turns local edits into commands and overlays them on a board without committing them.

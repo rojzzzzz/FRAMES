@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "annotate",
+  "request": {
+    "origin": "image",
+    "instructionChars": 2529,
+    "contextChars": 1847
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "workspaceWrite"
+    }
+  },
+  "times": {
+    "queued": "2026-12-14T05:55:47.150Z",
+    "started": "2026-12-14T05:55:47.153Z",
+    "process": "2026-12-14T05:55:47.195Z",
+    "firstOutput": "2026-12-14T05:55:53.207Z",
+    "ended": "2026-12-14T05:58:23.239Z"
+  },
+  "durationMs": 156086,
+  "usage": {
+    "inputTokens": 1475445,
+    "cacheReadTokens": 1388544,
+    "cacheWriteTokens": 0,
+    "outputTokens": 4409,
+    "reasoningTokens": 2296,
+    "contextWindow": 475000
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 29,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-14T10:41:19.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 63,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-19T03:59:48.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "read_guide",
+      "argChars": 17,
+      "resultChars": 3100,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 6
+        }
+      },
+      "status": 200,
+      "latencyMs": 6
+    },
+    {
+      "tool": "read_guide",
+      "argChars": 16,
+      "resultChars": 3723,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 5
+    },
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 88,
+      "argumentShape": {},
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 17,
+      "resultChars": 998,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "search_board",
+      "argChars": 19,
+      "resultChars": 27,
+      "argumentShape": {
+        "query": {
+          "type": "string",
+          "length": 7
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "view_object",
+      "argChars": 14,
+      "resultChars": 1086617,
+      "argumentShape": {
+        "id": {
+          "type": "string",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 2390
+    },
+    {
+      "tool": "view_object",
+      "argChars": 14,
+      "resultChars": 1086617,
+      "argumentShape": {
+        "id": {
+          "type": "string",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 4647
+    },
+    {
+      "tool": "add_objects",
+      "argChars": 404,
+      "resultChars": 144,
+      "argumentShape": {
+        "basedOn": {
+          "type": "number"
+        },
+        "taskId": {
+          "type": "string",
+          "length": 8
+        },
+        "arrows": {
+          "type": "array",
+          "length": 1
+        },
+        "objects": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 21
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 95,
+      "resultChars": 2627,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 3
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    }
+  ],
+  "nativeTools": [
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "cua_repl.js"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "shell",
+      "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Invoke-WebRequest -Uri 'https://upload.wikimedia.org/wikipedia/commons/9/93/Kangshung"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    }
+  ],
+  "toolSearches": 0,
+  "guides": [
+    "images",
+    "voice"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 372
+  }
+}

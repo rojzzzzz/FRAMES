@@ -15,7 +15,7 @@ import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
 
-export type ObjectNode = Node<{ object: BoardObject; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
+export type ObjectNode = Node<{ object: BoardObject; overImage?: boolean; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
 export const TypingContext = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 export const DiscussionContext = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
@@ -77,7 +77,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
         boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={uploadAsset} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
-  else if (object.type === 'stroke') body = <StrokeBody object={object}/>;
+  else if (object.type === 'stroke') body = <StrokeBody object={object} overImage={data.overImage}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
   else if (kind === 'table') body = <TableBody object={object} editing={editing}/>;
@@ -85,8 +85,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const outlined = kind && kind !== 'table';
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink'), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style), borderColor: boardPaint(object.style.stroke, 'outline') } : {} }}>
-      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style)} stroke={boardPaint(object.style.stroke, 'outline')} strokeWidth={1.5}/>}
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink', data.overImage), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style, data.overImage), borderColor: boardPaint(object.style.stroke, 'outline', data.overImage) } : {} }}>
+      {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style, data.overImage)} stroke={boardPaint(object.style.stroke, 'outline', data.overImage)} strokeWidth={1.5}/>}
       {body}
       {data.pulseKey !== undefined && <span key={data.pulseKey} className="object-link-target" aria-hidden="true"/>}
       {(messages > 0 || review) && <button className={`discussion-badge nodrag nopan${commentCounts ? '' : ' no-count'}`}

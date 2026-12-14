@@ -1,0 +1,164 @@
+{
+  "at": "2026-12-14T05:58:23.541Z",
+  "source": "https://eol.jsc.nasa.gov/DatabaseImages/ESC/small/ISS004/ISS004-E-8852.JPG",
+  "request": "@Codex Read the images guide, then annotate this photo with one bright, high-contrast arrow pointing to the highest prominent peak and a label reading Highest peak. Put the label entirely over the photo, using bold 18px navy text (#14243c) on an opaque white backdrop. For this text-sizing regression request exactly width 130 and height 48 for the text object; FRAMES should grow it to fit. Keep the original photo unchanged. Do not generate another image or change project files.",
+  "task": {
+    "requestId": "annotate",
+    "taskId": "annotate",
+    "agentId": "agent-1b140e3e9c759ecca081fcabe7820c78",
+    "agentName": "Codex",
+    "status": "completed"
+  },
+  "objects": [
+    {
+      "id": "23ddca28-5a94-419a-be91-a7fbd5c1ea6a",
+      "type": "text",
+      "parent": null,
+      "name": "Highest peak",
+      "content": {
+        "text": "Highest peak"
+      },
+      "geometry": {
+        "x": 598,
+        "y": 244,
+        "width": 130,
+        "height": 117,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "#ffffff",
+        "stroke": "transparent",
+        "color": "#14243c",
+        "fillTransparency": 0,
+        "textSize": 18,
+        "textStyle": "bold",
+        "textAlign": "center",
+        "textOpacity": 100
+      },
+      "nameNumber": 2,
+      "incarnation": 4,
+      "revision": 4,
+      "versions": {
+        "name": 4,
+        "text": 4,
+        "geometry": 4,
+        "style": 4,
+        "parent": 4
+      },
+      "provenance": {
+        "createdBy": "agent-1b140e3e9c759ecca081fcabe7820c78",
+        "createdAt": "2026-12-14T05:58:09.259Z",
+        "updatedBy": "agent-1b140e3e9c759ecca081fcabe7820c78",
+        "updatedAt": "2026-12-14T05:58:09.259Z"
+      }
+    },
+    {
+      "id": "b678dd62-9c0c-45e9-bb54-e9937b9d3462",
+      "type": "stroke",
+      "parent": null,
+      "name": "Summit arrow",
+      "content": {
+        "text": "",
+        "points": [
+          [
+            0.9775280898876404,
+            0.01652892561983471
+          ],
+          [
+            0.02247191011235955,
+            0.9834710743801653
+          ],
+          [
+            0.02247191011235955,
+            0.9834710743801653
+          ],
+          [
+            0.051296646959269894,
+            0.8558610472757472
+          ],
+          [
+            0.051296646959269894,
+            0.8558610472757472
+          ],
+          [
+            0.02247191011235955,
+            0.9834710743801653
+          ],
+          [
+            0.02247191011235955,
+            0.9834710743801653
+          ],
+          [
+            0.1785605794531768,
+            0.923866390873713
+          ]
+        ]
+      },
+      "geometry": {
+        "x": 504,
+        "y": 305,
+        "width": 89,
+        "height": 121,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "transparent",
+        "stroke": "#FF0080",
+        "color": "#16171a",
+        "strokeWidth": 3
+      },
+      "nameNumber": 3,
+      "incarnation": 4,
+      "revision": 4,
+      "versions": {
+        "name": 4,
+        "text": 4,
+        "geometry": 4,
+        "style": 4,
+        "parent": 4
+      },
+      "provenance": {
+        "createdBy": "agent-1b140e3e9c759ecca081fcabe7820c78",
+        "createdAt": "2026-12-14T05:58:09.259Z",
+        "updatedBy": "agent-1b140e3e9c759ecca081fcabe7820c78",
+        "updatedAt": "2026-12-14T05:58:09.259Z"
+      }
+    }
+  ],
+  "messages": [
+    {
+      "id": "annotate",
+      "text": "@Codex Read the images guide, then annotate this photo with one bright, high-contrast arrow pointing to the highest prominent peak and a label reading Highest peak. Put the label entirely over the photo, using bold 18px navy text (#14243c) on an opaque white backdrop. For this text-sizing regression request exactly width 130 and height 48 for the text object; FRAMES should grow it to fit. Keep the original photo unchanged. Do not generate another image or change project files.",
+      "mentions": [
+        "agent-1b140e3e9c759ecca081fcabe7820c78"
+      ],
+      "authorId": "6d5a03b0-3f93-4f71-989b-873d58690593",
+      "createdAt": "2026-12-14T05:55:47.139Z"
+    },
+    {
+      "id": "agent-result-9c299759567c9c3963748e57fb44cc7f676b69219e955a0d74a3bebb3607c78d",
+      "text": "Added a [bright pink arrow](frames:b678dd62-9c0c-45e9-bb54-e9937b9d3462) pointing to the estimated summit on [Everest](frames:photo). [Summit reference](https://commons.wikimedia.org/wiki/File:Everestfromspace.jpg)\n\nThe [Highest peak](frames:23ddca28-5a94-419a-be91-a7fbd5c1ea6a) label fits entirely over the photo. FRAMES grew it from the requested 130 × 48 to 130 × 117.",
+      "mentions": [],
+      "authorId": "agent-1b140e3e9c759ecca081fcabe7820c78",
+      "createdAt": "2026-12-14T05:58:23.227Z"
+    }
+  ],
+  "rendering": {
+    "light": {
+      "text": "Highest peak",
+      "colour": "rgb(20, 36, 60)",
+      "scrollHeight": 115,
+      "clientHeight": 115,
+      "scrollWidth": 128,
+      "clientWidth": 128
+    },
+    "dark": {
+      "text": "Highest peak",
+      "colour": "rgb(20, 36, 60)",
+      "scrollHeight": 115,
+      "clientHeight": 115,
+      "scrollWidth": 128,
+      "clientWidth": 128
+    }
+  }
+}

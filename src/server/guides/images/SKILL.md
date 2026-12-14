@@ -17,6 +17,12 @@ You draw these yourself, as code. Start with the way that needs nothing installe
 
 Photos and illustrations are not code: ask the person to mention @Codex.
 
+## Annotating a photo
+
+Open `view_object` first. Use its coordinate mapping to place `add_objects` arrows, transparent circles and text labels over the feature; leave the original image untouched. Pick a bright colour that contrasts with those actual pixels, not with the canvas theme. Photos stay the same in light and dark mode, and objects over them keep their saved colours.
+
+For a label over a busy photo, use an opaque backdrop: for example `fill: "#ffffff"`, `color: "#14243c"`, `textSize: 18`, `textStyle: "bold"` on a text object. Give the words room instead of squeezing a caption into a tiny box. Agent-created text boxes grow vertically when needed; width only grows if a glyph cannot fit. Requested dimensions are minima: read the saved dimensions with `read_objects` before placing the next label. Keep labels clear of the feature and each other. Check the colour against both bright and dark parts of the photo; a bright colour alone is not readable everywhere.
+
 ## Attaching a file
 
 1. New image card: `attach_asset` with the image `path` and no `objectId`.
