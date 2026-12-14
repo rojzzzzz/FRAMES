@@ -383,7 +383,7 @@ Offers quick replies as buttons under your answer, for a question to the request
 
 | Input | Meaning |
 | --- | --- |
-| `options` | 1 to 3 different replies of up to 40 characters each, on one line, with no `@`. Surrounding spaces are trimmed, and options that differ only in letter case count as the same |
+| `options` | 1 to 3 different replies of up to 40 characters each, on one line, with no `@`. Surrounding spaces are trimmed after the length check, and options that differ only in letter case count as the same |
 
 Send the `taskId` of the mention you are answering, as an argument or beside the call; no `basedOn` is needed. A call outside a running mention task, or for another task, returns `suggestion_refused`. A call that breaks the rules above returns `invalid_arguments` or `too_large`. The result includes `revision` and the saved `suggestions`. Calling it again during the same task replaces the earlier options.
 

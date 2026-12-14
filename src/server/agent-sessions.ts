@@ -64,6 +64,8 @@ type Dispatch = {
   record: Run;
   /** Quick replies the agent offered for its answer. */
   suggestions?: string[];
+  /** The agent's run has returned: options offered from here on would miss the saved answer. */
+  ended?: true;
 };
 
 /** Argument values stay out of the record, including nested content and paths. */
@@ -121,7 +123,7 @@ export class AgentSessions {
     }
     const offer: OfferReplies = (offered, options) => {
       const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
-      if (dispatch?.progress.status !== 'active') return false;
+      if (dispatch?.progress.status !== 'active' || dispatch.ended) return false;
       dispatch.suggestions = options;
       return true;
     };
@@ -270,6 +272,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       outcome = runtimeFailure;
     } finally {
       running = false;
+      task.ended = true;
     }
     const resultId = this.resultId(progress.requestId);
     try {

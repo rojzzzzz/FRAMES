@@ -106,7 +106,7 @@ function selection(v: unknown): v is string[] | undefined {
 /** One to three distinct short options an agent offers as replies: trimmed, on one line, with no `@` that could mention someone. */
 export function validSuggestions(v: unknown): v is string[] {
   return Array.isArray(v) && v.length >= 1 && v.length <= MAX_SUGGESTIONS &&
-    v.every(item => typeof item === 'string' && item.length > 0 && item === item.trim() && [...item].length <= MAX_SUGGESTION_LENGTH && !/[\p{Cc}@]/u.test(item)) &&
+    v.every(item => typeof item === 'string' && item.length > 0 && item === item.trim() && [...item].length <= MAX_SUGGESTION_LENGTH && !/[\p{Cc}\p{Zl}\p{Zp}@]/u.test(item)) &&
     new Set(v.map(item => item.normalize('NFC').toLowerCase())).size === v.length;
 }
 function checkNewMessage(v: unknown, b: Board, actorId?: string): asserts v is NewMessage {
@@ -139,7 +139,7 @@ function validReactions(value: unknown, board: Board): boolean {
   return true;
 }
 function fullMessage(v: unknown, b: Board): v is Message {
-  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && (v['suggestions'] === undefined || validSuggestions(v['suggestions'])) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
+  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && (v['suggestions'] === undefined || (validSuggestions(v['suggestions']) && b.participants[v['authorId'] as string]?.kind === 'agent')) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
 }
 export function fullDiscussion(v: unknown, b: Board): v is Discussion {
   const earlier = new Set<string>();

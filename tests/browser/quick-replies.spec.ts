@@ -54,6 +54,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await punchier.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
       await expect(punchier).toHaveCSS('outline-style', 'solid');
       await punchier.click();
+      await expect(field).toBeFocused();
       const reply = panel.locator('p').filter({ hasText: /^Punchier @Codex$/ });
       await expect(reply).toBeVisible();
       await expect(reply.locator('.mention')).toHaveText('@Codex');

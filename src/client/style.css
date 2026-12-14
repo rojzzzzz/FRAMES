@@ -639,7 +639,6 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .discussion-messages .quick-replies button:not(:disabled):hover { background: var(--accent-hover); color: var(--on-accent); }
 .discussion-messages .quick-replies button:not(:disabled):active { background: var(--accent-press); color: var(--on-accent); }
 .discussion-messages .quick-replies button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.discussion-messages .quick-replies button:disabled { border-color: var(--line); color: var(--muted); background: var(--hover); cursor: default; }
 @media (prefers-reduced-motion: reduce) { .discussion-messages .quick-replies button { transition: none; } }
 .discussion-task .discussion-branch { margin: 0 0 4px 34px; }
 .discussion-task .discussion-branch > ol > li > article { padding-left: 40px; }

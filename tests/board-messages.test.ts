@@ -201,7 +201,7 @@ it('refuses quick replies a person sends, and any that are not one to three shor
   const send = (suggestions: unknown, actor = 'bot') => save(asked, [reply('topic', { id: 'answer', text: 'Which?', mentions: [], suggestions } as NewMessage)], actor);
   expect(() => send(['Shorter'], 'guest')).toThrow('Only an agent can offer quick replies.');
   const message = 'Offer one to 3 different quick replies of up to 40 characters, each on one line and without @.';
-  for (const bad of [[], ['a', 'b', 'c', 'd'], ['  '], ['x'.repeat(41)], ['Same', 'same'], ['Two\nlines'], ['Ask @Host'], [7], 'Shorter']) {
+  for (const bad of [[], ['a', 'b', 'c', 'd'], ['  '], ['x'.repeat(41)], ['Same', 'same'], ['Two\nlines'], ['Two\u2028lines'], ['Ask @Host'], [7], 'Shorter']) {
     expect(() => send(bad)).toThrow(message);
   }
   expect(send(['x'.repeat(40)]).discussions[0]?.messages[1]?.suggestions).toEqual(['x'.repeat(40)]);
@@ -214,4 +214,6 @@ it('rejects a saved board whose quick replies are malformed', () => {
   const reopenWith = (suggestions: unknown) => reopen(answered, { ...thread, messages: [thread!.messages[0], { ...thread!.messages[1], suggestions }] });
   expect(reopenWith(['Shorter', 'Longer']).discussions[0]?.messages[1]?.suggestions).toEqual(['Shorter', 'Longer']);
   for (const bad of [[], ['a', 'b', 'c', 'd'], [''], ['x'.repeat(41)], ['A', 'a'], 'Shorter']) expect(() => reopenWith(bad)).toThrow('Invalid or duplicate discussion.');
+  const byPerson = { ...thread, messages: [{ ...thread!.messages[0], suggestions: ['Shorter'] }, thread!.messages[1]] };
+  expect(() => reopen(answered, byPerson)).toThrow('Invalid or duplicate discussion.');
 });

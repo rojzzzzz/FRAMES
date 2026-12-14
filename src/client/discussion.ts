@@ -65,6 +65,9 @@ export function hiddenMessages(board: Board, cleared: ReadonlySet<string>, reque
   return hidden;
 }
 
+/** Whether anyone has replied to a message, whatever the reader has cleared from view. */
+export const hasReply = (board: Board, messageId: string) => board.discussions.some(d => d.messages.some(m => m.replyTo === messageId));
+
 /** Every message about an object in the order they were written; unsaved ones come last. */
 const messagesOf = (board: Board, objectId: string | null): Message[] => discussionsOf(board, objectId).flatMap(d => d.messages)
   .map((message, index) => ({ message, index }))

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { nameKey } from '../domain/participants';
 import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
-import { agentResultText, discussionsOf, discussionThread, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
+import { agentResultText, discussionsOf, discussionThread, hasReply, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
@@ -123,8 +123,8 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
           <header><ParticipantIcon actor={Object.values(board.participants).find(p => p.kind === 'agent' && p.name === agent)}/><strong>{agent}</strong>{task && <span className="discussion-status" data-status={task.status} role="status">{task.status === 'active' ? task.activity ?? 'Working…' : taskStatus[task.status]}</span>}{result && controls(result)}</header>
           {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
           {result && reactions(result)}
-          {result?.suggestions && !thread.agent?.answer?.replies.length && <QuickReplies options={result.suggestions} disabled={!joined}
-            onPick={option => onSend(`${option} @${agent}`, result.id)}/>}
+          {result?.suggestions && !hasReply(board, result.id) && <QuickReplies options={result.suggestions} disabled={!joined}
+            onPick={option => { revealSent.current = true; onSend(`${option} @${agent}`, result.id); field.current?.focus(); }}/>}
         </section>
         {thread.agent?.answer && renderBranch(thread.agent.answer)}
         <ConflictReview board={board} taskId={message.id} agentName={agent} onResolve={onResolve} onReveal={onReveal}/>
