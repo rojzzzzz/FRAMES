@@ -268,3 +268,12 @@ test('the payload tells an agent how many handoffs led to its request, only when
   expect(await request('one', 'Codex')).toMatchObject({ from: 'Claude Code', handoffs: 1 });
   expect(await request('two', 'Claude Code')).toMatchObject({ from: 'Codex', handoffs: 2 });
 }));
+
+test('a mention on a link card carries its address, title and kind of page', async () => withBoard(async store => {
+  const link = { ...object('origin', 'link'), content: { text: 'Q3 plan', url: 'https://docs.google.com/spreadsheets/d/abc/edit', preview: { status: 'sign-in' as const, site: 'docs.google.com' } } };
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: link },
+    { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: '@Claude Code read this', mentions: [] } } }] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Claude Code' });
+
+  expect(payload.origin).toMatchObject({ id: 'origin', type: 'link', url: 'https://docs.google.com/spreadsheets/d/abc/edit', title: 'Q3 plan', kind: 'Google Sheet' });
+}));

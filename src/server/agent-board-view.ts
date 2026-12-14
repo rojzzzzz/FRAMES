@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { READ_LIMITS, Paging, pageLimit, containerProblem } from './agent-read-arguments.ts';
 import type { SharedView } from '../domain/shared-state.ts';
 import { HTML_TYPE, isAssetObjectType, isDocumentType, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
+import { linkHost, linkKind } from '../domain/link.ts';
 import { decodeHtml } from './html-preview.ts';
 import * as text from './document-source.ts';
 import { outline } from './document-outline.ts';
@@ -62,7 +63,7 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
   };
 
   async function body(object: BoardObject, options: { sourceChars?: number; sharedChars?: number } = {}): Promise<ObjectBody> {
-    const item = { ...object, title: objectName(board, object) };
+    const item = { ...object, title: objectName(board, object), ...linkFacts(object) };
     if (!isAssetObjectType(item.type)) return item;
     const file = asset(item);
     if (!file) return item;
@@ -278,6 +279,12 @@ export function agentBoardView(board: Board, sources: DocumentSources, stores?: 
 export type AgentBoardView = ReturnType<typeof agentBoardView>;
 
 const firstLine = (value: string) => value.split(/[\r\n\u2028\u2029]/, 1).join('');
+
+/** What an agent reads of a link card beside its content: the address, the whole title and the kind of page. FRAMES never reads the page itself. */
+function linkFacts(object: BoardObject) {
+  const { url, text } = object.content;
+  return object.type === 'link' && typeof url === 'string' ? { url, title: text || linkHost(url), kind: linkKind(url)?.label ?? 'Web page' } : {};
+}
 
 function objectEntry(board: Board, item: BoardObject): OutlineEntry {
   return {

@@ -3,7 +3,7 @@ import { BoardError, canvasGeometry, type Board, type Command, type Geometry, ty
 export const writeLimit = 500;
 
 type Placement = Partial<Pick<Geometry, 'x' | 'y' | 'width' | 'height'>> & { parent?: string | null };
-export type ObjectInput = Placement & { ref?: string; name?: string; type?: ObjectType; text?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
+export type ObjectInput = Placement & { ref?: string; name?: string; type?: ObjectType; text?: string; url?: string; shape?: ShapeKind; rotation?: number; style?: Partial<ObjectStyle> };
 
 export type WritePlan = { commands: Command[]; result?: Record<string, unknown> };
 

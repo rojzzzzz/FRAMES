@@ -12,7 +12,7 @@ const call = (tool: string, args: unknown) => callAgentTool(store, 'Planner', { 
 it.each([
   ['add_objects', { basedOn: 0 }, 'arguments/objects: send this required field'],
   ['add_objects', { basedOn: 0, objects: 'text' }, 'arguments/objects: send an array'],
-  ['add_objects', { basedOn: 0, objects: [{ type: 'bogus', x: 0, y: 0 }] }, 'arguments/objects/0/type: use one of note, text, shape, sticker, section, group'],
+  ['add_objects', { basedOn: 0, objects: [{ type: 'bogus', x: 0, y: 0 }] }, 'arguments/objects/0/type: use one of note, text, shape, sticker, section, group, link'],
   ['create_diagram', { basedOn: 0, nodes: [] }, 'arguments/nodes: send at least 1 item'],
   ['add_objects', { basedOn: 0, objects: [], stray: true }, 'arguments/stray: remove this unknown argument'],
   ['add_objects', { basedOn: 0, objects: [], arrows: [{ from: { x: 1, y: 2 }, to: { x: 3 } }] }, 'arguments/arrows/0/to/y: send this required field'],
