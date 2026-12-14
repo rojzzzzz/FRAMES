@@ -18,9 +18,27 @@ Send a self-contained HTML page inline. Never write project or scratch files to 
 - The running iframe has an opaque origin and allows scripts and forms, but no form submissions. It cannot read the board, host files, cookies or other cards. Network requests, WebRTC and workers are blocked. Embed dependencies; no CDN scripts, remote fonts or API calls. Inline scripts/styles and data/blob resources work in Run. Previews keep inline styles and data images.
 - `localStorage` is provided per participant, card and source version. It survives reloads and host restarts but is not shared or in history; use `shared` for anything others should see. Editing the source changes the storage scope. The JSON-encoded key/value entries may use at most 48 KiB (49,152 UTF-8 bytes); exceeding it throws `QuotaExceededError`. Do not rely on other browser storage.
 - `shared` is one live store for everyone running the card; it survives source edits. `shared.get(key)` reads a key; `shared.get()` returns `{ keys, owned }`, where `owned` maps participant IDs to the value each set. `shared.set(key, value)` and `shared.mine.set(value)` return promises; the last write wins, and `mine` writes only your own value. `shared.onChange(listener)` gets `{ keys, owned }` after each change. `shared.me` is `{ id, name, icon }`, or `null` for a guest who has not joined, whose writes reject; `shared.people` maps IDs to `{ name, icon }`. Values are JSON: 64 KiB per card, 10 writes a second per participant; a write past either rejects with the reason.
-- A poll keeps one vote in each participant's own value: the button calls `shared.mine.set(option)` and the display counts `Object.values(shared.get().owned)`. Votes show only after Run, so put the question and options in the preview.
 - Inline `text` is limited to 1,000,000 UTF-16 code units; the whole tool request must fit 2,000,000 bytes of JSON. Assets are limited to 25,000,000 bytes. Escaping and non-ASCII text add bytes.
 - For pictures, follow the `images` guide: attach the image to the document, then reference its name in the HTML. Downloads keep the original source.
+
+## Group polls and games
+
+Build them on `shared`. Votes and scores show only after Run, so put the question and options in the static preview, with a prompt such as "Run to vote". Render the options from the HTML, not the store, and redraw from `shared.onChange`.
+
+- Poll: one vote in each participant's own value. Vote with `shared.mine.set(option)`; count with `Object.values(shared.get().owned)`; name voters with `shared.people[id].name`.
+- Decision wheel: the person who spins picks once and writes it for everyone: `shared.set('spin', { by: shared.me.name, pick })`. Every copy animates to `keys.spin.pick`.
+- Scoreboard: each player's score is their own value, `shared.mine.set(score)`; sort `Object.entries(owned)`. Concurrent writes to one key lose all but the last, so never keep a score in a shared key.
+- Agents read the result with `read_objects`: the card's `shared` with `keys` and `owned` lists each voter's `name` and `value`, so count there to say who won. Agents never write the store.
+
+```js
+const options = ['Atlas', 'Beacon'];
+const draw = ({ owned }) => {
+  const votes = Object.values(owned);
+  list.replaceChildren(...options.map(o => Object.assign(document.createElement('li'), { textContent: `${o} ${votes.filter(v => v === o).length}` })));
+};
+shared.onChange(draw); draw(shared.get());
+for (const b of document.querySelectorAll('button')) b.onclick = () => shared.mine.set(b.value);
+```
 
 ## Style and starter
 

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board, type Command } from '../src/domain/board';
-import { agentBoardView, READ_LIMITS, type DocumentSources } from '../src/server/agent-board-view';
+import { agentBoardView, READ_LIMITS, SHARED_READ_CHARS, type DocumentSources, type SharedStores } from '../src/server/agent-board-view';
+import type { SharedView } from '../src/domain/shared-state';
 import { must, object  } from './helpers';
 
 const host = { id: 'host-1', name: 'Host', kind: 'human' as const };
@@ -118,4 +119,71 @@ it('looks up board objects for context and leaves missing IDs undefined', () => 
   const view = agentBoardView(board, noSources);
   expect(view.object('chosen')).toEqual(board.objects[0]);
   expect(view.object('missing')).toBeUndefined();
+});
+
+/** A board with one HTML card, a second participant named Ann, and a shared store as the host keeps it. */
+function pollCard(store: Partial<SharedView> | undefined) {
+  const id = assetId(7);
+  let board = createBoard('Poll', host);
+  board = { ...board, participants: { ...board.participants, 'ann-1': { id: 'ann-1', name: 'Ann', kind: 'human' } } };
+  board = apply(board,
+    { type: 'asset', asset: { id, mediaType: 'text/html', size: 1, name: 'poll.html' } },
+    { type: 'create', object: { ...object('poll', 'document'), content: { text: '', assetId: id, images: {} } } },
+    { type: 'create', object: { ...object('plain', 'document'), content: { text: '', assetId: id, images: {} } } });
+  const asked: unknown[] = [];
+  const shared: SharedStores = async card => {
+    asked.push(card);
+    return card.objectId === 'poll' && store ? { revision: 1, keys: {}, owned: {}, ...store } : { revision: 0, keys: {}, owned: {} };
+  };
+  return { board, sources: (async () => '<h1>Poll</h1>') as DocumentSources, shared, asked };
+}
+const pollBody = async (store: Partial<SharedView> | undefined, id = 'poll') => {
+  const { board, sources, shared } = pollCard(store);
+  const view = agentBoardView(board, sources, shared);
+  return view.body(must(board.objects.find(item => item.id === id), id));
+};
+
+it('gives an HTML card its shared keys and each vote with the name of the voter', async () => {
+  const body = await pollBody({ revision: 4, keys: { question: 'Pick a name' }, owned: { 'host-1': 'Atlas', 'ann-1': 'Beacon' } });
+  expect(body['shared']).toEqual({ keys: { question: 'Pick a name' }, owned: [{ participantId: 'host-1', name: 'Host', value: 'Atlas' }, { participantId: 'ann-1', name: 'Ann', value: 'Beacon' }] });
+  expect(body['source']).toBe('<h1>Poll</h1>');
+});
+
+it('says nothing extra for a card that has no store, or when no store is offered', async () => {
+  expect(await pollBody(undefined)).not.toHaveProperty('shared');
+  expect(await pollBody(undefined, 'plain')).not.toHaveProperty('shared');
+  const { board, sources } = pollCard({ keys: { a: 1 } });
+  expect(await agentBoardView(board, sources).body(must(board.objects[0], 'poll'))).not.toHaveProperty('shared');
+});
+
+it('asks for the store of the card\'s object and incarnation, and only for an HTML card', async () => {
+  const { board, sources, shared, asked } = pollCard({ keys: { a: 1 } });
+  await agentBoardView(board, sources, shared).body(must(board.objects[0], 'poll'));
+  expect(asked).toEqual([{ objectId: 'poll', incarnation: board.objects[0]!.incarnation }]);
+  const markdown = withDocuments(['# Notes']);
+  const none: SharedStores = async () => { throw new Error('A Markdown document has no store.'); };
+  expect(await agentBoardView(markdown.board, markdown.sources, none).body(must(markdown.board.objects[0], 'doc'))).not.toHaveProperty('shared');
+});
+
+it('names an owner who has left the board by their ID only', async () => {
+  const body = await pollBody({ owned: { 'gone-1': 'Atlas' } });
+  expect(body['shared']).toEqual({ keys: {}, owned: [{ participantId: 'gone-1', value: 'Atlas' }] });
+});
+
+it('cuts a large store to the shared read limit and says how many keys and votes it left out', async () => {
+  const votes = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`voter-${i}`, 'x'.repeat(1000)]));
+  const body = (await pollBody({ keys: { question: 'Pick' }, owned: votes }))['shared'] as { keys: unknown; owned: unknown[]; truncated: boolean; omitted: { keys: number; owned: number } };
+  expect(body.keys).toEqual({ question: 'Pick' });
+  expect(body.truncated).toBe(true);
+  expect(body.omitted).toEqual({ keys: 0, owned: 40 - body.owned.length });
+  expect(body.owned.length).toBeGreaterThan(10);
+  expect(body.owned.length).toBeLessThan(40);
+  expect(JSON.stringify(body).length).toBeLessThanOrEqual(SHARED_READ_CHARS);
+});
+
+it('leaves out a single value that alone passes the shared read limit instead of cutting it', async () => {
+  const body = (await pollBody({ keys: { small: 1, huge: 'y'.repeat(SHARED_READ_CHARS) } }))['shared'] as Record<string, any>;
+  expect(body['keys']).toEqual({ small: 1 });
+  expect(body['truncated']).toBe(true);
+  expect(body['omitted']).toEqual({ keys: 1, owned: 0 });
 });

@@ -90,6 +90,7 @@ A missing object returns `not_found`; a missing registered file returns `file_no
 | IDs per `read_objects` call | 50 |
 | Serialized JSON per `read_objects` page | 2 MB |
 | Document source returned per object | 100,000 characters |
+| Shared values returned per HTML card | 20,000 characters of JSON |
 | Board commands per write call (including generated commands) | 500 |
 | Characters per `read_document` call | 20,000 by default; up to 100,000 |
 | Matches per `search_document` call | 100 |
@@ -168,7 +169,13 @@ Returns the full current content of objects or connectors.
 { "revision": 418, "items": [ { "id": "object-…", "type": "note", "content": { "text": "…" }, "geometry": { … }, "style": { … }, "incarnation": 7, "revision": 412, "versions": { "text": 412, "geometry": 9, "style": 7 }, "provenance": { … } } ] }
 ```
 
-Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID returns `not_found`. A document whose source file is missing returns `file_not_found`.
+A poll card with two votes:
+
+```json
+{ "id": "object-…", "type": "document", "source": "<!doctype html>…", "shared": { "keys": { "question": "Pick a name" }, "owned": [ { "participantId": "…", "name": "Ann", "value": "Atlas" }, { "participantId": "…", "name": "Bob", "value": "Beacon" } ] }, … }
+```
+
+Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. An HTML document whose card has a [shared store](adr/0007-shared-state-for-html-cards.md) also returns `shared`, read-only: `keys` maps each shared key to its value, and `owned` lists each participant's own value as `{ "participantId", "name", "value" }`, with `name` left out for someone who has left the board. A card with no store has no `shared`. `shared` holds up to 20,000 characters of JSON. A larger store keeps whole entries in order and adds `"truncated": true` and `"omitted": { "keys": n, "owned": n }`, the counts it left out. Agents cannot write shared state. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID returns `not_found`. A document whose source file is missing returns `file_not_found`.
 
 ### `search_board`
 

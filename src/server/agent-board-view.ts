@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { READ_LIMITS, Paging, pageLimit, containerProblem } from './agent-read-arguments.ts';
+import type { SharedView } from '../domain/shared-state.ts';
 import { HTML_TYPE, isAssetObjectType, isDocumentType, objectName, shapeKind, type Board, type BoardObject, type Connection } from '../domain/board.ts';
 import { decodeHtml } from './html-preview.ts';
 import * as text from './document-source.ts';
@@ -8,6 +9,12 @@ import type { ProjectStore } from './store.ts';
 
 /** What an agent may read per call. `board_info` reports these; docs/agent-tools.md lists them. */
 export { READ_LIMITS } from './agent-read-arguments.ts';
+
+/** What `read_objects` returns of a card's shared store, as JSON characters; the rest is counted in `omitted`. */
+export const SHARED_READ_CHARS = 20_000;
+
+/** The shared store of an HTML card, by its object and incarnation. A card with no store reads as revision 0. */
+export type SharedStores = (card: { objectId: string; incarnation: number }) => Promise<SharedView>;
 
 /** A document's text by asset ID, or `undefined` when its file is missing. */
 export type DocumentSources = (assetId: string) => Promise<string | undefined>;
@@ -44,7 +51,7 @@ export type ContextPart = { items: unknown[]; omitted: OutlineEntry[]; truncated
 export const capText = (text: string, limit: number) => text.length <= limit ? text : [...text.slice(0, limit * 2)].slice(0, limit).join('');
 
 /** Everything an agent sees of `board`: one-line hint, outline entries, bodies, paged reads and search, within READ_LIMITS. */
-export function agentBoardView(board: Board, sources: DocumentSources) {
+export function agentBoardView(board: Board, sources: DocumentSources, stores?: SharedStores) {
   const objects = new Map(board.objects.map(item => [item.id, item]));
   const connections = new Map(board.connections.map(item => [item.id, item]));
   const ordered = () => board.order.map(id => objects.get(id)!);
@@ -63,7 +70,34 @@ export function agentBoardView(board: Board, sources: DocumentSources) {
     const source = await sources(file.id);
     if (source === undefined) return { ...object, missingSource: true };
     const capped = capText(source, Math.min(options.sourceChars ?? READ_LIMITS.sourceChars, READ_LIMITS.sourceChars));
-    return { ...item, asset: file, source: capped, ...(capped.length < source.length ? { truncated: true } : {}) };
+    const store = file.mediaType === HTML_TYPE && stores ? await sharedValues(await stores({ objectId: object.id, incarnation: object.incarnation })) : undefined;
+    return { ...item, asset: file, source: capped, ...(capped.length < source.length ? { truncated: true } : {}), ...(store && { shared: store }) };
+  }
+
+  /** A card's shared keys and each vote with its voter's name, or `undefined` for a card with no store. Whole entries only, so a cut says what it left out. */
+  function sharedValues(view: SharedView) {
+    if (view.revision === 0) return undefined;
+    const keys = Object.entries(view.keys);
+    const owned = Object.entries(view.owned).map(([participantId, value]) => {
+      const name = Object.hasOwn(board.participants, participantId) ? board.participants[participantId]!.name : undefined;
+      return { participantId, ...(name !== undefined && { name }), value };
+    });
+    // Leaves room for the wrapper and the cut report, which are counted below.
+    let room = SHARED_READ_CHARS - 80;
+    const fit = <T>(entries: T[], size: (entry: T) => number) => {
+      const kept: T[] = [];
+      for (const entry of entries) {
+        const need = size(entry) + 1;
+        if (need > room) break;
+        room -= need;
+        kept.push(entry);
+      }
+      return kept;
+    };
+    const keptKeys = fit(keys, ([key, value]) => JSON.stringify(key).length + JSON.stringify(value).length + 1);
+    const keptOwned = fit(owned, entry => JSON.stringify(entry).length);
+    const omitted = { keys: keys.length - keptKeys.length, owned: owned.length - keptOwned.length };
+    return { keys: Object.fromEntries(keptKeys), owned: keptOwned, ...(omitted.keys + omitted.owned > 0 && { truncated: true, omitted }) };
   }
 
   async function documentSource(id: string): Promise<{ error: ToolError } | { file: NonNullable<ReturnType<typeof asset>>; source: string }> {

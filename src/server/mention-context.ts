@@ -35,7 +35,7 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   if (!discussion || !message) throw new Error('The request is not on this board.');
   const repliedTo = discussion.messages.find(item => item.id === message.replyTo);
   const handoffs = agentChain(board).hops(message);
-  const view = agentBoardView(board, storeSources(store));
+  const view = agentBoardView(board, storeSources(store), card => store.shared.read(card));
   const originId = discussion.origin.objectId;
   const origin = originId === null ? undefined : view.object(originId);
   const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => view.object(id) ?? []);

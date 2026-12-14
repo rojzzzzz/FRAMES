@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { MAX_ASSET_BYTES, MAX_DOCUMENT_IMAGES } from '../src/domain/board';
 import { AGENT_TOOLS, callAgentTool } from '../src/server/agent';
 import type { Schema } from '../src/server/agent-schema';
-import { READ_LIMITS } from '../src/server/agent-board-view';
+import { READ_LIMITS, SHARED_READ_CHARS } from '../src/server/agent-board-view';
 import { ProjectStore } from '../src/server/store';
 import { must, cleanup, project, repository  } from './helpers';
 
@@ -43,6 +43,7 @@ it('documents the limits the code enforces', () => {
     'IDs per `read_objects` call': `${READ_LIMITS.readIds}`,
     'Serialized JSON per `read_objects` page': `${READ_LIMITS.readPageBytes / 1_000_000} MB`,
     'Document source returned per object': `${count(READ_LIMITS.sourceChars)} characters`,
+    'Shared values returned per HTML card': `${count(SHARED_READ_CHARS)} characters of JSON`,
     'Board commands per write call (including generated commands)': `${must(properties(AGENT_TOOLS.find(tool => tool.name === 'apply_changes')!)['commands'], 'properties(AGENT_TOOLS.find(tool => tool.name === \'apply_cha').maxItems}`,
     'Characters per `read_document` call': `${count(READ_LIMITS.rangeChars)} by default; up to ${count(READ_LIMITS.sourceChars)}`,
     'Matches per `search_document` call': `${READ_LIMITS.searchMatches}`,
