@@ -21,8 +21,14 @@ const fixture = {
   writePrompt: `For this explicit FRAMES smoke test, use the native Write tool to create ${fixtureName} in the current project with exactly "${fixtureContent}" followed by a newline. Only create it if absent. If Write is denied, stop without trying other tools. Report the result briefly.`,
 };
 
-/** The tools of a claude.ai connector are named `mcp__claude_ai_` and its name, with anything but letters, digits, `_` and `-` made `_`. */
-const connectorTools = (connector: Connector) => `mcp__claude_ai_${connector.name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+/**
+ * The tools of a claude.ai connector are named `mcp__claude_ai_` and its name, with anything but letters, digits, `_` and `-` made `_`.
+ * Claude Code may also fold runs of `_` into one and trim them from the ends, so a denial names both spellings and an approval only the folded one.
+ */
+const connectorTools = (connector: Connector) => {
+  const name = `claude_ai_${connector.name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+  return { approve: `mcp__${name.replace(/_+/g, '_').replace(/^_|_$/g, '')}`, deny: [...new Set([`mcp__${name}`, `mcp__${name.replace(/_+/g, '_').replace(/^_|_$/g, '')}`])] };
+};
 
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -78,8 +84,8 @@ export function claudeCodeAgent(
             // `.claude/settings.local.json`, `--settings` and `--plugin-dir` still apply.
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
-            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connectorTools) ?? [])].join(',')] : []),
-            ...(allowed?.denied.length ? ['--disallowedTools', allowed.denied.map(connectorTools).join(',')] : []),
+            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
+            ...(allowed?.denied.length ? ['--disallowedTools', allowed.denied.flatMap(connector => connectorTools(connector).deny).join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
             // Fast mode and the connector allowlist are Claude Code settings, applied to this run only.

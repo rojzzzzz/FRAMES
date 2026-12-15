@@ -59,7 +59,7 @@ export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdap
 }
 
 /** A request to start an agent task for a saved message. */
-export type TaskRequest = { discussionId: string; requestId: string; payload: unknown; requester?: Requester };
+export type TaskRequest = { discussionId: string; requestId: string; payload: unknown };
 
 type Dispatch = {
   progress: AgentTaskProgress;
@@ -183,14 +183,10 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     if (!names.length) return;
     const board = this.store.read();
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
-    const chain = agentChain(board);
     for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages, new Set(agents.keys()))) {
-      const message = board.discussions.find(item => item.id === discussionId)?.messages.find(item => item.id === messageId)!;
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.
-      // Without a person behind the request, the weaker rights apply.
-      const requester = chain.starter(message) === this.store.ownerId ? 'host' : 'guest';
-      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId }, requester },
+      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
         () => mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed]!.name }));
     }
   }
@@ -210,12 +206,11 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       || typeof input['discussionId'] !== 'string' || !idPattern.test(input['discussionId']) || !Object.hasOwn(input, 'payload')) {
       return fault(400, 'invalid_arguments', 'Send a discussionId, requestId and payload.');
     }
-    // Only the host's own tools reach this route (the agent secret), so the request is the host's.
-    return this.start(name, { discussionId: input['discussionId'], requestId: input['requestId'], payload: input['payload'], requester: 'host' });
+    return this.start(name, { discussionId: input['discussionId'], requestId: input['requestId'], payload: input['payload'] });
   }
 
   /** Queues the agent named `name` to answer a saved message. Starting the same request again reports its progress. */
-  start(name: string, { discussionId, requestId, payload, requester = 'guest' }: TaskRequest, loadPayload?: () => Promise<unknown>): AgentReply {
+  start(name: string, { discussionId, requestId, payload }: TaskRequest, loadPayload?: () => Promise<unknown>): AgentReply {
     const board = this.store.read(), { id: boardId } = board;
     const identity = agentIdentity(board, name);
     if (identity.problem !== undefined) return fault(400, 'invalid_arguments', identity.problem);
@@ -229,6 +224,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       if (origin.authorId === participantId) return fault(409, 'request_self', 'An agent cannot start a task for itself.');
       if (agentChain(board).hops(origin) > MAX_AGENT_HOPS) return fault(409, 'hop_limit', `Agents can hand work to each other at most ${MAX_AGENT_HOPS} times in a row.`);
     }
+    // The host's connectors serve only a request a person at the host started, however it reached the agent: the secret every agent process holds proves nothing about who asked.
+    const requester: Requester = agentChain(board).starter(origin) === this.store.ownerId ? 'host' : 'guest';
     const signature = fingerprint([discussion.id, participantId, payload]);
     const previous = this.requests.get(requestId);
     if (previous) {
