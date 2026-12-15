@@ -9,6 +9,7 @@ import type { ProjectStore } from './store.ts';
 import { REACTION_EMOJIS, type ReactionEmoji } from '../domain/board.ts';
 import { isNewObject } from '../domain/board.ts';
 import { fitAgentText } from './agent-text.ts';
+import { isLinkAddress, MAX_LINK_TITLE_LENGTH, unfetchedLinkContent } from '../domain/link.ts';
 
 const commandTypes = ['create', 'set', 'delete', 'order', 'connect', 'set-connection', 'disconnect'];
 
@@ -24,6 +25,8 @@ const style = object({
 });
 const types = ['note', 'text', 'shape', 'sticker', 'section', 'group'];
 const fields = { name: string(120), type: choice(types), text: string(200_000), shape: choice(SHAPE_KINDS), rotation: { ...number, minimum: 0, exclusiveMaximum: 360 }, style, ...placement };
+/** A link card is added with its address; every other field of an object is in `fields`. */
+const newObjectFields = { ...fields, type: choice([...types, 'link']), url: string(2048) };
 const sides: Handle[] = ['top', 'right', 'bottom', 'left'];
 const edgeFields = { from: id, to: id, label: string(1000), arrow: choice(['none', 'end', 'both']), fromSide: choice(sides), toSide: choice(sides) };
 const edge = object(edgeFields, ['from', 'to']);
@@ -40,8 +43,8 @@ export const writeTools = {
     nodes: writeArray(object({ ref: id, ...fields }, ['ref']), 1), edges: writeArray(edge), section: string(200_000),
     at: object({ x: coordinate, y: coordinate }, ['x', 'y']), direction: choice(['right', 'down']),
   }, ['nodes']),
-  add_objects: tool('Add positioned board objects and connectors. For annotations, view_object first, then use its mapping to place arrows from/to board coordinates. Arrows are editable pen strokes above the content; the image/document is untouched. Use text objects for labels and transparent circle shapes to circle features.', {
-    objects: writeArray(object({ ref: id, ...fields }, ['type', 'x', 'y'])), connectors: writeArray(edge), arrows: writeArray(arrow),
+  add_objects: tool('Add positioned board objects and connectors. For annotations, view_object first, then use its mapping to place arrows from/to board coordinates. Arrows are editable pen strokes above the content; the image/document is untouched. Use text objects for labels and transparent circle shapes to circle features. A `link` card takes `url` and a `text` title; FRAMES fetches no page for it.', {
+    objects: writeArray(object({ ref: id, ...newObjectFields }, ['type', 'x', 'y'])), connectors: writeArray(edge), arrows: writeArray(arrow),
   }, ['objects']),
   update_objects: tool('Edit or remove existing objects and connectors in one change.', {
     objects: writeArray(object({ id, ...fields }, ['id'])), connectors: writeArray(object({ id, ...edgeFields, stroke: { type: 'string', pattern: CONNECTOR_PAINT_PATTERN.source } }, ['id'])), remove: writeArray(id),
@@ -107,6 +110,7 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
         current: null, proposed: argumentsForReceipt, reason: 'removed' };
       return { commands: [], conflicts: [conflict], result: undefined };
     });
+    if (name === 'apply_changes') refuseLinkCommands(board, plan.commands);
     const planningConflicts = 'conflicts' in plan ? plan.conflicts : [];
     for (const command of plan.commands) {
       if (command.type === 'create' && isNewObject(command.object)) command.object = fitAgentText(command.object);
@@ -163,6 +167,17 @@ function annotationArrow({ from, to, name, stroke = '#16171a' }: ArrowInput, ind
   return { ...createObject(randomUUID(), 'stroke', { x, y, width, height, ...(name === undefined ? {} : { name }),
     style: { fill: 'transparent', stroke, strokeWidth: 3 } }),
     content: { text: '', points: points.map(p => [(p.x - x) / width, (p.y - y) / height]) } };
+}
+
+/** Raw commands cannot make or change a link's preview, which FRAMES writes: `add_objects` makes a card and `update_objects` retitles it. */
+function refuseLinkCommands(board: Board, commands: Command[]) {
+  for (const [index, command] of commands.entries()) {
+    const at = 'arguments/commands/' + index;
+    if (command.type === 'create' && (command.object as { type?: unknown } | undefined)?.type === 'link') invalid(at, 'create link cards with add_objects');
+    if (command.type === 'set' && command.field === 'text' && typeof command.value === 'string' && command.value.length > MAX_LINK_TITLE_LENGTH &&
+        board.objects.some(item => item.id === command.objectId && item.type === 'link')) invalid(at, `a link title is at most ${MAX_LINK_TITLE_LENGTH} characters`);
+    if (command.type === 'set' && (command.field === 'url' || command.field === 'preview')) invalid(at, 'a link\'s address and preview are set by FRAMES; change its title with update_objects');
+  }
 }
 
 function partitionChanges(board: Board, basedOn: number, commands: Command[], tool: ToolName) {
@@ -291,7 +306,16 @@ function createObjects(board: Board, inputs: ObjectInput[], edges: EdgeInput[], 
   const added = inputs.map((item, index) => {
     const type = item.type ?? 'shape';
     if (item.shape && type !== 'shape') invalid('arguments/' + list + '/' + index + '/shape', 'Only shapes have an outline.');
-    const object = fitAgentText(createObject(randomUUID(), type, item));
+    const where = 'arguments/' + list + '/' + index;
+    if (item.url !== undefined && type !== 'link') invalid(where + '/url', 'only a link has an address');
+    const made = createObject(randomUUID(), type, item);
+    if (type === 'link') {
+      if (item.url === undefined) invalid(where + '/url', 'send the web address of the link');
+      if (!isLinkAddress(item.url)) invalid(where + '/url', 'send a web address that starts with http:// or https://');
+      if ((item.text?.length ?? 0) > MAX_LINK_TITLE_LENGTH) invalid(where + '/text', `a link title is at most ${MAX_LINK_TITLE_LENGTH} characters`);
+      made.content = unfetchedLinkContent(item.url, item.text);
+    }
+    const object = fitAgentText(made);
     if (item.ref) {
       if (refs.has(item.ref)) invalid('arguments/' + list + '/' + index + '/ref', 'Refs must be unique within a call.');
       refs.set(item.ref, object.id);
@@ -418,6 +442,7 @@ function updateObjects(board: Board, { basedOn, objects, connectors = [], remove
     const item = objectById.get(id);
     if (removed.has(id)) invalid('arguments/objects/' + index + '/id', 'An object cannot be updated and removed in one call.');
     if (!item && !removedSinceRead(id)) missing(board, id);
+    if (item?.type === 'link' && (text?.length ?? 0) > MAX_LINK_TITLE_LENGTH) invalid('arguments/objects/' + index + '/text', `a link title is at most ${MAX_LINK_TITLE_LENGTH} characters`);
     if (item && type !== undefined && type !== item.type) invalid('arguments/objects/' + index + '/type', 'An existing object keeps its type.');
     if (parent && !objectById.has(parent) && !removedSinceRead(parent)) missing(board, parent);
     for (const [field, value] of Object.entries({ name, text, shape, style, parent, geometry: Object.keys(geometry).length ? geometry : undefined })) {

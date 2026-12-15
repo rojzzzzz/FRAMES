@@ -4,6 +4,8 @@ import { isRecord } from './validation.ts';
 /** What the host answers for a link address: the card's title and preview, with its pictures already stored as files. */
 export type LinkPreviewResult = { text: string; status: LinkStatus; site: string; description?: string; image?: NewAsset; icon?: NewAsset };
 const MAX_LINK_LENGTH = 2048;
+/** The longest title of a link card, as the host's preview saves it. */
+export const MAX_LINK_TITLE_LENGTH = 200;
 const LINK_STATUSES = ['ready', 'sign-in', 'unavailable'] as const;
 type LinkStatus = (typeof LINK_STATUSES)[number];
 /** What the host saved about a link: `ready` has a preview, `sign-in` needs the viewer's login, `unavailable` could not be read. */
@@ -61,4 +63,10 @@ export function isLinkPreview(value: unknown): value is LinkPreview {
   const file = (id: unknown) => id === undefined || (typeof id === 'string' && ASSET_ID_PATTERN.test(id));
   return LINK_STATUSES.some(known => known === status) && typeof site === 'string' && site.length > 0 && site.length <= MAX_SITE_LENGTH &&
     (description === undefined || (typeof description === 'string' && description.length <= MAX_DESCRIPTION_LENGTH)) && file(image) && file(icon);
+}
+
+/** What a link card an agent adds holds: the address, a title (the site when none is given) and no fetched preview, which only a person's Refresh makes. */
+export function unfetchedLinkContent(address: string, title?: string): { text: string; url: string; preview: LinkPreview } {
+  const site = linkHost(address).slice(0, MAX_SITE_LENGTH);
+  return { text: title || site, url: address, preview: { status: 'unavailable', site } };
 }

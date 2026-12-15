@@ -483,7 +483,7 @@
   },
   {
     "name": "add_objects",
-    "description": "Add positioned board objects and connectors. For annotations, view_object first, then use its mapping to place arrows from/to board coordinates. Arrows are editable pen strokes above the content; the image/document is untouched. Use text objects for labels and transparent circle shapes to circle features.",
+    "description": "Add positioned board objects and connectors. For annotations, view_object first, then use its mapping to place arrows from/to board coordinates. Arrows are editable pen strokes above the content; the image/document is untouched. Use text objects for labels and transparent circle shapes to circle features. A `link` card takes `url` and a `text` title; FRAMES fetches no page for it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -515,8 +515,13 @@
                   "shape",
                   "sticker",
                   "section",
-                  "group"
+                  "group",
+                  "link"
                 ]
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 2048
               },
               "text": {
                 "type": "string",

@@ -113,14 +113,17 @@ Write tools describe objects in a flat form:
 
 | Field | Meaning |
 | --- | --- |
-| `type` | `note`, `text`, `shape`, `sticker`, `section` or `group` |
-| `text` | Note, text box or shape label, section title, or sticker emoji |
+| `type` | `note`, `text`, `shape`, `sticker`, `section` or `group`; `add_objects` also takes `link` |
+| `text` | Note, text box or shape label, section title, sticker emoji, or link title (up to 200 characters) |
+| `url` | A `link` card's address, in `add_objects` only: `http` or `https`, no spaces or password, up to 2,048 characters |
 | `shape` | Shape outline for `shape` objects, from the [shape list](board-format.md#shapes); default `rectangle` |
 | `x`, `y` | Canvas position of the top-left corner, or relative to `parent` |
 | `width`, `height` | Size, 64–8192 by 48–8192. Defaults: 240×180 (circles and rounded squares 180×180), sections 640×420 |
 | `rotation` | Clockwise degrees; default 0 |
 | `style` | Any [style field](board-format.md#object) (`fill`, `stroke`, `color`, `textSize`, …); omitted fields use the browser's defaults |
 | `parent` | ID or `ref` of a section or group |
+
+A **link card** holds an address and a title. FRAMES never fetches the page for an agent, so a card an agent adds has no preview: it shows its address, and its saved preview reads `status: "unavailable"` with the site name. A person can press Refresh on it to have the host fetch one. The title (`text`) defaults to the site name. `update_objects` changes a link's `text` and `style`, geometry and parent as for any object, but never its address or preview, and `apply_changes` can neither create a link nor set its `url` or `preview`. To work from a page, use your own web tools or connectors.
 
 Images and documents are created with `attach_asset` and changed in place with `edit_document`; pen strokes and other content with `apply_changes`.
 
@@ -183,7 +186,7 @@ A poll card with two votes:
 { "id": "object-…", "type": "document", "source": "<!doctype html>…", "shared": { "keys": { "question": "Pick a name" }, "owned": [ { "participantId": "…", "name": "Ann", "value": "Atlas" }, { "participantId": "…", "name": "Bob", "value": "Beacon" } ] }, … }
 ```
 
-Items are records as defined in [the board format](board-format.md). A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. An HTML document whose card has a [shared store](adr/0007-shared-state-for-html-cards.md) also returns `shared`, read-only: `keys` maps each shared key to its value, and `owned` lists each participant's own value as `{ "participantId", "name", "value" }`, with `name` left out for someone who has left the board. A card with no store has no `shared`. `shared` holds up to 20,000 characters of JSON. A larger store keeps whole entries in order and adds `"truncated": true` and `"omitted": { "keys": n, "owned": n }`, the counts it left out. Agents cannot write shared state. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID returns `not_found`. A document whose source file is missing returns `file_not_found`.
+Items are records as defined in [the board format](board-format.md). A link card also returns `url`, its whole `title` and `kind`, the kind of page its address names: `Google Doc`, `Google Sheet`, `Google Slides`, `Google Form`, `Google Drive file`, `Figma file`, `Notion page`, or `Web page` for any other. A Markdown or HTML document also returns its source as `source`, with `truncated: true` when it exceeds the limit; documents and images include asset metadata in `asset`. Image bytes are omitted. An HTML document whose card has a [shared store](adr/0007-shared-state-for-html-cards.md) also returns `shared`, read-only: `keys` maps each shared key to its value, and `owned` lists each participant's own value as `{ "participantId", "name", "value" }`, with `name` left out for someone who has left the board. A card with no store has no `shared`. `shared` holds up to 20,000 characters of JSON. A larger store keeps whole entries in order and adds `"truncated": true` and `"omitted": { "keys": n, "owned": n }`, the counts it left out. Agents cannot write shared state. If an individual record exceeds the page limit, reading that record returns `too_large`. An unknown or removed ID returns `not_found`. A document whose source file is missing returns `file_not_found`.
 
 ### `search_board`
 
@@ -301,9 +304,11 @@ A section must fit within the board size limits. Nodes in a new section can use 
 | `connectors` | Optional, as `edges` in `create_diagram` |
 | `arrows` | Optional annotation arrows: `{ "from": { "x", "y" }, "to": { "x", "y" }, "name"?, "stroke"? }` in board coordinates; `to` is the tip. Up to 500 arrows, name up to 120 characters, stroke a six-digit hex color. |
 
-Limits: up to 500 `objects` and 500 `connectors`; `name` up to 120 characters, `text` up to 200,000, a connector `label` up to 1,000.
+Limits: up to 500 `objects` and 500 `connectors`; `name` up to 120 characters, `text` up to 200,000, a connector `label` up to 1,000, a link `url` up to 2,048.
 
 Returns `created` (ref to ID, or a list of IDs in input order when no refs are given) and `connectors`.
+
+A `link` object needs `url` and takes its title as `text`; it is saved without a fetched preview.
 
 With `arrows`, also returns `arrows` (IDs in input order). Call `view_object`, locate the feature in its thumbnail and apply its coordinate mapping. Send `objects: []` for arrows alone. Each arrow is an editable pen-stroke board object above the content, using the existing move, resize, style and delete operations. Its endpoints must differ and its padded bounds must fit within 8192 by 8192 and the board coordinate limits. The original asset stays untouched. For labels use text objects; for circles use circle shapes with transparent fill. These annotations stay at their board positions when the underlying card moves.
 
@@ -615,7 +620,7 @@ Opening a discussion another way sends no selection. FRAMES sends the agent this
 | Field | Content |
 | --- | --- |
 | `request` | `id`, `taskId`, `discussionId`, `text`, `from` (the collaborator's or handing-over agent's name), `agent`, `handoffs` when agents passed the request on (1 or 2), and `replyTo` (`id`, `text`, `from`) when the request replies to a specific message |
-| `origin` | Full content of the discussed object, as `read_objects` returns it. For a board discussion this is `null`, and the agent reads relevant board objects through the tools. |
+| `origin` | Full content of the discussed object, as `read_objects` returns it; a link card's `url`, `title` and `kind` are included. For a board discussion this is `null`, and the agent reads relevant board objects through the tools. |
 | `selection` | Full content of selected board objects within the budget; the rest as outline entries in `omitted`, with `truncated: true` |
 | `priorObjects` | Current objects created for earlier requests in this discussion, newest first, excluding the origin and selection; up to 16,000 characters of bodies, then outline entries in `omitted`. Removed objects and work in other discussions are excluded. |
 | `attachments` | Selected documents and images with Markdown or HTML `source`; the rest in `omitted` |
