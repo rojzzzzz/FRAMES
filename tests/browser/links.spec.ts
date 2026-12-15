@@ -258,9 +258,10 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
 
     // The Open button sends the viewer's own browser to the Doc's address in a new tab, without a live embed.
-    await guest.evaluate(() => { (window as unknown as { opened: unknown[][] }).opened = []; window.open = (...args: unknown[]) => { (window as unknown as { opened: unknown[][] }).opened.push(args); return null; }; });
+    type Spied = { opened: unknown[][] };
+    await guest.evaluate(() => { const spied = window as unknown as Spied; spied.opened = []; window.open = (...args: unknown[]) => { spied.opened.push(args); return null; }; });
     await links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open', exact: true }).click();
-    expect(await guest.evaluate(() => (window as unknown as { opened: unknown[][] }).opened)).toEqual([[`http://docs.google.com:${site.port}/document/d/1Qx/edit`, '_blank', 'noopener,noreferrer']]);
+    expect(await guest.evaluate(() => (window as unknown as Spied).opened)).toEqual([[`http://docs.google.com:${site.port}/document/d/1Qx/edit`, '_blank', 'noopener,noreferrer']]);
     await expect(guest.locator('iframe')).toHaveCount(0);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
