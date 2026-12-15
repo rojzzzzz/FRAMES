@@ -3,7 +3,7 @@
  * The board page may frame only these origins (ADR 0008); every other site stays a preview card.
  */
 export const EMBED_ORIGINS = ['https://www.youtube.com', 'https://player.vimeo.com', 'https://www.loom.com', 'https://embed.figma.com',
-  'https://docs.google.com', 'https://www.google.com', 'https://miro.com'] as const;
+  'https://www.google.com', 'https://miro.com'] as const;
 
 const YOUTUBE_ID = /^[\w-]{11}$/;
 const GOOGLE_FILE = /^\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/([\w-]+)/;
@@ -29,13 +29,6 @@ function vimeo(url: URL): string | undefined {
   return id ? `https://player.vimeo.com/video/${id}${hash ? `?h=${hash}` : ''}` : undefined;
 }
 function google(url: URL): string | undefined {
-  if (url.hostname === 'docs.google.com') {
-    const [, kind, id] = url.pathname.match(GOOGLE_FILE) ?? [];
-    if (!kind || !id) return undefined;
-    // Slides open as the presentation; a sheet keeps the tab it was linked to.
-    return kind === 'presentation' ? `https://docs.google.com/presentation/d/${id}/embed`
-      : `https://docs.google.com/${kind}/d/${id}/edit${kind === 'spreadsheets' && /^#gid=\d+$/.test(url.hash) ? url.hash : ''}`;
-  }
   const maps = url.hostname === 'maps.google.com' ? url.pathname === '/' || url.pathname === '/maps' : /^(?:www\.)?google\.com$/.test(url.hostname) && /^\/maps(?:\/|$)/.test(url.pathname);
   if (!maps) return undefined;
   const place = url.pathname.match(/^\/maps\/(?:place|search)\/([^/@]+)/)?.[1], at = url.pathname.match(/\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?)z)?/);
@@ -50,6 +43,12 @@ function google(url: URL): string | undefined {
 
 /** `URL.parse` is missing from older browsers, and this runs while a card draws. */
 function parse(address: string): URL | undefined { try { return new URL(address); } catch { return undefined; } }
+
+/** The card's own address when it names a Google Doc, Sheet or Slides file: these open in a new tab, never live. */
+export function linkOpenUrl(address: string): string | undefined {
+  const url = parse(address);
+  return url && (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname === 'docs.google.com' && GOOGLE_FILE.test(url.pathname) ? address : undefined;
+}
 
 /** The provider's embed for a link address, or undefined when the site does not open live. */
 export function linkEmbedUrl(address: string): string | undefined {
