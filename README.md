@@ -54,6 +54,7 @@ With an agent enabled, a guest with the link can also start agent runs on your P
 
 - **A guest can** mention an enabled agent in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools and whatever its own settings already allow without asking. That can include reading your project files, which it may quote or attach where guests see them, and, if your settings allow it, editing files or running commands.
 - **A guest cannot** call the agent tools or connect `frames mcp` through the link, start an agent you did not enable, or approve a permission request. A step that needs approval fails.
+- **A guest can use connectors only if you allow it.** Each agent's **Guests** switch in the host menu is off by default. With it on, a guest's request acts through your account on the connectors you ticked, such as Google Docs, with no confirmation; the agent's reply links every outside change. With it off, the agent says what is missing and that you can enable it.
 
 Enable an agent on a shared board only if you trust everyone who has the link, or add `--local` to skip sharing.
 

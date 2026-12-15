@@ -22,17 +22,20 @@ function ObjectLinkIcon({ type }: { type: BoardObject['type'] }) {
   }
 }
 
-/** Object references in replies stay on the board; code examples and other text stay literal. */
+/** Object references in replies stay on the board; an outside change links to its web address. Code examples and other text stay literal. */
 export function ObjectLinks({ text, board, onPreview, onReveal }: {
   text: string; board: Board; onPreview: (id: string) => void; onReveal: (id: string) => void;
 }) {
   const parts: ReactNode[] = [];
-  const tokens = /(`+)[\s\S]*?\1|(~{3,})[\s\S]*?\2|\\[\s\S]|\[([^\]\n]+)\]\(frames:([^\s()]+)\)/g;
+  const tokens = /(`+)[\s\S]*?\1|(~{3,})[\s\S]*?\2|\\[\s\S]|\[([^\]\n]+)\]\((?:frames:([^\s()]+)|(https?:\/\/[^\s()]+))\)/g;
   let end = 0;
   for (const match of text.matchAll(tokens)) {
-    const [token, , , label, id] = match;
+    const [token, , , label, id, address] = match;
     parts.push(text.slice(end, match.index));
-    if (id && label) {
+    if (address && label && URL.canParse(address)) {
+      parts.push(<a key={match.index} className="object-link" href={address} title={address} target="_blank" rel="noopener noreferrer">
+        <Icon name="link"/><span>{label}</span></a>);
+    } else if (id && label) {
       const target = board.objects.find(object => object.id === id);
       parts.push(<button key={match.index} type="button" className="object-link" disabled={!target}
         onPointerEnter={() => { if (target) onPreview(id); }}

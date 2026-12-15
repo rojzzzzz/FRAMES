@@ -10,6 +10,7 @@ import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
 import type { AgentSettingsControl } from './agent-settings.ts';
+import type { ConnectorUse, Requester } from '../domain/connectors.ts';
 import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
 import { boardActivity } from './agent-activity.ts';
@@ -24,6 +25,10 @@ type TaskContext = {
   call(tool: string, args: Record<string, unknown>): Promise<AgentReply>;
   /** Where the adapter reports what the agent did, for this task's run record. Absent when nothing records. */
   run?: RunLog;
+  /** Who asked: the host, or a guest of the Share link. A request started by an agent counts as whoever started its chain. */
+  requester?: Requester;
+  /** What this request may use outside the board. Absent while the agent's connectors are off, when the run stays as lean as ever. */
+  connectors?: ConnectorUse;
 };
 
 export interface AgentSession {
@@ -54,13 +59,14 @@ export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdap
 }
 
 /** A request to start an agent task for a saved message. */
-export type TaskRequest = { discussionId: string; requestId: string; payload: unknown };
+export type TaskRequest = { discussionId: string; requestId: string; payload: unknown; requester?: Requester };
 
 type Dispatch = {
   progress: AgentTaskProgress;
   discussionId: string;
   objectId: string | null;
   fingerprint: string;
+  requester: Requester;
   record: Run;
   /** Quick replies the agent offered for its answer. */
   suggestions?: string[];
@@ -177,10 +183,14 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     if (!names.length) return;
     const board = this.store.read();
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
+    const chain = agentChain(board);
     for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages, new Set(agents.keys()))) {
+      const message = board.discussions.find(item => item.id === discussionId)?.messages.find(item => item.id === messageId)!;
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.
-      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
+      // Without a person behind the request, the weaker rights apply.
+      const requester = chain.starter(message) === this.store.ownerId ? 'host' : 'guest';
+      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId }, requester },
         () => mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed]!.name }));
     }
   }
@@ -200,11 +210,12 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       || typeof input['discussionId'] !== 'string' || !idPattern.test(input['discussionId']) || !Object.hasOwn(input, 'payload')) {
       return fault(400, 'invalid_arguments', 'Send a discussionId, requestId and payload.');
     }
-    return this.start(name, { discussionId: input['discussionId'], requestId: input['requestId'], payload: input['payload'] });
+    // Only the host's own tools reach this route (the agent secret), so the request is the host's.
+    return this.start(name, { discussionId: input['discussionId'], requestId: input['requestId'], payload: input['payload'], requester: 'host' });
   }
 
   /** Queues the agent named `name` to answer a saved message. Starting the same request again reports its progress. */
-  start(name: string, { discussionId, requestId, payload }: TaskRequest, loadPayload?: () => Promise<unknown>): AgentReply {
+  start(name: string, { discussionId, requestId, payload, requester = 'guest' }: TaskRequest, loadPayload?: () => Promise<unknown>): AgentReply {
     const board = this.store.read(), { id: boardId } = board;
     const identity = agentIdentity(board, name);
     if (identity.problem !== undefined) return fault(400, 'invalid_arguments', identity.problem);
@@ -232,7 +243,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const progress: AgentTaskProgress = {
       requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
-    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
+    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature,
+      requester, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
       if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
     }) };
     this.requests.set(requestId, task);
@@ -264,7 +276,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       const payload = await context;
       outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
-        run: task.record,
+        run: task.record, requester: task.requester,
         call: (tool, args) => {
           if (!running) return Promise.resolve(fault(409, 'task_finished', 'This agent task has ended.'));
           return this.call(name, {

@@ -1,6 +1,7 @@
 import { isRecord as record } from '../domain/validation.ts';
 import type { Guide } from './guides.ts';
 import { contextJson, type MentionPayload } from './mention-context.ts';
+import type { ConnectorUse } from '../domain/connectors.ts';
 
 /** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */
 export type FramesMcpCommand = { command: string; args: string[] };
@@ -33,6 +34,21 @@ const boardPlacementInstruction = 'Place new objects using the board layout.';
 const objectLinkInstruction = 'Link every board object you name in your reply as [label](frames:OBJECT_ID), using its actual ID, e.g. [Launch plan](frames:object-plan). Never invent IDs.';
 const originEditInstruction = 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.';
 
+const missingConnector = 'If the request needs one, say what is missing and that the host can enable it in the agent’s settings; do not work around it.';
+
+/**
+ * What a mention is told about connectors (ADR 0008). Nothing while the host's connectors are off, so that prompt stays as it was;
+ * otherwise what it may use, and for every outside change a link in the reply and, for anything created, a link card.
+ */
+function connectorInstructions(use: ConnectorUse | undefined): string[] {
+  if (!use) return [];
+  if (!use.allowed.length) return ['No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.'];
+  return [
+    `Connectors you may use for this request: ${use.allowed.map(connector => connector.name).join(', ')}. Use no other outside service. ${missingConnector}`,
+    'Do not ask before changing something outside the board. Name every outside change in your reply with a link to what changed, such as: Edited [Q3 plan](https://docs.google.com/document/d/ID/edit) · rewrote the intro. Add anything you create outside as a link card near the request: add_objects with type link, url and text. Say nothing about outside changes when there were none.',
+  ];
+}
+
 /** Experimental placement of standing mention rules. Product adapters default to message. */
 export type MentionRulesMode = 'message' | 'system';
 
@@ -45,7 +61,7 @@ export const standingMentionRules = [
 ].join('\n');
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
-export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message'): string {
+export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse): string {
   const { request, board, origin } = payload;
   const introduction = [
     `${request.from} mentioned @${request.agent} on FRAMES board "${board.title}".`,
@@ -54,7 +70,8 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
   ];
   const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
-  if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...context].join('\n');
+  const outside = connectorInstructions(connectors);
+  if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...outside, ...context].join('\n');
   return [
     ...introduction,
     contextInstruction,
@@ -67,6 +84,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
     replyInstruction,
     objectLinkInstruction,
     voiceInstruction,
+    ...outside,
     ...context,
   ].join('\n');
 }

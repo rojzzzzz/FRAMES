@@ -566,7 +566,35 @@ add `&refresh=1` to ask again) or change the switches.
 
 `connectorsFor(agentId, 'host' | 'guest')` on the agent settings answers which
 connectors an agent may use for a requester; mentions use the same answer.
-Choosing connectors does not load them into mentions yet.
+
+A mention uses the connectors its requester may use, chosen as
+[LK-01](reviews/LK-01.md) found each agent can load them selectively, and
+adds nothing while the agent's **Connectors** switch is off. The requester is
+the host when the person who started the request, or the chain of agent hand-offs,
+is the host's own participant, and a guest otherwise.
+
+- **Claude Code** drops `--strict-mcp-config` when a connector is allowed, keeps
+  `--setting-sources project,local`, and adds one `--settings` overlay with
+  `allowedMcpServers` (`frames` and the allowed connectors' addresses) and
+  `deniedMcpServers` (every other connector the agent has). It approves the
+  allowed connectors' tools next to `mcp__frames` and lists the others under
+  `--disallowedTools`.
+- **Codex** adds `features.apps` and an `apps` table to the thread config: each
+  allowed app is on with its tools approved, `_default` and every other
+  app it has are off.
+
+A request with no connector allowed, for example from a guest while guests are off,
+starts exactly as it does with connectors off. A session that used other connectors is
+not resumed: the next request with a different set starts a new session.
+
+The prompt of a request on an agent whose switch is not Off adds one line. With
+connectors allowed it names them, and asks the agent to name every outside change in
+its reply with a link to what changed (`Edited [Q3 plan](https://…) · rewrote the intro`),
+to add anything it created outside as a link card near the request, and to say nothing
+about outside changes when there were none. It never asks first. With none allowed it
+tells the agent to say what is missing and that the host can enable it, without working
+around it. Replies show `[label](https://…)` as a link chip that opens in a new tab.
+The prompt of an agent whose switch is Off has no connector words.
 
 ### Mentioning agents
 
@@ -652,7 +680,7 @@ run only: Claude Code receives `--mcp-config` and permission to use the
 (`default_tools_approval_mode: "approve"`). Both also get FRAMES's [guides](adr/0006-agent-guides.md): Claude Code receives `--plugin-dir .frames/guides`,
 and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills` before its thread starts,
 so each finds them as skills. The prompt lists them by name and one line, and `read_guide` opens the same text.
-Claude Code also receives `--strict-mcp-config --setting-sources project,local`, so a mention loads only FRAMES's board tools and guides and the project's own settings (`.claude/settings.json` and `.claude/settings.local.json`), not the host's personal Claude settings, MCP servers, plugins or skills (about 25k fewer tokens per turn; [RS-01](reviews/RS-01.md#the-same-bench-with-lean-claude-flags)). Settings that exist only in the host's `~/.claude/settings.json` no longer reach mentions, including `env` such as `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, Bedrock or Vertex, and `apiKeyHelper`: a host that signs in through those should set them in the shell environment instead, while a normal Claude login is unaffected. Neither agent's configuration
+Claude Code also receives `--strict-mcp-config --setting-sources project,local` (without strict mode while connectors are allowed, see [Connectors](#connectors)), so a mention loads only FRAMES's board tools and guides and the project's own settings (`.claude/settings.json` and `.claude/settings.local.json`), not the host's personal Claude settings, MCP servers, plugins or skills (about 25k fewer tokens per turn; [RS-01](reviews/RS-01.md#the-same-bench-with-lean-claude-flags)). Settings that exist only in the host's `~/.claude/settings.json` no longer reach mentions, including `env` such as `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, Bedrock or Vertex, and `apiKeyHelper`: a host that signs in through those should set them in the shell environment instead, while a normal Claude login is unaffected. Neither agent's configuration
 files, project tools or other permission rules change. Approval is not
 pre-granted for anything else, so Claude Code's request that would need it fails with
 `permission_denied` or `interaction_required`, and Codex, which runs with `approvalPolicy: "never"`, has it denied and finishes (`permission_required` only if it asks anyway). Codex

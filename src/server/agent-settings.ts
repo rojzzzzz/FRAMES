@@ -7,7 +7,8 @@ import type { AgentAdapter } from './agent-sessions.ts';
 import { writeFileAtomic } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
 import { AgentFeedback } from './agent-feedback.ts';
-import { allowedConnectors, narrowGuests, NO_CONNECTORS, readConnectorChoice, type Connector, type ConnectorChoice, type Requester } from '../domain/connectors.ts';
+import { allowedConnectors, narrowGuests, NO_CONNECTORS, readConnectorChoice, type Connector, type ConnectorChoice, type ConnectorUse, type Requester } from '../domain/connectors.ts';
+import { isMentionPayload } from './mention-prompt.ts';
 import { connectorCache, type ConnectorCache, type ConnectorList } from './connector-discovery.ts';
 
 /** What an adapter reads before each turn: the host's current choices for its agent. Without a model, the agent uses its own. */
@@ -40,6 +41,8 @@ export interface AgentSettingsControl {
   connectors(id: string, options?: { refresh?: boolean }): Promise<ConnectorList>;
   /** The connectors this agent may use for a request from the host or from a guest. The one place settings and mentions ask. */
   connectorsFor(id: string, requester: Requester): Promise<Connector[]>;
+  /** What a mention may use outside the board, or undefined while the host's connectors for the agent are off. */
+  connectorUse(id: string, requester: Requester): Promise<ConnectorUse | undefined>;
 }
 
 /** How long an agent may take to list its connectors: `claude mcp list` checks each one and takes over ten seconds. */
@@ -92,6 +95,19 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     if (!cache) caches.set(id, cache = connectorCache(discover, { timeoutMs: CONNECTOR_TIMEOUT_MS }));
     return cache.get(options);
   };
+  const connectorUse = async (id: string, requester: Requester): Promise<ConnectorUse | undefined> => {
+    const switches = () => choices.find(candidate => candidate.id === id);
+    if (!switches() || switches()!.connectors.mode === 'off') return undefined;
+    const closed = (item: AgentChoice | undefined) => !item || item.connectors.mode === 'off' || (requester === 'guest' && item.guestConnectors.mode === 'off');
+    // Nothing is asked of the agent while the switches allow nothing.
+    if (closed(switches())) return { requester, allowed: [], denied: [] };
+    const found = (await connectors(id)).connectors;
+    // Discovery can take a while, so the switches are read again once it ends.
+    const item = switches();
+    if (closed(item)) return item?.connectors.mode === 'off' ? undefined : { requester, allowed: [], denied: [] };
+    const allowed = allowedConnectors({ host: item!.connectors, guests: item!.guestConnectors }, found, requester);
+    return { requester, allowed, denied: found.filter(connector => !allowed.includes(connector)) };
+  };
   const read = async (): Promise<AgentSettingsView> => ({
     agents: await Promise.all(choices.map(async item => {
       const latest = reported.get(item.id);
@@ -118,7 +134,9 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
       return { async run(payload, context) {
         const current = signature(choice(enabled.id));
         const feedback = new AgentFeedback(context.run);
-        const outcome = await session.run(payload, { ...context, run: feedback.run });
+        // Only a mention uses connectors; the smoke tests and a board with connectors off ask nothing of the agent.
+        const connectors = isMentionPayload(payload) ? await connectorUse(enabled.id, context.requester ?? 'guest') : undefined;
+        const outcome = await session.run(payload, { ...context, run: feedback.run, ...(connectors ? { connectors } : {}) });
         const problems = feedback.settingProblems();
         reported.set(enabled.id, { choice: current, problems });
         const warnings = Object.values(problems).join('\n');
@@ -129,16 +147,8 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
       read,
       check: id => check(id),
       connectors,
-      async connectorsFor(id, requester) {
-        const switches = () => choices.find(candidate => candidate.id === id);
-        const closed = (item: AgentChoice | undefined) => !item || item.connectors.mode === 'off' || (requester === 'guest' && item.guestConnectors.mode === 'off');
-        // Nothing is asked of the agent while the switches allow nothing.
-        if (closed(switches())) return [];
-        const found = (await connectors(id)).connectors;
-        // Discovery can take a while, so the switches are read again once it ends.
-        const item = switches();
-        return closed(item) ? [] : allowedConnectors({ host: item!.connectors, guests: item!.guestConnectors }, found, requester);
-      },
+      connectorsFor: async (id, requester) => (await connectorUse(id, requester))?.allowed ?? [],
+      connectorUse,
       update(input) {
         const next = pending.then(async () => {
           if (!record(input) || !Array.isArray(input['agents'])) return { problem: 'Send the agents to change.' };
