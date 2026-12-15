@@ -110,7 +110,7 @@ export async function writeAgentTool(store: ProjectStore, participantId: string,
         current: null, proposed: argumentsForReceipt, reason: 'removed' };
       return { commands: [], conflicts: [conflict], result: undefined };
     });
-    if (name === 'apply_changes') refuseLinkCommands(plan.commands);
+    if (name === 'apply_changes') refuseLinkCommands(board, plan.commands);
     const planningConflicts = 'conflicts' in plan ? plan.conflicts : [];
     for (const command of plan.commands) {
       if (command.type === 'create' && isNewObject(command.object)) command.object = fitAgentText(command.object);
@@ -170,10 +170,12 @@ function annotationArrow({ from, to, name, stroke = '#16171a' }: ArrowInput, ind
 }
 
 /** Raw commands cannot make or change a link's preview, which FRAMES writes: `add_objects` makes a card and `update_objects` retitles it. */
-function refuseLinkCommands(commands: Command[]) {
+function refuseLinkCommands(board: Board, commands: Command[]) {
   for (const [index, command] of commands.entries()) {
     const at = 'arguments/commands/' + index;
     if (command.type === 'create' && (command.object as { type?: unknown } | undefined)?.type === 'link') invalid(at, 'create link cards with add_objects');
+    if (command.type === 'set' && command.field === 'text' && typeof command.value === 'string' && command.value.length > MAX_LINK_TITLE_LENGTH &&
+        board.objects.some(item => item.id === command.objectId && item.type === 'link')) invalid(at, `a link title is at most ${MAX_LINK_TITLE_LENGTH} characters`);
     if (command.type === 'set' && (command.field === 'url' || command.field === 'preview')) invalid(at, 'a link\'s address and preview are set by FRAMES; change its title with update_objects');
   }
 }

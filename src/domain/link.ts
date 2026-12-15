@@ -68,5 +68,5 @@ export function isLinkPreview(value: unknown): value is LinkPreview {
 /** What a link card an agent adds holds: the address, a title (the site when none is given) and no fetched preview, which only a person's Refresh makes. */
 export function unfetchedLinkContent(address: string, title?: string): { text: string; url: string; preview: LinkPreview } {
   const site = linkHost(address).slice(0, MAX_SITE_LENGTH);
-  return { text: title ?? site, url: address, preview: { status: 'unavailable', site } };
+  return { text: title || site, url: address, preview: { status: 'unavailable', site } };
 }

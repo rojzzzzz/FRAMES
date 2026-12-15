@@ -123,7 +123,7 @@ Write tools describe objects in a flat form:
 | `style` | Any [style field](board-format.md#object) (`fill`, `stroke`, `color`, `textSize`, …); omitted fields use the browser's defaults |
 | `parent` | ID or `ref` of a section or group |
 
-A **link card** holds an address and a title. FRAMES never fetches the page for an agent, so a card an agent adds has no preview: it shows its address, and its saved preview reads `status: "unavailable"` with the site name. A person can press Refresh on it to have the host fetch one. `title` defaults to the site name. `update_objects` changes a link's `text` and `style`, geometry and parent as for any object, but never its address or preview, and `apply_changes` can neither create a link nor set its `url` or `preview`. To work from a page, use your own web tools or connectors.
+A **link card** holds an address and a title. FRAMES never fetches the page for an agent, so a card an agent adds has no preview: it shows its address, and its saved preview reads `status: "unavailable"` with the site name. A person can press Refresh on it to have the host fetch one. The title (`text`) defaults to the site name. `update_objects` changes a link's `text` and `style`, geometry and parent as for any object, but never its address or preview, and `apply_changes` can neither create a link nor set its `url` or `preview`. To work from a page, use your own web tools or connectors.
 
 Images and documents are created with `attach_asset` and changed in place with `edit_document`; pen strokes and other content with `apply_changes`.
 

@@ -91,3 +91,13 @@ it('reads a link card as its address, full title and kind of page', async () => 
   const read = (await callAgentTool(store, 'Planner', { requestId: 'link-read', tool: 'read_objects', arguments: { ids } })).body as { items: Record<string, unknown>[] };
   expect(read.items[0]).toMatchObject({ url: 'https://docs.google.com/document/d/abc/edit', kind: 'Google Doc' });
 });
+
+it('refuses a link title over 200 characters in a raw command, and keeps an empty title as the site', async () => {
+  const id = must((await add({ type: 'link', url: 'https://example.com/doc', text: '' })).created?.[0], 'created id');
+  const card = saved(id);
+  expect(card.content).toMatchObject({ text: 'example.com' });
+
+  const refused = await call('apply_changes', { commands: [{ type: 'set', objectId: id, field: 'text', value: 'x'.repeat(201), expected: card.revision, incarnation: card.incarnation }] });
+  expect(refused.body).toMatchObject({ error: { code: 'invalid_arguments', message: 'arguments/commands/0: a link title is at most 200 characters' } });
+  expect(saved(id).content).toEqual(card.content);
+});
