@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "agent": "Claude Code",
+  "product": "Claude Code",
+  "taskId": "ask",
+  "request": {
+    "origin": "board",
+    "instructionChars": 2507,
+    "contextChars": 496
+  },
+  "settings": {
+    "asked": {
+      "model": "haiku"
+    },
+    "applied": {
+      "model": "claude-haiku-5-5",
+      "speed": "off",
+      "speedReason": "sdk_opt_in_required"
+    }
+  },
+  "times": {
+    "queued": "2026-12-15T01:30:01.412Z",
+    "started": "2026-12-15T01:30:01.415Z",
+    "process": "2026-12-15T01:30:01.431Z",
+    "firstOutput": "2026-12-15T01:30:06.240Z",
+    "ended": "2026-12-15T01:30:07.591Z"
+  },
+  "durationMs": 6176,
+  "usage": {
+    "inputTokens": 2,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 47012,
+    "outputTokens": 260,
+    "costUsd": 0.0098426,
+    "turns": 1,
+    "agentDurationMs": 2738,
+    "apiDurationMs": 3376
+  },
+  "boardCalls": [],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 337
+  }
+}
