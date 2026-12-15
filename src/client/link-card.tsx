@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useViewport } from '@xyflow/react';
 import type { BoardObject } from '../domain/board';
-import { linkEmbedUrl } from '../domain/link-embed';
+import { linkEmbedUrl, linkOpenUrl } from '../domain/link-embed';
 import { isLinkPreview, linkHost, linkKind, type LinkKind, type LinkPreview, type LinkPreviewResult } from '../domain/link';
 import { assetUrl } from './board-assets';
 import { Icon } from './icon';
@@ -77,6 +77,7 @@ function Favicon({ preview, kind, site }: { preview: LinkPreview; kind: LinkKind
   return <span className="link-fav is-letter" aria-hidden="true">{site.slice(0, 1).toUpperCase()}</span>;
 }
 
+const External = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>;
 
 /** The provider's own embed, loaded in this browser only and signed in as this viewer. The board never learns it is open. */
@@ -120,7 +121,7 @@ export function LinkBody({ object, boardId }: { object: BoardObject; boardId: st
   useEffect(() => { if (!live && closed.current) { closed.current = false; opener.current?.focus(); } }, [live]);
   const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
   const preview: LinkPreview = isLinkPreview(saved) ? saved : { status: 'unavailable', site: linkHost(address) };
-  const kind = linkKind(address), title = object.content.text || preview.site, embed = linkEmbedUrl(address);
+  const kind = linkKind(address), title = object.content.text || preview.site, embed = linkEmbedUrl(address), tab = linkOpenUrl(address);
   const art: ReactNode = preview.image ? <SavedImage key={preview.image} assetId={preview.image}/>
     : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
   if (live && embed) return <LiveView object={object} boardId={boardId} embed={embed} title={title} onClose={() => { closed.current = true; setLive(false); }}
@@ -135,9 +136,10 @@ export function LinkBody({ object, boardId }: { object: BoardObject; boardId: st
         <strong className="link-title">{title}</strong>
         {preview.status === 'ready' && preview.description && <p className="link-description">{preview.description}</p>}
         {preview.status === 'unavailable' && <span className="link-url">{address}</span>}
-        {(preview.status !== 'unavailable' || embed) && <div className="link-row">
+        {(preview.status !== 'unavailable' || embed || tab) && <div className="link-row">
           {preview.status !== 'unavailable' && <span className="link-site"><Favicon preview={preview} kind={kind} site={preview.site}/><span>{preview.site}</span></span>}
           {embed && <button ref={opener} type="button" className="primary link-open-live nodrag nopan" onPointerDown={e => e.stopPropagation()} onClick={() => setLive(true)}><Play/>Open live</button>}
+          {tab && <button type="button" className="primary link-open-live nodrag nopan" onPointerDown={e => e.stopPropagation()} onClick={() => window.open(tab, '_blank', 'noopener,noreferrer')}><External/>Open</button>}
         </div>}
       </div>
     </div></div>

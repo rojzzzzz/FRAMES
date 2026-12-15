@@ -56,6 +56,6 @@ it('does not fetch a private-network address, and still answers with a card that
 it('lets the board page frame only its own cards and the providers that open live', async () => {
   const { origin } = await host();
   const policy = (await fetch(origin + '/index.html')).headers.get('content-security-policy');
-  expect(policy).toContain("frame-src 'self' https://www.youtube.com https://player.vimeo.com https://www.loom.com https://embed.figma.com https://docs.google.com https://www.google.com https://miro.com;");
+  expect(policy).toContain("frame-src 'self' https://www.youtube.com https://player.vimeo.com https://www.loom.com https://embed.figma.com https://www.google.com https://miro.com;");
   expect(policy).toContain("frame-ancestors 'none'");
 });

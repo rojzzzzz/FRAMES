@@ -190,7 +190,7 @@ test('the cloud and card follow the theme: a white cloud in light mode, a dark g
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
 
-test('a video link opens live in the viewer\'s own browser and closes back to the preview, a Google Doc keeps Open live while it needs sign-in, and other sites have none', async ({ page, browser }) => {
+test('a video link opens live in the viewer\'s own browser and closes back to the preview, a Google Doc has Open to a new tab and never opens live, and other sites have neither', async ({ page, browser }) => {
   const site = await website(), folder = await project('Link live '), host = await startSharedHost(folder, site.links);
   const guest = await (await guestContext(browser)).newPage();
   for (const context of [page.context(), guest.context()]) await context.route(/^https:\/\/(www\.youtube\.com|docs\.google\.com)\//, route =>
@@ -202,9 +202,14 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
       await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: x, clientY: 300 });
     }
     await expect(links(page)).toHaveCount(3);
-    const video = links(page).filter({ has: page.getByRole('button', { name: 'Open live' }) }), doc = video.filter({ hasText: 'Google Doc' });
-    await expect(video).toHaveCount(2);
+    const video = links(page).filter({ has: page.getByRole('button', { name: 'Open live' }) }), doc = links(page).filter({ hasText: 'Google Doc' });
+    await expect(video).toHaveCount(1);
     await expect(doc.getByRole('img', { name: 'Needs sign-in' })).toBeVisible();
+    await expect(doc.getByRole('button', { name: 'Open live' })).toHaveCount(0);
+    const tab = doc.getByRole('button', { name: 'Open', exact: true });
+    expect(await tab.evaluate(el => { const s = getComputedStyle(el); return { background: s.backgroundColor, border: s.borderTopWidth, radius: s.borderTopLeftRadius, height: s.height }; }))
+      .toEqual({ background: 'rgb(136, 244, 179)', border: '1px', radius: '6px', height: '28px' });
+    await expect(links(page).filter({ hasText: 'Acme Docs' }).getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
     await expect(links(page).filter({ hasText: 'Acme Docs' }).getByRole('button', { name: 'Open live' })).toHaveCount(0);
     await saved(page);
     const before = JSON.stringify((await board(page, host.url)).objects);
@@ -227,7 +232,7 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     await saved(page);
     expect(JSON.stringify((await board(page, host.url)).objects)).toBe(before);
     await joinGuest(guest, host.publicUrl, 'Grace');
-    await expect(links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open live' })).toBeVisible();
+    await expect(links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open', exact: true })).toBeVisible();
     await expect(guest.locator('iframe')).toHaveCount(0);
 
     // The card stays put on hover, and resizes by its corner and remembers it.
@@ -252,9 +257,11 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     await open.click();
     expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
 
-    // A guest opens the Google Doc live for themselves.
-    await links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open live' }).click();
-    await expect(guest.locator('iframe')).toHaveCount(1);
-    await expect(guest.locator('iframe')).toHaveAttribute('src', 'https://docs.google.com/document/d/1Qx/edit');
+    // The Open button sends the viewer's own browser to the Doc's address in a new tab, without a live embed.
+    type Spied = { opened: unknown[][] };
+    await guest.evaluate(() => { const spied = window as unknown as Spied; spied.opened = []; window.open = (...args: unknown[]) => { spied.opened.push(args); return null; }; });
+    await links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open', exact: true }).click();
+    expect(await guest.evaluate(() => (window as unknown as Spied).opened)).toEqual([[`http://docs.google.com:${site.port}/document/d/1Qx/edit`, '_blank', 'noopener,noreferrer']]);
+    await expect(guest.locator('iframe')).toHaveCount(0);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
