@@ -11,6 +11,7 @@ import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { ModelChoice, RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
 import type { RunLog } from './run-records.ts';
+import type { Connector, ConnectorUse } from '../domain/connectors.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
 const fixtureContent = '# FRAMES Claude Code smoke';
@@ -18,6 +19,15 @@ const fixture = {
   name: fixtureName,
   content: fixtureContent,
   writePrompt: `For this explicit FRAMES smoke test, use the native Write tool to create ${fixtureName} in the current project with exactly "${fixtureContent}" followed by a newline. Only create it if absent. If Write is denied, stop without trying other tools. Report the result briefly.`,
+};
+
+/**
+ * The tools of a claude.ai connector are named `mcp__claude_ai_` and its name, with anything but letters, digits, `_` and `-` made `_`.
+ * Claude Code may also fold runs of `_` into one and trim them from the ends, so a denial names both spellings and an approval only the folded one.
+ */
+const connectorTools = (connector: Connector) => {
+  const name = `claude_ai_${connector.name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+  return { approve: `mcp__${name.replace(/_+/g, '_').replace(/^_|_$/g, '')}`, deny: [...new Set([`mcp__${name}`, `mcp__${name.replace(/_+/g, '_').replace(/^_|_$/g, '')}`])] };
 };
 
 /** The reasoning levels Claude Code's `--effort` accepts. */
@@ -45,13 +55,26 @@ export function claudeCodeAgent(
   return {
     async open({ name }) {
       let sessionId: string | undefined;
+      // The connectors the session's last turn could use. A session that used other tools is not resumed for a request with different ones.
+      let loaded = '';
       return runtimeSession({
         label: 'Claude Code', name, project, fixture, mcpCommand, mentionRules,
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
-        async turn(prompt, boardTools, timeout, run, instructions) {
+        async turn(prompt, boardTools, timeout, run, instructions, connectors) {
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
           const { model, effort, fast } = settings();
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
+          // With a connector allowed, Claude Code loads its claude.ai connectors but only the allowed ones (`allowedMcpServers`, LK-01); the
+          // others are denied by address and by tool name. With none, the run is exactly the lean one below.
+          const allowed = boardTools && connectors?.allowed.length ? connectors : undefined;
+          const policy = allowed ? allowed.allowed.map(connector => connector.id).sort().join(' ') : '';
+          if (policy !== loaded) sessionId = undefined;
+          loaded = policy;
+          const overlay = {
+            ...(fast ? { fastMode: true } : {}),
+            ...(allowed ? { allowedMcpServers: [{ serverName: 'frames' }, ...allowed.allowed.map(connector => ({ serverUrl: connector.id }))],
+              deniedMcpServers: allowed.denied.map(connector => ({ serverUrl: connector.id })) } : {}),
+          };
           const extra = [
             ...(instructions ? ['--append-system-prompt', instructions] : []),
             // The guides load for this run only, as a plugin from FRAMES's own folder: no user or project skills change.
@@ -59,12 +82,14 @@ export function claudeCodeAgent(
             // A mention sees FRAMES's board tools and guides plus the project's own settings, not the host's personal MCP servers,
             // plugins and skills: they cost about 25k tokens per turn (RS-01). The project's `.claude/settings.json` and
             // `.claude/settings.local.json`, `--settings` and `--plugin-dir` still apply.
-            ...(boardTools ? ['--strict-mcp-config', '--setting-sources', 'project,local'] : []),
-            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', 'mcp__frames'] : []),
+            ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
+            ...(boardTools ? ['--setting-sources', 'project,local'] : []),
+            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
+            ...(allowed?.denied.length ? ['--disallowedTools', allowed.denied.flatMap(connector => connectorTools(connector).deny).join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
-            // Fast mode is a Claude Code setting, applied to this run only.
-            ...(fast ? ['--settings', JSON.stringify({ fastMode: true })] : []),
+            // Fast mode and the connector allowlist are Claude Code settings, applied to this run only.
+            ...(Object.keys(overlay).length ? ['--settings', JSON.stringify(overlay)] : []),
           ];
           const command = executable ?? await findClaude(log);
           const resuming = sessionId !== undefined;

@@ -7,6 +7,7 @@ import { runtimeSession } from './agent-runtime-session.ts';
 import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
+import type { Connector } from '../domain/connectors.ts';
 
 const fixtureName = 'frames-codex-smoke.md';
 const fixtureContent = '# FRAMES Codex smoke';
@@ -26,14 +27,22 @@ export function codexAgent(project: string, executable?: string, prefix: string[
     async open({ name, boardId }) {
       let threadId: string | undefined;
       let tokens: TokenTotals | undefined;
+      // The apps the thread's last turn could use. A thread that used other apps is not resumed for a request with different ones.
+      let loaded = '';
       return runtimeSession({
         label: 'Codex', name, project, fixture, mcpCommand, mentionRules,
-        async turn(prompt, boardTools, timeoutMs, run, instructions) {
+        async turn(prompt, boardTools, timeoutMs, run, instructions, connectors) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
           const { model, effort, fast } = settings();
           // Mention runs use Codex's own image generation, billed to the host's Codex sign-in, so it is switched on explicitly.
-          const tools = boardTools && { project_doc_max_bytes: 0, features: { image_generation: true }, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } };
+          // With an app (connector) allowed, every app Codex has is set explicitly, so none inherits an enable (LK-01). With none, the config is the lean one.
+          const apps = boardTools && connectors?.allowed.length ? connectors : undefined;
+          const policy = apps ? apps.allowed.map(connector => connector.id).sort().join(' ') : '';
+          if (policy !== loaded) { threadId = undefined; tokens = undefined; }
+          loaded = policy;
+          const tools = boardTools && { project_doc_max_bytes: 0, features: { image_generation: true, ...(apps ? { apps: true } : {}) }, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } },
+            ...(apps ? { apps: appSettings(apps.allowed, apps.denied) } : {}) };
           const options = { ...(model ? { model } : {}), ...(effort ? { model_reasoning_effort: effort } : {}), ...(fast ? { service_tier: 'priority' } : {}) };
           const config = tools || Object.keys(options).length ? { ...tools, ...options } : undefined;
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
@@ -58,5 +67,14 @@ export function codexAgent(project: string, executable?: string, prefix: string[
         },
       });
     },
+  };
+}
+
+/** Only the allowed apps are on, approved to run unattended like the board tools; every other app is off by name and by default. */
+function appSettings(allowed: Connector[], denied: Connector[]) {
+  return {
+    _default: { enabled: false },
+    ...Object.fromEntries(denied.map(connector => [connector.id, { enabled: false }])),
+    ...Object.fromEntries(allowed.map(connector => [connector.id, { enabled: true, default_tools_approval_mode: 'approve' }])),
   };
 }

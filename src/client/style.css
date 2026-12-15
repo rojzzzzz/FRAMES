@@ -519,7 +519,7 @@ input, textarea { caret-color: currentColor; }
 .discussion-messages .object-link {
   display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
   background: var(--note-lilac); color: var(--on-note-lilac); font: inherit; font-weight: 600; line-height: 20px; white-space: nowrap;
-  min-height: 0; max-width: 100%; vertical-align: baseline; cursor: pointer; transition: background-color 140ms, border-color 140ms;
+  min-height: 0; max-width: 100%; vertical-align: baseline; cursor: pointer; text-decoration: none; transition: background-color 140ms, border-color 140ms;
 }
 .discussion-messages .object-link:not(:disabled):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--note-lilac) 78%, var(--brand-lilac)); border-color: var(--focus);

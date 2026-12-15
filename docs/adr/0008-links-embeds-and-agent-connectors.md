@@ -1,6 +1,6 @@
 # ADR 0008 — Link cards, embeds and agent connectors
 
-Status: Accepted by the user, 2026-12-14. Not shipped yet; covers LK-01 to LK-08. Partly supersedes [ADR 0004](0004-agent-tool-contract.md): mentions also load and approve the tools of connectors the host allows. Everything else ADR 0004 approves or denies stands.
+Status: Accepted by the user, 2026-12-14. Shipped through LK-07 (mentions load the allowed connectors); covers LK-01 to LK-08. Partly supersedes [ADR 0004](0004-agent-tool-contract.md): mentions also load and approve the tools of connectors the host allows. Everything else ADR 0004 approves or denies stands.
 
 ## Context
 

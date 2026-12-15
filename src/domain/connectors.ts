@@ -36,3 +36,9 @@ export function allowedConnectors(policy: ConnectorPolicy, found: readonly Conne
   const host = pick(policy.host, found.filter(connector => connector.available));
   return requester === 'host' ? host : pick(policy.guests, host);
 }
+
+/**
+ * What one request may use outside the board: the connectors it may load, and the ones the agent has that it may not.
+ * Only a board whose host has connectors on gets one; a board with them off runs as lean as ever.
+ */
+export type ConnectorUse = { requester: Requester; allowed: Connector[]; denied: Connector[] };

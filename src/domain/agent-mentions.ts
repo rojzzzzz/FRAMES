@@ -30,8 +30,18 @@ export function agentChain(board: Board) {
     for (let at: Message | undefined = message; at && board.participants[at.authorId]?.kind === 'agent' && count <= MAX_AGENT_HOPS + 1; at = requestOf.get(at.id)) count++;
     return count;
   };
+  /** The person whose message started the chain this message is part of, or undefined when no person's message can be found within the hop limit. */
+  const starter = (message: Message): string | undefined => {
+    let at: Message | undefined = message;
+    for (let count = 0; at && count <= MAX_AGENT_HOPS + 1; count++) {
+      if (board.participants[at.authorId]?.kind !== 'agent') return at.authorId;
+      at = requestOf.get(at.id);
+    }
+    return undefined;
+  };
   return {
     hops,
+    starter,
     /** Whether an agent's message names another agent but sits too deep in a chain to start its task. */
     stopped: (message: Message) => hops(message) > MAX_AGENT_HOPS
       && message.mentions.some(id => id !== message.authorId && board.participants[id]?.kind === 'agent'),

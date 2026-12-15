@@ -10,6 +10,7 @@ import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
 import type { AgentSettingsControl } from './agent-settings.ts';
+import type { ConnectorUse, Requester } from '../domain/connectors.ts';
 import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
 import { boardActivity } from './agent-activity.ts';
@@ -24,6 +25,10 @@ type TaskContext = {
   call(tool: string, args: Record<string, unknown>): Promise<AgentReply>;
   /** Where the adapter reports what the agent did, for this task's run record. Absent when nothing records. */
   run?: RunLog;
+  /** Who asked: the host, or a guest of the Share link. A request started by an agent counts as whoever started its chain. */
+  requester?: Requester;
+  /** What this request may use outside the board. Absent while the agent's connectors are off, when the run stays as lean as ever. */
+  connectors?: ConnectorUse;
 };
 
 export interface AgentSession {
@@ -61,6 +66,7 @@ type Dispatch = {
   discussionId: string;
   objectId: string | null;
   fingerprint: string;
+  requester: Requester;
   record: Run;
   /** Quick replies the agent offered for its answer. */
   suggestions?: string[];
@@ -218,6 +224,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       if (origin.authorId === participantId) return fault(409, 'request_self', 'An agent cannot start a task for itself.');
       if (agentChain(board).hops(origin) > MAX_AGENT_HOPS) return fault(409, 'hop_limit', `Agents can hand work to each other at most ${MAX_AGENT_HOPS} times in a row.`);
     }
+    // The host's connectors serve only a request a person at the host started, however it reached the agent: the secret every agent process holds proves nothing about who asked.
+    const requester: Requester = agentChain(board).starter(origin) === this.store.ownerId ? 'host' : 'guest';
     const signature = fingerprint([discussion.id, participantId, payload]);
     const previous = this.requests.get(requestId);
     if (previous) {
@@ -232,7 +240,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const progress: AgentTaskProgress = {
       requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
-    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
+    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature,
+      requester, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
       if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
     }) };
     this.requests.set(requestId, task);
@@ -264,7 +273,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       const payload = await context;
       outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
-        run: task.record,
+        run: task.record, requester: task.requester,
         call: (tool, args) => {
           if (!running) return Promise.resolve(fault(409, 'task_finished', 'This agent task has ended.'));
           return this.call(name, {

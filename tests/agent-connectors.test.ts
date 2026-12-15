@@ -149,3 +149,48 @@ test('the host lists an agent’s connectors over HTTP, refreshing on demand, an
     expect(await get('agent=nobody')).toEqual({ status: 200, body: { connectors: [] } });
   } finally { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); }
 });
+
+/** What the agent's session is told for one request: the context it gets from the host's choices. */
+async function sessionSees(switches: Record<string, unknown>, requester: 'host' | 'guest', payload: unknown = { request: { taskId: 'ask', text: 'edit the doc' } }) {
+  const folder = await project();
+  try {
+    const received: unknown[] = [];
+    const catalog = agents();
+    catalog['claude-code']!.adapter = () => ({ async open() { return { async run(_payload, context) { received.push(context); return { status: 'completed' as const, explanation: 'ok' }; } }; } });
+    const adapter = await openAgentSettings(folder, catalog);
+    await adapter.settings.update({ agents: [{ ...claude, ...switches }] });
+    const session = await adapter.open({ boardId: 'board', agentId: 'agent', name: 'Claude Code' });
+    await session.run(payload, { requestId: 'save', taskId: 'ask', requester, call: () => { throw new Error('No board call.'); } });
+    return (received[0] as { connectors?: unknown }).connectors;
+  } finally { await cleanup(folder); }
+}
+
+test('a request from the host is told which connectors it may load and which the agent has but may not use', async () => {
+  expect(await sessionSees({ connectors: { mode: 'choose', ids: [docs.id] } }, 'host')).toEqual({ requester: 'host', allowed: [docs], denied: [drive, monid] });
+});
+
+test('a guest request is limited to the connectors guests may use, and told none when guests are off', async () => {
+  const both = { connectors: { mode: 'all' }, guestConnectors: { mode: 'choose', ids: [drive.id] } };
+  expect(await sessionSees(both, 'guest')).toEqual({ requester: 'guest', allowed: [drive], denied: [docs, monid] });
+  expect(await sessionSees({ connectors: { mode: 'all' } }, 'guest')).toEqual({ requester: 'guest', allowed: [], denied: [] });
+});
+
+test('a request on an agent whose connectors are off carries nothing, and nothing is listed', async () => {
+  let listed = 0;
+  const folder = await project();
+  try {
+    const received: object[] = [];
+    const catalog = agents(async () => { listed++; return [docs]; });
+    catalog['claude-code']!.adapter = () => ({ async open() { return { async run(_payload, context) { received.push(context); return { status: 'completed' as const, explanation: 'ok' }; } }; } });
+    const adapter = await openAgentSettings(folder, catalog);
+    await adapter.settings.update({ agents: [claude] });
+    const session = await adapter.open({ boardId: 'board', agentId: 'agent', name: 'Claude Code' });
+    await session.run({ request: { taskId: 'ask', text: 'edit the doc' } }, { requestId: 'save', taskId: 'ask', requester: 'host', call: () => { throw new Error('No board call.'); } });
+    expect(received[0]).not.toHaveProperty('connectors');
+    expect(listed).toBe(0);
+  } finally { await cleanup(folder); }
+});
+
+test('a smoke test never asks the agent for its connectors', async () => {
+  expect(await sessionSees({ connectors: { mode: 'all' } }, 'host', { scenario: 'discussion' })).toBeUndefined();
+});
