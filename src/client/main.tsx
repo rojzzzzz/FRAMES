@@ -25,6 +25,7 @@ import { openShortcuts, pressed, SHORTCUTS } from './shortcuts';
 import { ShortcutsList } from './shortcuts-list';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
+import { ToolColorSwatches } from './tool-color-swatches';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionList, DiscussionPanel } from './discussion-panel';
@@ -47,6 +48,7 @@ const FILLS: [string, string][] = [
   ['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], [BOARD_PALETTE.paper, 'White'],
   ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist'],
 ];
+const TOOL_FILLS = FILLS.filter(([, name]) => ['Mint', 'Lilac', 'Amber', 'White', 'Rose'].includes(name));
 const STROKES: [string, string][] = [
   [BOARD_PALETTE.boundary, 'Slate'], [BOARD_PALETTE.ink, 'Ink'], ['#4f6357', 'Moss'],
   [LEGACY_INK, 'Forest ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue'],
@@ -104,7 +106,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const selectedObject = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
   const selectedStroke = selectedObject?.type === 'stroke' ? selectedObject : undefined;
+  const selectedFill = selectedObject?.type === 'note' || selectedObject?.type === 'section' ? selectedObject : undefined;
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
+  const formattingText = isSelecting && textObject && textObject.type !== 'text' && editing === textObject.id ? textObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
@@ -113,6 +117,25 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
   useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
+  // Keep the draft mounted while drawing, including when the options wrap or the panel is resized.
+  useLayoutEffect(() => {
+    const canvas = surface.current;
+    const panel = canvas?.querySelector<HTMLElement>('.discussion-panel');
+    if (!canvas || !panel) return;
+    const options = [...canvas.querySelectorAll<HTMLElement>('.tool-options')];
+    const fitDiscussion = () => {
+      const chat = panel.getBoundingClientRect();
+      const height = Math.max(0, ...options.map(option => {
+        const box = option.getBoundingClientRect();
+        return box.right > chat.left && box.left < chat.right ? box.height : 0;
+      }));
+      panel.style.setProperty('--options-clearance', height ? `calc(${height}px + var(--dock-gap))` : '0px');
+    };
+    const observer = new ResizeObserver(fitDiscussion);
+    [canvas, panel, ...options].forEach(element => observer.observe(element));
+    fitDiscussion();
+    return () => { observer.disconnect(); panel.style.removeProperty('--options-clearance'); };
+  }, [discussionView, mode, menu, openPicker]);
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
@@ -544,14 +567,6 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           <ControlButton aria-label="Fit board" title="Fit board" onClick={() => fit()}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
-      {!menu && !openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
-      {!menu && !openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
-        onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
-      {!menu && mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle} drawing
-        onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
-      {!menu && isSelecting && textObject && !openPicker && (textObject.type === 'text' || editing === textObject.id) && (textObject.type === 'text'
-        ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
-        : <TextFormatting object={textObject} onClose={() => startTyping(null)} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
       <div className="edit-actions" role="toolbar" aria-label="Edit actions">
         <button type="button" aria-label="Undo" title="Undo" disabled={!editor.canUndo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('undo'); }}><Icon name="undo"/></button>
         <button type="button" aria-label="Redo" title="Redo" disabled={!editor.canRedo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('redo'); }}><Icon name="redo"/></button>
@@ -567,6 +582,23 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           if (!address) { setNotice('Enter a web address, such as https://example.com.'); return false; }
           closePicker(); setBoardMode('select'); void addLink(address); return true;
         }}/>
+      {!menu && !openPicker && <>
+        <div className="tool-options" data-text-formatting-for={formattingText?.id} onBlur={event => {
+          if (!formattingText) return;
+          const next = event.relatedTarget as HTMLElement | null;
+          if (!event.currentTarget.contains(next) && next?.closest('.react-flow__node')?.getAttribute('data-id') !== formattingText.id) startTyping(null);
+        }}>
+          {mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
+          {isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
+            onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
+          {isSelecting && selectedFill && <ToolColorSwatches colors={TOOL_FILLS} label="Fill" paint="fill" value={selectedFill.style.fill}
+            onSelect={fill => editor.update(selectedFill.id, 'style', { fill })}/>}
+          {formattingText && <TextFormatting object={formattingText} onChange={style => editor.update(formattingText.id, 'style', style)}/>}
+        </div>
+        {mode === 'text' && <TextBoxFormatting style={textStyle} drawing onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
+        {isSelecting && textObject?.type === 'text' && <TextBoxFormatting style={textObject.style} editing={editing === textObject.id}
+          onChange={style => editor.update(textObject.id, 'style', style)}/>}
+      </>}
       <input ref={picker} type="file" hidden multiple accept={[...Object.keys(ASSET_TYPES), '.md', '.markdown', '.html', '.htm'].join(',')} onChange={e => {
         const files = [...e.target.files ?? []].filter(isBoardFile); e.target.value = '';
         if (files.length) { setBoardMode('select'); void addFiles(files); }

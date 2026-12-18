@@ -81,6 +81,12 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await expect(stickers).toHaveCount(0);
     await expect(tool('Text')).toHaveAttribute('aria-pressed', 'true');
     const drawing = page.getByRole('group', { name: 'Draw a text box' });
+    const formatting = page.getByRole('group', { name: 'Text formatting' });
+    const options = (await formatting.boundingBox())!;
+    expect(options.x).toBeGreaterThanOrEqual(0);
+    expect(options.x + options.width).toBeLessThanOrEqual(320);
+    expect(options.y + options.height).toBeLessThan(bar.y);
+    expect(options.x + options.width / 2).toBeCloseTo(bar.x + bar.width / 2, 0);
     await expect(drawing).toBeFocused();
     await expect(drawing).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('ArrowRight');
@@ -88,7 +94,6 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
     await page.keyboard.press('Enter');
     const text = page.getByRole('textbox', { name: 'Text text' });
     await expect(text).toBeFocused();
-    const formatting = page.getByRole('group', { name: 'Text formatting' });
     await expect(formatting).toBeHidden();
     await page.keyboard.type('vhtsnprei');
     await expect(text).toHaveValue('vhtsnprei');
@@ -131,16 +136,23 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
 test('zoom stays clickable beside the toolbar and a shortcut cannot interrupt a resize', async ({ page }) => {
   const folder = await project('Toolbar and canvas controls '), host = await startHost(folder);
   try {
-    await page.setViewportSize({ width: 500, height: 720 });
+    await page.setViewportSize({ width: 820, height: 720 });
     await page.goto(host.url);
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
+    const edit = page.getByRole('toolbar', { name: 'Edit actions' });
+    const fit = page.getByRole('button', { name: 'Fit board' });
+    const midDock = (await toolbar.boundingBox())!;
+    for (const control of [edit, fit]) {
+      const box = (await control.boundingBox())!;
+      expect(box.y + box.height).toBeLessThan(midDock.y);
+    }
+    await page.setViewportSize({ width: 500, height: 720 });
     await toolbar.getByRole('button', { name: 'Note', exact: true }).click();
     await page.keyboard.press('Escape');
     await saved(page);
     const note = page.locator('.react-flow__node');
     const initialWidth = (await note.boundingBox())!.width;
-    const fit = page.getByRole('button', { name: 'Fit board' });
     const fitBox = (await fit.boundingBox())!, toolbarBox = (await toolbar.boundingBox())!;
     expect(fitBox.y + fitBox.height).toBeLessThanOrEqual(toolbarBox.y);
     await fit.click({ trial: true, timeout: 3000 });
