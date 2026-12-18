@@ -6,6 +6,8 @@ import { admitWrite, applySharedWrite, parseSharedWrite, viewOf, type SharedStat
 import { writeFileAtomic } from './replace-file.ts';
 
 export type CardId = { objectId: string; incarnation: number };
+/** The name, without `.json`, of the file that holds one card's shared data. */
+export const sharedStateName = (boardId: string, { objectId, incarnation }: CardId) => createHash('sha256').update(JSON.stringify([boardId, objectId, incarnation])).digest('hex');
 type Saved = CardId & { revision: number; keys: [string, unknown][]; owned: [string, unknown][] };
 
 /**
@@ -21,7 +23,7 @@ export class SharedStates {
   private chain: Promise<unknown> = Promise.resolve();
   constructor(project: string, private readonly boardId: string, private readonly now = Date.now) { this.folder = join(project, '.frames', 'shared-state'); }
 
-  private name = ({ objectId, incarnation }: CardId) => createHash('sha256').update(JSON.stringify([this.boardId, objectId, incarnation])).digest('hex');
+  private name = (card: CardId) => sharedStateName(this.boardId, card);
   private serialize<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
     this.chain = operation.catch(() => { /* The caller sees the error; this chain only orders the next run. */ });

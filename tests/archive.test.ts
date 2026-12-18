@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { createBoardServer } from '../src/server/http';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ProjectStore } from '../src/server/store';
@@ -21,6 +21,8 @@ afterEach(async () => { for (const folder of folders.splice(0)) await cleanup(fo
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+/** Where the host keeps the shared data of one card, as docs/board-format.md describes it: a hash of the board, object and incarnation. */
+const sharedStateName = (boardId: string, card: { objectId: string; incarnation: number }) => sha(Buffer.from(JSON.stringify([boardId, card.objectId, card.incarnation])));
 const fileNames = async (folder: string): Promise<string[]> => (await readdir(folder, { recursive: true, withFileTypes: true }))
   .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name).slice(folder.length + 1).replaceAll('\\', '/')).sort();
 
@@ -122,6 +124,145 @@ describe('a board exported to a .frames archive and imported in another project'
   });
 });
 
+/** The shared data two people left in the HTML card `app` of a rich board; returns where its file is and the card's identity. */
+async function shareData(folder: string) {
+  const store = await ProjectStore.open(folder);
+  const app = must(store.read().objects.find(o => o.id === 'app'), 'app');
+  const card = { objectId: 'app', incarnation: app.incarnation };
+  await store.shared.write(card, store.ownerId, { key: 'question', value: 'Which colour? ünïcödé 日本語' });
+  await store.shared.write(card, 'browser-1', { mine: true, value: { vote: 'green' } });
+  const file = join(folder, '.frames', 'shared-state', sharedStateName(store.boardId, card) + '.json');
+  return { store, card, file, boardId: store.boardId };
+}
+
+describe('the shared data of HTML cards in an archive', () => {
+  it('moves with the board, and what is private to one person or left from a removed card stays behind', async () => {
+    const source = await fresh('Archive shared source '), target = await fresh('Archive shared target ');
+    await richBoard(source);
+    const { card, file, boardId } = await shareData(source);
+    const entry = 'shared-state/' + sharedStateName(boardId, card) + '.json';
+    const stray = sharedStateName(boardId, { objectId: 'removed-card', incarnation: 1 }) + '.json';
+    await writeFile(join(source, '.frames', 'shared-state', stray), JSON.stringify({ objectId: 'removed-card', incarnation: 1, revision: 1, keys: [['gone', 1]], owned: [] }));
+    await mkdir(join(source, '.frames', 'app-storage', 'browser-1'), { recursive: true });
+    await writeFile(join(source, '.frames', 'app-storage', 'browser-1', 'card.json'), '{"private":true}');
+    const archive = await collect(await exportProject(source));
+
+    const entries = await entriesOf(archive);
+    expect([...entries.keys()].filter(name => name.startsWith('shared-state/'))).toEqual([entry]);
+    expect(must(entries.get(entry), 'shared data')).toEqual(await readFile(file));
+    expect(JSON.parse(must(entries.get('manifest.json'), 'manifest').toString())).toMatchObject({ version: 2, sharedState: [entry] });
+
+    await importArchive(archive, target);
+
+    expect(await fileNames(join(target, '.frames', 'shared-state'))).toEqual([sharedStateName(boardId, card) + '.json']);
+    expect(await readFile(join(target, '.frames', 'shared-state', sharedStateName(boardId, card) + '.json'))).toEqual(await readFile(file));
+    expect(await fileNames(join(target, '.frames'))).not.toContain('app-storage/browser-1/card.json');
+    const imported = await ProjectStore.open(target);
+    expect(await imported.shared.read(card)).toEqual({ revision: 2, keys: { question: 'Which colour? ünïcödé 日本語' }, owned: { 'browser-1': { vote: 'green' } } });
+  });
+});
+
+describe('importing shared data that cannot be trusted', () => {
+  let valid: Buffer, target: string, before: string[], entry: string, shared: string, boardId: string, card: { objectId: string; incarnation: number };
+  const setup = async () => {
+    const source = await fresh('Archive shared refused source ');
+    await richBoard(source);
+    ({ boardId, card } = await shareData(source));
+    entry = 'shared-state/' + sharedStateName(boardId, card) + '.json';
+    valid = await collect(await exportProject(source));
+    shared = must((await entriesOf(valid)).get(entry), 'shared data').toString('utf8');
+    target = await fresh('Archive shared refused target ');
+    await writeFile(join(target, 'notes.txt'), 'my notes');
+    before = await fileNames(target);
+  };
+  const manifestWith = (files: Map<string, Buffer>, change: object) => files.set('manifest.json', Buffer.from(JSON.stringify({ ...JSON.parse(must(files.get('manifest.json'), 'manifest').toString()), ...change })));
+  /** The archive holds `bytes` as its only shared data, under `name`, which its manifest lists. */
+  const holding = (name: string, bytes: string) => rebuilt(valid, files => { files.delete(entry); files.set(name, Buffer.from(bytes)); manifestWith(files, { sharedState: [name] }); });
+  const refused = async (archive: Buffer, message: string) => {
+    await expect(importArchive(archive, target)).rejects.toThrow(message);
+    expect(await fileNames(target)).toEqual(before);
+  };
+
+  it('refuses data of a card that is not on the board, or filed under another card\'s name', async () => {
+    await setup();
+    const other = { objectId: 'removed-card', incarnation: 1 }, otherName = 'shared-state/' + sharedStateName(boardId, other) + '.json';
+    const data = JSON.stringify({ ...other, revision: 1, keys: [['a', 1]], owned: [] });
+    await refused(await holding(otherName, data), `The archive's ${otherName} holds shared data of a card that is not on the board. Nothing was imported.`);
+    const renamed = 'shared-state/' + 'a'.repeat(64) + '.json';
+    await refused(await holding(renamed, shared), `The archive's ${renamed} is not the file of the card it names. Nothing was imported.`);
+    const elsewhere = 'shared-state/' + sharedStateName('another-board', card) + '.json';
+    await refused(await holding(elsewhere, shared), `The archive's ${elsewhere} is not the file of the card it names. Nothing was imported.`);
+  });
+
+  it('refuses a file that is not the shared data FRAMES keeps', async () => {
+    await setup();
+    for (const bytes of ['not json', '[]', JSON.stringify({ ...JSON.parse(shared), keys: [['a']] }), JSON.stringify({ ...JSON.parse(shared), owned: {} }),
+      JSON.stringify({ ...JSON.parse(shared), revision: -1 }), JSON.stringify({ ...JSON.parse(shared), objectId: '' })]) {
+      await refused(await holding(entry, bytes), `The archive's ${entry} is not shared data FRAMES can read. Nothing was imported.`);
+    }
+  });
+
+  it('refuses a manifest and package that disagree about which shared data there is', async () => {
+    await setup();
+    await refused(await rebuilt(valid, files => files.delete(entry)), `The archive is incomplete: ${entry} is missing. Nothing was imported.`);
+    await refused(await rebuilt(valid, files => manifestWith(files, { sharedState: [] })), `The archive holds ${JSON.stringify(entry)}, which no board object uses. Nothing was imported.`);
+    await refused(await rebuilt(valid, files => manifestWith(files, { version: 1 })), `The archive holds ${JSON.stringify(entry)}, which no board object uses. Nothing was imported.`);
+    for (const sharedState of [undefined, 'x', [5], ['shared-state/../x.json'], [entry, entry]]) {
+      await refused(await rebuilt(valid, files => manifestWith(files, { sharedState })), 'This is not a FRAMES archive: its manifest.json is incomplete.');
+    }
+  });
+
+  it('refuses shared data that is too large, or named like a place outside the archive', async () => {
+    await setup();
+    await refused(lying(valid, entry, 'size', 300_000), `${entry} is larger than a FRAMES archive may hold. Nothing was imported.`);
+    const name = 'shared-state/../../escape.json';
+    await refused(await holding(name, shared), `The archive holds a file with an unsafe name, ${JSON.stringify(name)}. Nothing was imported.`);
+  });
+
+  it('never replaces shared data already in the project, but accepts the same data', async () => {
+    await setup();
+    const folder = join(target, '.frames', 'shared-state');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, entry.slice('shared-state/'.length)), 'someone else');
+    before = await fileNames(target);
+    await refused(valid, `${join(target, '.frames', entry)} already exists and holds different data. Nothing was imported.`);
+    expect(await readFile(join(folder, entry.slice('shared-state/'.length)), 'utf8')).toBe('someone else');
+
+    await writeFile(join(folder, entry.slice('shared-state/'.length)), shared);
+    await importArchive(valid, target);
+    expect(await readFile(join(folder, entry.slice('shared-state/'.length)), 'utf8')).toBe(shared);
+  });
+
+  it('keeps what a newer FRAMES saved beside the fields this one knows', async () => {
+    await setup();
+    const richer = JSON.stringify({ ...JSON.parse(shared), futureField: { nested: [1, 2] } });
+    await importArchive(await holding(entry, richer), target);
+    expect(await readFile(join(target, '.frames', entry), 'utf8')).toBe(richer);
+  });
+
+  it('refuses to export shared data it could not import, saying which card', async () => {
+    const source = await fresh('Archive shared broken source ');
+    await richBoard(source);
+    const { file } = await shareData(source);
+    await writeFile(file, 'not json');
+    await expect(exportProject(source)).rejects.toThrow(`Cannot export: the shared data of the card app (shared-state/${basename(file)}) is damaged or too large. Restore or delete it, then export again.`);
+    await writeFile(file, JSON.stringify({ objectId: 'app', incarnation: 1, revision: 1, keys: [['big', 'x'.repeat(300_000)]], owned: [] }));
+    await expect(exportProject(source)).rejects.toThrow('is damaged or too large.');
+  });
+
+  it('refuses to export more files and shared data together than an archive holds', async () => {
+    const folder = await fresh('Archive shared crowded ');
+    const board = createBoard('Crowded', { id: 'host', name: 'Host', kind: 'human' });
+    for (let index = 0; index < 20_000; index++) {
+      const id = index.toString(16).padStart(64, '0');
+      board.assets[id] = { id, mediaType: 'image/png', size: 1, name: 'a.png', path: `assets/${id}.png`, provenance: { createdBy: 'host', createdAt: board.createdAt } };
+    }
+    board.objects.push({ ...object('app', 'document'), incarnation: 1 } as never);
+    await writeFile(join(folder, sharedStateName(board.id, { objectId: 'app', incarnation: 1 }) + '.json'), JSON.stringify({ objectId: 'app', incarnation: 1, revision: 1, keys: [], owned: [] }));
+    await expect(exportBoard(board, asset => asset.path, folder)).rejects.toThrow('Cannot export: the board\'s files and the shared data of its cards add up to more than 20000, more than an archive holds.');
+  });
+});
+
 describe('importing an archive that cannot be trusted', () => {
   const pictureId = sha(png), pictureFile = `assets/${pictureId}.png`;
   let valid: Buffer, target: string, before: string[];
@@ -150,7 +291,7 @@ describe('importing an archive that cannot be trusted', () => {
   it('refuses a version or format it does not know, and reports the version', async () => {
     await setup();
     const manifest = (change: object) => rebuilt(valid, files => files.set('manifest.json', Buffer.from(JSON.stringify({ ...JSON.parse(must(files.get('manifest.json'), 'manifest').toString()), ...change }))));
-    await refused(await manifest({ version: 2 }), 'This archive uses format version 2, which this FRAMES cannot import. Update FRAMES, then import it again. Nothing was imported.');
+    await refused(await manifest({ version: 3 }), 'This archive uses format version 3, which this FRAMES cannot import. Update FRAMES, then import it again. Nothing was imported.');
     await refused(await manifest({ format: 'something-else' }), 'This is not a FRAMES archive: its manifest.json does not say so.');
     await refused(await manifest({ boardId: 'another-board' }), 'The archive is inconsistent: its manifest describes a different board than board.json. Nothing was imported.');
     await refused(await rebuilt(valid, files => files.delete('manifest.json')), 'The archive is incomplete: manifest.json is missing. Nothing was imported.');
@@ -209,7 +350,7 @@ describe('importing an archive that cannot be trusted', () => {
       const id = index.toString(16).padStart(64, '0');
       board.assets[id] = { id, mediaType: 'image/png', size: 1, name: 'a.png', path: `assets/${id}.png`, provenance: { createdBy: 'host', createdAt: board.createdAt } };
     }
-    await expect(exportBoard(board, asset => asset.path)).rejects.toThrow('Cannot export: the board registers more than 20000 files, more than an archive holds.');
+    await expect(exportBoard(board, asset => asset.path, 'unused')).rejects.toThrow('Cannot export: the board registers more than 20000 files, more than an archive holds.');
   });
 
   it('refuses to export a board whose file is gone, saying which', async () => {
@@ -224,6 +365,7 @@ describe('the Export board address of a running host', () => {
   it('sends the archive of the saved board as a download that imports elsewhere', async () => {
     const source = await fresh('Archive host source '), target = await fresh('Archive host target ');
     const { saved } = await richBoard(source);
+    const { card } = await shareData(source);
     const store = await ProjectStore.open(source);
     const server = createBoardServer(store, 'archive-host', source);
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -235,6 +377,7 @@ describe('the Export board address of a running host', () => {
       expect(answer.headers.get('content-disposition')).toBe('attachment; filename="Research board.frames"; filename*=UTF-8\'\'Research%20board.frames');
       await importArchive(Buffer.from(await answer.arrayBuffer()), target);
       expect((await ProjectStore.open(target)).read()).toEqual(saved);
+      expect((await (await ProjectStore.open(target)).shared.read(card)).keys).toEqual({ question: 'Which colour? ünïcödé 日本語' });
       const guest = await fetch(url, { headers: { 'X-Forwarded-For': '203.0.113.7' } });
       expect(guest.status).toBe(403);
     } finally { server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); }
