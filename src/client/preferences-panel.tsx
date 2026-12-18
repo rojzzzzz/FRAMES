@@ -16,13 +16,15 @@ export function Segmented<T extends string>({ label, options, value, disabled, o
 }
 
 /** The Preferences button for the top bar and the panel it opens below the bar. */
-export function usePreferencesMenu() {
+export function usePreferencesMenu(host: boolean) {
   const menu = usePopover();
   const prefs = usePreferences();
   const trigger = <button {...menu.trigger} className="bar-button bar-menu" aria-label="Preferences"><Icon name="sliders"/><Icon name="chevron"/></button>;
   const listKey = SHORTCUTS.shortcuts.keys[0];
   // Focus goes back to Preferences first, so closing the list returns there rather than to a hidden row.
   const showShortcuts = () => { menu.dismiss(); openShortcuts(); };
+  /** The host's board as one .frames archive; the browser saves it under the name the host gives it. */
+  const exportBoard = () => { menu.dismiss(); const link = document.createElement('a'); link.href = '/api/export'; link.download = ''; link.click(); };
   const popover = <div {...menu.panel} className="bar-popover preferences" aria-label="Preferences">
     <Row label="Theme"><Segmented label="Theme" value={prefs.theme} onChange={value => setPreference('theme', value)} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
@@ -32,6 +34,7 @@ export function usePreferencesMenu() {
     <Row label="Snap to grid"><Switch label="Snap to grid" checked={prefs.snapToGrid} onChange={value => setPreference('snapToGrid', value)}/></Row>
     <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
       <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>
+    {host && <button type="button" className="preference-link" onClick={exportBoard}><span><Icon name="file"/>Export board</span></button>}
   </div>;
   return { trigger, popover };
 }

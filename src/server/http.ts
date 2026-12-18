@@ -3,6 +3,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
+import { archiveName, exportBoard } from './archive.ts';
 import { BoardError, HTML_TYPE, MARKDOWN_TYPE, objectName } from '../domain/board.ts';
 import { authorizedAgent, decide, joinRefusal, whereFrom } from './access.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
@@ -197,6 +200,13 @@ export function createBoardServer(
             return response.end();
           }
           return reply(200, store.read());
+        }
+        case 'export': {
+          const board = store.read();
+          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file);
+          response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': attachment(archiveName(board.title)), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          // A file that goes missing mid-download ends the connection, so the browser reports a failed download instead of keeping a cut-short archive.
+          return pipeline(Readable.from(archive), response).catch((error: unknown) => { log.error('exporting the board', error); });
         }
         case 'commands': {
           if (boardHeader !== undefined && boardHeader !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });

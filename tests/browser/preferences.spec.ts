@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import { type Page } from '@playwright/test';
+import { basename } from 'node:path';
 import { cleanup, project, startHost } from '../helpers';
 import { board, menuItem, moveTo, node, resizeTo, saved, zoomOut } from './canvas';
 
@@ -202,5 +203,16 @@ test('System follows OS changes and explicit themes render before the app loads'
     await page.reload();
     await expect(page.locator('#root')).toBeEmpty();
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('Export board in Preferences downloads the board as a .frames archive for the host only', async ({ page }) => {
+  const folder = await project('Export board '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await open(page);
+    const download = page.waitForEvent('download');
+    await panel(page).getByRole('button', { name: 'Export board', exact: true }).click();
+    expect((await download).suggestedFilename()).toBe(`${basename(folder)}.frames`);
   } finally { await host.stop(); await cleanup(folder); }
 });

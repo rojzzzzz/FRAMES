@@ -78,7 +78,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [cleared, clearMessages] = useMessageMarks('/api/cleared', board.id, savedCleared);
   const [read, markRead] = useMessageMarks('/api/read-mentions', board.id, savedRead);
   const mentions = useMemo(() => mentionList(board, me, { cleared, read }), [board, me, cleared, read]);
-  const { wheel, showGrid, snapToGrid } = usePreferences(), preferencesMenu = usePreferencesMenu();
+  const { wheel, showGrid, snapToGrid } = usePreferences(), preferencesMenu = usePreferencesMenu(host);
   // The board as it loaded and as it last changed, so only mentions that arrive afterwards chime.
   const heard = useRef<Board | null>(null);
   useEffect(() => {

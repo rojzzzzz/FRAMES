@@ -1,6 +1,6 @@
 # FRAMES working document, version 1
 
-The working file is `<project>/.frames/board.json`, UTF-8 JSON with `format: "frames-board"` and `version: 1`. This is the production semantic boundary; no React Flow nodes, measurements, selection flags or callbacks are persisted. The future portable `.frames` archive will carry this model and its assets, not a second feature-specific document.
+The working file is `<project>/.frames/board.json`, UTF-8 JSON with `format: "frames-board"` and `version: 1`. This is the production semantic boundary; no React Flow nodes, measurements, selection flags or callbacks are persisted. The portable [`.frames` archive](archive-format.md) carries this model and its assets, not a second feature-specific document.
 
 ## Tracking assets in Git
 
