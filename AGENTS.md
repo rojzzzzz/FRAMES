@@ -4,21 +4,14 @@ Make the best decision that will elevate all three: the user experience (UX), de
 
 ## Git workflow
 
-For every task:
-
-1. Create the worktree with `npm run worktree:new -- claude/<id>-<slug>`: it fetches, branches from `origin/main` (never local `main`), puts the worktree beside the checkout and runs `npm ci`.
-2. Do the work there and commit it. `npm run test:unit` runs the domain tests in seconds; in Claude Code, an edit hook typechecks and runs the related tests after each edit.
-3. Run `npm test`, not `vitest` alone: it also builds and typechecks `tests/`. Paste its last lines in the PR body.
-4. Push the branch and open a pull request into `main` with `gh pr create`.
-5. Have the diff reviewed by someone other than its author: in a fresh subagent, run `mattpocock-skills:code-review` against `origin/main`, or, where that skill is not installed, give the subagent the diff and the task's description to review. Fix what it finds, push, and rerun `npm test`.
-6. Merge with `gh pr merge` once the required `npm test` check passes, then run `npm run worktree:clean` to list worktrees whose branch is merged, and `npm run worktree:clean -- --remove` to remove them (it keeps dirty, detached, unmerged and just-started ones).
+Every change reaches `main` through a pull request from its own worktree, because several agents share this checkout and only what CI passed may land. Before editing any file, follow `.agents/skills/task-workflow/SKILL.md`.
 
 ## Saying what was verified
 
 In `finish` summaries on the board and in PR bodies, mark every claim as one of:
 
 - **tested**: automated tests, with fake agents where an agent is involved;
-- **live**: a real agent run or the running app, with the run record or log linked;
+- **live**: a real agent run or the running app, with the run record or log linked; `.agents/skills/verify/SKILL.md` runs the app;
 - **not verified**: why not, and how to check it.
 
 When a task's done criterion needs a live agent and it has only been tested, say so in its summary and ask for it to stay in review until it has run live. Under YOLO, where `finish` would send such a task straight to done, `pause` it instead and ask the human.
