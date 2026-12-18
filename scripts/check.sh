@@ -17,8 +17,8 @@ if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modu
   step "npm ci" npm ci
 fi
 
-tree() { { git status --porcelain; git diff; } | git hash-object --stdin; }
-before=$(tree)
+checkout_state() { { git status --porcelain; git diff; } | git hash-object --stdin; }
+before=$(checkout_state)
 
 # Layer rules in .dependency-cruiser.cjs: domain stays pure, client and server stay apart, no new runtime cycles.
 step "check:deps" npm run check:deps
@@ -30,7 +30,8 @@ step "check:dead" npm run check:dead
 step "npm test" npm test
 
 # A build must leave tracked files as they were (generated files committed as built).
-if [ "$before" != "$(tree)" ]; then
+# CI starts from a clean checkout, so there nothing may differ from the commit at all.
+if [ "$before" != "$(checkout_state)" ] || { [ -n "${CI:-}" ] && [ -n "$(git status --porcelain)" ]; }; then
   git status --porcelain
   failed+=("the checks changed files in the checkout")
 fi

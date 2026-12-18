@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, project, repository } from './helpers';
 
@@ -23,10 +23,10 @@ async function repoWithCheck(script: string) {
   return folder;
 }
 
-function stop(folder: string, session = 'session-1', cwd = folder) {
+function stop(folder: string, session = 'session-1', cwd = folder, extra: { transcript?: string; PATH?: string } = {}) {
   const run = spawnSync(process.execPath, [hook], {
-    input: JSON.stringify({ session_id: session, hook_event_name: 'Stop', cwd }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: folder },
+    input: JSON.stringify({ session_id: session, hook_event_name: 'Stop', cwd, transcript_path: extra.transcript }),
+    env: { ...process.env, CLAUDE_PROJECT_DIR: folder, ...(extra.PATH === undefined ? {} : { PATH: extra.PATH, Path: extra.PATH }) },
     encoding: 'utf8',
   });
   return { code: run.status, stdout: run.stdout, stderr: run.stderr };
@@ -100,5 +100,45 @@ describe('Stop hook', { timeout: 60000 }, () => {
     const folder = await repoWithCheck('exit 1\n');
     execFileSync('git', ['-C', folder, 'rm', '-q', 'scripts/check.sh']);
     expect(stop(folder).code).toBe(0);
+  });
+  it('finds Git Bash on Windows when the bash first on PATH is not it, as from PowerShell', async () => {
+    if (process.platform !== 'win32') return;
+    const folder = await repoWithCheck('echo "ran in git bash"\nexit 1\n');
+    const gitCmd = join(resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..'), 'cmd');
+    const result = stop(folder, 'session-1', folder, { PATH: [dirname(process.execPath), gitCmd, 'C:\\Windows\\System32'].join(';') });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('ran in git bash');
+  });
+
+  it('checks a worktree the session worked in while it sat on main', async () => {
+    const main = await repoWithCheck('exit 0\n');
+    execFileSync('git', ['-C', main, 'checkout', '-q', '-B', 'main']);
+    const worktree = await project('stop-hook worktree ');
+    folders.push(worktree);
+    execFileSync('git', ['-C', main, 'worktree', 'add', '-q', '-b', 'task', worktree]);
+    await writeFile(join(worktree, 'scripts', 'check.sh'), 'echo "worktree broke"\nexit 1\n');
+    const transcript = join(main, 'transcript.jsonl');
+    await writeFile(transcript, JSON.stringify({ tool_input: { file_path: join(worktree, 'scripts', 'check.sh') } }) + '\n');
+    const result = stop(main, 'session-1', main, { transcript });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('worktree broke');
+  });
+
+  it('leaves alone a worktree the session never touched', async () => {
+    const main = await repoWithCheck('exit 0\n');
+    execFileSync('git', ['-C', main, 'checkout', '-q', '-B', 'main']);
+    const worktree = await project('stop-hook worktree ');
+    folders.push(worktree);
+    execFileSync('git', ['-C', main, 'worktree', 'add', '-q', '-b', 'task', worktree]);
+    await writeFile(join(worktree, 'scripts', 'check.sh'), 'echo "worktree broke"\nexit 1\n');
+    const transcript = join(main, 'transcript.jsonl');
+    await writeFile(transcript, JSON.stringify({ tool_input: { command: 'git status' } }) + '\n');
+    expect(stop(main, 'session-1', main, { transcript }).code).toBe(0);
+  });
+
+  it('lets Claude stop when the hook input is not JSON', async () => {
+    const folder = await repoWithCheck('exit 1\n');
+    const run = spawnSync(process.execPath, [hook], { input: 'not json', env: { ...process.env, CLAUDE_PROJECT_DIR: folder }, encoding: 'utf8' });
+    expect(run.status).toBe(0);
   });
 });
