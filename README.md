@@ -90,6 +90,7 @@ In a trusted project, run `frames` and turn agents on in the **Agents** step of 
 ## Storage and decisions
 
 - [Versioned working document](docs/board-format.md)
+- [Portable `.frames` archive](docs/archive-format.md): `frames export` and `frames import` move a board to another project folder
 - [Production canvas, history and startup decision](docs/adr/0002-production-board-and-startup.md)
 - [F04 delivery and verification](docs/planning/frames-v1/F04-production-board.md)
 - [Product requirements](docs/PRD.md)

@@ -26,6 +26,11 @@ async function mcp(args) {
   await serveMcp(project, name);
 }
 
+async function archive(command, args) {
+  const { archiveCommand } = await load('archive-cli');
+  console.log(await archiveCommand(command, args));
+}
+
 if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error('FRAMES requires Node.js 24 LTS or newer. Install it, then run frames again.'); process.exitCode = 1;
 } else {
@@ -33,8 +38,10 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
     const args = process.argv.slice(2); let project = process.cwd(), noOpen = false, port = 0, hasProject = false, share = true;
     if (args[0] === 'mcp') {
       await mcp(args.slice(1));
+    } else if (args[0] === 'export' || args[0] === 'import') {
+      await archive(args[0], args.slice(1));
     } else if (args.includes('--help') || args.includes('-h')) {
-      console.log('frames [project-folder] [--port number] [--no-open] [--local]\nframes mcp [--project path] [--name name]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.\n--local starts without public sharing.\nTurn agents on from the Agents step of your join menu.');
+      console.log('frames [project-folder] [--port number] [--no-open] [--local]\nframes mcp [--project path] [--name name]\nframes export [project-folder] [--out file.frames]\nframes import <archive> [project-folder]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.\n--local starts without public sharing.\nTurn agents on from the Agents step of your join menu.');
     } else {
       for (let index = 0; index < args.length; index++) {
         const value = args[index];

@@ -18,7 +18,7 @@ import { maxSharedBytes } from '../domain/shared-state.ts';
 export type RouteId =
   | 'effects' | 'html-app-effect' | 'link-preview'
   | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
-  | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other' | 'connectors' | 'connectors-other'
+  | 'export' | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other' | 'connectors' | 'connectors-other'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
 
 export interface Route {
@@ -66,6 +66,8 @@ export const ROUTES: readonly Route[] = [
   { id: 'health',         method: 'GET',  path: '/api/health',                                    who: 'host', fromBoard: 'origin?', refusal: 'The host log is for the host only.' },
   { id: 'me',             method: 'GET',  path: '/api/me',                                        who: 'anyone' },
   { id: 'board',          method: 'GET',  path: '/api/board',                                     who: 'anyone' },
+  // The board and its files as one .frames archive, for the host to keep or move.
+  { id: 'export',         method: 'GET',  path: '/api/export',                                    who: 'host', fromBoard: 'origin?', refusal: 'The archive is for the host only.' },
   { id: 'task-progress',  method: 'GET',  path: '/api/agent-task-progress',                       who: 'anyone' },
   // Saving. Joining is a save: a guest names themselves with a command and may attach an icon image first.
   { id: 'commands',       method: 'POST', path: '/api/commands',                                  who: 'anyone', fromBoard: 'origin?', refusal: CHANGES, body: 4 * MB, unjoined: 'any' },
