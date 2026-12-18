@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { useViewport } from '@xyflow/react';
+import { useReactFlow } from '@xyflow/react';
 import type { BoardObject } from '../domain/board';
 import { linkEmbedUrl, linkOpenUrl } from '../domain/link-embed';
 import { isLinkPreview, linkHost, linkKind, type LinkKind, type LinkPreview, type LinkPreviewResult } from '../domain/link';
@@ -43,7 +43,7 @@ export function LinkTool({ trigger, open, onClose, onAdd }: { trigger: ReactNode
 }
 
 const ART_COLORS = { doc: ['#4285f4', '#a1c2fa'], sheet: ['#0f9d58', '#87ceac'], slides: ['#f4b400', '#fad87a'] } as const;
-/** A saved picture. The browser that adds a card shows it before the host has saved the board, so a load that fails is retried a few times. */
+/** Retry transient failures when loading a registered picture. */
 function SavedImage({ assetId, className }: { assetId: string; className?: string }) {
   const [attempt, setAttempt] = useState(0);
   return <img className={className} src={attempt ? `${assetUrl(assetId)}?retry=${attempt}` : assetUrl(assetId)} alt="" draggable={false}
@@ -71,8 +71,8 @@ function Cloud() {
   </svg>;
 }
 
-function Favicon({ preview, kind, site }: { preview: LinkPreview; kind: LinkKind | undefined; site: string }) {
-  if (preview.icon) return <SavedImage key={preview.icon} className="link-fav" assetId={preview.icon}/>;
+function Favicon({ icon, kind, site }: { icon: string | undefined; kind: LinkKind | undefined; site: string }) {
+  if (icon) return <SavedImage key={icon} className="link-fav" assetId={icon}/>;
   if (kind && kind.art !== 'generic') return <span className="link-fav"><DocumentArt art={kind.art} size={16}/></span>;
   return <span className="link-fav is-letter" aria-hidden="true">{site.slice(0, 1).toUpperCase()}</span>;
 }
@@ -82,7 +82,7 @@ const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l
 
 /** The provider's own embed, loaded in this browser only and signed in as this viewer. The board never learns it is open. */
 function LiveView({ object, boardId, embed, title, favicon, onClose }: { object: BoardObject; boardId: string; embed: string; title: string; favicon: ReactNode; onClose: () => void }) {
-  const { zoom } = useViewport(), [size, setSize] = useState<LiveSize>(() => readLiveSize(browserStorage, boardId, object.id));
+  const flow = useReactFlow(), [size, setSize] = useState<LiveSize>(() => readLiveSize(browserStorage, boardId, object.id));
   const gesture = useRef<{ x: number; y: number; start: LiveSize; zoom: number } | null>(null);
   function resize(next: LiveSize) { const clamped = clampLiveSize(next); setSize(clamped); return clamped; }
   function end(e: ReactPointerEvent<HTMLButtonElement>) {
@@ -99,7 +99,10 @@ function LiveView({ object, boardId, embed, title, favicon, onClose }: { object:
         <iframe src={embed} title={`${title}, live`} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"/>
         <button type="button" className="link-live-resize nodrag nopan" aria-label="Resize live view"
-          onPointerDown={e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); gesture.current = { x: e.clientX, y: e.clientY, start: size, zoom }; }}
+          onPointerDown={e => {
+            e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
+            gesture.current = { x: e.clientX, y: e.clientY, start: size, zoom: flow.getZoom() };
+          }}
           onPointerMove={e => { const g = gesture.current; if (g) resize({ width: g.start.width + (e.clientX - g.x) / g.zoom, height: g.start.height + (e.clientY - g.y) / g.zoom }); }}
           onKeyDown={e => {
             const step = e.shiftKey ? 100 : 20, by = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowDown: [0, step], ArrowUp: [0, -step] }[e.key];
@@ -115,17 +118,18 @@ function LiveView({ object, boardId, embed, title, favicon, onClose }: { object:
 }
 
 /** A link card: the saved preview on a cloud. The host fetched it once; nobody's browser fetches the page. */
-export function LinkBody({ object, boardId }: { object: BoardObject; boardId: string }) {
+export function LinkBody({ object, boardId, hasSavedAsset }: { object: BoardObject; boardId: string; hasSavedAsset: (id: string) => boolean }) {
   const [live, setLive] = useState(false), opener = useRef<HTMLButtonElement>(null), closed = useRef(false);
   // Close puts focus back on the button that opened the live view.
   useEffect(() => { if (!live && closed.current) { closed.current = false; opener.current?.focus(); } }, [live]);
   const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
   const preview: LinkPreview = isLinkPreview(saved) ? saved : { status: 'unavailable', site: linkHost(address) };
   const kind = linkKind(address), title = object.content.text || preview.site, embed = linkEmbedUrl(address), tab = linkOpenUrl(address);
-  const art: ReactNode = preview.image ? <SavedImage key={preview.image} assetId={preview.image}/>
+  const favicon = <Favicon icon={preview.icon && hasSavedAsset(preview.icon) ? preview.icon : undefined} kind={kind} site={preview.site}/>;
+  const art: ReactNode = preview.image ? hasSavedAsset(preview.image) && <SavedImage key={preview.image} assetId={preview.image}/>
     : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
   if (live && embed) return <LiveView object={object} boardId={boardId} embed={embed} title={title} onClose={() => { closed.current = true; setLive(false); }}
-    favicon={<Favicon preview={preview} kind={kind} site={preview.site}/>}/>;
+    favicon={favicon}/>;
   return <div className="link-card" data-status={preview.status}>
     <div className="link-lift"><div className="link-face">
       <div className={`link-art${preview.image ? ' has-image' : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? ' is-document' : ' is-plain'}`}>
@@ -137,7 +141,7 @@ export function LinkBody({ object, boardId }: { object: BoardObject; boardId: st
         {preview.status === 'ready' && preview.description && <p className="link-description">{preview.description}</p>}
         {preview.status === 'unavailable' && <span className="link-url">{address}</span>}
         {(preview.status !== 'unavailable' || embed || tab) && <div className="link-row">
-          {preview.status !== 'unavailable' && <span className="link-site"><Favicon preview={preview} kind={kind} site={preview.site}/><span>{preview.site}</span></span>}
+          {preview.status !== 'unavailable' && <span className="link-site">{favicon}<span>{preview.site}</span></span>}
           {embed && <button ref={opener} type="button" className="primary link-open-live nodrag nopan" onPointerDown={e => e.stopPropagation()} onClick={() => setLive(true)}><Play/>Open live</button>}
           {tab && <button type="button" className="primary link-open-live nodrag nopan" onPointerDown={e => e.stopPropagation()} onClick={() => window.open(tab, '_blank', 'noopener,noreferrer')}><External/>Open</button>}
         </div>}

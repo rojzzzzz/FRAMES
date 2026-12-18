@@ -154,7 +154,11 @@ export async function fetchLinkPreview(address: string, save: SaveAsset, options
         return await save(file.body, file.type, name);
       } catch { return undefined; }
     };
-    const [image, icon] = await Promise.all([picture(meta.image, 'preview'), picture(meta.icon, 'icon')]);
+    // Some sites use their icon as the cover. Share only this fetch, so a refresh still sees new bytes.
+    const cover = picture(meta.image, 'preview');
+    const samePicture = meta.image && meta.icon && URL.canParse(meta.image, page.url) && URL.canParse(meta.icon, page.url)
+      && new URL(meta.image, page.url).href === new URL(meta.icon, page.url).href;
+    const [image, icon] = await Promise.all([cover, samePicture ? cover : picture(meta.icon, 'icon')]);
     return { text: meta.title ?? host, status: 'ready', site: meta.site ?? host, ...(meta.description && { description: meta.description }), ...(image && { image }), ...(icon && { icon }) };
   } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof Error)) throw error;

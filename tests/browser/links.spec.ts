@@ -87,7 +87,9 @@ test('pasting or dropping an address adds a card the host fetched once, and a gu
   try {
     await page.goto(host.url); await saved(page);
     await paste(page, 'just some words'); await expect(links(page)).toHaveCount(0);
+    const firstPicture = page.waitForResponse(response => response.url().includes('/api/assets/'));
     await paste(page, site.roadmap);
+    expect((await firstPicture).status()).toBe(200);
     await expect(links(page).getByText('Q3 roadmap', { exact: true })).toBeVisible();
     const dropped = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', `# dragged\r\n${address}\r\n`); return data; }, site.roadmap + '?again');
     await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: dropped, clientX: 300, clientY: 300 });
