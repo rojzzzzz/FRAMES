@@ -279,6 +279,67 @@ test('with three or more live views on screen, moving the board rests their page
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
 
+test('while the board moves, link cards spread over the board share compositor layers instead of one layer each', async ({ page }) => {
+  const site = await website(), folder = await project('Link layers '), host = await startSharedHost(folder, site.links);
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
+    await page.reload(); await saved(page);
+    // Sixteen cards in a grid with gaps between them: the browser keeps chunks of paint that are far apart in separate layers unless something spans them.
+    const cards = 16;
+    for (let i = 0; i < cards; i++) {
+      const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, `http://www.youtube.com:${site.port}/watch?v=clipnumber${i % 3 + 1}`);
+      await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: 60 + i % 4 * 350, clientY: 60 + Math.floor(i / 4) * 230 });
+    }
+    await expect(links(page)).toHaveCount(cards);
+    const session = await page.context().newCDPSession(page), counts: number[] = [];
+    session.on('LayerTree.layerTreeDidChange', event => { counts.push(event.layers?.length ?? 0); });
+    await session.send('LayerTree.enable');
+    // The wheel moves the board for a second, one step per frame, the way a person pans.
+    const box = await page.evaluate(async () => {
+      const pane = document.querySelector('.react-flow__pane')!, frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      for (let i = 0; i < 60; i++) { pane.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: i % 40 < 20 ? 4 : -4 })); await frame(); }
+      const style = getComputedStyle(document.querySelector('.react-flow__viewport')!, '::before');
+      return { width: parseFloat(style.width), height: parseFloat(style.height) };
+    });
+    // The box reaches over the cards (four columns 350 px apart, four rows 230 px apart) and 500 px past them on each side, no further: a box far past the board made zooming slow.
+    expect(box.width).toBeGreaterThan(2200); expect(box.width).toBeLessThan(2500);
+    expect(box.height).toBeGreaterThan(1900); expect(box.height).toBeLessThan(2300);
+    expect(counts.at(-1)).toBeLessThan(cards);
+    // When the board stops, the box goes: the browser lays the cards out in layers as it sees fit.
+    await expect(page.locator('.react-flow')).not.toHaveAttribute('data-moving-links');
+    expect(await page.locator('.react-flow').evaluate(el => el.style.getPropertyValue('--board-span-width'))).toBe('');
+  } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
+
+test('the box across the board waits while a live page keeps painting, and comes back when the pages rest', async ({ page }) => {
+  const site = await website(), folder = await project('Link layers live '), host = await startSharedHost(folder, site.links);
+  await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>embed</title><input aria-label="Note">' }));
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
+    await page.reload(); await saved(page);
+    for (const [clip, x] of [['number1', 150], ['number2', 700], ['number3', 1250]] as const) {
+      const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, `http://www.youtube.com:${site.port}/watch?v=clip${clip}`);
+      await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: x, clientY: 300 });
+    }
+    await expect(links(page)).toHaveCount(3);
+    // A wheel step starts the move and reads the box in the same task, before the move can end.
+    const box = () => page.evaluate(() => {
+      document.querySelector('.react-flow__pane')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 }));
+      return getComputedStyle(document.querySelector('.react-flow__viewport')!, '::before').content !== 'none';
+    });
+    const settle = () => expect(page.locator('.react-flow')).not.toHaveAttribute('data-moving-links');
+    expect(await box()).toBe(true); await settle();
+    await links(page).first().getByRole('button', { name: 'Open live' }).click();
+    await expect(page.locator('.link-live-embed iframe')).toHaveCount(1);
+    expect(await box()).toBe(false); await settle();
+    await page.getByRole('button', { name: 'Open live' }).first().click(); await page.getByRole('button', { name: 'Open live' }).first().click();
+    await expect(page.locator('.link-live-embed iframe')).toHaveCount(3);
+    expect(await box()).toBe(true);
+  } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
+
 test('a video link opens live in the viewer\'s own browser and closes back to the preview, a Google Doc has Open to a new tab and never opens live, and other sites have neither', async ({ page, browser }) => {
   const site = await website(), folder = await project('Link live '), host = await startSharedHost(folder, site.links);
   const guest = await (await guestContext(browser)).newPage();
