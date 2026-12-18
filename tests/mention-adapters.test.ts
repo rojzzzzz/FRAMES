@@ -140,6 +140,7 @@ test('Claude Code mentions run with only FRAMES\'s own setup, next to the board 
     expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true}');
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
+    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData');
   } finally { await cleanup(folder); }
 });
 
@@ -159,6 +160,7 @@ test('Claude Code turns without board tools get neither lean flag', async () => 
     const args = JSON.parse(await readFile(log, 'utf8')) as string[];
     expect(args).not.toContain('--strict-mcp-config');
     expect(args).not.toContain('--setting-sources');
+    expect(args).not.toContain('--disallowedTools');
   } finally { await cleanup(folder); }
 });
 
