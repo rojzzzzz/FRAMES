@@ -31,6 +31,13 @@ const connectorTools = (connector: Connector) => {
   return { approve: `mcp__${name.replace(/_+/g, '_').replace(/^_|_$/g, '')}`, deny: [...new Set([`mcp__${name}`, `mcp__${name.replace(/_+/g, '_').replace(/^_|_$/g, '')}`])] };
 };
 
+/**
+ * Claude Code's own claude.ai publishing tools. Without the claude.ai Artifacts connector loaded it adds them, with their long schemas, and
+ * with it loaded it adds a second built-in server of 43 tools: about 13k tokens a turn that no board task uses, and an account feature
+ * a board agent should reach only as a connector the person allowed (docs/measurements/lk-claude-off-tokens.md).
+ */
+const ACCOUNT_PUBLISHING_TOOLS = ['Artifact', 'ArtifactComments', 'ArtifactData'];
+
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -89,7 +96,7 @@ export function claudeCodeAgent(
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
-            ...(allowed?.denied.length ? ['--disallowedTools', allowed.denied.flatMap(connector => connectorTools(connector).deny).join(',')] : []),
+            ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...ACCOUNT_PUBLISHING_TOOLS].join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
             // Fast mode and the connector allowlist are Claude Code settings, applied to this run only.
