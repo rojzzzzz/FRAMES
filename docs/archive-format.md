@@ -27,7 +27,7 @@ There are two versions: `version` in the manifest is the container (this documen
 
 Import accepts exactly these files. A file of another name, or one no object uses, makes the whole archive refuse rather than be silently dropped. A change that adds files or changes what a field means raises the manifest `version`; a FRAMES that does not know the version refuses the archive and says which version it found.
 
-The ZIP profile is plain: files stored or deflated, UTF-8 names, no folders, encryption, ZIP64 or multi-part packages. A package holds at most 4 GB; assets are at most 25 MB each.
+The ZIP profile: files stored or deflated, UTF-8 names, no folders, encryption or multi-part packages. A package is plain ZIP while it fits, and [ZIP64](#zip64-and-size-limits) beyond that.
 
 ## What is not exported
 
@@ -44,15 +44,40 @@ Import writes only `.frames/board.json` and `.frames/assets/`. The imported boar
 
 Everything is checked before the first byte is written, so a refused archive leaves the project folder as it was:
 
-- the ZIP is complete and its file list is intact; files do not overlap and none runs past the end;
+- the ZIP is complete and its file list is intact (for ZIP64, the end record, its locator and every 64-bit field are checked, see below); files do not overlap and none runs past the end;
 - the manifest says `frames-archive`, names a version this FRAMES supports and describes the board in `board.json` (same ID and revision);
 - `board.json` opens with the same checks as the working document: format and version, identities, ordering, containers, connectors, asset records, history;
 - every registered asset is present, and its size and SHA-256 match its record; no other file is present;
 - no name is absolute, contains `..`, a drive, a backslash or a control character; a link, an encrypted file or an unknown compression is refused;
-- nothing unpacks to more than it declares (checksums are verified too), a file is at most its limit (25 MB per asset, 256 MB for `board.json`), the package holds at most 20,000 assets and 8 GB unpacked;
+- nothing unpacks to more than it declares (checksums are verified too), a file is at most its limit (25 MB per asset, 256 MB for `board.json`), the package holds at most 20,000 assets and 8 GB unpacked (see [limits](#zip64-and-size-limits));
 - the project has no board, and no file `.frames/assets/` already holds under an asset's name holds different bytes.
 
 The assets are written first and `board.json` last, each through a temporary file, so a failure in between leaves no board that FRAMES could open.
+
+## ZIP64 and size limits
+
+A plain ZIP package cannot hold a size, an offset or a file list position of 4 GB (`0xFFFFFFFF`) or more, or 65,535 files. Export writes **plain ZIP whenever everything fits**, so small archives are the same as before. When a package needs more, export writes ZIP64 and only as much of it as it needs:
+
+- a file of 4 GB or more, or one that starts at 4 GB or later, gets a ZIP64 extra field in its file list entry (and its sizes in its local header); the 32-bit fields it replaces hold `0xFFFFFFFF`, and the extra field holds exactly the 64-bit values for the fields that do, in the order uncompressed size, compressed size, offset;
+- a file list of 4 GB or more, that starts at 4 GB or later, or that holds 65,535 files or more, gets a ZIP64 end record and its locator before the end record, and the end record's fields hold `0xFFFF` or `0xFFFFFFFF` for what moved.
+
+Standard tools read these packages (Python's `zipfile` was checked against a ZIP64 package this FRAMES wrote, and FRAMES against one Python wrote). Import reads them under the same checks as plain ZIP, and refuses, naming the problem and leaving the folder untouched:
+
+- a ZIP64 marker with no locator, a locator that does not point to a ZIP64 end record before it, a record of an impossible size, or a record and end record that disagree about the file count, file list size or position;
+- a package split across disks;
+- a ZIP64 extra field that is cut short, repeated, malformed, or holds more or fewer values than the 32-bit fields marked with `0xFFFFFFFF` call for, or a 64-bit value a JavaScript number cannot hold exactly;
+- the limits below, applied to the 64-bit values exactly as to 32-bit ones: a huge declared file count, file list or size is refused before the file list is read or anything unpacked.
+
+The limits stay as they were. They bound what an import writes to disk and keeps in memory, not what ZIP can describe:
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Asset | 25 MB each | The same as for uploading a file to a board; every file is read whole into memory, one at a time, to be checked. Not changed by ZIP64. |
+| `board.json` | 256 MB | The working document is read whole. |
+| Files | 20,000 assets | Bounds the file list read into memory (16 MB at most). |
+| Together unpacked | 8 GB | A small package can declare, and deflate, far more than it weighs; this bounds the disk an import can fill. Export refuses a board over it, naming its size, instead of writing an archive FRAMES would then refuse to import. |
+
+So a package of more than 4 GB, up to about 8 GB, is possible and imports; a board with more than 8 GB of files cannot be exported yet. Raising the 8 GB limit is a change of this table only, not of the format.
 
 ## Revision retention and asset cleanup
 
