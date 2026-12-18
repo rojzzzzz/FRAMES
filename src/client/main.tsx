@@ -117,6 +117,25 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
   useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
+  // Keep the draft mounted while drawing, including when the options wrap or the panel is resized.
+  useLayoutEffect(() => {
+    const canvas = surface.current;
+    const panel = canvas?.querySelector<HTMLElement>('.discussion-panel');
+    if (!canvas || !panel) return;
+    const options = [...canvas.querySelectorAll<HTMLElement>('.tool-options')];
+    const fitDiscussion = () => {
+      const chat = panel.getBoundingClientRect();
+      const height = Math.max(0, ...options.map(option => {
+        const box = option.getBoundingClientRect();
+        return box.right > chat.left && box.left < chat.right ? box.height : 0;
+      }));
+      panel.style.setProperty('--options-clearance', height ? `calc(${height}px + var(--dock-gap))` : '0px');
+    };
+    const observer = new ResizeObserver(fitDiscussion);
+    [canvas, panel, ...options].forEach(element => observer.observe(element));
+    fitDiscussion();
+    return () => { observer.disconnect(); panel.style.removeProperty('--options-clearance'); };
+  }, [discussionView, mode, menu, openPicker]);
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */

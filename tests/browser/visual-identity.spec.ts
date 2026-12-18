@@ -60,6 +60,7 @@ for (const theme of [
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowLeft');
       await expect(select).toBeFocused();
+      await expect(select).toHaveCSS('outline-offset', '0px');
       await expect(select).toHaveCSS('outline-color', theme.scheme === 'light' ? 'rgb(82, 51, 170)' : 'rgb(196, 181, 255)');
       await hand.click();
       await expect(hand).toHaveAttribute('aria-pressed', 'true');
@@ -160,5 +161,28 @@ test('the discussion composer remains usable in a short mobile viewport', async 
     await discussion.getByRole('combobox', { name: 'Message' }).fill('Ready for review');
     await discussion.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(discussion.getByText('Ready for review', { exact: true })).toBeVisible();
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('discussion drafts stay open without covering drawing options', async ({ page }) => {
+  const folder = await project('Discussion and drawing '), host = await startHost(folder);
+  try {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto(host.url); await saved(page);
+    const tools = page.getByRole('toolbar', { name: 'Board tools' });
+    await tools.getByRole('button', { name: 'Discussion' }).click();
+    const chat = page.getByRole('complementary', { name: 'Discussion' });
+    const draft = chat.getByRole('combobox', { name: 'Message' });
+    await draft.fill('Keep this draft');
+    for (const tool of ['Text', 'Pen']) {
+      await tools.getByRole('button', { name: tool, exact: true }).click();
+      await expect(draft).toHaveValue('Keep this draft');
+      const options = page.getByRole('group', { name: tool + ' formatting', exact: true });
+      await expect(options).toBeVisible();
+      await expect.poll(async () => {
+        const a = (await chat.boundingBox())!, b = (await options.boundingBox())!;
+        return a.y + a.height <= b.y || b.x + b.width <= a.x;
+      }).toBe(true);
+    }
   } finally { await host.stop(); await cleanup(folder); }
 });

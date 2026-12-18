@@ -217,7 +217,8 @@ input, textarea { caret-color: currentColor; }
 }
 .edit-actions button { width: 36px; height: var(--tool-height); }
 .board-tools [data-board-tool]:hover, .edit-actions button:hover:where(:not(:disabled)) { background: var(--toolbar-hover); }
-.board-tools [data-board-tool]:focus-visible, .edit-actions button:focus-visible { outline-color: var(--focus-on-toolbar); outline-offset: -2px; }
+.board-tools [data-board-tool]:focus-visible { outline-color: var(--focus-on-toolbar); outline-offset: 0; }
+.edit-actions button:focus-visible { outline-color: var(--focus-on-toolbar); outline-offset: -2px; }
 .board-tools [data-board-tool][aria-expanded="true"],
 .board-tools:not(:has([data-board-tool][aria-expanded="true"])) [data-board-tool][aria-pressed="true"] {
   background: var(--on-toolbar);
@@ -532,7 +533,8 @@ input, textarea { caret-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .review-dot::after { animation: none; } }
 .discussion-panel {
   position: absolute;
-  inset-block: var(--below-bar) var(--above-docks);
+  --chat-bottom: calc(var(--above-docks) + var(--options-clearance, 0px));
+  inset-block: var(--below-bar) var(--chat-bottom);
   inset-inline-end: var(--shell-inset);
   z-index: 25;
   width: var(--discussion-width, 388px);
@@ -694,13 +696,13 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
     inset-inline: var(--shell-inset);
     width: auto;
     max-width: none;
-    height: min(68%, calc(100% - var(--above-docks) - var(--below-bar)));
+    height: min(68%, calc(100% - var(--chat-bottom) - var(--below-bar)));
   }
 }
 
 
 @media (max-width: 800px) and (max-height: 560px) {
-  .discussion-panel { inset-block: var(--below-bar) var(--above-tool-dock); height: auto; }
+  .discussion-panel { inset-block: var(--below-bar) calc(var(--above-tool-dock) + var(--options-clearance, 0px)); height: auto; }
   .discussion-composer textarea { max-height: min(160px, 28dvh); }
 }
 
