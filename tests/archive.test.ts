@@ -262,6 +262,14 @@ describe('the frames export and frames import commands', () => {
     expect((await frames(source, 'import', archive, folder)).stdout).toBe(`Imported "Research board" (7 objects, 4 files) into ${folder}. Open it with: frames "${folder}"\n`);
   });
 
+  it('count one object and one file in the singular', async () => {
+    const source = await fresh('Archive cli one '), target = await fresh('Archive cli one target ');
+    const store = await ProjectStore.open(source);
+    await store.change({ id: 'one', commands: [{ type: 'create', object: object('note') }] });
+    await frames(source, 'export', '--out', join(target, 'one.frames'));
+    expect((await frames(target, 'import', 'one.frames')).stdout).toBe(`Imported "${store.read().title}" (1 object, 0 files) into ${target}. Open it with: frames\n`);
+  });
+
   it('say what is missing', async () => {
     const folder = await fresh('Archive cli empty ');
     await expect(frames(folder, 'export')).rejects.toThrow(`There is no FRAMES board in ${folder}.`);

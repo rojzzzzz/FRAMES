@@ -18,6 +18,8 @@ function parse(command: keyof typeof USAGE, args: string[], options: string[]) {
   return { positional, values };
 }
 
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 /** `frames export` and `frames import`: moves a board between project folders as one .frames archive. */
 export async function archiveCommand(command: 'export' | 'import', args: string[]): Promise<string> {
   if (command === 'export') {
@@ -33,5 +35,5 @@ export async function archiveCommand(command: 'export' | 'import', args: string[
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new BoardError(`Cannot read ${resolve(archive)}: no such file.`);
     throw error;
   });
-  return `Imported "${imported.title}" (${imported.objects} objects, ${imported.files} files) into ${project}. Open it with: frames${folder === undefined ? '' : ` "${project}"`}`;
+  return `Imported "${imported.title}" (${count(imported.objects, 'object')}, ${count(imported.files, 'file')}) into ${project}. Open it with: frames${folder === undefined ? '' : ` "${project}"`}`;
 }
