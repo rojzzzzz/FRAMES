@@ -121,10 +121,11 @@ async function measure(page, project, host, site, hits) {
   await page.route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
     body: '<canvas width="320" height="180"></canvas><script>const ctx=document.querySelector("canvas").getContext("2d");function tick(t){ctx.clearRect(0,0,320,180);ctx.fillRect(t/10%320,60,30,30);requestAnimationFrame(tick)}tick(0)</script>' }));
   await page.locator('.link-open-live').evaluateAll(buttons => buttons.slice(0,8).forEach(b => b.click()));
-  await page.frameLocator('iframe').nth(7).locator('canvas').waitFor();
+  const embeds = page.frameLocator('.link-live-embed iframe');
+  await Promise.all(Array.from({ length: 8 }, (_, i) => embeds.nth(i).locator('canvas').waitFor()));
   const open = await sample();
   await page.locator('.link-live-close').evaluateAll(buttons => buttons.forEach(b => b.click()));
-  await page.waitForFunction(() => !document.querySelector('iframe'));
+  await page.waitForFunction(() => !document.querySelector('.link-live-embed iframe'));
   const reopenedBoard = await sample();
   return { pasteMs, storage, imageRequests: hits.count, assetErrors, closed, open, afterClose: reopenedBoard };
 }

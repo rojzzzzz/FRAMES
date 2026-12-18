@@ -43,7 +43,7 @@ function connectorInstructions(use: ConnectorUse | undefined): string[] {
   if (!use.allowed.length) return ['No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.'];
   return [
     `Only use these connectors for outside services: ${use.allowed.map(connector => connector.name).join(', ')}. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.`,
-    'Make outside changes without asking. Link each in your reply, e.g. Edited [Plan](https://example.org/plan). For each creation, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
+    'Make outside changes without asking. Name and link each outside change in your reply, e.g. Edited [Plan](https://example.org/plan). For each item created outside the board, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ];
 }
 

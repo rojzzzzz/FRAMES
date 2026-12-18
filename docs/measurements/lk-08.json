@@ -1,1 +1,366 @@
-{"before":{"node":"v24.20.0","chromium":"159.0.8154.6","agent":{"tokens":{"off":646,"on":777},"medianMs":{"off":1.6143999999999323,"on":1.5322999999998501}},"pasteMs":[1412,1364,1375,1392,107,59,59],"storage":[{"json":654,"assets":0},{"json":5582,"assets":536328},{"json":10622,"assets":1065940},{"json":15770,"assets":1589300},{"json":21026,"assets":2105859},{"json":25123,"assets":2105859},{"json":29328,"assets":2105859},{"json":33641,"assets":2105859}],"imageRequests":14,"assetErrors":[404,404,404,404,404,404,404,404],"closed":{"fps":[9.9,9,9.3],"heap":14137140,"privateBytes":253489152},"open":{"fps":[7.1,7.3,8.5],"heap":18019940,"privateBytes":268685312},"afterClose":{"fps":[10.8,10.3,13.3],"heap":14580040,"privateBytes":269123584}},"after":{"node":"v24.20.0","chromium":"159.0.8154.6","agent":{"tokens":{"off":646,"on":735},"medianMs":{"off":2.759700000000521,"on":2.655300000000352}},"pasteMs":[257,148,111,187,77,50,39],"storage":[{"json":654,"assets":0},{"json":5582,"assets":536328},{"json":10622,"assets":1065940},{"json":15770,"assets":1589300},{"json":21026,"assets":2105859},{"json":25123,"assets":2105859},{"json":29328,"assets":2105859},{"json":33641,"assets":2105859}],"imageRequests":7,"assetErrors":[],"closed":{"fps":[35.4,34.4,31.5],"heap":14344072,"privateBytes":202964992},"open":{"fps":[21.3,21.1,21.5],"heap":18188340,"privateBytes":233979904},"afterClose":{"fps":[17.4,21.6,18.2],"heap":14719696,"privateBytes":243122176}}}
+{
+  "before": {
+    "node": "v24.20.0",
+    "chromium": "159.0.8154.6",
+    "agent": {
+      "tokens": {
+        "off": 646,
+        "on": 777
+      },
+      "medianMs": {
+        "off": 2.193500000000313,
+        "on": 2.295100000000275
+      }
+    },
+    "pasteMs": [
+      1351,
+      1343,
+      1310,
+      1266,
+      50,
+      48,
+      34
+    ],
+    "storage": [
+      {
+        "json": 654,
+        "assets": 0
+      },
+      {
+        "json": 5582,
+        "assets": 536328
+      },
+      {
+        "json": 10622,
+        "assets": 1065940
+      },
+      {
+        "json": 15770,
+        "assets": 1589300
+      },
+      {
+        "json": 21026,
+        "assets": 2105859
+      },
+      {
+        "json": 25123,
+        "assets": 2105859
+      },
+      {
+        "json": 29328,
+        "assets": 2105859
+      },
+      {
+        "json": 33641,
+        "assets": 2105859
+      }
+    ],
+    "imageRequests": 14,
+    "assetErrors": [
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404
+    ],
+    "closed": {
+      "fps": [
+        19,
+        15.7,
+        16.7
+      ],
+      "heap": 14153988,
+      "privateBytes": 233459712
+    },
+    "open": {
+      "fps": [
+        14.5,
+        14.4,
+        14.8
+      ],
+      "heap": 21900268,
+      "privateBytes": 266002432
+    },
+    "afterClose": {
+      "fps": [
+        18.8,
+        16.7,
+        19.2
+      ],
+      "heap": 14563376,
+      "privateBytes": 249016320
+    }
+  },
+  "after": {
+    "node": "v24.20.0",
+    "chromium": "159.0.8154.6",
+    "agent": {
+      "tokens": {
+        "off": 646,
+        "on": 743
+      },
+      "medianMs": {
+        "off": 1.2994999999996253,
+        "on": 1.3368000000000393
+      }
+    },
+    "pasteMs": [
+      117,
+      71,
+      60,
+      56,
+      21,
+      21,
+      23
+    ],
+    "storage": [
+      {
+        "json": 654,
+        "assets": 0
+      },
+      {
+        "json": 5582,
+        "assets": 536328
+      },
+      {
+        "json": 10622,
+        "assets": 1065940
+      },
+      {
+        "json": 15770,
+        "assets": 1589300
+      },
+      {
+        "json": 21026,
+        "assets": 2105859
+      },
+      {
+        "json": 25123,
+        "assets": 2105859
+      },
+      {
+        "json": 29328,
+        "assets": 2105859
+      },
+      {
+        "json": 33641,
+        "assets": 2105859
+      }
+    ],
+    "imageRequests": 7,
+    "assetErrors": [],
+    "closed": {
+      "fps": [
+        48.1,
+        47.1,
+        45.5
+      ],
+      "heap": 14178240,
+      "privateBytes": 190484480
+    },
+    "open": {
+      "fps": [
+        35.9,
+        32.9,
+        20
+      ],
+      "heap": 22018204,
+      "privateBytes": 236363776
+    },
+    "afterClose": {
+      "fps": [
+        33.2,
+        40.3,
+        42
+      ],
+      "heap": 14811936,
+      "privateBytes": 233971712
+    }
+  },
+  "initialPair": {
+    "before": {
+      "node": "v24.20.0",
+      "chromium": "159.0.8154.6",
+      "agent": {
+        "tokens": {
+          "off": 646,
+          "on": 777
+        },
+        "medianMs": {
+          "off": 1.6143999999999323,
+          "on": 1.5322999999998501
+        }
+      },
+      "pasteMs": [
+        1412,
+        1364,
+        1375,
+        1392,
+        107,
+        59,
+        59
+      ],
+      "storage": [
+        {
+          "json": 654,
+          "assets": 0
+        },
+        {
+          "json": 5582,
+          "assets": 536328
+        },
+        {
+          "json": 10622,
+          "assets": 1065940
+        },
+        {
+          "json": 15770,
+          "assets": 1589300
+        },
+        {
+          "json": 21026,
+          "assets": 2105859
+        },
+        {
+          "json": 25123,
+          "assets": 2105859
+        },
+        {
+          "json": 29328,
+          "assets": 2105859
+        },
+        {
+          "json": 33641,
+          "assets": 2105859
+        }
+      ],
+      "imageRequests": 14,
+      "assetErrors": [
+        404,
+        404,
+        404,
+        404,
+        404,
+        404,
+        404,
+        404
+      ],
+      "closed": {
+        "fps": [
+          9.9,
+          9,
+          9.3
+        ],
+        "heap": 14137140,
+        "privateBytes": 253489152
+      },
+      "open": {
+        "fps": [
+          7.1,
+          7.3,
+          8.5
+        ],
+        "heap": 18019940,
+        "privateBytes": 268685312
+      },
+      "afterClose": {
+        "fps": [
+          10.8,
+          10.3,
+          13.3
+        ],
+        "heap": 14580040,
+        "privateBytes": 269123584
+      }
+    },
+    "after": {
+      "node": "v24.20.0",
+      "chromium": "159.0.8154.6",
+      "agent": {
+        "tokens": {
+          "off": 646,
+          "on": 735
+        },
+        "medianMs": {
+          "off": 2.759700000000521,
+          "on": 2.655300000000352
+        }
+      },
+      "pasteMs": [
+        257,
+        148,
+        111,
+        187,
+        77,
+        50,
+        39
+      ],
+      "storage": [
+        {
+          "json": 654,
+          "assets": 0
+        },
+        {
+          "json": 5582,
+          "assets": 536328
+        },
+        {
+          "json": 10622,
+          "assets": 1065940
+        },
+        {
+          "json": 15770,
+          "assets": 1589300
+        },
+        {
+          "json": 21026,
+          "assets": 2105859
+        },
+        {
+          "json": 25123,
+          "assets": 2105859
+        },
+        {
+          "json": 29328,
+          "assets": 2105859
+        },
+        {
+          "json": 33641,
+          "assets": 2105859
+        }
+      ],
+      "imageRequests": 7,
+      "assetErrors": [],
+      "closed": {
+        "fps": [
+          35.4,
+          34.4,
+          31.5
+        ],
+        "heap": 14344072,
+        "privateBytes": 202964992
+      },
+      "open": {
+        "fps": [
+          21.3,
+          21.1,
+          21.5
+        ],
+        "heap": 18188340,
+        "privateBytes": 233979904
+      },
+      "afterClose": {
+        "fps": [
+          17.4,
+          21.6,
+          18.2
+        ],
+        "heap": 14719696,
+        "privateBytes": 243122176
+      }
+    }
+  }
+}

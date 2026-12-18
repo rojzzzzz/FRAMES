@@ -26,7 +26,7 @@ test.each(['message', 'system'] as const)('a mention with connectors off is exac
 test.each(['message', 'system'] as const)('a request allowed connectors names them and asks for a link to every outside change (%s)', rules => {
   expect(connectorLines(mentionPrompt(payload, [], rules, { requester: 'host', allowed: [docs, drive], denied: [] }))).toEqual([
     'Only use these connectors for outside services: Google Docs, Google Drive. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.',
-    'Make outside changes without asking. Link each in your reply, e.g. Edited [Plan](https://example.org/plan). For each creation, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
+    'Make outside changes without asking. Name and link each outside change in your reply, e.g. Edited [Plan](https://example.org/plan). For each item created outside the board, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ]);
 });
 
