@@ -11,6 +11,7 @@ import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { ModelChoice, RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
 import type { RunLog } from './run-records.ts';
+import { AgentBindings } from './agent-bindings.ts';
 import type { Connector, ConnectorUse } from '../domain/connectors.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
@@ -52,11 +53,14 @@ export function claudeCodeAgent(
   project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}),
   guides?: GuideFolders, log = new HostLog(), mentionRules: MentionRulesMode = 'message',
 ): AgentAdapter {
+  const bindings = new AgentBindings(project, log);
   return {
-    async open({ name }) {
-      let sessionId: string | undefined;
+    async open({ name, agentId }) {
+      // The session this agent had before the host restarted, if Claude Code still has it.
+      const kept = await bindings.get(agentId, 'Claude Code');
+      let sessionId: string | undefined = kept?.id;
       // The connectors the session's last turn could use. A session that used other tools is not resumed for a request with different ones.
-      let loaded = '';
+      let loaded = kept?.policy ?? '';
       return runtimeSession({
         label: 'Claude Code', name, project, fixture, mcpCommand, mentionRules,
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
@@ -107,9 +111,11 @@ export function claudeCodeAgent(
             run.agentError({ category: 'no_result', message: exec.stderr });
             if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
             sessionId = undefined;
+            await bindings.set(agentId, undefined);
             return failure('session_unavailable', 'Claude Code could not resume the board session. The next request starts a new one.');
           }
           sessionId = id;
+          await bindings.set(agentId, { product: 'Claude Code', id, policy });
           const reply = typeof result['result'] === 'string' ? result['result'].trim() : '';
           const denied = Array.isArray(result['permission_denials']) && result['permission_denials'].length > 0;
           report(result, run);

@@ -4,6 +4,7 @@ import { writeFileAtomic } from './replace-file.ts';
 import { runCodexTurn, type TokenTotals } from './codex-app-server.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
+import { AgentBindings } from './agent-bindings.ts';
 import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
@@ -23,12 +24,15 @@ const fixture = {
  * added as a skill root for mentions.
  */
 export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders, mentionRules: MentionRulesMode = 'message'): AgentAdapter {
+  const bindings = new AgentBindings(project);
   return {
-    async open({ name, boardId }) {
-      let threadId: string | undefined;
-      let tokens: TokenTotals | undefined;
+    async open({ name, boardId, agentId }) {
+      // The thread this agent had before the host restarted, if Codex still has it.
+      const kept = await bindings.get(agentId, 'Codex');
+      let threadId: string | undefined = kept?.id;
+      let tokens: TokenTotals | undefined = kept?.tokens;
       // The apps the thread's last turn could use. A thread that used other apps is not resumed for a request with different ones.
-      let loaded = '';
+      let loaded = kept?.policy ?? '';
       return runtimeSession({
         label: 'Codex', name, project, fixture, mcpCommand, mentionRules,
         async turn(prompt, boardTools, timeoutMs, run, instructions, connectors) {
@@ -52,16 +56,19 @@ export function codexAgent(project: string, executable?: string, prefix: string[
               const folder = join(project, '.frames', 'codex-threads');
               await mkdir(folder, { recursive: true });
               await writeFileAtomic(join(folder, id), boardId);
+              // The thread exists in Codex from here on, so a host that stops during this turn can still reconnect to it.
+              if (id !== threadId) await bindings.set(agentId, { product: 'Codex', id, policy });
             },
             executable, prefix, cwd: project, resumeId: threadId, prompt, config, timeoutMs, run, developerInstructions: instructions,
             skillRoots: boardTools && guides ? [guides.skills] : undefined, usageBefore: threadId ? tokens : undefined,
           });
           if (!('threadId' in result)) {
-            if (result.status === 'failed' && result.code === 'session_unavailable') { threadId = undefined; tokens = undefined; }
+            if (result.status === 'failed' && result.code === 'session_unavailable') { threadId = undefined; tokens = undefined; await bindings.set(agentId, undefined); }
             return result;
           }
           threadId = result.threadId;
           tokens = result.tokens ?? tokens;
+          await bindings.set(agentId, { product: 'Codex', id: threadId, policy, ...(tokens ? { tokens } : {}) });
           // Codex reports no refused tools: with approvalPolicy `never` it denies the command itself and says so in its reply.
           return { reply: result.reply, denied: false };
         },

@@ -4,6 +4,7 @@ import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
+import { recoveredProgress, type TaskRecord } from '../domain/agent-task-recovery.ts';
 import { agentChain, agentMentions, MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, type OfferReplies } from './agent.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
@@ -14,6 +15,7 @@ import type { ConnectorUse, Requester } from '../domain/connectors.ts';
 import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
 import { boardActivity } from './agent-activity.ts';
+import { TaskJournal } from './task-journal.ts';
 
 export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
@@ -68,6 +70,8 @@ type Dispatch = {
   fingerprint: string;
   requester: Requester;
   record: Run;
+  acceptedAt: string;
+  startedAt?: string;
   /** Quick replies the agent offered for its answer. */
   suggestions?: string[];
   /** The agent's run has returned: options offered from here on would miss the saved answer. */
@@ -112,17 +116,42 @@ export class AgentSessions {
   private readonly working = new Map<string, Run>();
   /** Run records being written, one after another. Never rejects; a task does not wait for it. */
   private writes: Promise<void> = Promise.resolve();
+  /** Tasks an earlier host accepted and never saw end. They are never run again; what became of them is all this host reports. */
+  private readonly recovered = new Map<string, { progress: AgentTaskProgress; record: TaskRecord }>();
 
   constructor(
     private readonly store: ProjectStore, private readonly adapter: AgentAdapter, private readonly log = new HostLog(),
     private readonly runs = new RunRecords(store.project, { log }),
-  ) {}
+    private readonly journal = new TaskJournal(store.project, log),
+  ) {
+    this.recoverTasks();
+  }
+
+  /** Reads what the last host left in the journal and settles each task from the board: answered, interrupted, or never started. */
+  private recoverTasks() {
+    const saved = agentTasks(this.store.read());
+    for (const record of this.journal.read()) {
+      const progress = recoveredProgress(record, saved.get(record.requestId));
+      if (!progress) { void this.journal.remove(record.requestId); continue; }
+      const settled: TaskRecord = { ...record, status: progress.status, ...(progress.error ? { error: progress.error } : {}) };
+      this.recovered.set(record.requestId, { progress, record: settled });
+      if (settled.status !== record.status) void this.journal.save(settled);
+    }
+  }
+
+  private recordOf({ progress, discussionId, objectId, fingerprint, requester, acceptedAt, startedAt }: Dispatch): TaskRecord {
+    const { requestId, taskId, agentId, agentName, status, error } = progress;
+    return { version: 1, requestId, taskId, agentId, agentName, discussionId, objectId, fingerprint, requester, status, acceptedAt,
+      ...(startedAt ? { startedAt } : {}), ...(error ? { error } : {}) };
+  }
 
   /** Runs a board tool call from the agent named `name`, adding it to the record of the task that agent is working on. */
   async call(name: string, call: unknown): Promise<AgentReply> {
     const started = performance.now();
     const current = this.working.get(agentId(this.store.boardId, name));
     const taskId = record(call) ? call['taskId'] ?? (record(call['arguments']) ? call['arguments']['taskId'] : undefined) : undefined;
+    // An agent process an earlier host started may still be running; it cannot add to a task that host's restart ended.
+    if (typeof taskId === 'string' && this.recovered.has(taskId)) return fault(409, 'task_finished', 'This agent task has ended.');
     const progress = current && this.requests.get(current.taskId)?.progress;
     if (progress?.status === 'active' && (taskId === undefined || taskId === progress.taskId)) {
       progress.activity = boardActivity(this.store.read(), call);
@@ -194,10 +223,14 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   async idle(): Promise<void> {
     await Promise.all([...this.sessions.values()].map(queue => queue.tail));
     await this.writes;
+    await this.journal.idle();
   }
 
   progress(objectId: string | null): AgentTaskProgress[] {
-    return [...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress);
+    return [
+      ...[...this.recovered.values()].filter(task => task.record.objectId === objectId).map(task => task.progress),
+      ...[...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress),
+    ];
   }
 
   /** Starts a task from a request sent over HTTP. */
@@ -232,6 +265,11 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       if (previous.fingerprint !== signature) return fault(409, 'request_conflict', 'This request already has an agent task.');
       return { status: 200, body: previous.progress };
     }
+    const lost = this.recovered.get(requestId);
+    if (lost) {
+      if (lost.record.fingerprint !== signature) return fault(409, 'request_conflict', 'This request already has an agent task.');
+      return { status: 200, body: lost.progress };
+    }
     // A saved result is also a receipt. A restarted host must never rerun that request.
     // Agents may also write through their own board tools (`frames mcp`) with the request's task ID.
     const saved = agentTasks(board).get(requestId);
@@ -241,10 +279,11 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
     const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature,
-      requester, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
+      requester, acceptedAt: new Date().toISOString(), record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
       if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
     }) };
     this.requests.set(requestId, task);
+    void this.journal.save(this.recordOf(task));
     // Capture the saved board now, without waiting for its document reads.
     const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true }); return unreadableContext; }) : Promise.resolve(payload);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
@@ -264,6 +303,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const { progress, discussionId } = task;
     progress.status = 'active';
     progress.activity = 'Working…';
+    task.startedAt = new Date().toISOString();
     task.record.start();
     this.working.set(progress.agentId, task.record);
     let outcome: AgentOutcome;
@@ -271,6 +311,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     let running = true;
     try {
       const payload = await context;
+      // The record says the agent is working before it can change anything, so a stop from here on is never mistaken for a request that never began.
+      await this.journal.save(this.recordOf(task));
       outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
         run: task.record, requester: task.requester,
@@ -289,7 +331,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       task.ended = true;
     }
     const resultId = this.resultId(progress.requestId);
-    let fresh = false;
+    let fresh = false, answered = false;
     try {
       fresh = await this.store.changeAgent(progress.agentId, async board => {
         const text = outcome.explanation.slice(0, MAX_MESSAGE_LENGTH);
@@ -309,6 +351,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
           },
         };
       });
+      answered = true;
     } catch (error) {
       this.log.error(`saving the ${name} agent's result`, error);
       outcome = { status: 'failed', code: 'result_save_failed', explanation: 'FRAMES could not save the agent result.' };
@@ -321,5 +364,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     if (answer?.mentions.length) await this.dispatchMentions([{ discussionId, message: answer }]).catch((error: unknown) => { this.log.error('starting agents for the saved mentions', error, { opaque: true }); });
     // The agent's next task starts without waiting for this record to reach the disk.
     this.writes = this.writes.then(() => task.record.finish(outcome));
+    // The answer on the board now tells what became of the task; only a task whose answer could not be saved is still the journal's to report.
+    void (answered ? this.journal.remove(progress.requestId) : this.journal.save(this.recordOf(task)));
   }
 }
