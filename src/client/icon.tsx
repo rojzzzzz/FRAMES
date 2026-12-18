@@ -1,6 +1,13 @@
-type IconName = 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard';
+export type IconName = 'copy' | 'paste' | 'duplicate' | 'info' | 'layers' | 'plus' | 'check' | 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard';
 export function Icon({ name }: { name: IconName }) {
   const paths = {
+    copy: <path d="M9 9h11v12H9z M15 6V3H4v12h2"/>,
+    paste: <path d="M8 5H5v16h14V5h-3 M9 3h6v4H9z M9 12h6m-6 4h4"/>,
+    duplicate: <path d="M8 8h13v13H8z M15 5V3H3v12h2 M11 14.5h7m-3.5-3.5v7"/>,
+    info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></>,
+    layers: <path d="M2 8l10-5 10 5-10 5z M2 12l10 5 10-5 M2 16l10 5 10-5"/>,
+    plus: <path d="M5 12h14M12 5v14"/>,
+    check: <path d="M5 12l5 5L20 7"/>,
     discussion: <path d="M4 5h16v11H9l-5 4z"/>,
     select: <path d="m5 3 14 10-7 1-3 7z"/>,
     hand: <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.6l-3.6-5a1.6 1.6 0 0 1 2.5-2z"/>,

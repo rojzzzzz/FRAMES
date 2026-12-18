@@ -157,6 +157,7 @@ test('a guest image becomes a circular icon other collaborators can see after a 
         await enter(other);
       }
       await node(other, id).click({ button: 'right' });
+      await other.getByRole('menuitem', { name: 'Info' }).click();
       const icon = other.locator('.object-attribution .participant-icon');
       await expect(icon).toHaveCSS('border-radius', '50%');
       await expect(icon).toHaveCSS('background-size', /^cover/);

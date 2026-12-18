@@ -14,7 +14,7 @@ import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-def
 import { GRID_SIZE, snapPosition } from './geometry';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
-import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
+import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
 import { requestLinkPreview } from './link-card';
 import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
@@ -413,16 +413,27 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     };
     const table = single && single.type === 'shape' && shapeKind(single) === 'table' && cell ? readTable(single.content.text) : undefined;
     const name = (actor: string) => <><ParticipantIcon actor={board.participants[actor]}/>{board.participants[actor]?.name ?? 'Someone'}</>;
-    return <>
-      <MenuItem onSelect={run(() => editor.arrange(ids, 'front'))}>Bring to front</MenuItem>
-      <MenuItem onSelect={run(() => [...byOrder].reverse().forEach(id => step(id, 1)))}>Bring forward</MenuItem>
-      <MenuItem onSelect={run(() => byOrder.forEach(id => step(id, -1)))}>Send backward</MenuItem>
-      <MenuItem onSelect={run(() => editor.arrange(ids, 'back'))}>Send to back</MenuItem>
-      <Separator/>
-      <MenuItem onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}>Copy</MenuItem>
-      <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
-      <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
-      {single && <><Separator/><MenuItem onSelect={run(() => setRenaming(single.id))}>Rename</MenuItem><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
+    return <ObjectMenu onDelete={run(() => remove(ids))}
+      actions={<>
+        <QuickAction icon="copy" label="Copy" onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}/>
+        <QuickAction icon="paste" label="Paste" disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}/>
+        <QuickAction icon="duplicate" label="Duplicate" onSelect={run(() => place(copyObjects(board, ids), 1))}/>
+        {single && <QuickAction icon="pen" label="Rename" onSelect={run(() => setRenaming(single.id))}/>}
+        {single && <QuickAction icon="discussion" label="Discuss" onSelect={run(() => openDiscussion(single.id))}/>}
+      </>}
+      arrange={<>
+        <MenuItem onSelect={run(() => editor.arrange(ids, 'front'))}>Bring to front</MenuItem>
+        <MenuItem onSelect={run(() => [...byOrder].reverse().forEach(id => step(id, 1)))}>Bring forward</MenuItem>
+        <MenuItem onSelect={run(() => byOrder.forEach(id => step(id, -1)))}>Send backward</MenuItem>
+        <MenuItem onSelect={run(() => editor.arrange(ids, 'back'))}>Send to back</MenuItem>
+      </>}
+      info={single && single.revision > 0 && <div className="object-attribution">
+          <time dateTime={single.provenance.createdAt} title={new Date(single.provenance.createdAt).toLocaleString()}>Created by {name(single.provenance.createdBy)}</time>
+          {(single.provenance.updatedBy !== single.provenance.createdBy || single.provenance.updatedAt !== single.provenance.createdAt) &&
+            <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
+        </div>}
+    >
+      {single && <>
         {single.type === 'link' && <><MenuItem onSelect={run(() => { window.open(String(single.content.url), '_blank', 'noopener,noreferrer'); })}>Open link</MenuItem>
           <MenuItem onSelect={run(() => { void refreshLink(single); })}>Refresh</MenuItem></>}
         {isAssetObjectType(single.type) && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
@@ -440,18 +451,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         <MenuItem disabled={table.length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
         <MenuItem disabled={(table[0]?.length ?? 0) < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
-      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
+      {colourable.length > 0 && <><Swatches compact label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
         onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); }}/>
         {!strokesOnly && <Slider label="Transparency" value={single && isFillTransparency(single.style.fillTransparency) ? single.style.fillTransparency : 0}
           onChange={fillTransparency => { for (const o of colourable) if (o.type !== 'stroke') editor.update(o.id, 'style', { fillTransparency }); }}/>}</>}
-      <Separator/>
-      <MenuItem danger onSelect={run(() => remove(ids))}>Delete</MenuItem>
-      {single && single.revision > 0 && <div className="object-attribution">
-        <time dateTime={single.provenance.createdAt} title={new Date(single.provenance.createdAt).toLocaleString()}>Created by {name(single.provenance.createdBy)}</time>
-        {(single.provenance.updatedBy !== single.provenance.createdBy || single.provenance.updatedAt !== single.provenance.createdAt) &&
-          <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
-      </div>}
-    </>;
+    </ObjectMenu>;
   }
   function connectorMenu(id: string) {
     const c = board.connections.find(x => x.id === id); if (!c) return null;
