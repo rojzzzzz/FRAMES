@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { moveAppStorage } from './html-app.ts';
@@ -67,7 +67,8 @@ export class ProjectStore {
     const asset: NewAsset = { id: createHash('sha256').update(bytes).digest('hex'), mediaType, size: bytes.length, name: portableName(name).slice(0, 255) };
     matchingAsset(this.current.assets, asset);
     const file = this.assetFile(asset);
-    if (!(await stat(file).then(s => s.size === bytes.length, () => false))) {
+    // A file of the right size is trusted only when its bytes hash to its name; a damaged one is written again.
+    if (!(await readFile(file).then(held => held.length === bytes.length && createHash('sha256').update(held).digest('hex') === asset.id, () => false))) {
       await mkdir(join(file, '..'), { recursive: true });
       await writeFileAtomic(file, bytes);
     }

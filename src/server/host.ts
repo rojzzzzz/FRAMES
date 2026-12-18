@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { ProjectStore } from './store.ts';
+import { removeInterruptedWrites } from './recovery.ts';
 import { clientDirectory, createBoardServer } from './http.ts';
 import { acquireHostLock } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
@@ -54,6 +55,8 @@ export async function launch(projectPath: string, options: {
   }
   let drain: (() => Promise<void>) | undefined;
   try {
+    // The host owns the project now, so a half-written file belongs to a write a stopped host never finished.
+    await removeInterruptedWrites(project, log);
     const store = await ProjectStore.open(project, undefined, log);
     // FRAMES's own guides for agents, installed under .frames on every start; the project's own instruction files stay as they are.
     await installGuides(store.project);

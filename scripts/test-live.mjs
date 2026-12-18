@@ -1,7 +1,8 @@
 // Runs the real, signed-in agent CLIs through the same adapters and host the product uses.
 // Usage: npm run test:live [--visual] [claude] [codex]   (no names: both). Builds first when dist is missing.
 // Per agent: a discussion turn and a recall in the next (session resume), then real mentions with the board tools
-// (`frames mcp`, guides, settings): Claude answers a question and rewrites a note, Codex answers a question.
+// (`frames mcp`, guides, settings): Claude answers a question and rewrites a note, Codex answers a question. Then a restart: the host
+// stops between two mentions and the agent must still know the first, through the session binding saved in .frames/recovery.
 // Every outcome is one stable line: `RESULT <pass|fail|skip> <agent> <scenario> <code>`. A usage limit is `skip limit_reached`,
 // not a failure. Exit code 1 when any outcome is `fail`. The log goes to $LIVE_LOG (default .scratch/live/test-live.log)
 // and a table to $GITHUB_STEP_SUMMARY when set.
@@ -151,6 +152,56 @@ async function mention(key, scenario) {
   }
 }
 
+/** The host stops between two mentions: the second host must resume the agent's own session, so the agent still knows the first. */
+async function restart(key) {
+  const { name, settingsId } = agents[key], scenario = 'restart';
+  const folder = await mkdtemp(join(tmpdir(), `frames-live-${key}-`));
+  const word = `MARIGOLD${Math.floor(Math.random() * 9000 + 1000)}`;
+  let host;
+  try {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    await mkdir(join(folder, '.frames'), { recursive: true });
+    await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: { [settingsId]: { enabled: true } } }));
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'seed', commands: [{ type: 'create', object: note('a', 'Launch checklist', 100) }] });
+    const sessions = async () => JSON.parse(await readFile(join(folder, '.frames', 'recovery', 'sessions.json'), 'utf8')).bindings;
+    /** Saves a message to the agent and waits for every task of the discussion to end. Returns the agent's newest reply. */
+    async function ask(id, text, first) {
+      const read = async path => (await fetch(host.url + path)).json();
+      const agent = Object.values(await read('api/board').then(board => board.participants)).find(item => item.kind === 'agent' && item.name === name);
+      if (!agent) throw new Error(`${name} did not join the board`);
+      const message = { id, text, mentions: [agent.id] };
+      const command = first ? { type: 'discuss', discussion: { id: 'thread', objectId: 'a', message } } : { type: 'reply', discussionId: 'thread', message };
+      const posted = await fetch(host.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: `save-${id}`, commands: [command] }) });
+      if (posted.status !== 200) throw new Error(`The message was not saved: HTTP ${posted.status}`);
+      const started = Date.now();
+      for (;;) {
+        const tasks = await read(`api/agent-task-progress?board=${store.boardId}&object=a`);
+        const mine = tasks.find(task => task.requestId === id);
+        if (mine && mine.status !== 'active' && mine.status !== 'queued') {
+          if (mine.status !== 'completed') throw Object.assign(new Error(mine.error?.message ?? mine.status), { code: mine.error?.code ?? mine.status });
+          break;
+        }
+        if (Date.now() - started > 11 * 60_000) throw Object.assign(new Error('The mention did not finish.'), { code: 'timeout' });
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      const board = await read('api/board');
+      return { agent, reply: board.discussions[0].messages.filter(item => item.authorId === agent.id).at(-1)?.text ?? '' };
+    }
+    host = await launch(folder, { noOpen: true });
+    const { agent } = await ask('first', `@${name} Remember the code word ${word}. Reply with only the word ok. Do not change the board.`, true);
+    const before = (await sessions())[agent.id]?.id;
+    await host.stop();
+    host = await launch(folder, { noOpen: true });
+    const { reply } = await ask('second', `@${name} What code word did I ask you to remember? Reply with only that word. Do not change the board.`, false);
+    const after = (await sessions())[agent.id]?.id;
+    say(`EVIDENCE ${key} restart session=${before === undefined ? 'none' : 'saved'} resumed=${before === after} reply=${JSON.stringify(reply)}`);
+    const problem = !before ? 'no session binding was saved' : before !== after ? 'a new session replaced the saved one' : !reply.includes(word) ? `the agent did not recall the code word: ${reply.slice(0, 200)}` : undefined;
+    record(key, scenario, problem ? { code: 'unexpected_result', detail: problem } : undefined);
+  } catch (error) { record(key, scenario, { code: error?.code ?? 'exception', detail: String(error?.message ?? error) }); }
+  finally { await host?.stop(); await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}); }
+}
+
 async function readRuns(folder) {
   const directory = join(folder, '.frames', 'runs');
   const names = await readdir(directory).catch(() => []);
@@ -160,6 +211,7 @@ async function readRuns(folder) {
 for (const key of wanted) {
   if (!visual) await smoke(key);
   for (const scenario of visual ? ['heart'] : plan[key]) await mention(key, scenario);
+  if (!visual) await restart(key);
 }
 
 const failures = outcomes.filter(item => item.status === 'fail').length;
