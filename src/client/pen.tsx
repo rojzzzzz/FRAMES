@@ -4,11 +4,14 @@ import { isStrokePattern, isStrokeWidth, MAX_STROKE_POINTS, OBJECT_SIZE_LIMITS, 
   type BoardObject, type Geometry, type ObjectStyle, type StrokePattern, type StrokePoint } from '../domain/board';
 import { BOARD_PALETTE } from '../domain/object-defaults';
 import { boardPaint, paintPreview } from './theme';
+import { ToolColorSwatches } from './tool-color-swatches';
 
 export type StrokeAppearance = { stroke: string; strokeWidth: number; strokePattern: StrokePattern };
 export const DEFAULT_STROKE: StrokeAppearance = { stroke: BOARD_PALETTE.ink, strokeWidth: 3, strokePattern: 'solid' };
 const widths = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 const patternNames: Record<StrokePattern, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
+const penColors = [[BOARD_PALETTE.ink, 'Ink'], ['#9165ee', 'Lilac'], ['#21b477', 'Mint'], ['#ee7254', 'Coral'], ['#f4c743', 'Amber']] as const;
+const penWeights = [[1, 'Fine'], [3, 'Medium'], [6, 'Bold']] as const;
 
 export function strokeAppearance(style: ObjectStyle): StrokeAppearance {
   return {
@@ -24,15 +27,25 @@ export function PenFormatting({ appearance, onChange }: {
 }) {
   const { stroke, strokeWidth, strokePattern } = appearance;
   const options = widths.includes(strokeWidth) ? widths : [...widths, strokeWidth].sort((a, b) => a - b);
-  return <div className="object-formatting" role="group" aria-label="Pen formatting">
-    <label>Style <select value={strokePattern} onChange={e => onChange({ strokePattern: e.currentTarget.value as StrokePattern })}>
-      {STROKE_PATTERNS.map(pattern => <option value={pattern} key={pattern}>{patternNames[pattern]}</option>)}
-    </select></label>
-    <label>Size <select value={strokeWidth} onChange={e => onChange({ strokeWidth: Number(e.currentTarget.value) })}>
-      {options.map(width => <option value={width} key={width}>{width}</option>)}
-    </select></label>
-    <label>Color <input type="color" className="paint-swatch-input" style={paintPreview(stroke, 'outline')} value={stroke === 'transparent' ? DEFAULT_STROKE.stroke : stroke}
-      onChange={e => onChange({ stroke: e.currentTarget.value })}/></label>
+  return <div className="pen-formatting" role="group" aria-label="Pen formatting">
+    <ToolColorSwatches colors={penColors} value={stroke} paint="outline" label="Stroke color" onSelect={color => onChange({ stroke: color })}/>
+    <div className="tool-option-row" role="group" aria-label="Stroke weight">
+      {penWeights.map(([width, label]) => <button key={width} type="button" aria-label={label} title={label}
+        aria-pressed={strokeWidth === width} onClick={() => onChange({ strokeWidth: width })}>
+        <span className="pen-weight" style={{ height: width }}/>
+      </button>)}
+    </div>
+    <div className="tool-option-row">
+      <select aria-label="Style" title="Style" value={strokePattern} onChange={e => onChange({ strokePattern: e.currentTarget.value as StrokePattern })}>
+        {STROKE_PATTERNS.map(pattern => <option value={pattern} key={pattern}>{patternNames[pattern]}</option>)}
+      </select>
+      <select aria-label="Size" title="Size" value={strokeWidth} onChange={e => onChange({ strokeWidth: Number(e.currentTarget.value) })}>
+        {options.map(width => <option value={width} key={width}>{width}</option>)}
+      </select>
+      <input type="color" aria-label="Color" title="Custom color" className="paint-swatch-input"
+        style={paintPreview(stroke, 'outline')} value={stroke === 'transparent' ? DEFAULT_STROKE.stroke : stroke}
+        onChange={e => onChange({ stroke: e.currentTarget.value })}/>
+    </div>
   </div>;
 }
 

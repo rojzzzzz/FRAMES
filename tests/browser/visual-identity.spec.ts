@@ -3,8 +3,8 @@ import { must, cleanup, project, startHost  } from '../helpers';
 import { board, saved } from './canvas';
 
 for (const theme of [
-  { scheme: 'light', surface: 'rgb(255, 255, 255)', toolbar: 'rgb(255, 255, 255)' },
-  { scheme: 'dark', surface: 'rgb(34, 36, 43)', toolbar: 'rgb(32, 34, 41)' },
+  { scheme: 'light', surface: 'rgb(255, 255, 255)', toolbar: 'rgb(255, 255, 255)', ink: 'rgb(22, 23, 26)' },
+  { scheme: 'dark', surface: 'rgb(34, 36, 43)', toolbar: 'rgb(38, 40, 48)', ink: 'rgb(244, 243, 247)' },
 ] as const) {
   test(`the board applies the FRAMES identity in ${theme.scheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme.scheme, reducedMotion: 'reduce' });
@@ -34,29 +34,28 @@ for (const theme of [
       const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
       await expect(toolbar).toHaveCSS('background-color', theme.toolbar);
       await expect(page.getByRole('toolbar', { name: 'Edit actions' })).toHaveCSS('background-color', theme.scheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 40, 48)');
-      await expect(toolbar.getByRole('button', { name: 'Hand', exact: true })).toHaveCSS('color', theme.scheme === 'light' ? 'rgb(22, 23, 26)' : 'rgb(244, 243, 247)');
+      const iconAspect = (name: string) => toolbar.getByRole('button', { name, exact: true }).locator('svg').evaluate(svg => {
+        const { width, height } = (svg as SVGSVGElement).getBBox();
+        return width / height;
+      });
+      expect(await iconAspect('Note')).toBe(1);
+      expect(await iconAspect('File')).toBeLessThan(1);
       const select = toolbar.getByRole('button', { name: 'Select', exact: true });
       const hand = toolbar.getByRole('button', { name: 'Hand', exact: true });
-      await expect(toolbar).toHaveCSS('height', '42px');
-      await expect(toolbar).toHaveCSS('border-radius', '16px');
-      await expect(select).toHaveCSS('background-color', theme.scheme === 'light' ? 'rgb(217, 248, 229)' : 'rgb(41, 58, 51)');
-      await expect(select).toHaveCSS('color', theme.scheme === 'light' ? 'rgb(20, 99, 59)' : 'rgb(136, 244, 179)');
+      await expect(hand).toHaveCSS('color', theme.ink);
+      await expect(select).toHaveCSS('height', '44px');
+      await expect(toolbar).toHaveCSS('border-radius', '14px');
+      await expect(select).toHaveCSS('background-color', theme.ink);
+      await expect(select).toHaveCSS('color', theme.toolbar);
       const text = toolbar.getByRole('button', { name: 'Text', exact: true });
-      const file = toolbar.getByRole('button', { name: 'File', exact: true });
+      const link = toolbar.getByRole('button', { name: 'Link', exact: true });
       const discussion = toolbar.getByRole('button', { name: 'Discussion', exact: true });
-      const gapBefore = async (previous: typeof file, next: typeof file) => {
+      const gapBefore = async (previous: typeof link, next: typeof link) => {
         const left = (await previous.boundingBox())!;
         return (await next.boundingBox())!.x - left.x - left.width;
       };
-      expect(await gapBefore(file, discussion)).toBeGreaterThan(await gapBefore(hand, text));
-      const divider = await discussion.evaluate(button => {
-        const rule = getComputedStyle(button, '::before');
-        return { content: rule.content, width: rule.width, color: rule.backgroundColor };
-      });
-      expect(divider).toEqual({
-        content: '""', width: '1px',
-        color: theme.scheme === 'light' ? 'color(srgb 0.0862745 0.0901961 0.101961 / 0.16)' : 'color(srgb 0.956863 0.952941 0.968627 / 0.16)',
-      });
+      expect(await gapBefore(hand, text)).toBeGreaterThan(await gapBefore(select, hand));
+      expect(await gapBefore(link, discussion)).toBeGreaterThan(await gapBefore(select, hand));
       await select.focus();
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowLeft');
@@ -64,8 +63,13 @@ for (const theme of [
       await expect(select).toHaveCSS('outline-color', theme.scheme === 'light' ? 'rgb(82, 51, 170)' : 'rgb(196, 181, 255)');
       await hand.click();
       await expect(hand).toHaveAttribute('aria-pressed', 'true');
-      await expect(hand).toHaveCSS('color', theme.scheme === 'light' ? 'rgb(20, 99, 59)' : 'rgb(136, 244, 179)');
+      await expect(hand).toHaveCSS('background-color', theme.ink);
+      await expect(hand).toHaveCSS('color', theme.toolbar);
       await expect(select).toHaveAttribute('aria-pressed', 'false');
+      await page.mouse.move(1, 1);
+      await page.keyboard.press('r');
+      await expect(toolbar.getByRole('button', { name: 'Shape', exact: true })).toHaveCSS('background-color', theme.ink);
+      await expect(hand).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     } finally { await host.stop(); await cleanup(folder); }
   });
 }
@@ -90,6 +94,28 @@ test('new notes are mint, select in lilac, and keep their stored color across th
   } finally { await host.stop(); await cleanup(folder); }
 });
 
+test('note and section colors can be changed above the dock', async ({ page }) => {
+  const folder = await project('Tool options '), host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await saved(page);
+    const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
+    await toolbar.getByRole('button', { name: 'Note', exact: true }).click();
+    const fills = page.getByRole('group', { name: 'Fill' });
+    const note = page.getByRole('textbox', { name: 'Note text' });
+    await fills.getByRole('button', { name: 'Lilac' }).click();
+    await expect(fills.getByRole('button', { name: 'Lilac' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(note).toBeEditable();
+    await toolbar.getByRole('button', { name: 'Section', exact: true }).click();
+    await expect(note).not.toBeEditable();
+    await fills.getByRole('button', { name: 'Amber' }).click();
+    await saved(page);
+    const { objects } = await board(page, host.url);
+    expect(objects.find(object => object.type === 'note')?.style.fill).toBe('#ebe4ff');
+    expect(objects.find(object => object.type === 'section')?.style.fill).toBe('#fff0c4');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
 test('compact boards keep the canvas, name edit, tools and discussion reachable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   const folder = await project('Quarterly launch ');
@@ -110,8 +136,10 @@ test('compact boards keep the canvas, name edit, tools and discussion reachable'
     const zoomDock = (await page.getByRole('button', { name: 'Fit board' }).boundingBox())!;
     expect(zoomDock.y + zoomDock.height).toBeLessThan((await toolbar.boundingBox())!.y);
     const boxes = await Promise.all((await toolbar.getByRole('button').all()).map(button => button.boundingBox()));
-    expect(boxes).toHaveLength(10);
+    expect(boxes).toHaveLength(11);
     expect(boxes.every(box => box && box.x >= 0 && box.x + box.width <= 320)).toBe(true);
+    expect(new Set(boxes.map(box => box?.y)).size).toBe(2);
+    expect(boxes.every(box => box && box.width >= 40)).toBe(true);
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const discussion = page.getByRole('complementary', { name: 'Discussion', exact: true });
     await expect(discussion.getByRole('combobox', { name: 'Message' })).toBeInViewport();

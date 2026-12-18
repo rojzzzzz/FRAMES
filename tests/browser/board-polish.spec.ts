@@ -48,7 +48,7 @@ test('dark mode keeps the section title, frame and text readable beside the boar
     await expect(page.getByRole('banner').locator('.island').first()).toHaveCSS('background-color', 'rgb(34, 36, 43)');
     await expect(frame.getByRole('textbox', { name: 'Section title' })).toHaveCSS('color', 'rgb(244, 243, 247)');
     await expect(frame.locator('.canvas-object')).toHaveCSS('background-color', 'rgb(34, 36, 43)');
-    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(32, 34, 41)');
+    await expect(page.getByRole('toolbar', { name: 'Board tools' })).toHaveCSS('background-color', 'rgb(38, 40, 48)');
   } finally { await host.stop(); await cleanup(folder); }
 });
 

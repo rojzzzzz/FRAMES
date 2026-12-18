@@ -5327,6 +5327,22 @@
           "text": "User selected proposal 01 and requested implementation. Tested in Chromium with 22 passing browser cases. Tested the custom selection ring fix in three palette cases, including light and dark."
         }
       ]
+    },
+    {
+      "id": "DS-08",
+      "title": "Implement toolbar proposal 05",
+      "state": "proposed",
+      "group": "DS",
+      "at": "2026-12-18T17:51:59Z",
+      "by": "codex-toolbar",
+      "desc": "Use one rounded board dock with a high-contrast active tool and a pill above it for contextual formatting. Keep the 11 tools, shortcuts, pickers and existing formatting available on desktop and narrow screens in both themes.",
+      "notes": [
+        {
+          "at": "2026-12-18T18:18:58Z",
+          "by": "codex-toolbar",
+          "text": "Tested: 32 Chromium browser cases passed for the rounded dock, distinct Note and File icons, contextual options, shortcuts, pickers, and narrow and themed layouts."
+        }
+      ]
     }
   ]
 }

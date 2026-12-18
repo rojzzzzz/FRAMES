@@ -41,8 +41,9 @@ export function TextBoxFormatting({ style, editing = false, drawing = false, onC
   const selectedInk = color.toLowerCase() === LEGACY_INK ? BOARD_PALETTE.ink : color.toLowerCase();
   const size = isTextSize(textSize) ? textSize : 24;
   const sizeOptions = [...new Set([...sizes, ...presets.map(([, , value]) => value), size])].sort((a, b) => a - b);
-  return <div className={`text-formatting-panel${editing ? ' is-editing' : ''}${drawing ? ' is-drawing' : ''}`} role="group" aria-label="Text formatting">
-    <div className="text-formatting-options" role="group" aria-label="Color">
+  const panel = drawing ? 'tool-options' : `text-formatting-panel${editing ? ' is-editing' : ''}`;
+  return <div className={panel} role="group" aria-label="Text formatting">
+    <div className="text-formatting-options text-formatting-colors" role="group" aria-label="Color">
       {colors.map(([name, value]) => <button key={value} type="button" aria-label={name} title={name} aria-pressed={selectedInk === value}
         onClick={() => onChange({ color: value })}><span className="text-color-chip" style={{ backgroundColor: boardPaint(value, 'ink') }}/></button>)}
     </div>
@@ -77,26 +78,22 @@ export function TextBoxFormatting({ style, editing = false, drawing = false, onC
   </div>;
 }
 
-export function TextFormatting({ object, onChange, onClose }: {
+export function TextFormatting({ object, onChange }: {
   object: BoardObject;
-  onClose: () => void;
   onChange: (style: Partial<ObjectStyle>) => void;
 }) {
   const { style, type } = object;
   const defaultSize = type === 'text' ? 24 : (type === 'section' || (type === 'shape' && shapeKind(object) === 'table')) ? 15 : 18;
   const size = isTextSize(style.textSize) ? style.textSize : defaultSize;
   const options = sizes.includes(size) ? sizes : [...sizes, size].sort((a, b) => a - b);
-  return <div className="object-formatting" role="group" aria-label="Text formatting" data-text-formatting-for={object.id}
-    onBlur={event => {
-      const next = event.relatedTarget as HTMLElement | null;
-      if (!event.currentTarget.contains(next) && next?.closest('.react-flow__node')?.getAttribute('data-id') !== object.id) onClose();
-    }}>
-    <label>Style <select value={isTextStyle(style.textStyle) ? style.textStyle : 'default'} onChange={e => onChange({ textStyle: e.currentTarget.value as TextStyle })}>
+  return <div className="tool-option-row" role="group" aria-label="Text formatting">
+    <select aria-label="Style" title="Style" value={isTextStyle(style.textStyle) ? style.textStyle : 'default'} onChange={e => onChange({ textStyle: e.currentTarget.value as TextStyle })}>
       {TEXT_STYLES.map(option => <option key={option} value={option}>{styleLabels[option]}</option>)}
-    </select></label>
-    <label>Size <select value={size} onChange={e => onChange({ textSize: Number(e.currentTarget.value) })}>
+    </select>
+    <select aria-label="Size" title="Size" value={size} onChange={e => onChange({ textSize: Number(e.currentTarget.value) })}>
       {options.map(option => <option key={option} value={option}>{option}</option>)}
-    </select></label>
-    <label>Color <input type="color" className="paint-swatch-input" style={paintPreview(style.color, 'ink')} value={style.color === 'transparent' ? BOARD_PALETTE.ink : style.color} onChange={e => onChange({ color: e.currentTarget.value })}/></label>
+    </select>
+    <input type="color" aria-label="Color" title="Custom color" className="paint-swatch-input" style={paintPreview(style.color, 'ink')}
+      value={style.color === 'transparent' ? BOARD_PALETTE.ink : style.color} onChange={e => onChange({ color: e.currentTarget.value })}/>
   </div>;
 }
