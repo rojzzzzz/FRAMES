@@ -55,6 +55,22 @@ it('saves the title, site, description and image of a public page, and its icon,
   expect(await file(preview.image!)).toEqual(png);
 });
 
+it('fetches a shared cover and icon once per preview, including on refresh', async () => {
+  const { port, asked } = await webServer((request, response) => {
+    if (request.url === '/cover.png') {
+      response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(png); return;
+    }
+    page('<title>Plan</title><meta property="og:image" content="./cover.png"><link rel="icon" href="/cover.png">')(request, response);
+  });
+  const { save } = await saving();
+  for (let i = 0; i < 2; i++) {
+    const preview = await fetchLinkPreview(`http://plan.test:${port}/`, save, local());
+    expect(preview.image?.id).toBeTruthy();
+    expect(preview.icon?.id).toBe(preview.image?.id);
+  }
+  expect(asked).toEqual(['/', '/cover.png', '/', '/cover.png']);
+});
+
 it('falls back to the page title and meta description, and names the site by its host', async () => {
   const { port } = await webServer(page('<html><head><title>  Plain   page </title><meta name="description" content="Just text."></head></html>'));
   const { save } = await saving();

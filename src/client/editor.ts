@@ -105,17 +105,17 @@ export class Editor {
   private dispatch(event: SyncEvent) { this.sync = transition(this.sync, event); }
   private get held() { return heldOf(this.sync); }
   private publish(state: EditorState) { this.state = { ...state, conflict: inConflict(this.sync) }; for (const listener of this.listeners) listener(); }
-  private changed(board: Board) {
+  private changed(board: Board, delay?: number) {
     this.dispatch({ type: 'edited' });
     const error = this.held || inConflict(this.sync) ? this.state.error : '';
     const status = isBusy(this.sync) ? 'saving' : error ? 'error' : diff(this.base, board).length ? 'unsaved' : 'saved';
     this.publish({ ...this.state, board, status, error });
-    this.schedule();
+    this.schedule(delay);
   }
-  private schedule() {
+  private schedule(delay = 500) {
     clearTimeout(this.timer);
     if (this.state.connected && !this.gestures && !inConflict(this.sync) && (!this.state.error || this.held)) {
-      this.timer = setTimeout(() => { void this.save(); }, 500);
+      this.timer = setTimeout(() => { void this.save(); }, delay);
     }
   }
   beginGesture() { this.gestures++; clearTimeout(this.timer); }
@@ -215,7 +215,7 @@ export class Editor {
     const board = this.state.board, id = crypto.randomUUID();
     const card = newObject(board, id, 'link', { ...geometry, rotation: 0 }, null);
     card.content = { text: preview.text, url: address, preview: savedPreview(preview) };
-    this.changed({ ...board, assets: registered(board, linkFiles(preview)), objects: [...board.objects, card], order: [...board.order, id] });
+    this.changed({ ...board, assets: registered(board, linkFiles(preview)), objects: [...board.objects, card], order: [...board.order, id] }, 0);
     return id;
   }
   /** Replaces a link card's title and preview with a newer fetch. */
@@ -223,7 +223,7 @@ export class Editor {
     const board = this.state.board;
     if (!board.objects.some(o => o.id === id)) return;
     this.changed({ ...board, assets: registered(board, linkFiles(preview)),
-      objects: board.objects.map(o => o.id === id ? setLocal(setLocal(o, 'text', preview.text), 'preview', savedPreview(preview)) : o) });
+      objects: board.objects.map(o => o.id === id ? setLocal(setLocal(o, 'text', preview.text), 'preview', savedPreview(preview)) : o) }, 0);
   }
   /** Registers a document's source and any named Markdown images in the same save. */
   addDocument(source: NewAsset, images: Record<string, NewAsset>, geometry: Pick<Geometry, 'x' | 'y' | 'width' | 'height'>): string {
@@ -250,8 +250,10 @@ export class Editor {
     const statuses = [...this.documentDrafts.values()];
     return statuses.includes('error') ? 'error' : statuses.includes('saving') ? 'saving' : statuses.includes('unsaved') ? 'unsaved' : 'saved';
   }
+  /** The host serves an asset only once a board save has registered it. */
+  hasSavedAsset = (id: string) => Object.hasOwn(this.base.assets, id);
   hasSavedDocumentAsset(object: BoardObject) {
-    return this.documentDrafts.get(object.id) !== 'saving' && Object.hasOwn(this.base.assets, String(object.content.assetId));
+    return this.documentDrafts.get(object.id) !== 'saving' && this.hasSavedAsset(String(object.content.assetId));
   }
   isDocumentVersionPending(object: BoardObject) {
     return this.base.objects.find(o => o.id === object.id)?.content.assetId !== object.content.assetId;

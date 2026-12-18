@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { applyRequest, clone, createBoard, type ChangeRequest } from '../src/domain/board';
 import { droppedLinkUrl, pastedLinkUrl } from '../src/domain/link';
@@ -12,6 +12,21 @@ function open() {
   const editor = new Editor(authority, async request => { requests.push(clone(request)); authority = applyRequest(authority, request, actor.id); return clone(authority); });
   return { editor, requests, saved: () => authority };
 }
+
+it('registers new link pictures on the next tick, without waiting for the typing delay', async () => {
+  vi.useFakeTimers();
+  const { editor, saved } = open();
+  try {
+    const id = editor.addLink('https://example.com/', { text: 'Plan', status: 'ready', site: 'example.com', image: cover }, { x: 0, y: 0 });
+    expect(editor.hasSavedAsset(cover.id)).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(editor.hasSavedAsset(cover.id)).toBe(true);
+    expect(Object.keys(saved().assets)).toEqual([cover.id]);
+    editor.refreshLink(id, { text: 'Plan', status: 'ready', site: 'example.com', icon: { ...cover, id: 'b'.repeat(64) } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Object.keys(saved().assets)).toHaveLength(2);
+  } finally { editor.dispose(); vi.useRealTimers(); }
+});
 
 it('saves a new link card with its address, title, preview and the preview picture in one change', async () => {
   const { editor, saved } = open();

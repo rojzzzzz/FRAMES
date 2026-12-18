@@ -25,8 +25,8 @@ test.each(['message', 'system'] as const)('a mention with connectors off is exac
 
 test.each(['message', 'system'] as const)('a request allowed connectors names them and asks for a link to every outside change (%s)', rules => {
   expect(connectorLines(mentionPrompt(payload, [], rules, { requester: 'host', allowed: [docs, drive], denied: [] }))).toEqual([
-    'Connectors you may use for this request: Google Docs, Google Drive. Use no other outside service. If the request needs one, say what is missing and that the host can enable it in the agent’s settings; do not work around it.',
-    'Do not ask before changing something outside the board. Name every outside change in your reply with a link to what changed, such as: Edited [Q3 plan](https://docs.google.com/document/d/ID/edit) · rewrote the intro. Add anything you create outside as a link card near the request: add_objects with type link, url and text. Say nothing about outside changes when there were none.',
+    'Only use these connectors for outside services: Google Docs, Google Drive. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.',
+    'Make outside changes without asking. Link each in your reply, e.g. Edited [Plan](https://example.org/plan). For each creation, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ]);
 });
 
@@ -95,7 +95,7 @@ test('Claude Code with a connector allowed loads only that one and approves only
     });
     expect(after(args, '--allowedTools')).toBe('mcp__frames,mcp__claude_ai_Google_Docs');
     expect(after(args, '--disallowedTools')).toBe('mcp__claude_ai_Google_Drive,mcp__claude_ai_Monid_MCP');
-    expect(prompt).toContain('Connectors you may use for this request: Google Docs.');
+    expect(prompt).toContain('Only use these connectors for outside services: Google Docs.');
   } finally { await cleanup(folder); }
 });
 

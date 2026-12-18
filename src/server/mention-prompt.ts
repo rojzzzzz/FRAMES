@@ -34,8 +34,6 @@ const boardPlacementInstruction = 'Place new objects using the board layout.';
 const objectLinkInstruction = 'Link every board object you name in your reply as [label](frames:OBJECT_ID), using its actual ID, e.g. [Launch plan](frames:object-plan). Never invent IDs.';
 const originEditInstruction = 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.';
 
-const missingConnector = 'If the request needs one, say what is missing and that the host can enable it in the agent’s settings; do not work around it.';
-
 /**
  * What a mention is told about connectors (ADR 0008). Nothing while the host's connectors are off, so that prompt stays as it was;
  * otherwise what it may use, and for every outside change a link in the reply and, for anything created, a link card.
@@ -44,8 +42,8 @@ function connectorInstructions(use: ConnectorUse | undefined): string[] {
   if (!use) return [];
   if (!use.allowed.length) return ['No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.'];
   return [
-    `Connectors you may use for this request: ${use.allowed.map(connector => connector.name).join(', ')}. Use no other outside service. ${missingConnector}`,
-    'Do not ask before changing something outside the board. Name every outside change in your reply with a link to what changed, such as: Edited [Q3 plan](https://docs.google.com/document/d/ID/edit) · rewrote the intro. Add anything you create outside as a link card near the request: add_objects with type link, url and text. Say nothing about outside changes when there were none.',
+    `Only use these connectors for outside services: ${use.allowed.map(connector => connector.name).join(', ')}. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.`,
+    'Make outside changes without asking. Link each in your reply, e.g. Edited [Plan](https://example.org/plan). For each creation, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ];
 }
 
