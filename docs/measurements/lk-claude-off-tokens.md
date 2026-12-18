@@ -25,7 +25,7 @@ So the off launch was not carrying useful extra context: the 13k tokens were the
 
 ## What is still not trimmed
 
-**Not verified** — These figures come from `init` and the totals, not a breakdown by component. The remaining 32k in the off launch is Claude Code's own system prompt, built-in tools (Cron*, Monitor, PowerShell, NotebookEdit, and others), 23 skills and 7 agents, about 9k of FRAMES's 18 board tool schemas, and the guides plugin. Whether `--tools` or `--disable-slash-commands` could trim more without removing capabilities agents use today was not tried. Check by comparing `init` and `usage` for a launch with the flag added.
+**Not verified** — These figures come from `init` and the totals, not a breakdown by component. The remaining 32k in the off launch is Claude Code's own system prompt, built-in tools (Cron*, Monitor, PowerShell, NotebookEdit, and others), 23 skills and 7 agents, about 9k of FRAMES's 18 board tool schemas, and the guides plugin. The follow-up in [lk-claude-launch-breakdown.md](lk-claude-launch-breakdown.md) measured `--tools` and `--disable-slash-commands`, broke the remainder down, and trimmed it by about 5.6k more.
 
 ## Repeat the run
 

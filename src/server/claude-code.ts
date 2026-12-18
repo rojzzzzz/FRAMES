@@ -32,11 +32,16 @@ const connectorTools = (connector: Connector) => {
 };
 
 /**
- * Claude Code's own claude.ai publishing tools. Without the claude.ai Artifacts connector loaded it adds them, with their long schemas, and
- * with it loaded it adds a second built-in server of 43 tools: about 13k tokens a turn that no board task uses, and an account feature
- * a board agent should reach only as a connector the person allowed (docs/measurements/lk-claude-off-tokens.md).
+ * Claude Code tools no board task uses, denied for every board launch (docs/measurements/lk-claude-launch-breakdown.md):
+ * its claude.ai publishing tools (about 13k tokens a turn, and an account feature a board agent should reach only as an allowed
+ * connector), and the tools that schedule or push work outside the session: cron, wake-ups, remote triggers, notifications, design sync
+ * and code-review findings (about 2.3k tokens). Read, Write, Edit, Glob, Grep, Bash, PowerShell, WebSearch, Skill, ToolSearch and the
+ * rest stay: agents have used them.
  */
-const ACCOUNT_PUBLISHING_TOOLS = ['Artifact', 'ArtifactComments', 'ArtifactData'];
+const UNUSED_TOOLS = [
+  'Artifact', 'ArtifactComments', 'ArtifactData', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'RemoteTrigger', 'PushNotification',
+  'DesignSync', 'ReportFindings',
+];
 
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -83,6 +88,9 @@ export function claudeCodeAgent(
           loaded = policy;
           const overlay = {
             ...(fast ? { fastMode: true } : {}),
+            // Claude Code's bundled skills (slides, loop, claude-api and so on) are listed on every turn for about 2.9k tokens.
+            // The guides are the plugin's own skills and still load.
+            ...(boardTools ? { disableBundledSkills: true } : {}),
             ...(allowed ? { allowedMcpServers: [{ serverName: 'frames' }, ...allowed.allowed.map(connector => ({ serverUrl: connector.id }))],
               deniedMcpServers: allowed.denied.map(connector => ({ serverUrl: connector.id })) } : {}),
           };
@@ -96,10 +104,10 @@ export function claudeCodeAgent(
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
-            ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...ACCOUNT_PUBLISHING_TOOLS].join(',')] : []),
+            ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...UNUSED_TOOLS].join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
-            // Fast mode and the connector allowlist are Claude Code settings, applied to this run only.
+            // Fast mode, the bundled skills and the connector allowlist are Claude Code settings, applied to this run only.
             ...(Object.keys(overlay).length ? ['--settings', JSON.stringify(overlay)] : []),
           ];
           const command = executable ?? await findClaude(log);

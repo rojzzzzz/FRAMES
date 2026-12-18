@@ -137,10 +137,10 @@ test('Claude Code mentions run with only FRAMES\'s own setup, next to the board 
     expect(args.filter(arg => arg === '--setting-sources')).toHaveLength(1);
     expect(args[args.indexOf('--plugin-dir') + 1]).toBe(guideFolders.plugin);
     expect(JSON.parse(must(args[args.indexOf('--mcp-config') + 1], 'args[args.indexOf(\'--mcp-config\') + 1]')).mcpServers).toHaveProperty('frames');
-    expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true}');
+    expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true,"disableBundledSkills":true}');
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
-    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData');
+    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings');
   } finally { await cleanup(folder); }
 });
 
@@ -161,6 +161,7 @@ test('Claude Code turns without board tools get neither lean flag', async () => 
     expect(args).not.toContain('--strict-mcp-config');
     expect(args).not.toContain('--setting-sources');
     expect(args).not.toContain('--disallowedTools');
+    expect(args).not.toContain('--settings');
   } finally { await cleanup(folder); }
 });
 
