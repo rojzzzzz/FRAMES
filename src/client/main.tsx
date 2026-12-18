@@ -17,6 +17,7 @@ import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipbo
 import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
 import { requestLinkPreview } from './link-card';
+import { restLiveViews, wakeLiveViews } from './link-live-navigation';
 import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
@@ -530,8 +531,13 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
       <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
-        onMoveStart={() => drawingSurface.current?.toggleAttribute('data-moving-links', board.objects.some(o => o.type === 'link'))}
-        onMoveEnd={() => drawingSurface.current?.removeAttribute('data-moving-links')}
+        onMoveStart={() => {
+          const surface = drawingSurface.current;
+          if (!surface) return;
+          surface.toggleAttribute('data-moving-links', board.objects.some(o => o.type === 'link'));
+          restLiveViews(surface);
+        }}
+        onMoveEnd={() => { const surface = drawingSurface.current; if (!surface) return; surface.removeAttribute('data-moving-links'); wakeLiveViews(surface); }}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}

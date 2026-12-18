@@ -81,7 +81,9 @@ const External = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 
 const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>;
 
 /** The provider's own embed, loaded in this browser only and signed in as this viewer. The board never learns it is open. */
-function LiveView({ object, boardId, embed, title, favicon, onClose }: { object: BoardObject; boardId: string; embed: string; title: string; favicon: ReactNode; onClose: () => void }) {
+function LiveView({ object, boardId, embed, title, favicon, still, onClose }: {
+  object: BoardObject; boardId: string; embed: string; title: string; favicon: ReactNode; still: string | undefined; onClose: () => void;
+}) {
   const flow = useReactFlow(), [size, setSize] = useState<LiveSize>(() => readLiveSize(browserStorage, boardId, object.id));
   const gesture = useRef<{ x: number; y: number; start: LiveSize; zoom: number } | null>(null);
   function resize(next: LiveSize) { const clamped = clampLiveSize(next); setSize(clamped); return clamped; }
@@ -96,6 +98,7 @@ function LiveView({ object, boardId, embed, title, favicon, onClose }: { object:
       <div className="link-live-bar"><span className="link-live-dot" aria-hidden="true"/>{favicon}<strong>{title}</strong>
         <button type="button" className="link-live-close nodrag nopan" aria-label="Close live view" autoFocus onPointerDown={e => e.stopPropagation()} onClick={onClose}><Icon name="close"/></button></div>
       <div className="link-live-embed nodrag nopan nowheel">
+        {still && <SavedImage className="link-live-still" assetId={still}/>}
         <iframe src={embed} title={`${title}, live`} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"/>
         <button type="button" className="link-live-resize nodrag nopan" aria-label="Resize live view"
@@ -129,7 +132,7 @@ export function LinkBody({ object, boardId, hasSavedAsset }: { object: BoardObje
   const art: ReactNode = preview.image ? hasSavedAsset(preview.image) && <SavedImage key={preview.image} assetId={preview.image}/>
     : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
   if (live && embed) return <LiveView object={object} boardId={boardId} embed={embed} title={title} onClose={() => { closed.current = true; setLive(false); }}
-    favicon={favicon}/>;
+    favicon={favicon} still={preview.image && hasSavedAsset(preview.image) ? preview.image : undefined}/>;
   return <div className="link-card" data-status={preview.status}>
     <div className="link-lift"><div className="link-face">
       <div className={`link-art${preview.image ? ' has-image' : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? ' is-document' : ' is-plain'}`}>

@@ -14,7 +14,9 @@ const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQ
 async function website() {
   const hits = new Map<string, number>(), title = { text: 'Q3 roadmap' };
   let port = 0;
+  const withCover = (response: ServerResponse) => { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end('<title>Clip</title><meta property="og:image" content="/cover.png">'); };
   const handlers: Record<string, (response: ServerResponse) => void> = {
+    '/watch?v=clipnumber1': withCover, '/watch?v=clipnumber2': withCover, '/watch?v=clipnumber3': withCover,
     '/roadmap': response => { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end(`<title>${title.text}</title><meta property="og:site_name" content="Acme Docs"><meta property="og:description" content="What ships, and when."><meta property="og:image" content="/cover.png"><link rel="icon" href="/cover.png">`); },
     '/cover.png': response => { response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(cover); },
     '/document/d/1Qx/edit': response => { response.writeHead(302, { Location: `http://accounts.google.com:${port}/ServiceLogin` }); response.end(); },
@@ -189,6 +191,91 @@ test('the cloud and card follow the theme: a white cloud in light mode, a dark g
     await page.emulateMedia({ colorScheme: 'dark' });
     expect(await colors()).toEqual(['rgb(44, 46, 55)', 'rgb(44, 46, 55)', 'rgb(74, 65, 102)']);
     expect(await links(page).locator('.link-face').evaluate(face => getComputedStyle(face).backgroundColor)).toBe('rgb(34, 36, 43)');
+  } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
+
+test('a live view keeps its page, typed text and focus while the board pans away and back and zooms', async ({ page }) => {
+  const site = await website(), folder = await project('Link live pan '), host = await startSharedHost(folder, site.links);
+  await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
+    body: '<title>embed</title><input aria-label="Note"><script>window.loadId = Math.random()</script>' }));
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
+    await page.reload(); await saved(page);
+    const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, `http://www.youtube.com:${site.port}/watch?v=dQw4w9WgXcQ`);
+    await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: 400, clientY: 300 });
+    const youtube = links(page).filter({ hasText: 'youtube.com' }), frame = youtube.locator('iframe');
+    await youtube.getByRole('button', { name: 'Open live' }).click();
+    const note = page.frameLocator('iframe').getByRole('textbox', { name: 'Note' });
+    await note.click(); await note.pressSequentially('minute 42');
+    const inside = await (await frame.elementHandle())!.contentFrame(), loaded = await inside!.evaluate(() => (window as unknown as { loadId: number }).loadId);
+    await frame.evaluate(el => el.setAttribute('data-mark', 'same element'));
+
+    // Far enough that the card leaves the screen entirely, then back, then out and in.
+    const pane = page.locator('.react-flow__pane');
+    await pane.hover({ position: { x: 700, y: 700 } });
+    for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 300);
+    await expect(youtube).not.toBeInViewport();
+    for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -300);
+    await expect(youtube).toBeInViewport();
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 100);
+    for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+
+    await expect(frame).toHaveAttribute('data-mark', 'same element');
+    expect(await inside!.evaluate(() => (window as unknown as { loadId: number }).loadId)).toBe(loaded);
+    await expect(note).toHaveValue('minute 42');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+    expect(await inside!.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Note');
+  } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
+
+test('with three or more live views on screen, moving the board rests their pages behind the saved cover without reloading them, and the page in use keeps showing', async ({ page }) => {
+  const site = await website(), folder = await project('Link live moving '), host = await startSharedHost(folder, site.links);
+  await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
+    body: '<title>embed</title><input aria-label="Note"><script>window.loadId = Math.random()</script>' }));
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
+    await page.reload(); await saved(page);
+    for (const [clip, x] of [['number1', 150], ['number2', 700], ['number3', 1250]] as const) {
+      const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, `http://www.youtube.com:${site.port}/watch?v=clip${clip}`);
+      await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: x, clientY: 300 });
+    }
+    await expect(links(page)).toHaveCount(3);
+    const frames = page.locator('.link-live-embed iframe'), covers = page.locator('.link-live-still');
+    for (const card of await links(page).all()) await card.getByRole('button', { name: 'Open live' }).click();
+    await expect(frames).toHaveCount(3);
+    await expect(covers).toHaveCount(3);
+    await expect(covers.first()).toHaveJSProperty('complete', true);
+    const note = (n: number) => page.frameLocator('.link-live-embed iframe').nth(n).getByRole('textbox', { name: 'Note' });
+    const loads = () => Promise.all([0, 1, 2].map(async n => (await (await frames.nth(n).elementHandle())!.contentFrame())!.evaluate(() => (window as unknown as { loadId: number }).loadId)));
+    const visibility = () => frames.evaluateAll(all => all.map(frame => getComputedStyle(frame).visibility));
+    // A wheel step starts the move and reads the pages in the same task, before the move can end.
+    const moving = () => page.evaluate(() => {
+      document.querySelector('.react-flow__pane')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 }));
+      return [...document.querySelectorAll('.link-live-embed iframe')].map(frame => getComputedStyle(frame).visibility);
+    });
+    const loaded = await loads();
+
+    // Three on screen: the pages rest while the board moves, then show again.
+    expect(await moving()).toEqual(['hidden', 'hidden', 'hidden']);
+    await expect(covers.first()).toBeVisible();
+    await expect.poll(visibility).toEqual(['visible', 'visible', 'visible']);
+
+    // The page the person is typing in keeps showing; the one they left is hidden and keeps what was typed.
+    await note(0).focus(); await page.keyboard.type('first');
+    await note(1).focus(); await page.keyboard.type('minute 42');
+    expect(await moving()).toEqual(['hidden', 'visible', 'hidden']);
+    await expect.poll(visibility).toEqual(['visible', 'visible', 'visible']);
+    await expect(note(0)).toHaveValue('first');
+    await expect(note(1)).toHaveValue('minute 42');
+    expect(await loads()).toEqual(loaded);
+
+    // One or two on screen run on while the board moves.
+    await links(page).first().getByRole('button', { name: 'Close live view' }).click();
+    expect(await moving()).toEqual(['visible', 'visible']);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
 

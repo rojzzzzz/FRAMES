@@ -1,6 +1,5 @@
 // Run from the checkout after npm run build. See lk-08.md for tokenizer setup.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -10,8 +9,8 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { launch } from '../../dist/server/host.js';
 import { runtimeSession } from '../../dist/server/agent-runtime-session.js';
+import { median, pan, privateBytes } from './lk-bench.mjs';
 
-const median = values => values.toSorted((a,b) => a-b)[Math.floor(values.length/2)];
 async function mentions(project) {
   const { getEncoding } = createRequire(join(tmpdir(), 'lk8-token', 'package.json'))('js-tiktoken');
   const encoding = getEncoding('o200k_base');
@@ -35,38 +34,6 @@ async function mentions(project) {
     }
   }
   return { tokens, medianMs: { off: median(times.off), on: median(times.on) } };
-}
-
-async function pan(page) {
-  return page.evaluate(async () => {
-    const pane = document.querySelector('.react-flow__pane');
-    const view = document.querySelector('.react-flow__viewport');
-    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    const start = await frame(), initial = view.style.transform;
-    let now = start, count = 0, moved = false;
-    while (now - start < 2000) {
-      pane.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: count % 40 < 20 ? 4 : -4 }));
-      now = await frame();
-      moved ||= initial !== view.style.transform;
-      count++;
-    }
-    if (!moved) throw Error('Canvas did not move');
-    return Math.round(10000 * count / (now - start)) / 10;
-  });
-}
-
-// Include cross-origin frames and compositor memory in the isolated browser's private bytes.
-async function privateBytes(browser) {
-  if (process.platform !== 'win32') return undefined;
-  const session = await browser.newBrowserCDPSession();
-  const { processInfo } = await session.send('SystemInfo.getProcessInfo');
-  await session.detach();
-  const ids = processInfo.map(p => p.id);
-  assert(ids.every(Number.isSafeInteger));
-  const total = Number(execFileSync('powershell.exe', ['-NoProfile', '-Command',
-    `(Get-Process -Id ${ids.join(',')} -ErrorAction Stop | Measure-Object PrivateMemorySize64 -Sum).Sum`], { windowsHide: true }));
-  assert(total > 0);
-  return total;
 }
 
 async function measure(page, project, host, site, hits) {

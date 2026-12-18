@@ -22,6 +22,8 @@ The host does not fetch a pasted address that is loopback, link-local or private
 
 Links from an allowlist of providers can run live in their card: YouTube, Vimeo, Loom, Figma, Google Maps and Miro. The card shows the saved preview until someone presses **Open live**, which loads the provider's own embed in that viewer's browser, signed in as that viewer. FRAMES never passes one person's access to another. Every other site stays a preview card.
 
+While the board pans or zooms with three or more live views on screen, their pages rest behind the card's saved cover and show again when it stops. They are hidden, never unmounted or moved, because an iframe that is reparented or leaves the screen reloads and loses its page, typed text and focus. For the same reason the board must not use `onlyRenderVisibleElements`. The measurements are in [lk-10.md](measurements/lk-10.md).
+
 Google Docs, Sheets and Slides are not on the list. Their editors are whole applications, not players, so the card of a Google file (a `docs.google.com` address for a document, spreadsheet or presentation) has an **Open** button in the place of Open live. It opens the card's own address in a new tab, with `noopener,noreferrer`, and the card is never a live embed. `docs.google.com` is not in the page's `frame-src`; Google Maps frames only `www.google.com`. A private file still shows its sign-in state. The first release allowed these files live; this supersedes that.
 
 ### Agents and links

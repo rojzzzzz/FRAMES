@@ -1,0 +1,1012 @@
+{
+ "fixtures": {
+  "1": {
+   "node": "v24.20.0",
+   "chromium": "159.0.8154.6",
+   "mode": "local fixtures",
+   "embeds": 1,
+   "rounds": 5,
+   "samples": {
+    "preview": {
+     "pan": [
+      52.7,
+      36.7,
+      46.2,
+      44.2,
+      45,
+      45.5,
+      46.2,
+      44.8,
+      42.2,
+      44.8
+     ],
+     "zoom": [
+      50.1,
+      43.5,
+      46,
+      48.7,
+      48.1,
+      43.5,
+      49.5,
+      44,
+      42.2,
+      45.5
+     ]
+    },
+    "live, animated, before": {
+     "pan": [
+      43.5,
+      38.9,
+      43.5,
+      44.2,
+      40.9,
+      42.2,
+      35.9,
+      44.7,
+      41.5,
+      38.7
+     ],
+     "zoom": [
+      40.7,
+      40.7,
+      44,
+      45,
+      40.9,
+      39.6,
+      41.5,
+      44.8,
+      42.4,
+      38.5
+     ]
+    },
+    "live, animated": {
+     "pan": [
+      44.2,
+      47.6,
+      41.3,
+      43.3,
+      43.3,
+      42,
+      44.7,
+      45.5,
+      41.3,
+      40
+     ],
+     "zoom": [
+      44.3,
+      48.8,
+      44.3,
+      43,
+      44.2,
+      45.7,
+      44.8,
+      48.1,
+      41.5,
+      39.3
+     ]
+    },
+    "live, static, before": {
+     "pan": [
+      43.5,
+      46.2,
+      44.2,
+      42.7,
+      44.3,
+      42.9,
+      41.5,
+      42.2,
+      43.3,
+      41.1
+     ],
+     "zoom": [
+      44.2,
+      45,
+      44,
+      42.6,
+      42,
+      43.5,
+      44.3,
+      34.3,
+      40.7,
+      42.4
+     ]
+    },
+    "live, static": {
+     "pan": [
+      43,
+      44.2,
+      43.3,
+      44.4,
+      42.2,
+      42.7,
+      33.6,
+      35.6,
+      43.3,
+      39.6
+     ],
+     "zoom": [
+      43,
+      46,
+      42,
+      44.7,
+      40.9,
+      39.3,
+      36.3,
+      38.2,
+      43.5,
+      46.3
+     ]
+    }
+   },
+   "summary": {
+    "preview": {
+     "pan": 45,
+     "zoom": 46
+    },
+    "live, animated, before": {
+     "pan": 42.2,
+     "zoom": 41.5
+    },
+    "live, animated": {
+     "pan": 43.3,
+     "zoom": 44.3
+    },
+    "live, static, before": {
+     "pan": 43.3,
+     "zoom": 43.5
+    },
+    "live, static": {
+     "pan": 43,
+     "zoom": 43
+    }
+   },
+   "ticksPerSecondPerEmbed": {
+    "visibleIdle": 60.1,
+    "panning": 43.8,
+    "offscreenIdle": 0
+   },
+   "state": {
+    "reloaded": false,
+    "sameElement": "same element",
+    "typed": "minute 42",
+    "focusedFrame": "IFRAME",
+    "focusedField": "Note"
+   }
+  },
+  "2": {
+   "node": "v24.20.0",
+   "chromium": "159.0.8154.6",
+   "mode": "local fixtures",
+   "embeds": 2,
+   "rounds": 5,
+   "samples": {
+    "preview": {
+     "pan": [
+      50.7,
+      46.3,
+      48,
+      50,
+      48.1,
+      47.3,
+      47.5,
+      49.4,
+      47,
+      50.1
+     ],
+     "zoom": [
+      46.2,
+      47,
+      46,
+      49.5,
+      46.7,
+      50.1,
+      48,
+      48.1,
+      46.2,
+      51.3
+     ]
+    },
+    "live, animated, before": {
+     "pan": [
+      40.2,
+      41.3,
+      40.9,
+      47.3,
+      41.3,
+      40.7,
+      42.2,
+      43.5,
+      42.2,
+      42.2
+     ],
+     "zoom": [
+      42.2,
+      42.2,
+      44.8,
+      46.2,
+      38.5,
+      38.5,
+      41.5,
+      44,
+      42.9,
+      44.2
+     ]
+    },
+    "live, animated": {
+     "pan": [
+      40.2,
+      40.7,
+      40.9,
+      43.5,
+      42.9,
+      44.2,
+      42.2,
+      42.4,
+      41.1,
+      41.7
+     ],
+     "zoom": [
+      41.5,
+      40.9,
+      45.3,
+      42.9,
+      42,
+      44,
+      40.7,
+      42.2,
+      42.2,
+      42.4
+     ]
+    },
+    "live, static, before": {
+     "pan": [
+      42.9,
+      40.7,
+      42.9,
+      44.7,
+      42.9,
+      42.7,
+      39.1,
+      42.2,
+      42.7,
+      43
+     ],
+     "zoom": [
+      40.9,
+      40.9,
+      43,
+      45.5,
+      39.3,
+      48.1,
+      43,
+      45.5,
+      41.5,
+      44.8
+     ]
+    },
+    "live, static": {
+     "pan": [
+      42.9,
+      43,
+      46.2,
+      44.7,
+      43.5,
+      43.7,
+      40.9,
+      44.8,
+      44.2,
+      43.3
+     ],
+     "zoom": [
+      41.1,
+      43.5,
+      42.9,
+      42,
+      44,
+      44,
+      44.8,
+      42.9,
+      40.2,
+      42.2
+     ]
+    }
+   },
+   "summary": {
+    "preview": {
+     "pan": 48.1,
+     "zoom": 48
+    },
+    "live, animated, before": {
+     "pan": 42.2,
+     "zoom": 42.9
+    },
+    "live, animated": {
+     "pan": 42.2,
+     "zoom": 42.2
+    },
+    "live, static, before": {
+     "pan": 42.9,
+     "zoom": 43
+    },
+    "live, static": {
+     "pan": 43.7,
+     "zoom": 42.9
+    }
+   },
+   "ticksPerSecondPerEmbed": {
+    "visibleIdle": 59.8,
+    "panning": 42.7,
+    "offscreenIdle": 0
+   },
+   "state": {
+    "reloaded": false,
+    "sameElement": "same element",
+    "typed": "minute 42",
+    "focusedFrame": "IFRAME",
+    "focusedField": "Note"
+   }
+  },
+  "3": {
+   "node": "v24.20.0",
+   "chromium": "159.0.8154.6",
+   "mode": "local fixtures",
+   "embeds": 3,
+   "rounds": 5,
+   "samples": {
+    "preview": {
+     "pan": [
+      52.7,
+      46,
+      49.5,
+      48.7,
+      44.7,
+      51.4,
+      48,
+      49.3,
+      46,
+      38.9
+     ],
+     "zoom": [
+      46,
+      48.8,
+      50.1,
+      50.8,
+      48.1,
+      52.7,
+      49.5,
+      51.4,
+      40.9,
+      44.7
+     ]
+    },
+    "live, animated, before": {
+     "pan": [
+      44.2,
+      39.8,
+      43.3,
+      42.7,
+      41.5,
+      38.9,
+      40.9,
+      41.3,
+      40.9,
+      40.9
+     ],
+     "zoom": [
+      40,
+      43.5,
+      40.2,
+      42.9,
+      40.7,
+      40.2,
+      40.9,
+      42.4,
+      38.2,
+      44.2
+     ]
+    },
+    "live, animated": {
+     "pan": [
+      43.7,
+      47.3,
+      46.8,
+      43.3,
+      46.2,
+      46.8,
+      48.9,
+      51.4,
+      42.2,
+      37.6
+     ],
+     "zoom": [
+      46.7,
+      48.9,
+      42.2,
+      46.7,
+      45.3,
+      46,
+      50.1,
+      48.8,
+      40.7,
+      38.5
+     ]
+    },
+    "live, static, before": {
+     "pan": [
+      42.2,
+      41.3,
+      36.7,
+      39.6,
+      42.2,
+      43.3,
+      41.5,
+      42.7,
+      40.7,
+      39.6
+     ],
+     "zoom": [
+      41.5,
+      41.5,
+      34.3,
+      37.6,
+      45,
+      41.3,
+      40.2,
+      43.5,
+      32.6,
+      36.3
+     ]
+    },
+    "live, static": {
+     "pan": [
+      45.7,
+      46.7,
+      32.7,
+      40.9,
+      46.7,
+      48.9,
+      46.2,
+      46.2,
+      45.5,
+      44
+     ],
+     "zoom": [
+      48.7,
+      50.8,
+      41.1,
+      44.7,
+      48.7,
+      42.9,
+      44.2,
+      48.1,
+      48.1,
+      48
+     ]
+    }
+   },
+   "summary": {
+    "preview": {
+     "pan": 48.7,
+     "zoom": 49.5
+    },
+    "live, animated, before": {
+     "pan": 41.3,
+     "zoom": 40.9
+    },
+    "live, animated": {
+     "pan": 46.8,
+     "zoom": 46.7
+    },
+    "live, static, before": {
+     "pan": 41.5,
+     "zoom": 41.3
+    },
+    "live, static": {
+     "pan": 46.2,
+     "zoom": 48.1
+    }
+   },
+   "ticksPerSecondPerEmbed": {
+    "visibleIdle": 59.8,
+    "panning": 40.1,
+    "offscreenIdle": 0
+   },
+   "state": {
+    "reloaded": false,
+    "sameElement": "same element",
+    "typed": "minute 42",
+    "focusedFrame": "IFRAME",
+    "focusedField": "Note"
+   }
+  },
+  "4": {
+   "node": "v24.20.0",
+   "chromium": "159.0.8154.6",
+   "mode": "local fixtures",
+   "embeds": 4,
+   "rounds": 5,
+   "samples": {
+    "preview": {
+     "pan": [
+      44.8,
+      44.8,
+      46.8,
+      50,
+      47.5,
+      44.7,
+      48.7,
+      47.5,
+      45.8,
+      42.4
+     ],
+     "zoom": [
+      44.2,
+      42.9,
+      49.5,
+      49.5,
+      45.5,
+      46.8,
+      46.2,
+      49.5,
+      42.9,
+      43.5
+     ]
+    },
+    "live, animated, before": {
+     "pan": [
+      39.6,
+      26.7,
+      36.5,
+      42.7,
+      38,
+      39.8,
+      36.5,
+      37.6,
+      37.6,
+      39.3
+     ],
+     "zoom": [
+      35.3,
+      37.6,
+      36.3,
+      40,
+      37.6,
+      41.3,
+      36.5,
+      37.6,
+      38.9,
+      40.7
+     ]
+    },
+    "live, animated": {
+     "pan": [
+      33,
+      40.9,
+      42.2,
+      46.7,
+      45,
+      44.8,
+      41.5,
+      34,
+      42.9,
+      40.7
+     ],
+     "zoom": [
+      40,
+      37.3,
+      44.3,
+      44.2,
+      44.7,
+      43.3,
+      40.9,
+      29.7,
+      40.2,
+      42.9
+     ]
+    },
+    "live, static, before": {
+     "pan": [
+      39.1,
+      41.3,
+      40.9,
+      47.5,
+      40.7,
+      42.4,
+      40,
+      40.9,
+      39.6,
+      39.6
+     ],
+     "zoom": [
+      40.7,
+      39.8,
+      40.7,
+      38.9,
+      39.1,
+      44.2,
+      40.2,
+      37.8,
+      37.6,
+      37.8
+     ]
+    },
+    "live, static": {
+     "pan": [
+      43.5,
+      41.7,
+      45,
+      46,
+      45.3,
+      42.7,
+      43.3,
+      45.5,
+      37.6,
+      41.7
+     ],
+     "zoom": [
+      39.1,
+      38.2,
+      45.5,
+      48.8,
+      45.7,
+      44.2,
+      45.3,
+      46,
+      42.9,
+      41.5
+     ]
+    }
+   },
+   "summary": {
+    "preview": {
+     "pan": 46.8,
+     "zoom": 46.2
+    },
+    "live, animated, before": {
+     "pan": 38,
+     "zoom": 37.6
+    },
+    "live, animated": {
+     "pan": 42.2,
+     "zoom": 42.9
+    },
+    "live, static, before": {
+     "pan": 40.9,
+     "zoom": 39.8
+    },
+    "live, static": {
+     "pan": 43.5,
+     "zoom": 45.3
+    }
+   },
+   "ticksPerSecondPerEmbed": {
+    "visibleIdle": 60,
+    "panning": 42.5,
+    "offscreenIdle": 0
+   },
+   "state": {
+    "reloaded": false,
+    "sameElement": "same element",
+    "typed": "minute 42",
+    "focusedFrame": "IFRAME",
+    "focusedField": "Note"
+   }
+  },
+  "8": {
+   "node": "v24.20.0",
+   "chromium": "159.0.8154.6",
+   "mode": "local fixtures",
+   "embeds": 8,
+   "rounds": 6,
+   "samples": {
+    "preview": {
+     "pan": [
+      52.1,
+      48.1,
+      47.3,
+      47.6,
+      46.2,
+      48.8,
+      48.7,
+      50,
+      45,
+      46.2,
+      46.7,
+      47.5
+     ],
+     "zoom": [
+      47.6,
+      45.5,
+      49.5,
+      50,
+      46,
+      48.1,
+      42.9,
+      42.4,
+      45.5,
+      43.5,
+      45.5,
+      46.8
+     ]
+    },
+    "live, animated, before": {
+     "pan": [
+      36.5,
+      35.6,
+      35.6,
+      37.3,
+      37.2,
+      36.9,
+      35.3,
+      36.9,
+      35.6,
+      37.6,
+      36.9,
+      36.9
+     ],
+     "zoom": [
+      34.6,
+      36.9,
+      33.6,
+      35.6,
+      35.6,
+      34.8,
+      36.3,
+      35.6,
+      35.2,
+      36.7,
+      34.8,
+      32.7
+     ]
+    },
+    "live, animated": {
+     "pan": [
+      43.3,
+      42.9,
+      42.9,
+      44.3,
+      43.3,
+      43.5,
+      43.3,
+      44.7,
+      42.7,
+      42.2,
+      42.2,
+      40.4
+     ],
+     "zoom": [
+      46,
+      42.2,
+      40.2,
+      46,
+      44.2,
+      44.4,
+      39.6,
+      41.1,
+      44,
+      44.8,
+      44,
+      41.5
+     ]
+    },
+    "live, static, before": {
+     "pan": [
+      36,
+      38,
+      36.9,
+      38,
+      36.3,
+      37.2,
+      37.8,
+      38.5,
+      36.3,
+      38.5,
+      37.6,
+      37.6
+     ],
+     "zoom": [
+      35.6,
+      37.2,
+      34.3,
+      35.2,
+      32.6,
+      38.2,
+      34.3,
+      38.5,
+      38.2,
+      36.3,
+      37.6,
+      35.6
+     ]
+    },
+    "live, static": {
+     "pan": [
+      42.9,
+      42.9,
+      44.8,
+      44.8,
+      43.3,
+      45.5,
+      44,
+      43.3,
+      45.3,
+      42,
+      43.5,
+      45.7
+     ],
+     "zoom": [
+      43.7,
+      43,
+      46.2,
+      44.8,
+      45,
+      44,
+      44.7,
+      41.3,
+      40.4,
+      39.6,
+      43,
+      43
+     ]
+    }
+   },
+   "summary": {
+    "preview": {
+     "pan": 47.6,
+     "zoom": 46
+    },
+    "live, animated, before": {
+     "pan": 36.9,
+     "zoom": 35.6
+    },
+    "live, animated": {
+     "pan": 43.3,
+     "zoom": 44
+    },
+    "live, static, before": {
+     "pan": 37.6,
+     "zoom": 36.3
+    },
+    "live, static": {
+     "pan": 44,
+     "zoom": 43.7
+    }
+   },
+   "ticksPerSecondPerEmbed": {
+    "visibleIdle": 60.5,
+    "panning": 43.7,
+    "offscreenIdle": 0
+   },
+   "state": {
+    "reloaded": false,
+    "sameElement": "same element",
+    "typed": "minute 42",
+    "focusedFrame": "IFRAME",
+    "focusedField": "Note"
+   }
+  }
+ },
+ "realYouTube": {
+  "node": "v24.20.0",
+  "chromium": "159.0.4402.55",
+  "mode": "real public YouTube embeds, signed out",
+  "embeds": 4,
+  "rounds": 3,
+  "samples": {
+   "preview": {
+    "pan": [
+     55.4,
+     56.1,
+     57.4,
+     56.8,
+     57.4,
+     56.8
+    ],
+    "zoom": [
+     58.1,
+     54.8,
+     59.4,
+     54.1,
+     58.7,
+     54.1
+    ]
+   },
+   "live, animated, before": {
+    "pan": [
+     53.5,
+     53.4,
+     54.1,
+     54.1,
+     36.3,
+     54.1
+    ],
+    "zoom": [
+     39.6,
+     41.1,
+     38.5,
+     38.5,
+     33.9,
+     38.9
+    ]
+   },
+   "live, animated": {
+    "pan": [
+     56.9,
+     56.1,
+     55.4,
+     56.7,
+     56.1,
+     57.4
+    ],
+    "zoom": [
+     44.2,
+     44.2,
+     43.6,
+     46.2,
+     43.7,
+     44.4
+    ]
+   }
+  },
+  "summary": {
+   "preview": {
+    "pan": 56.8,
+    "zoom": 58.1
+   },
+   "live, animated, before": {
+    "pan": 54.1,
+    "zoom": 38.9
+   },
+   "live, animated": {
+    "pan": 56.7,
+    "zoom": 44.2
+   }
+  },
+  "players": {
+   "playing": [
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    },
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    },
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    },
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    }
+   ],
+   "afterPanning": [
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    },
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    },
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    },
+    {
+     "paused": false,
+     "seconds": 0,
+     "decoded": 0
+    }
+   ]
+  }
+ }
+}
