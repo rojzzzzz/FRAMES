@@ -53,8 +53,10 @@ test('two browsers edit immediately and converge with distinct attribution that 
     await save(second);
     await expect(text(first, firstId)).toHaveValue('Edited after restart');
     await note(first, firstId).click({ button: 'right' });
+    await first.getByRole('menuitem', { name: 'Info' }).click();
     await expect(first.getByRole('menu')).toContainText(`Created by ${firstActor.name}`);
     await expect(first.getByRole('menu')).toContainText(`Edited by ${secondActor.name}`);
+    await first.getByRole('menuitem', { name: 'Back', exact: true }).click();
     await first.keyboard.press('Escape');
     const edited = await readBoard(first, host.url);
     const updated = edited.objects.find(object => object.id === firstId)!;

@@ -1,3 +1,4 @@
+import { Icon, type IconName } from './icon';
 import { boardPaint } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
@@ -10,9 +11,16 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
   const menu = useRef<HTMLDivElement>(null), [position, setPosition] = useState(at), [opener] = useState(() => document.activeElement as HTMLElement | null);
   const close = useRef(onClose); close.current = onClose;
   useLayoutEffect(() => {
-    const box = menu.current!.getBoundingClientRect(), gap = 8;
-    setPosition({ x: Math.max(gap, Math.min(at.x, innerWidth - box.width - gap)), y: Math.max(gap, Math.min(at.y, innerHeight - box.height - gap)) });
-    menu.current!.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
+    const element = menu.current!;
+    function positionMenu() {
+      const box = element.getBoundingClientRect(), gap = 8;
+      setPosition({ x: Math.max(gap, Math.min(at.x, innerWidth - box.width - gap)), y: Math.max(gap, Math.min(at.y, innerHeight - box.height - gap)) });
+    }
+    positionMenu();
+    const observer = new ResizeObserver(positionMenu);
+    observer.observe(element);
+    element.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
+    return () => observer.disconnect();
   }, [at]);
   useEffect(() => {
     const outside = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Element)) close.current(); };
@@ -36,11 +44,58 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
 export function MenuItem({ children, onSelect, disabled, danger }: { children: ReactNode; onSelect: () => void; disabled?: boolean; danger?: boolean }) {
   return <button role="menuitem" tabIndex={-1} disabled={disabled} className={danger ? 'danger' : undefined} onClick={onSelect}>{children}</button>;
 }
+export function QuickAction({ label, icon, disabled, onSelect }: { label: string; icon: IconName; disabled?: boolean; onSelect: () => void }) {
+  return <button role="menuitem" tabIndex={-1} title={label} aria-label={label} disabled={disabled} onClick={onSelect}><Icon name={icon}/></button>;
+}
+
+export function ObjectMenu({ actions, arrange, info, onDelete, children }: {
+  actions: ReactNode; arrange: ReactNode; info: ReactNode; onDelete: () => void; children: ReactNode;
+}) {
+  const [panel, setPanel] = useState<'Arrange' | 'Info' | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const previous = useRef(panel);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = panel;
+    if (panel) root.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
+    else if (from) root.current?.querySelector<HTMLElement>(`[aria-label="${from}"]`)?.focus();
+  }, [panel]);
+  const back = () => setPanel(null);
+  return <div className="object-menu" ref={root} onKeyDown={e => {
+    if (panel && (e.key === 'Escape' || e.key === 'ArrowLeft')) { e.stopPropagation(); e.preventDefault(); back(); }
+  }}>
+    {panel ? <>
+      <button role="menuitem" tabIndex={-1} className="menu-back" aria-label="Back" onClick={back}>
+        <Icon name="chevron"/>{panel === 'Info' ? 'Object details' : 'Arrange'}
+      </button>
+      <Separator/>
+      {panel === 'Arrange' ? arrange : info}
+    </> : <>
+      <div role="group" aria-label="Quick actions" className="quick-actions">{actions}</div>
+      <Separator/>
+      <button role="menuitem" tabIndex={-1} className="menu-arrange" aria-label="Arrange" onClick={() => setPanel('Arrange')}
+        onKeyDown={e => { if (e.key === 'ArrowRight') { e.stopPropagation(); setPanel('Arrange'); } }}>
+        <Icon name="layers"/>Arrange<Icon name="chevron"/>
+      </button>
+      {children}
+      <Separator/>
+      <div className="menu-footer">
+        <MenuItem danger onSelect={onDelete}><Icon name="delete"/>Delete</MenuItem>
+        {info && <QuickAction icon="info" label="Info" onSelect={() => setPanel('Info')}/>}
+      </div>
+    </>}
+  </div>;
+}
+
 /** A row of colour swatches; the current colour is checked. */
-export function Swatches({ label, colors, value, paint, onSelect }: { label: string; colors: [string, string][]; value?: string | undefined; paint: 'fill' | 'outline'; onSelect: (color: string) => void }) {
+export function Swatches({ label, colors, value, paint, onSelect, compact }: { compact?: boolean; label: string; colors: [string, string][]; value?: string | undefined; paint: 'fill' | 'outline'; onSelect: (color: string) => void }) {
+  const custom = value && !colors.some(([color]) => color === value);
   return <div className="menu-swatches" role="group" aria-label={label}>
-    {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: boardPaint(color, paint) }} onClick={() => onSelect(color)}/>)}
-    <label className="menu-custom-color">Custom color
+    {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: boardPaint(color, paint) }} onClick={() => onSelect(color)}>
+      {compact && color === value && <Icon name="check"/>}
+    </button>)}
+    <label className="menu-custom-color" data-selected={compact && !!custom} style={compact && custom ? { background: value } : undefined}>
+      {compact ? <Icon name={custom ? 'check' : 'plus'}/> : 'Custom color'}
       <input type="color" role="menuitem" tabIndex={-1} aria-label="Custom color" title="Custom color"
         value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#ffffff'} onChange={event => onSelect(event.currentTarget.value)}/>
     </label>
