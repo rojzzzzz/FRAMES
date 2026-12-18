@@ -957,6 +957,9 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .link-live-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .link-live-embed { position: relative; flex: 1 1 0; min-height: 0; background: light-dark(#e5e5e5, #2c2e37); pointer-events: auto; cursor: auto; }
 .link-live-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+/* While the board moves with three or more live views on screen, their pages rest behind the card's saved cover (LK-10). Hidden, not removed: the page, its playback and its fields stay, and the page with keyboard focus keeps showing. */
+.link-live-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-moving-live] .link-live-embed iframe:not([data-in-use]) { visibility: hidden; }
 .hand-tool .link-live-embed iframe, .pen-tool .link-live-embed iframe, .react-flow__node.dragging .link-live-embed iframe { pointer-events: none; }
 .link-live-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; background: linear-gradient(135deg, transparent 50%, light-dark(#70776e, #7e8492) 50%, light-dark(#70776e, #7e8492) 60%, transparent 60%, transparent 72%, light-dark(#70776e, #7e8492) 72%, light-dark(#70776e, #7e8492) 82%, transparent 82%); cursor: nwse-resize; pointer-events: auto; }
 @keyframes link-bob { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(-16px); } }
