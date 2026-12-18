@@ -14,6 +14,9 @@ export function boardSpan(bounds: { x: number; y: number; width: number; height:
   };
 }
 
+/** The custom properties `boardSpan` sets. */
+const SPAN_PROPERTIES = ['--board-span-x', '--board-span-y', '--board-span-width', '--board-span-height'] as const;
+
 /**
  * When the board starts moving: lays the box across the board's cards, or takes it away. A live page that keeps painting beside it made panning slower
  * (a measured 33 against 36 frames a second with two, 14 against 31 with eight), so the box waits for the pages to rest.
@@ -26,5 +29,5 @@ export function spanLinks(surface: HTMLElement, bounds: { x: number; y: number; 
 /** When the board stops: the layers go back to the browser's choice. */
 export function unspanLinks(surface: HTMLElement) {
   surface.removeAttribute('data-spans-links');
-  for (const name of Object.keys(boardSpan({ x: 0, y: 0, width: 0, height: 0 }))) surface.style.removeProperty(name);
+  for (const name of SPAN_PROPERTIES) surface.style.removeProperty(name);
 }

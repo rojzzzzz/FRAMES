@@ -305,7 +305,8 @@ test('while the board moves, link cards spread over the board share compositor l
     // The box reaches over the cards (four columns 350 px apart, four rows 230 px apart) and 500 px past them on each side, no further: a box far past the board made zooming slow.
     expect(box.width).toBeGreaterThan(2200); expect(box.width).toBeLessThan(2500);
     expect(box.height).toBeGreaterThan(1900); expect(box.height).toBeLessThan(2300);
-    expect(counts.at(-1)).toBeLessThan(cards);
+    // One layer a card, and the board's own, ends at nineteen; with the box the whole board takes ten.
+    expect(counts.at(-1)).toBeLessThanOrEqual(cards - 4);
     // When the board stops, the box goes: the browser lays the cards out in layers as it sees fit.
     await expect(page.locator('.react-flow')).not.toHaveAttribute('data-moving-links');
     expect(await page.locator('.react-flow').evaluate(el => el.style.getPropertyValue('--board-span-width'))).toBe('');
@@ -334,7 +335,11 @@ test('the box across the board waits while a live page keeps painting, and comes
     await links(page).first().getByRole('button', { name: 'Open live' }).click();
     await expect(page.locator('.link-live-embed iframe')).toHaveCount(1);
     expect(await box()).toBe(false); await settle();
-    await page.getByRole('button', { name: 'Open live' }).first().click(); await page.getByRole('button', { name: 'Open live' }).first().click();
+    // Two painting pages are still more than the box helps with; the third makes them rest.
+    await page.getByRole('button', { name: 'Open live' }).first().click();
+    await expect(page.locator('.link-live-embed iframe')).toHaveCount(2);
+    expect(await box()).toBe(false); await settle();
+    await page.getByRole('button', { name: 'Open live' }).first().click();
     await expect(page.locator('.link-live-embed iframe')).toHaveCount(3);
     expect(await box()).toBe(true);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }

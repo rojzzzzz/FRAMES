@@ -12,3 +12,7 @@ it('rounds out to whole pixels so the box never ends short of a card', () => {
     '--board-span-x': '-500px', '--board-span-y': '-490px', '--board-span-width': '1101px', '--board-span-height': '1052px',
   });
 });
+
+it('sets exactly the four properties the stylesheet reads', () => {
+  expect(Object.keys(boardSpan({ x: 0, y: 0, width: 1, height: 1 })).sort()).toEqual(['--board-span-height', '--board-span-width', '--board-span-x', '--board-span-y']);
+});
