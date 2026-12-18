@@ -18,12 +18,15 @@ const COMPRESSED_ALREADY = /^image\/(?:png|jpeg|gif|webp)$/;
  */
 export async function exportBoard(board: Board, fileOf: (asset: Asset) => string): Promise<AsyncGenerator<Buffer>> {
   if (Object.keys(board.assets).length > MAX_ARCHIVE_FILES) throw new BoardError(`Cannot export: the board registers more than ${MAX_ARCHIVE_FILES} files, more than an archive holds.`);
+  const text = (name: string, content: string): ZipFile => ({ name, read: () => Promise.resolve(Buffer.from(content, 'utf8')) });
+  const manifest = JSON.stringify(archiveManifest(board), null, 2) + '\n', document = serializeBoard(board);
+  const files: ZipFile[] = [text(MANIFEST_FILE, manifest), text(BOARD_FILE, document)];
+  const total = Object.values(board.assets).reduce((sum, asset) => sum + asset.size, Buffer.byteLength(manifest) + Buffer.byteLength(document));
+  if (total > MAX_ARCHIVE_BYTES) throw new BoardError(`Cannot export: the board's files add up to ${(total / 2 ** 30).toFixed(1)} GB, more than the ${MAX_ARCHIVE_BYTES / 2 ** 30} GB an archive holds.`);
   for (const asset of Object.values(board.assets)) {
     const size = await stat(fileOf(asset)).then(found => found.size, () => undefined);
     if (size !== asset.size) throw new BoardError(`Cannot export: the file ${asset.name} (${asset.path}) is ${size === undefined ? 'missing' : 'not the file the board saved'}. Restore it, then export again.`);
   }
-  const text = (name: string, content: string): ZipFile => ({ name, read: () => Promise.resolve(Buffer.from(content, 'utf8')) });
-  const files: ZipFile[] = [text(MANIFEST_FILE, JSON.stringify(archiveManifest(board), null, 2) + '\n'), text(BOARD_FILE, serializeBoard(board))];
   for (const asset of Object.values(board.assets)) {
     files.push({ name: asset.path, store: COMPRESSED_ALREADY.test(asset.mediaType), read: async () => {
       const bytes = await readFile(fileOf(asset));
