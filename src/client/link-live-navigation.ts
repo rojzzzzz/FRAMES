@@ -1,4 +1,4 @@
-/** From this many live views on screen, moving the board rests their pages. LK-10 measured no cost with one and 15-35% of the pan or zoom rate with four or eight. */
+/** From this many live views on screen, moving the board rests their pages. See docs/measurements/lk-10.md for what one to eight cost. */
 const QUIET_FROM = 3;
 
 export function quietsLiveViews(onScreen: number) { return onScreen >= QUIET_FROM; }

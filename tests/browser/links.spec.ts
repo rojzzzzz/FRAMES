@@ -265,7 +265,7 @@ test('with three or more live views on screen, moving the board rests their page
     await expect.poll(visibility).toEqual(['visible', 'visible', 'visible']);
     await expect(note).toHaveValue('minute 42');
 
-    // Two on screen are cheap enough to keep running.
+    // One or two on screen run on while the board moves.
     await links(page).first().getByRole('button', { name: 'Close live view' }).click();
     await move();
     expect(await visibility()).toEqual(['visible', 'visible']);

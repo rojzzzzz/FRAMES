@@ -91,9 +91,9 @@ try {
     const perSecond = async during => { const before = await total(), start = Date.now(); await during(); return Math.round(10 * (await total() - before) / ((Date.now() - start) / 1000) / OPEN) / 10; };
     const ticks = { visibleIdle: await perSecond(() => page.waitForTimeout(1500)), panning: await perSecond(() => pan(page, 1500)) };
     const loads = () => Promise.all(embeds().map(f => f.evaluate(() => window.loadId)));
-    const nodeOf = n => page.locator('.link-live-embed iframe').nth(n);
-    await nodeOf(1).evaluate(el => el.setAttribute('data-mark', 'same element'));
-    const note = page.frameLocator('.link-live-embed iframe').nth(1).getByRole('textbox', { name: 'Note' });
+    const K = Math.min(1, OPEN - 1), nodeOf = n => page.locator('.link-live-embed iframe').nth(n);
+    await nodeOf(K).evaluate(el => el.setAttribute('data-mark', 'same element'));
+    const note = page.frameLocator('.link-live-embed iframe').nth(K).getByRole('textbox', { name: 'Note' });
     await note.focus(); await page.keyboard.type('minute 42');
     const before = await loads();
     const wheel = async (deltaY, ctrlKey = false) => page.evaluate(([deltaY, ctrlKey]) => document.querySelector('.react-flow__pane')
@@ -107,8 +107,8 @@ try {
     await page.waitForTimeout(800);
     result.ticksPerSecondPerEmbed = ticks;
     result.state = { reloaded: JSON.stringify(await loads()) !== JSON.stringify(before),
-      sameElement: await nodeOf(1).getAttribute('data-mark'), typed: await note.inputValue(),
-      focusedFrame: await page.evaluate(() => document.activeElement?.tagName), focusedField: await embeds()[1].evaluate(() => document.activeElement?.getAttribute('aria-label')) };
+      sameElement: await nodeOf(K).getAttribute('data-mark'), typed: await note.inputValue(),
+      focusedFrame: await page.evaluate(() => document.activeElement?.tagName), focusedField: await embeds()[K].evaluate(() => document.activeElement?.getAttribute('aria-label')) };
     await close();
   } else {
     // Public videos, signed out, muted: does playback survive the board moving, with the pages resting?
