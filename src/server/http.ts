@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { extname, relative, resolve } from 'node:path';
+import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
@@ -203,7 +203,7 @@ export function createBoardServer(
         }
         case 'export': {
           const board = store.read();
-          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file);
+          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file, join(store.project, '.frames', 'shared-state'));
           response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': attachment(archiveName(board.title)), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           // A file that goes missing mid-download ends the connection, so the browser reports a failed download instead of keeping a cut-short archive.
           return pipeline(Readable.from(archive), response).catch((error: unknown) => { log.error('exporting the board', error); });

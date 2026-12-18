@@ -2,10 +2,11 @@ import { mkdir, open, readFile, stat, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import {
-  archiveFileLimit, archiveFiles, archiveManifest, BOARD_FILE, MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES, parseManifest, refuseArchiveFile,
+  archiveFileLimit, archiveFiles, archiveManifest, BOARD_FILE, MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES, parseManifest, refuseArchiveFile, sharedStateCard,
 } from '../domain/archive.ts';
 import { BoardError, parseBoard, serializeBoard, type Asset, type Board } from '../domain/board.ts';
 import { writeFileAtomic } from './replace-file.ts';
+import { sharedStateName } from './shared-state.ts';
 import { bufferSource, fileSource, listZip, readZipEntry, writeZip, type ZipFile, type ZipSource } from './zip.ts';
 
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -14,14 +15,18 @@ const COMPRESSED_ALREADY = /^image\/(?:png|jpeg|gif|webp)$/;
 /**
  * The `.frames` archive of a board: its manifest, the working document and every file the board registers, as one ZIP package.
  * It checks that the files are all on disk first, so a missing file is reported before anything is sent.
- * `fileOf` says where each registered file lives.
+ * `fileOf` says where each registered file lives, and `sharedStateFolder` where the host keeps the shared data of HTML cards:
+ * the data of every card on the board goes with it, and nothing else in that folder does.
  */
-export async function exportBoard(board: Board, fileOf: (asset: Asset) => string): Promise<AsyncGenerator<Buffer>> {
+export async function exportBoard(board: Board, fileOf: (asset: Asset) => string, sharedStateFolder: string): Promise<AsyncGenerator<Buffer>> {
   if (Object.keys(board.assets).length > MAX_ARCHIVE_FILES) throw new BoardError(`Cannot export: the board registers more than ${MAX_ARCHIVE_FILES} files, more than an archive holds.`);
-  const text = (name: string, content: string): ZipFile => ({ name, read: () => Promise.resolve(Buffer.from(content, 'utf8')) });
-  const manifest = JSON.stringify(archiveManifest(board), null, 2) + '\n', document = serializeBoard(board);
-  const files: ZipFile[] = [text(MANIFEST_FILE, manifest), text(BOARD_FILE, document)];
-  const total = Object.values(board.assets).reduce((sum, asset) => sum + asset.size, Buffer.byteLength(manifest) + Buffer.byteLength(document));
+  const shared = await sharedStateOf(board, sharedStateFolder);
+  if (Object.keys(board.assets).length + shared.length > MAX_ARCHIVE_FILES) throw new BoardError(`Cannot export: the board's files and the shared data of its cards add up to more than ${MAX_ARCHIVE_FILES}, more than an archive holds.`);
+  const text = (name: string, content: string | Buffer): ZipFile => ({ name, read: () => Promise.resolve(Buffer.from(content)) });
+  const manifest = JSON.stringify(archiveManifest(board, shared.map(file => file.name)), null, 2) + '\n', document = serializeBoard(board);
+  const files: ZipFile[] = [text(MANIFEST_FILE, manifest), text(BOARD_FILE, document), ...shared.map(file => text(file.name, file.bytes))];
+  const total = Object.values(board.assets).reduce((sum, asset) => sum + asset.size,
+    Buffer.byteLength(manifest) + Buffer.byteLength(document) + shared.reduce((sum, file) => sum + file.bytes.length, 0));
   if (total > MAX_ARCHIVE_BYTES) throw new BoardError(`Cannot export: the board's files add up to ${(total / 2 ** 30).toFixed(1)} GB, more than the ${MAX_ARCHIVE_BYTES / 2 ** 30} GB an archive holds.`);
   for (const asset of Object.values(board.assets)) {
     const size = await stat(fileOf(asset)).then(found => found.size, () => undefined);
@@ -37,6 +42,24 @@ export async function exportBoard(board: Board, fileOf: (asset: Asset) => string
   return writeZip(files);
 }
 
+/** The shared-data file of each card on the board that has one, as saved: they are small, and read now so the manifest can name them. */
+async function sharedStateOf(board: Board, folder: string): Promise<{ name: string; bytes: Buffer }[]> {
+  const found: { name: string; bytes: Buffer }[] = [];
+  for (const { id, incarnation } of board.objects) {
+    const file = `${sharedStateName(board.id, { objectId: id, incarnation })}.json`, name = `shared-state/${file}`;
+    const bytes = await readFile(join(folder, file)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return undefined;
+      throw error;
+    });
+    if (!bytes) continue;
+    if (archiveFileLimit(name)! < bytes.length || sharedStateCard(bytes.toString('utf8'))?.objectId !== id) {
+      throw new BoardError(`Cannot export: the shared data of the card ${id} (${name}) is damaged or too large. Restore or delete it, then export again.`);
+    }
+    found.push({ name, bytes });
+  }
+  return found;
+}
+
 async function savedBoard(project: string): Promise<Board> {
   const file = join(project, '.frames', 'board.json');
   const text = await readFile(file, 'utf8').catch(() => { throw new BoardError(`There is no FRAMES board in ${project}. Run frames export in a project folder that has one.`); });
@@ -45,12 +68,12 @@ async function savedBoard(project: string): Promise<Board> {
 
 /** The archive of the board saved in `project`, read from its files: no running host is needed, and a running one is not disturbed. */
 export async function exportProject(project: string): Promise<AsyncGenerator<Buffer>> {
-  return exportBoard(await savedBoard(project), asset => join(project, '.frames', asset.path));
+  return exportBoard(await savedBoard(project), asset => join(project, '.frames', asset.path), join(project, '.frames', 'shared-state'));
 }
 
 /** Writes the archive of the board saved in `project` to `out` (by default `<title>.frames` here) and returns where. Never replaces a file. */
 export async function saveArchive(project: string, out?: string): Promise<string> {
-  const board = await savedBoard(project), archive = await exportBoard(board, asset => join(project, '.frames', asset.path));
+  const board = await savedBoard(project), archive = await exportBoard(board, asset => join(project, '.frames', asset.path), join(project, '.frames', 'shared-state'));
   const target = resolve(out ?? archiveName(board.title));
   const file = await open(target, 'wx').catch((error: NodeJS.ErrnoException) => {
     throw new BoardError(error.code === 'EEXIST' ? `${target} already exists. Choose another name with --out.` : `Cannot write ${target}: ${error.message}`);
@@ -95,7 +118,7 @@ async function importFrom(source: ZipSource, project: string): Promise<Imported>
   try { board = parseBoard((await readZipEntry(source, entry(BOARD_FILE))).toString('utf8')); }
   catch (error) { throw new BoardError(`The archive's ${BOARD_FILE} cannot be opened: ${(error as Error).message} Nothing was imported.`); }
   if (manifest.boardId !== board.id || manifest.revision !== board.revision) throw new BoardError('The archive is inconsistent: its manifest describes a different board than board.json. Nothing was imported.');
-  const expected = new Set(archiveFiles(board));
+  const expected = new Set(archiveFiles(board, manifest.sharedState));
   for (const name of expected) entry(name);
   for (const name of entries.keys()) if (!expected.has(name)) throw new BoardError(`The archive holds ${JSON.stringify(name)}, which no board object uses. Nothing was imported.`);
   const assets = Object.values(board.assets);
@@ -105,8 +128,19 @@ async function importFrom(source: ZipSource, project: string): Promise<Imported>
     const there = await readFile(join(folder, asset.path)).catch(() => undefined);
     if (there && sha256(there) !== asset.id) throw new BoardError(`${join(folder, asset.path)} already exists and holds a different file. Nothing was imported.`);
   }
+  for (const name of manifest.sharedState) {
+    const bytes = await readZipEntry(source, entry(name));
+    const card = sharedStateCard(bytes.toString('utf8'));
+    if (!card) throw new BoardError(`The archive's ${name} is not shared data FRAMES can read. Nothing was imported.`);
+    if (!board.objects.some(({ id, incarnation }) => id === card.objectId && incarnation === card.incarnation)) throw new BoardError(`The archive's ${name} holds shared data of a card that is not on the board. Nothing was imported.`);
+    if (name !== `shared-state/${sharedStateName(board.id, card)}.json`) throw new BoardError(`The archive's ${name} is not the file of the card it names. Nothing was imported.`);
+    const there = await readFile(join(folder, name)).catch(() => undefined);
+    if (there && !there.equals(bytes)) throw new BoardError(`${join(folder, name)} already exists and holds different data. Nothing was imported.`);
+  }
   await mkdir(join(folder, 'assets'), { recursive: true });
   for (const asset of assets) await writeFileAtomic(join(folder, asset.path), await readZipEntry(source, entry(asset.path)));
+  if (manifest.sharedState.length) await mkdir(join(folder, 'shared-state'), { recursive: true });
+  for (const name of manifest.sharedState) await writeFileAtomic(join(folder, name), await readZipEntry(source, entry(name)));
   // The board comes last: until it is there, a failed import leaves no board for FRAMES to open.
   await writeFileAtomic(boardFile, serializeBoard(board));
   return { title: board.title, objects: board.objects.length, files: assets.length };

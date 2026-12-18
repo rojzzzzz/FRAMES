@@ -13,10 +13,10 @@ const crowded = (files: number, size: number) => {
 
 describe('exporting a board whose files together are more than an archive may hold', () => {
   it('is refused before any file is read, with the size and the limit', async () => {
-    await expect(exportBoard(crowded(400, 25_000_000), asset => asset.path)).rejects.toThrow("Cannot export: the board's files add up to 9.3 GB, more than the 8 GB an archive holds.");
+    await expect(exportBoard(crowded(400, 25_000_000), asset => asset.path, 'unused')).rejects.toThrow("Cannot export: the board's files add up to 9.3 GB, more than the 8 GB an archive holds.");
   });
 
   it('is not refused just under the limit (the files are then checked as usual)', async () => {
-    await expect(exportBoard(crowded(343, 25_000_000), () => 'missing-file')).rejects.toThrow('Cannot export: the file a.png (assets/0000000000000000000000000000000000000000000000000000000000000000.png) is missing.');
+    await expect(exportBoard(crowded(343, 25_000_000), () => 'missing-file', 'unused')).rejects.toThrow('Cannot export: the file a.png (assets/0000000000000000000000000000000000000000000000000000000000000000.png) is missing.');
   });
 });

@@ -1,4 +1,4 @@
-# FRAMES archive, version 1
+# FRAMES archive, versions 1 and 2
 
 A `.frames` archive moves one complete board between project folders: a snapshot of the [working document](board-format.md) and its files in one ZIP package. It is not a second live document and nothing keeps it in sync with the board it came from.
 
@@ -15,17 +15,30 @@ Add `*.frames -text` to the project's `.gitattributes` before committing archive
 manifest.json
 board.json
 assets/<sha256>.<ext>
+shared-state/<sha256>.json
 ```
 
 | File | Content |
 | --- | --- |
-| `manifest.json` | `format: "frames-archive"`, `version: 1`, `boardId`, `title`, `revision`, `exportedAt` (UTC). |
+| `manifest.json` | `format: "frames-archive"`, `version` (1 or 2), `boardId`, `title`, `revision`, `exportedAt` (UTC) and, in version 2, `sharedState`. |
 | `board.json` | The working document of [board-format](board-format.md), with its own `format: "frames-board"` and `version`. Not rewritten for the archive: every object, connector, discussion, participant, tombstone, history entry and `extensions` value, and every field this version does not know, is carried as it is. |
 | `assets/<sha256>.<ext>` | The original bytes of each file in the board's `assets`, at the package-relative `path` its record names. |
+| `shared-state/<sha256>.json` | Version 2 only: the [shared data of an HTML card](board-format.md#html-apps) on the board, byte for byte as the host keeps it in `.frames/shared-state/`. `<sha256>` is the name the host gives it, a hash of the board ID, the object ID and the incarnation, so the file keeps its place wherever the board goes. |
 
 There are two versions: `version` in the manifest is the container (this document); `version` in `board.json` is the board schema. Both are checked on import. Object and asset identities are not renumbered, so a board keeps its IDs wherever it is imported. Asset references are package-relative; the archive holds no absolute path, and no host name or address.
 
 Import accepts exactly these files. A file of another name, or one no object uses, makes the whole archive refuse rather than be silently dropped. A change that adds files or changes what a field means raises the manifest `version`; a FRAMES that does not know the version refuses the archive and says which version it found.
+
+### Version 2: shared data of HTML cards
+
+Shared data is an addition, not a change of meaning, and an archive says version 2 only when it holds some. A board with no shared data is exported as version 1, exactly as before, so every FRAMES that imported it still does. A board whose cards hold shared data is exported as version 2, and a FRAMES that only knows version 1 refuses it at the manifest with "This archive uses format version 2, which this FRAMES cannot import. Update FRAMES, then import it again." Importing it without the shared data would silently drop what people shared, which this format never does. A FRAMES that knows version 2 imports both.
+
+A version 2 manifest lists every shared-data file in `sharedState`, so a file lost from the package is reported as missing instead of the board arriving with empty cards.
+
+- **Which data.** Only the shared store of each card that is on the board: the one `shared` of the app, with its keys and each participant's own value. A card's data lives in `.frames/shared-state/` and is deleted when its card is removed, so data of a removed card is not exported, nor is a file left behind in that folder for a card that is not on the board. An undone removal brings the card back with an empty store, and so does an archive that has none for it.
+- **Not exported.** The per-person storage of a card (`.frames/app-storage/`) is each browser's private state and stays out, as it did in version 1.
+- **Unknown data is kept.** Import checks the fields it knows (`objectId`, `incarnation`, `revision`, `keys` and `owned` as lists of name and value) and writes the file as it came, so fields a newer FRAMES added are not lost. Values inside `keys` and `owned` are not looked into.
+- **Limits.** A file is at most 256 KiB, where a card keeps at most 64 KiB of JSON. Shared-data files count towards the 20,000 files of the package with the assets, and export refuses, saying so, a board that goes over.
 
 The ZIP profile: files stored or deflated, UTF-8 names, no folders, encryption or multi-part packages. A package is plain ZIP while it fits, and [ZIP64](#zip64-and-size-limits) beyond that.
 
@@ -35,10 +48,10 @@ Machine and runtime state is not board data and is never exported:
 
 - `.frames/agent-secret`, `.frames/agents.json` and anything about running or past agent sessions;
 - `.frames/server.lock`, `server.guard`, the host log and `.frames/renders/`;
-- each person's private marks: `cleared-messages/`, `read-mentions/`, and HTML card storage in `app-storage/` and `shared-state/` (follow-up: card data people shared is collaborative, but lives outside the working document today);
+- each person's private marks: `cleared-messages/`, `read-mentions/`, and the per-person HTML card storage in `app-storage/`; the data cards share is exported, see [version 2](#version-2-shared-data-of-html-cards);
 - the Share link and anything about sharing.
 
-Import writes only `.frames/board.json` and `.frames/assets/`. The imported board starts with every agent off and no share link, like a clone. The Host of the new location acts as the board's `ownerId`, so the exporter's attribution is kept without needing their browser or account. Anyone who joined the original board keeps their name, icon, authored objects, messages and history entries as participants; their browsers hold no cookie for the new host and join it again as new participants.
+Import writes only `.frames/board.json`, `.frames/assets/` and `.frames/shared-state/`. The imported board starts with every agent off and no share link, like a clone. The Host of the new location acts as the board's `ownerId`, so the exporter's attribution is kept without needing their browser or account. Anyone who joined the original board keeps their name, icon, authored objects, messages and history entries as participants; their browsers hold no cookie for the new host and join it again as new participants.
 
 ## What import checks
 
@@ -48,11 +61,12 @@ Everything is checked before the first byte is written, so a refused archive lea
 - the manifest says `frames-archive`, names a version this FRAMES supports and describes the board in `board.json` (same ID and revision);
 - `board.json` opens with the same checks as the working document: format and version, identities, ordering, containers, connectors, asset records, history;
 - every registered asset is present, and its size and SHA-256 match its record; no other file is present;
+- every file the manifest lists under `sharedState` is present and holds shared data FRAMES can read, for a card that is on the board, under the name that card's data has; no other shared-data file is present;
 - no name is absolute, contains `..`, a drive, a backslash or a control character; a link, an encrypted file or an unknown compression is refused;
-- nothing unpacks to more than it declares (checksums are verified too), a file is at most its limit (25 MB per asset, 256 MB for `board.json`), the package holds at most 20,000 assets and 8 GB unpacked (see [limits](#zip64-and-size-limits));
-- the project has no board, and no file `.frames/assets/` already holds under an asset's name holds different bytes.
+- nothing unpacks to more than it declares (checksums are verified too), a file is at most its limit (25 MB per asset, 256 KiB per shared-data file, 256 MB for `board.json`), the package holds at most 20,000 assets and shared-data files and 8 GB unpacked (see [limits](#zip64-and-size-limits));
+- the project has no board, and no file `.frames/assets/` or `.frames/shared-state/` already holds under an archive file's name holds different bytes.
 
-The assets are written first and `board.json` last, each through a temporary file, so a failure in between leaves no board that FRAMES could open.
+The assets and shared data are written first and `board.json` last, each through a temporary file, so a failure in between leaves no board that FRAMES could open.
 
 ## ZIP64 and size limits
 
@@ -74,7 +88,7 @@ The limits stay as they were. They bound what an import writes to disk and keeps
 | --- | --- | --- |
 | Asset | 25 MB each | The same as for uploading a file to a board; every file is read whole into memory, one at a time, to be checked. Not changed by ZIP64. |
 | `board.json` | 256 MB | The working document is read whole. |
-| Files | 20,000 assets | Bounds the file list read into memory (16 MB at most). |
+| Files | 20,000 assets and shared-data files | Bounds the file list read into memory (16 MB at most). |
 | Together unpacked | 8 GB | A small package can declare, and deflate, far more than it weighs; this bounds the disk an import can fill. Export refuses a board over it, naming its size, instead of writing an archive FRAMES would then refuse to import. |
 
 So a package of more than 4 GB, up to about 8 GB, is possible and imports; a board with more than 8 GB of files cannot be exported yet. Raising the 8 GB limit is a change of this table only, not of the format.
