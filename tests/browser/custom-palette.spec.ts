@@ -52,7 +52,11 @@ test('keyboard navigation moves into and past the custom color picker', async ({
     await custom.focus(); await page.keyboard.press('ArrowUp');
     await expect(menu.getByRole('menuitemradio').last()).toBeFocused();
     await page.keyboard.press('ArrowDown'); await expect(custom).toBeFocused();
+    const slider = menu.getByRole('slider', { name: 'Transparency' });
+    await page.keyboard.press('ArrowDown'); await expect(slider).toBeFocused();
+    await page.keyboard.press('ArrowRight'); await expect(slider).toHaveValue('1');
     await page.keyboard.press('ArrowDown'); await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowUp'); await expect(slider).toBeFocused();
     await page.keyboard.press('ArrowUp'); await expect(custom).toBeFocused();
     await page.keyboard.press('Home'); await expect(menu.getByRole('menuitem', { name: 'Copy', exact: true })).toBeFocused();
     await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0);

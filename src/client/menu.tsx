@@ -30,12 +30,14 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
   function keys(e: ReactKeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key === 'Tab') { e.preventDefault(); onClose(); return; }
-    if ((e.target as HTMLElement).matches('input:not([type=color])')) return;
+    const target = e.target as HTMLElement;
+    if (target.matches('input[type=range]') && !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    if (target.matches('input:not([type=color],[type=range])')) return;
     const steps: Partial<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 };
     const step = steps[e.key];
     if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')], at = items.indexOf(document.activeElement as HTMLElement);
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled), input[type=range]')], at = items.indexOf(document.activeElement as HTMLElement);
     const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + (step ?? 0) + items.length) % items.length;
     items[next]?.focus();
   }
@@ -89,15 +91,16 @@ export function ObjectMenu({ actions, arrange, info, onDelete, children }: {
 
 /** A row of colour swatches; the current colour is checked. */
 export function Swatches({ label, colors, value, paint, onSelect, compact }: { compact?: boolean; label: string; colors: [string, string][]; value?: string | undefined; paint: 'fill' | 'outline'; onSelect: (color: string) => void }) {
-  const custom = value && !colors.some(([color]) => color === value);
+  const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+  const custom = hex && !colors.some(([color]) => color === hex);
   return <div className="menu-swatches" role="group" aria-label={label}>
     {colors.map(([color, name]) => <button key={color} role="menuitemradio" tabIndex={-1} aria-checked={color === value} aria-label={name} title={name} style={{ background: boardPaint(color, paint) }} onClick={() => onSelect(color)}>
       {compact && color === value && <Icon name="check"/>}
     </button>)}
-    <label className="menu-custom-color" data-selected={compact && !!custom} style={compact && custom ? { background: value } : undefined}>
+    <label className="menu-custom-color" data-selected={compact && !!custom} style={compact && custom ? { backgroundColor: hex } : undefined}>
       {compact ? <Icon name={custom ? 'check' : 'plus'}/> : 'Custom color'}
       <input type="color" role="menuitem" tabIndex={-1} aria-label="Custom color" title="Custom color"
-        value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#ffffff'} onChange={event => onSelect(event.currentTarget.value)}/>
+        value={hex ?? '#ffffff'} onChange={event => onSelect(event.currentTarget.value)}/>
     </label>
   </div>;
 }

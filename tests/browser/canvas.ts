@@ -42,7 +42,7 @@ export async function resizeTo(page: Page, url: string, id: string, width: numbe
 /** Right-clicks `target` and runs a menu item. */
 export async function menuItem(page: Page, target: Locator, item: string) {
   await target.click({ button: 'right' });
-  if (['Send backward', 'Bring forward'].includes(item)) await page.getByRole('menuitem', { name: 'Arrange' }).click();
+  if (['Bring to front', 'Bring forward', 'Send backward', 'Send to back'].includes(item)) await page.getByRole('menuitem', { name: 'Arrange' }).click();
   await page.getByRole('menu').getByRole('menuitem', { name: item, exact: true }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
 }
