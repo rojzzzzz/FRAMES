@@ -27,9 +27,9 @@ describe('product source', () => {
 describe('skill copies', () => {
   // Claude Code reads .claude/skills, Codex reads .agents/skills. Only .agents has kanvas.html, which the CLI there serves.
   it('keeps every skill in .claude/skills byte-identical to .agents/skills', () => {
-    expect(readdirSync('.claude/skills').sort()).toEqual(['kanvas', 'task-workflow', 'verify']);
-    expect(readdirSync('.agents/skills').sort()).toEqual(['kanvas', 'task-workflow', 'verify']);
-    const copy = listFiles('.claude/skills').filter(file => !file.includes('__pycache__'));
+    const files = (folder: string) => listFiles(folder).filter(file => !file.includes('__pycache__')).sort();
+    const copy = files('.claude/skills');
+    expect(files('.agents/skills').filter(file => file !== 'kanvas/kanvas.html')).toEqual(copy);
     for (const skill of ['kanvas', 'task-workflow', 'verify']) expect(copy).toContain(`${skill}/SKILL.md`);
     for (const file of copy) {
       expect(readFileSync(`.claude/skills/${file}`).equals(readFileSync(`.agents/skills/${file}`)), file).toBe(true);

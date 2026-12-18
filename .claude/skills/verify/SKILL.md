@@ -23,7 +23,7 @@ description: Verify a FRAMES change in the running app, headless, on a throwaway
    ```
 
    `page` is a Playwright page on the open board, signed in as the Host. `send(...commands)` posts board commands and returns `{ status, body }`, which is also the quick way to seed objects; `docs/board-format.md` describes them.
-3. **Run it:** `npm run verify:board -- .scratch/note.mjs`. It starts a local board in a temporary folder, opens it in headless Edge, and stops and deletes everything afterwards. Done when it prints `PASS` with no `PAGE ERROR` or `CONSOLE ERROR` line, and you have opened the screenshot and seen the change in it.
+3. **Run it:** `npm run verify:board -- .scratch/note.mjs`. It starts a local board in a temporary folder, opens it in headless Edge, and stops and deletes everything afterwards. A thrown error, a page error or 60 seconds without finishing fails it. Done when it prints `PASS`, every `CONSOLE ERROR` line is one your refused step caused, and you have opened the screenshot and seen the change in it.
 4. **Report** the output and the screenshot under **live**. `kanvas.py attach` puts the screenshot on the task.
 
 ## What the board run leaves out

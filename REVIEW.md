@@ -17,10 +17,10 @@ When a bug is one case of a pattern, name the other places that have it.
 
 Give a change here a second look:
 
-- **Who is asking** (`src/server/http.ts`): forwarded requests, missing cookies, guests who have not joined.
+- **Who is asking** (`src/server/access.ts`, `http.ts`): forwarded requests, missing cookies, guests who have not joined.
 - **Host lock and shutdown** (`host-lock.ts`, `host.ts`): stale locks, process start times, children left running.
 - **Agent adapters and sessions** (`claude-code.ts`, `codex*.ts`, `agent-sessions.ts`): denied tools, resumed sessions, failures reported as success.
-- **Undo and concurrent edits** (`src/domain/board.ts`, `src/client/editor.ts`).
+- **Undo and concurrent edits** (`src/domain/board-changes.ts`, `board-revert.ts`, `src/client/editor.ts`, `editor-sync.ts`).
 - **Canvas shortcuts, paste and focus** while a menu, dialog or text box is open.
 - **Contrast** in both themes, and layout in narrow windows.
 

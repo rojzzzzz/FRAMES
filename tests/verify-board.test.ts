@@ -8,11 +8,11 @@ import { cleanup, must, project, repository } from './helpers';
 const folders: string[] = [];
 afterEach(async () => { await Promise.all(folders.splice(0).map(cleanup)); });
 
-async function drive(scenario: string) {
+async function drive(scenario: string, env: Record<string, string> = {}) {
   const folder = await project('verify ');
   folders.push(folder);
   await writeFile(join(folder, 'scenario.mjs'), scenario);
-  const run = spawnSync(process.execPath, [join(repository, 'scripts', 'verify-board.mjs'), join(folder, 'scenario.mjs')], { encoding: 'utf8', cwd: repository, timeout: 80_000 });
+  const run = spawnSync(process.execPath, [join(repository, 'scripts', 'verify-board.mjs'), join(folder, 'scenario.mjs')], { encoding: 'utf8', cwd: repository, timeout: 80_000, env: { ...process.env, ...env } });
   return { folder, code: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 const boardFolder = (stdout: string) => must(/^BOARD (.+)$/m.exec(stdout)?.[1], 'the BOARD line').trim();
@@ -42,6 +42,35 @@ describe('verify:board', { timeout: 90_000 }, () => {
     expect(code).toBe(1);
     expect(stderr).toContain('the note is missing');
     expect(stdout).not.toContain('PASS');
+    expect(existsSync(boardFolder(stdout))).toBe(false);
+  });
+
+  it('fails when the page throws, even if the scenario does not notice', async () => {
+    const { code, stdout } = await drive(`export default async ({ page }) => {
+      const thrown = page.waitForEvent('pageerror');
+      await page.evaluate(() => { setTimeout(() => { throw new Error('broken canvas'); }); });
+      await thrown;
+    };`);
+    expect(code).toBe(1);
+    expect(stdout).toContain('PAGE ERROR broken canvas');
+    expect(stdout).not.toContain('PASS');
+  });
+
+  it('still removes the board when closing the browser fails', async () => {
+    const { code, stdout, stderr } = await drive(`export default async ({ page }) => {
+      const browser = page.context().browser(), close = browser.close.bind(browser);
+      browser.close = async () => { await close(); throw new Error('browser would not close'); };
+    };`);
+    expect(code).toBe(1);
+    expect(stderr).toContain('browser would not close');
+    expect(stdout).not.toContain('PASS');
+    expect(existsSync(boardFolder(stdout))).toBe(false);
+  });
+
+  it('gives up on a scenario that never ends, and removes the board', async () => {
+    const { code, stdout, stderr } = await drive('export default () => new Promise(() => {});', { FRAMES_VERIFY_TIMEOUT_MS: '500' });
+    expect(code).toBe(1);
+    expect(stderr).toContain('The scenario did not finish in 0.5 seconds.');
     expect(existsSync(boardFolder(stdout))).toBe(false);
   });
 });
