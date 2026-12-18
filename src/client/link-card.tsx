@@ -99,7 +99,10 @@ function LiveView({ object, boardId, embed, title, favicon, onClose }: { object:
         <iframe src={embed} title={`${title}, live`} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"/>
         <button type="button" className="link-live-resize nodrag nopan" aria-label="Resize live view"
-          onPointerDown={e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); gesture.current = { x: e.clientX, y: e.clientY, start: size, zoom: flow.getZoom() }; }}
+          onPointerDown={e => {
+            e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
+            gesture.current = { x: e.clientX, y: e.clientY, start: size, zoom: flow.getZoom() };
+          }}
           onPointerMove={e => { const g = gesture.current; if (g) resize({ width: g.start.width + (e.clientX - g.x) / g.zoom, height: g.start.height + (e.clientY - g.y) / g.zoom }); }}
           onKeyDown={e => {
             const step = e.shiftKey ? 100 : 20, by = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowDown: [0, step], ArrowUp: [0, -step] }[e.key];
