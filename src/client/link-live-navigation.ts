@@ -14,6 +14,7 @@ export function restLiveViews(surface: Element) {
   const view = surface.getBoundingClientRect(), frames = framesOf(surface), rest = quietsLiveViews(frames.filter(frame => onScreen(frame, view)).length);
   surface.toggleAttribute('data-moving-live', rest);
   // The browser matches :focus on the iframe itself only, never when the focus is inside its page, so the page in use is flagged here and stays showing.
+  // A hidden page cannot take the focus, so none arrives in the middle of a move.
   if (rest) for (const frame of frames) frame.toggleAttribute('data-in-use', frame === document.activeElement);
 }
 

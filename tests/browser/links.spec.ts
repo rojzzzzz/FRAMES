@@ -231,9 +231,10 @@ test('a live view keeps its page, typed text and focus while the board pans away
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
 
-test('with three or more live views on screen, moving the board rests their pages behind the saved cover and keeps the page that has focus', async ({ page }) => {
+test('with three or more live views on screen, moving the board rests their pages behind the saved cover without reloading them, and the page in use keeps showing', async ({ page }) => {
   const site = await website(), folder = await project('Link live moving '), host = await startSharedHost(folder, site.links);
-  await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>embed</title><input aria-label="Note">' }));
+  await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
+    body: '<title>embed</title><input aria-label="Note"><script>window.loadId = Math.random()</script>' }));
   try {
     await page.goto(host.url); await saved(page);
     await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
@@ -244,31 +245,37 @@ test('with three or more live views on screen, moving the board rests their page
     }
     await expect(links(page)).toHaveCount(3);
     const frames = page.locator('.link-live-embed iframe'), covers = page.locator('.link-live-still');
-    const move = async () => { await page.locator('.react-flow__pane').hover({ position: { x: 700, y: 700 } }); await page.mouse.wheel(0, 40); };
-    const visibility = () => frames.evaluateAll(all => all.map(frame => getComputedStyle(frame).visibility));
     for (const card of await links(page).all()) await card.getByRole('button', { name: 'Open live' }).click();
     await expect(frames).toHaveCount(3);
     await expect(covers).toHaveCount(3);
     await expect(covers.first()).toHaveJSProperty('complete', true);
+    const note = (n: number) => page.frameLocator('.link-live-embed iframe').nth(n).getByRole('textbox', { name: 'Note' });
+    const loads = () => Promise.all([0, 1, 2].map(async n => (await (await frames.nth(n).elementHandle())!.contentFrame())!.evaluate(() => (window as unknown as { loadId: number }).loadId)));
+    const visibility = () => frames.evaluateAll(all => all.map(frame => getComputedStyle(frame).visibility));
+    // A wheel step starts the move and reads the pages in the same task, before the move can end.
+    const moving = () => page.evaluate(() => {
+      document.querySelector('.react-flow__pane')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 }));
+      return [...document.querySelectorAll('.link-live-embed iframe')].map(frame => getComputedStyle(frame).visibility);
+    });
+    const loaded = await loads();
 
     // Three on screen: the pages rest while the board moves, then show again.
-    await move();
-    expect(await visibility()).toEqual(['hidden', 'hidden', 'hidden']);
+    expect(await moving()).toEqual(['hidden', 'hidden', 'hidden']);
     await expect(covers.first()).toBeVisible();
     await expect.poll(visibility).toEqual(['visible', 'visible', 'visible']);
 
-    // The page holding the keyboard focus keeps showing, and what was typed in it is still there.
-    const note = page.frameLocator('.link-live-embed iframe').nth(1).getByRole('textbox', { name: 'Note' });
-    await note.focus(); await page.keyboard.type('minute 42');
-    await move();
-    expect(await visibility()).toEqual(['hidden', 'visible', 'hidden']);
+    // The page the person is typing in keeps showing; the one they left is hidden and keeps what was typed.
+    await note(0).focus(); await page.keyboard.type('first');
+    await note(1).focus(); await page.keyboard.type('minute 42');
+    expect(await moving()).toEqual(['hidden', 'visible', 'hidden']);
     await expect.poll(visibility).toEqual(['visible', 'visible', 'visible']);
-    await expect(note).toHaveValue('minute 42');
+    await expect(note(0)).toHaveValue('first');
+    await expect(note(1)).toHaveValue('minute 42');
+    expect(await loads()).toEqual(loaded);
 
     // One or two on screen run on while the board moves.
     await links(page).first().getByRole('button', { name: 'Close live view' }).click();
-    await move();
-    expect(await visibility()).toEqual(['visible', 'visible']);
+    expect(await moving()).toEqual(['visible', 'visible']);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
 
