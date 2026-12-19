@@ -29,7 +29,7 @@ import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type Strok
 import { ToolColorSwatches } from './tool-color-swatches';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
-import { DiscussionList, DiscussionPanel } from './discussion-panel';
+import { DiscussionPanel } from './discussion-panel';
 import { mentionList, type MentionedMessage } from './discussion';
 import { useMessageMarks } from './message-marks';
 import { useNotificationsMenu } from './notifications';
@@ -113,11 +113,12 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
-  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | 'list' | null>(null);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | null>(null);
+  const [compactDiscussions, setCompactDiscussions] = useState(false);
   // A conversation someone else deleted while it was open leads back to the list.
-  const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
+  const openGone = discussionView !== null && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
-  useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
+  useEffect(() => { if (openGone) setDiscussionView({ objectId: null }); }, [openGone]);
   // Keep the draft mounted while drawing, including when the options wrap or the panel is resized.
   useLayoutEffect(() => {
     const canvas = surface.current;
@@ -610,19 +611,21 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
-      {discussionView === 'list' && <DiscussionList board={board} cleared={cleared} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
-        openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
-      }}/>}
-      {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
+      {discussionView && !openGone && <DiscussionPanel compact={compactDiscussions} onCompact={setCompactDiscussions}
+        onOpen={objectId => {
+          openDiscussion(objectId);
+          if (objectId && board.objects.some(o => o.id === objectId)) choose([objectId]);
+        }}
+        onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
-        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => {
+        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo) => {
           const command = text.trim().toLowerCase();
           if (command === '/celebrate' || command === '/rain') { void triggerEffect(board.id, command === '/rain' ? 'rain' : 'confetti'); return; }
           editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo);
         }}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
-        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}
-        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}
+        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
+        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}
