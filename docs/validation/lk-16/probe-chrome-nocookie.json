@@ -1,0 +1,68 @@
+{
+ "browserVersion": null,
+ "results": [
+  {
+   "host": "127.0.0.1",
+   "policy": "strict-origin-when-cross-origin",
+   "videos": [
+    {
+     "video": "nocookie:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "nocookie:9bZkp7q19f0",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:9bZkp7q19f0",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    }
+   ]
+  }
+ ]
+}

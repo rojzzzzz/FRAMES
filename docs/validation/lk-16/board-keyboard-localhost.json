@@ -1,0 +1,241 @@
+{
+ "host": "localhost",
+ "browser": "159.0.8154.107",
+ "videos": [
+  "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+  "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+  "https://vimeo.com/1084537"
+ ],
+ "playingAfterClick": [
+  false,
+  false,
+  true
+ ],
+ "pagesReloaded": 0,
+ "keptSamePage": [
+  true,
+  true,
+  true
+ ],
+ "positionKept": [
+  null,
+  null,
+  true
+ ],
+ "timeline": [
+  {
+   "label": "loaded",
+   "focus": "BUTTON",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": null,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": null,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": null,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "after clicking play",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 5.9,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "panned away right",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 9.9,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "panned back",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 13.1,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "zoomed in",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 15.6,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "zoomed back out",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 18.2,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "panned down and back",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 24.3,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  },
+  {
+   "label": "after 3 s rest",
+   "focus": "IFRAME:Video 2, live",
+   "states": [
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.045261118866685934,
+     "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+    },
+    {
+     "paused": true,
+     "seconds": 0,
+     "stamp": 0.8971495894747057,
+     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+    },
+    {
+     "paused": false,
+     "seconds": 27.3,
+     "stamp": 0.4709957660623749,
+     "text": "Playing in picture-in-picture Big Buck Bunny Blender More op"
+    }
+   ],
+   "iframeNavigations": 6
+  }
+ ],
+ "log": [
+  "loaded                     focus BUTTON | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 paused 0 Playing in picture-in-picture ",
+  "click 0 at 392 494 hits IFRAME.",
+  "click 1 at 845 494 hits IFRAME.",
+  "click 2 at 1297 494 hits IFRAME.",
+  "after clicking play        focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 5.9 Playing in picture-in-picture ",
+  "panned away right          focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 9.9 Playing in picture-in-picture ",
+  "panned back                focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 13.1 Playing in picture-in-picture ",
+  "zoomed in                  focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 15.6 Playing in picture-in-picture ",
+  "zoomed back out            focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 18.2 Playing in picture-in-picture ",
+  "panned down and back       focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 24.3 Playing in picture-in-picture ",
+  "after 3 s rest             focus IFRAME:Video 2, live | #0 paused 0 Me at the zoo jawed jawed 6.77 | #1 paused 0 Big Buck Bunny 60fps 4K - Offi | #2 playing 27.3 Playing in picture-in-picture ",
+  "summary {\"playingAfterClick\":[false,false,true],\"pagesReloaded\":0,\"keptSamePage\":[true,true,true],\"positionKept\":[null,null,true]}"
+ ]
+}

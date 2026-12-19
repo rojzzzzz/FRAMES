@@ -1,0 +1,1457 @@
+{
+ "browserVersion": null,
+ "results": [
+  {
+   "host": "127.0.0.1",
+   "policy": "strict-origin-when-cross-origin",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 58,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers 0:03 Time elapsed 3 seconds /0:19 Time duration 19 seconds Intro More videos 30:46 La gente está"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 124,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /10:35 Time d"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.8,
+      "decoded": 120,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers 0:03 Time elapsed 3"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 88,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "127.0.0.1",
+   "policy": "origin",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.8,
+      "decoded": 62,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers 0:03 Time elapsed 3 seconds /0:19 Time duration 19 seconds Intro More videos 20:01 Rich vs Poor "
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 125,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /10:35 Time d"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 122,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers 0:03 Time elapsed 3"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 88,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "127.0.0.1",
+   "policy": "no-referrer",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.1,
+      "decoded": 79,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:02 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "127.0.0.1",
+   "policy": "none",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.3,
+      "decoded": 83,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "localhost",
+   "policy": "strict-origin-when-cross-origin",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) Rick Astley Rick Astley 4.57M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.7,
+      "decoded": 96,
+      "text": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) Rick Astley Rick Astley 4.57M subscribers 0:03 Time elapsed 3 seconds /"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 65,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers 0:03 Time elapsed 3 seconds /0:19 Time duration 19 seconds Intro More videos 23:06 I Recreated V"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 121,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /10:34 Time d"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 123,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers 0:03 Time elapsed 3"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 88,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "localhost",
+   "policy": "origin",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) Rick Astley Rick Astley 4.57M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.8,
+      "decoded": 100,
+      "text": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) Rick Astley Rick Astley 4.57M subscribers 0:03 Time elapsed 3 seconds /"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 65,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers 0:03 Time elapsed 3 seconds /0:19 Time duration 19 seconds Intro More videos 23:06 I Recreated F"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 122,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /10:35 Time d"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 124,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers 0:03 Time elapsed 3"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 88,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "localhost",
+   "policy": "no-referrer",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.3,
+      "decoded": 83,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "localhost",
+   "policy": "none",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.2,
+      "decoded": 80,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "[::1]",
+   "policy": "strict-origin-when-cross-origin",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.6,
+      "decoded": 58,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers 0:03 Time elapsed 3 seconds /0:19 Time duration 19 seconds Intro More videos 2:12:22 Every Dumb "
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 125,
+      "text": ""
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 125,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers 0:03 Time elapsed 3"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 88,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "[::1]",
+   "policy": "origin",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Me at the zoo - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.7,
+      "decoded": 60,
+      "text": "Me at the zoo jawed jawed 6.77M subscribers 0:03 Time elapsed 3 seconds /0:19 Time duration 19 seconds Intro More videos 23:06 I Recreated V"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 124,
+      "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /10:35 Time d"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "YouTube Developers Live: Embedded Web Player Customization Google for Developers Google for Developers 2.69M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "YouTube Developers Live: Embedded Web Player Customization - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 126,
+      "text": ""
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.6,
+      "decoded": 90,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "[::1]",
+   "policy": "no-referrer",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.3,
+      "decoded": 83,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  },
+  {
+   "host": "[::1]",
+   "policy": "none",
+   "videos": [
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:jNQXAC9IVRw",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:aqz-KE-bpKQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "youtube:M7lc1UVf-VE",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Video player configuration error Error 153 Watch video on YouTube Learn more Error 153"
+     }
+    },
+    {
+     "video": "vimeo:76979871",
+     "loaded": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Embed Play 00:00 01:02 CC/subtitles Settings Speed Transcript Picture-in-Picture Fullscreen"
+     },
+     "afterClick": {
+      "title": "The New Vimeo Player (You Know, For Videos) from Vimeo on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "error": "Rights issueWe’re having trouble authorizing playback for this video. Send Error LogReload Player",
+      "text": "Playing in picture-in-picture Embed Rights issue We’re having trouble authorizing playback for this video. Send Error Log Reload Player Paus"
+     }
+    },
+    {
+     "video": "vimeo:1084537",
+     "loaded": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Play 00:00 09:57 Settings Speed Picture-in-Picture "
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny from Blender on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.2,
+      "decoded": 81,
+      "text": "Playing in picture-in-picture Big Buck Bunny Blender Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-Picture"
+     }
+    }
+   ]
+  }
+ ]
+}

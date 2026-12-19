@@ -1,0 +1,61 @@
+{
+ "browser": "159.0.8154.107",
+ "results": [
+  {
+   "css": "",
+   "reached": true
+  },
+  {
+   "css": "border-radius:14px",
+   "reached": true
+  },
+  {
+   "css": "overflow:hidden",
+   "reached": true
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px",
+   "reached": false
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px;isolation:isolate",
+   "reached": false
+  },
+  {
+   "css": "overflow:clip;border-radius:14px",
+   "reached": false
+  },
+  {
+   "css": "clip-path:inset(0 round 14px)",
+   "reached": false
+  },
+  {
+   "css": "overflow:hidden;border-radius:0.5px",
+   "reached": false
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px;will-change:transform",
+   "reached": false
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px;transform:translateZ(0)",
+   "reached": false
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px;mask:linear-gradient(#000,#000)",
+   "reached": false
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px;contain:paint",
+   "reached": false
+  },
+  {
+   "css": "",
+   "reached": true
+  },
+  {
+   "css": "overflow:hidden;border-radius:14px",
+   "reached": false
+  }
+ ]
+}
