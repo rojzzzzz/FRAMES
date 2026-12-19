@@ -57,9 +57,7 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
   return { removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)) };
 }
 
-/** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete }: {
+type DiscussionProps = {
   onPreviewObject: (id: string) => void; onFollowObject: (id: string) => void;
   onArchive: (archived: boolean) => void; onDelete: () => void;
   compact: boolean; onCompact: (compact: boolean) => void;
@@ -68,12 +66,34 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
+};
+type Draft = { text: string; replyId: string | undefined };
+
+/** Keep unsent messages local to this panel, separate from the board and each other. */
+export function DiscussionPanel(props: DiscussionProps) {
+  const [drafts, setDrafts] = useState(() => new Map<string | null, Draft>());
+  const id = props.objectId;
+  function remember(draft?: Draft) {
+    setDrafts(previous => {
+      const next = new Map(previous);
+      if (draft?.text || draft?.replyId) next.set(id, draft);
+      else next.delete(id);
+      return next;
+    });
+  }
+  return <Conversation key={id === null ? 'board' : 'object-' + id} {...props}
+    draft={drafts.get(id)} remember={remember} onDelete={() => { remember(); props.onDelete(); }}/>;
+}
+
+function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, draft, remember }: DiscussionProps & {
+  draft: Draft | undefined; remember: (draft: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
   const { roots, messages, clearable, running } = discussionThread(board, objectId, { cleared, progress, requestId });
   const discussions = discussionsOf(board, objectId);
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState<string>();
+  const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState(draft?.replyId);
   const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
   const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
@@ -84,6 +104,9 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
   function browse(show: boolean) {
     setBrowsing(show);
     if (!show) listTrigger.current?.focus();
+  }
+  function saveDraft() {
+    remember({ text: field.current?.value ?? '', replyId });
   }
   function selectReply(id?: string) {
     setReplyId(id);
@@ -157,7 +180,7 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
   }}>
     {edge}
     <DiscussionList board={board} cleared={cleared} name={name} current={objectId} onBack={() => browse(false)}
-      onOpen={id => { browse(false); if (id !== objectId) onOpen(id); }}/>
+      onOpen={id => { browse(false); if (id !== objectId) { saveDraft(); onOpen(id); } }}/>
     <div className="discussion-chat">
     <header className="discussion-header">
       <button className="icon-button discussion-toggle" aria-label={toggle} aria-expanded={!compact} title={toggle} onClick={() => onCompact(!compact)}>
@@ -170,7 +193,7 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       {objectId !== null && discussions.length > 0 && <>
         {!removal && (archived
           ? <button className="icon-button" aria-label="Restore discussion" title="Restore discussion" onClick={() => onArchive(false)}>{restoreIcon}</button>
-          : <button className="icon-button" aria-label="Archive discussion" title="Archive discussion" onClick={() => onArchive(true)}>{archiveIcon}</button>)}
+          : <button className="icon-button" aria-label="Archive discussion" title="Archive discussion" onClick={() => { saveDraft(); onArchive(true); }}>{archiveIcon}</button>)}
         {/* A running request answers into this discussion, so it stays until the request ends. */}
         <button className="icon-button" aria-label="Delete discussion" title="Delete discussion" disabled={running} onClick={() => setDeleting(true)}>{deleteIcon}</button>
       </>}
@@ -182,7 +205,7 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
       {roots.map(renderMessage)}
     </ol>
-    <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
+    <Composer initialText={draft?.text ?? ''} participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}
       onClear={() => { if (clearable.length) setClearing(clearable); }}/>
@@ -290,10 +313,10 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return query !== undefined ? { start: caret - query.length - 1, query } : undefined;
 }
 
-function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
-  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
+function Composer({ initialText, participants, onSend, onClear, autoFocus, field, reply }: {
+  initialText: string; participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
 }) {
-  const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0);
+  const [value, setValue] = useState(initialText), [caret, setCaret] = useState(initialText.length), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
   const options = typed ? Object.values(participants).filter(p => nameKey(p.name).startsWith(nameKey(typed.query)) && p.name !== typed.query).slice(0, 8) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;

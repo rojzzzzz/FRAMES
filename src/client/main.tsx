@@ -616,7 +616,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           openDiscussion(objectId);
           if (objectId && board.objects.some(o => o.id === objectId)) choose([objectId]);
         }}
-        onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
+        onRename={() => setRenaming(discussionView.objectId)} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
         requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo) => {
           const command = text.trim().toLowerCase();
@@ -626,7 +626,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
-        cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
+        cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
