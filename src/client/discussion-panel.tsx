@@ -6,10 +6,12 @@ import { agentResultText, discussionsOf, discussionThread, hasReply, hiddenMessa
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
+import { Icon } from './icon';
+import { boardPaint } from './theme';
 import { ObjectLinks } from './object-links';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
-export type OriginName = (type: string, object?: BoardObject) => string;
+type OriginName = (type: string, object?: BoardObject) => string;
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Message text with each mention highlighted. */
 export function MessageText({ parts }: { parts: MessagePart[] }) {
@@ -55,27 +57,58 @@ function originOf(board: Board, objectId: string | null, discussions: Discussion
   return { removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)) };
 }
 
-/** The open board or object discussion and its message composer. */
-export function DiscussionPanel({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onBack,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete }: {
+type DiscussionProps = {
   onPreviewObject: (id: string) => void; onFollowObject: (id: string) => void;
   onArchive: (archived: boolean) => void; onDelete: () => void;
-  onRename: () => void; onBack: () => void; board: Board; me: string; objectId: string | null;
+  compact: boolean; onCompact: (compact: boolean) => void;
+  onRename: () => void; onOpen: (id: string | null) => void; board: Board; me: string; objectId: string | null;
   joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
+};
+type Draft = { text: string; replyId: string | undefined };
+
+/** Keep unsent messages local to this panel, separate from the board and each other. */
+export function DiscussionPanel(props: DiscussionProps) {
+  const [drafts, setDrafts] = useState(() => new Map<string | null, Draft>());
+  const id = props.objectId;
+  function remember(draft?: Draft) {
+    setDrafts(previous => {
+      const next = new Map(previous);
+      if (draft?.text || draft?.replyId) next.set(id, draft);
+      else next.delete(id);
+      return next;
+    });
+  }
+  return <Conversation key={id === null ? 'board' : 'object-' + id} {...props}
+    draft={drafts.get(id)} remember={remember} onDelete={() => { remember(); props.onDelete(); }}/>;
+}
+
+function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, draft, remember }: DiscussionProps & {
+  draft: Draft | undefined; remember: (draft?: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
   const { roots, messages, clearable, running } = discussionThread(board, objectId, { cleared, progress, requestId });
   const discussions = discussionsOf(board, objectId);
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false), [replyId, setReplyId] = useState<string>();
+  const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false);
+  const replyId = draft?.replyId;
   const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
   const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   const replyTarget = replyId ? messages.find(message => message.id === replyId) : undefined;
-  const people = [...new Set(messages.map(message => message.authorId === PENDING_AUTHOR ? me : message.authorId))];
+  const [browsing, setBrowsing] = useState(false);
+  const listTrigger = useRef<HTMLButtonElement>(null);
+  const toggle = compact ? 'Expand discussions' : 'Collapse discussions';
+  function browse(show: boolean) {
+    setBrowsing(show);
+    if (!show) listTrigger.current?.focus();
+  }
+  function setReplyId(id?: string) {
+    remember({ text: draft?.text ?? '', replyId: id });
+  }
   function selectReply(id?: string) {
     setReplyId(id);
     field.current?.focus();
@@ -139,22 +172,25 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       {renderTask(thread)}
     </article>{renderBranch(thread)}</li>;
   }
-  return <aside className="discussion-panel" aria-label="Discussion" style={style} onKeyDown={e => {
+  return <aside className={`discussion-panel${compact ? ' compact' : ''}${browsing ? ' browsing' : ''}`} aria-label="Discussion" style={style} onKeyDown={e => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
-    if (replyTarget) selectReply(); else onClose();
+    if (browsing) browse(false);
+    else if (replyTarget) selectReply();
+    else onClose();
   }}>
     {edge}
+    <DiscussionList board={board} cleared={cleared} name={name} current={objectId} onBack={() => browse(false)}
+      onOpen={id => { browse(false); if (id !== objectId) onOpen(id); }}/>
+    <div className="discussion-chat">
     <header className="discussion-header">
-      {objectId === null
-        ? <><button className="icon-button" aria-label="Object discussions" title="Object discussions" onClick={onBack}>{listIcon}</button><h2>{title}</h2></>
-        : <nav className="discussion-path" aria-label="Discussion path">
-          <button type="button" aria-label="Object discussions" onClick={onBack}>Discussions</button><span aria-hidden="true">/</span>
-          <h2>{removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
-        </nav>}
-      {people.length > 1 && <span className="discussion-people" aria-hidden="true">
-        {people.slice(0, 3).map(id => <ParticipantIcon key={id} actor={board.participants[id]}/>)}
-      </span>}
+      <button className="icon-button discussion-toggle" aria-label={toggle} aria-expanded={!compact} title={toggle} onClick={() => onCompact(!compact)}>
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M3 4h18v16H3zM9 4v16"/><path d={compact ? 'm14 9 3 3-3 3' : 'm17 9-3 3 3 3'}/>
+        </svg>
+      </button>
+      <button className="icon-button discussion-browse" ref={listTrigger} aria-label="Object discussions" onClick={() => browse(true)}>{listIcon}</button>
+      <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
       {objectId !== null && discussions.length > 0 && <>
         {!removal && (archived
           ? <button className="icon-button" aria-label="Restore discussion" title="Restore discussion" onClick={() => onArchive(false)}>{restoreIcon}</button>
@@ -170,17 +206,18 @@ export function DiscussionPanel({ board, me, joined, objectId, requestId, reveal
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
       {roots.map(renderMessage)}
     </ol>
-    <Composer participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
+    <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
-      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); setReplyId(undefined); }}
+      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); remember(); }}
       onClear={() => { if (clearable.length) setClearing(clearable); }}/>
     {deleting && <Confirm question={`Delete ${title} discussion for everyone?`} action="Delete" onConfirm={async () => onDelete()} onClose={() => setDeleting(false)}/>}
-    {clearing && <Confirm question={`Clear ${title} for you?`} action="Clear" onConfirm={async () => { await onClear(clearing); setReplyId(undefined); }}
+    {clearing && <Confirm question={`Clear ${title} for you?`} action="Clear" onConfirm={async () => { await onClear(clearing); remember(); }}
       onClose={() => {
         setClearing(undefined);
         // Edge leaves the box the dialog hands focus back to deaf to typing until it is focused afresh.
         field.current?.blur(); field.current?.focus();
       }}/>}
+    </div>
   </aside>;
 }
 
@@ -277,10 +314,11 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return query !== undefined ? { start: caret - query.length - 1, query } : undefined;
 }
 
-function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
+function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply }: {
+  value: string; setValue: (text: string) => void;
   participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
 }) {
-  const [value, setValue] = useState(''), [caret, setCaret] = useState(0), [active, setActive] = useState(0);
+  const [caret, setCaret] = useState(value.length), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
   const options = typed ? Object.values(participants).filter(p => nameKey(p.name).startsWith(nameKey(typed.query)) && p.name !== typed.query).slice(0, 8) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
@@ -294,6 +332,17 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
     field.current?.setSelectionRange(pickedCaret.current, pickedCaret.current);
     pickedCaret.current = undefined;
   }, [value, field]);
+  function mention() {
+    const input = field.current;
+    if (!input) return;
+    const prefix = value.slice(0, input.selectionStart);
+    const inserted = /\S$/.test(prefix) ? ' @' : '@';
+    const at = prefix.length + inserted.length;
+    const next = prefix + inserted + value.slice(input.selectionEnd);
+    if (next.length > input.maxLength) return;
+    pickedCaret.current = at;
+    setValue(next); setCaret(at); setActive(0);
+  }
   function pick(actor: Actor) {
     if (!typed) return;
     const inserted = `@${actor.name} `, next = value.slice(0, typed.start) + inserted + value.slice(caret), at = typed.start + inserted.length;
@@ -302,8 +351,8 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
   }
   function send() {
     if (!value.trim()) return;
-    if (value.trim().toLowerCase() === '/clear') onClear(); else onSend(value);
-    setValue(''); setCaret(0);
+    if (value.trim().toLowerCase() === '/clear') { setValue(''); onClear(); } else onSend(value);
+    setCaret(0);
   }
   function keys(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); return; }
@@ -315,44 +364,47 @@ function Composer({ participants, onSend, onClear, autoFocus, field, reply }: {
     {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
       {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}><ParticipantIcon actor={actor}/>{actor.name}</li>)}
     </ul>}
-    <textarea ref={field} aria-label="Message" rows={2} maxLength={10_000} value={value}
+    <textarea ref={field} aria-label="Message" placeholder="Write a message…" rows={1} maxLength={10_000} value={value}
       role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
       onChange={e => { setValue(e.target.value); setCaret(e.target.selectionStart); setActive(0); }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
-    <button type="submit" className="primary" disabled={!value.trim()}>Send</button>
+    <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>
+    <button type="submit" className="primary" disabled={!value.trim()}>Send
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+    </button>
   </form>;
 }
 
 /** Every discussion on the board, including those whose object was removed. */
-export function DiscussionList({ board, cleared, name, onOpen, onClose, onBack }: {
-  board: Board; cleared: ReadonlySet<string>; name: OriginName; onOpen: (objectId: string) => void; onClose: () => void; onBack: () => void;
+function DiscussionList({ board, cleared, name, current, onOpen, onBack }: {
+  board: Board; cleared: ReadonlySet<string>; name: OriginName; current: string | null; onOpen: (objectId: string | null) => void; onBack: () => void;
 }) {
   const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
-  const hidden = hiddenMessages(board, cleared), { style, edge } = usePanelWidth();
+  const hidden = hiddenMessages(board, cleared);
   // Conversations about removed objects and archived ones wait in one collapsed group.
   const settled = (objectId: string) => !board.objects.some(o => o.id === objectId) || discussionsOf(board, objectId).every(d => d.archived);
   const active = origins.filter(objectId => !settled(objectId)), archived = origins.filter(settled);
   const row = (objectId: string) => {
     const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
-    return <li key={objectId}><button onClick={() => onOpen(objectId)}>
+    const object = board.objects.find(o => o.id === objectId);
+    return <li key={objectId}><button aria-current={current === objectId ? 'page' : undefined} onClick={() => onOpen(objectId)}>
+      <span className="discussion-swatch" style={{ backgroundColor: object && boardPaint(object.style.fill, 'fill') }}/>
       <span className="discussion-origin"><strong>{title}</strong></span>
       <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
     </button></li>;
   };
-  return <aside className="discussion-panel" aria-label="Discussions" style={style} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-    {edge}
-    <header className="discussion-header">
-      <nav className="discussion-path" aria-label="Discussion path">
-        <button type="button" aria-label="Board discussion" onClick={onBack} autoFocus>Board</button><span aria-hidden="true">/</span>
-        <h2>Object discussions</h2>
-      </nav>
-      <button className="icon-button" aria-label="Close discussions" onClick={onClose}>{closeIcon}</button>
+  return <nav className="discussion-sidebar" aria-label="Discussions">
+    <header><h2>Discussions</h2>
+      <button className="icon-button discussion-browse" aria-label="Back to discussion" onClick={onBack}>{closeIcon}</button>
     </header>
     <div className="discussion-lists">
+      <button className="discussion-board" aria-label="Board discussion" aria-current={current === null ? 'page' : undefined} onClick={() => onOpen(null)}>
+        <Icon name="discussion"/>Board<span className="discussion-count">{messageCount(board, null, hidden)}</span>
+      </button>
       <ul className="discussion-index">{active.map(row)}</ul>
-      {archived.length > 0 && <details className="discussion-archive" aria-label="Archived">
+      {archived.length > 0 && <details className="discussion-archive" aria-label="Archived" open={current !== null && archived.includes(current)}>
         <summary>Archived<span className="discussion-count">{archived.length}</span></summary>
         <ul className="discussion-index">{archived.map(row)}</ul>
       </details>}
     </div>
-  </aside>;
+  </nav>;
 }

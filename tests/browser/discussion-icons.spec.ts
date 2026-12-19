@@ -4,7 +4,7 @@ import { cleanup, project, startHost } from '../helpers';
 import { menuItem, moveTo, node, saved } from './canvas';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
-const lists = (page: Page) => page.getByRole('complementary', { name: 'Discussions' });
+const lists = (page: Page) => page.getByRole('navigation', { name: 'Discussions' });
 const field = (page: Page) => panel(page).getByRole('combobox', { name: 'Message' });
 async function send(page: Page, text: string) { await field(page).pressSequentially(text); await field(page).press('Enter'); await saved(page); }
 
@@ -23,7 +23,6 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the participant icon
   }
   async function openFromList(name: RegExp) {
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
-    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
     await lists(page).getByRole('group', { name: 'Archived' }).getByText('Archived').click();
     await lists(page).getByRole('button', { name }).click();
   }

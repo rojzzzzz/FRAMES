@@ -65,8 +65,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
     await saved(first);
     await expect(node(first, id)).toHaveCount(0);
     await first.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
-    await panel(first).getByRole('button', { name: 'Object discussions' }).click();
-    const discussions = first.getByRole('complementary', { name: 'Discussions' });
+    const discussions = first.getByRole('navigation', { name: 'Discussions' });
     await discussions.getByRole('group', { name: 'Archived' }).getByText('Archived').click();
     await discussions.getByRole('button', { name: /Launch plan/ }).click();
     await expect(panel(first)).toContainText(`Removed by ${firstName}`);
@@ -80,7 +79,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
   }
 });
 
-test('a discussion leads back to the list of all discussions without closing', async ({ page }) => {
+test('the sidebar switches between board and object threads without closing', async ({ page }) => {
   const folder = await project('Discussion back ');
   const host = await startHost(folder);
   try {
@@ -90,22 +89,36 @@ test('a discussion leads back to the list of all discussions without closing', a
     await page.keyboard.press('Escape');
     await menuItem(page, node(page, id), 'Discuss');
     await send(page, 'First thought');
-    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
-    const list = page.getByRole('complementary', { name: 'Discussions' });
+    const list = page.getByRole('navigation', { name: 'Discussions' });
     await expect(list).toBeVisible();
-    await expect(list.getByRole('button', { name: 'Board discussion' })).toBeFocused();
+    await expect(list.getByRole('button', { name: /Note 1/ })).toHaveAttribute('aria-current', 'page');
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(list.getByRole('listitem').first()).toContainText('Note 1');
+    const draft = panel(page).getByRole('combobox', { name: 'Message' });
+    await draft.fill('A private work in progress');
     await list.getByRole('button', { name: 'Board discussion' }).click();
+    await expect(draft).toHaveValue('');
     await expect(panel(page).getByRole('combobox', { name: 'Message' })).toBeFocused();
-    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
-    await expect(page.getByRole('complementary', { name: 'Discussion', exact: true })).toBeHidden();
+    await expect(list.getByRole('button', { name: 'Board discussion' })).toHaveAttribute('aria-current', 'page');
     await list.getByRole('button', { name: /Note 1/ }).click();
     await expect(panel(page).getByRole('article')).toContainText('First thought');
+    await expect(draft).toHaveValue('A private work in progress');
+    const toolbarChat = page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion' });
+    await draft.fill('Revised draft');
+    await toolbarChat.click();
+    await expect(draft).toHaveValue('');
+    await list.getByRole('button', { name: /Note 1/ }).click();
+    await expect(draft).toHaveValue('Revised draft');
+    await draft.press('Enter'); await saved(page);
+    await toolbarChat.click();
+    await list.getByRole('button', { name: /Note 1/ }).click();
+    await expect(draft).toHaveValue('');
+    await expect(messages(page)).toHaveCount(2);
   } finally { await host.stop(); await cleanup(folder); }
 });
 
-test('an object discussion names its place on a path back to every discussion', async ({ page }) => {
+test('on a narrow board the discussion list replaces the thread and returns to its draft', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
   const folder = await project('Discussion path ');
   const host = await startHost(folder);
   try {
@@ -115,10 +128,14 @@ test('an object discussion names its place on a path back to every discussion', 
     await page.keyboard.press('Escape');
     await menuItem(page, node(page, id), 'Discuss');
     await send(page, 'First thought');
-    const path = panel(page).getByRole('navigation', { name: 'Discussion path' });
-    await expect(path.getByRole('heading', { name: 'Note 1' })).toBeVisible();
-    await path.getByRole('button', { name: 'Object discussions' }).click();
-    await expect(page.getByRole('complementary', { name: 'Discussions' })).toBeVisible();
+    const field = panel(page).getByRole('combobox', { name: 'Message' });
+    await field.fill('Second thought');
+    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
+    const list = page.getByRole('navigation', { name: 'Discussions' });
+    await expect(field).toBeHidden();
+    await list.getByRole('button', { name: /Note 1/ }).click();
+    await expect(field).toHaveValue('Second thought');
+    await expect(list).toBeHidden();
   } finally { await host.stop(); await cleanup(folder); }
 });
 
@@ -338,11 +355,10 @@ test('collaborators archive, restore and delete object discussions live, and kee
   const folder = await project('Archive discussions ');
   let host = await startHost(folder);
   const second = await browser.newPage();
-  const list = (page: Page) => page.getByRole('complementary', { name: 'Discussions' });
+  const list = (page: Page) => page.getByRole('navigation', { name: 'Discussions' });
   const archived = (page: Page) => list(page).getByRole('group', { name: 'Archived' });
   async function openList(page: Page) {
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
-    await panel(page).getByRole('button', { name: 'Object discussions' }).click();
     await expect(list(page)).toBeVisible();
   }
   async function addNote(text: string) {
@@ -373,6 +389,7 @@ test('collaborators archive, restore and delete object discussions live, and kee
     await list(second).getByRole('button', { name: /Note 1/ }).click();
     await expect(messages(second)).toContainText('Launch plan');
     await expect(panel(second)).toContainText('Archived by');
+    await expect(archived(second).getByRole('button', { name: /Note 1/ })).toHaveAttribute('aria-current', 'page');
 
     await host.stop();
     host = await startHost(folder);
@@ -416,4 +433,28 @@ test('collaborators archive, restore and delete object discussions live, and kee
     await host.stop();
     await cleanup(folder);
   }
+});
+
+test('the sidebar gives space back to the canvas without losing a draft', async ({ page }) => {
+  const folder = await project('Discussion sidebar '), host = await startHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion' }).click();
+    const chat = panel(page), sidebar = chat.getByRole('navigation', { name: 'Discussions' });
+    await expect(sidebar.getByRole('button', { name: 'Board discussion' })).toHaveAttribute('aria-current', 'page');
+    const draft = chat.getByRole('combobox', { name: 'Message' });
+    await chat.getByRole('button', { name: 'Mention', exact: true }).click();
+    await expect(draft).toHaveValue('@');
+    await expect(chat.getByRole('listbox', { name: 'Mention' })).toBeVisible();
+    await expect(draft).toHaveAttribute('placeholder', 'Write a message…');
+    await draft.fill('Keep this draft');
+    const expanded = (await chat.boundingBox())!.width;
+    await chat.getByRole('button', { name: 'Collapse discussions' }).click();
+    await expect(sidebar).toBeHidden();
+    expect((await chat.boundingBox())!.width).toBeLessThan(expanded);
+    await chat.getByRole('button', { name: 'Expand discussions' }).click();
+    await expect(sidebar).toBeVisible();
+    await expect(draft).toHaveValue('Keep this draft');
+    await expect(chat.getByRole('button', { name: 'Delete discussion' })).toHaveCount(0);
+  } finally { await host.stop(); await cleanup(folder); }
 });

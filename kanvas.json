@@ -5343,6 +5343,22 @@
           "text": "Tested: 32 Chromium browser cases passed for the rounded dock, distinct Note and File icons, contextual options, shortcuts, pickers, and narrow and themed layouts."
         }
       ]
+    },
+    {
+      "id": "DS-09",
+      "title": "Split discussion panel",
+      "state": "proposed",
+      "group": "DS",
+      "at": "2026-12-18T18:55:35Z",
+      "by": "codex",
+      "desc": "Show the board and object discussions beside the active chat with a collapsible list, archive, restore and confirmed deletion. Use one pane on narrow screens.",
+      "notes": [
+        {
+          "at": "2026-12-19T00:16:41Z",
+          "by": "codex",
+          "text": "Tested: 21 Chromium tests passed. Live: Edge passed on a temporary board, including cancellation of deletion and retaining a draft. See docs/validation/ds-09/README.md."
+        }
+      ]
     }
   ]
 }
