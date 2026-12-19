@@ -1,4 +1,4 @@
-export type IconName = 'copy' | 'paste' | 'duplicate' | 'info' | 'layers' | 'plus' | 'check' | 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard';
+export type IconName = 'copy' | 'paste' | 'duplicate' | 'info' | 'layers' | 'plus' | 'check' | 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard' | 'bolt' | 'back';
 export function Icon({ name }: { name: IconName }) {
   const paths = {
     copy: <path d="M9 9h11v12H9z M15 6V3H4v12h2"/>,
@@ -33,6 +33,8 @@ export function Icon({ name }: { name: IconName }) {
     bell: <><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></>,
     sliders: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></>,
     chevron: <path d="m7 10 5 5 5-5"/>,
+    bolt: <path d="m13 3-8 11h6l-1 7 8-11h-6z"/>,
+    back: <path d="m14 5-7 7 7 7"/>,
     keyboard: <><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></>
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;

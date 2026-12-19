@@ -1,0 +1,220 @@
+{
+  "task": "IX-14",
+  "date": "2026-12-19T23:06:11.466Z",
+  "runs": [
+    {
+      "action": "Shorten",
+      "agent": "Claude Code",
+      "object": "plan",
+      "pillWhileRunning": "Shortening…",
+      "status": "completed",
+      "usage": {
+        "inputTokens": 6,
+        "cacheReadTokens": 91932,
+        "cacheWriteTokens": 10394,
+        "outputTokens": 564,
+        "costUsd": 0.11312130000000001,
+        "turns": 3,
+        "agentDurationMs": 6737,
+        "apiDurationMs": 6619
+      },
+      "durationMs": 9360,
+      "record": "2026-12-19T23-06-17-925Z-claude-code-41fdfb23-fcaa-4656-9884-9fe5ccc03b76.json",
+      "messages": [
+        {
+          "author": "Host",
+          "text": "@Claude Code Shorten this in place"
+        },
+        {
+          "author": "Claude Code",
+          "text": "Trimmed! ✂️ [Your Monday planning note](frames:plan) now reads: \"Most of the team wants our hour-long Monday planning shorter, or maybe biweekly: by Wednesday the plan has already changed.\"\n\nNow the note is practicing what it preaches. 😄"
+        }
+      ],
+      "originalAfter": "Most of the team wants our hour-long Monday planning shorter, or maybe biweekly: by Wednesday the plan has already changed.",
+      "changedInPlace": true,
+      "added": [],
+      "addedCoverAnything": false
+    },
+    {
+      "action": "Research",
+      "agent": "Codex",
+      "object": "topic",
+      "pillWhileRunning": "Researching…",
+      "status": "completed",
+      "usage": {
+        "inputTokens": 343917,
+        "cacheReadTokens": 319092,
+        "cacheWriteTokens": 0,
+        "outputTokens": 1525,
+        "reasoningTokens": 65,
+        "contextWindow": 258400
+      },
+      "durationMs": 156625,
+      "record": "2026-12-19T23-06-31-548Z-codex-9b6fc951-c6ff-4b0a-9eae-cc05c4d3c6d4.json",
+      "messages": [
+        {
+          "author": "Host",
+          "text": "@Codex Research this and add a note with what you find, in free space beside it"
+        },
+        {
+          "author": "Codex",
+          "text": "🛴 Added a [research note](frames:f5269365-eec7-492d-810e-f8684e993479) directly below the topic, comparing age limits, speeds and riding requirements in [London](https://content.tfl.gov.uk/london-e-scooter-trial-safety-mitigations.pdf), [Paris](https://www.paris.fr/pages/trottinettes-electriques-de-nouvelles-regles-de-circulation-7249) and [Berlin](https://www.berlin.de/sen/uvk/mobilitaet-und-verkehr/verkehrsplanung/elektromobilitaet/elektro-tretroller/)."
+        }
+      ],
+      "originalAfter": "Electric scooter rules in European cities",
+      "changedInPlace": false,
+      "added": [
+        {
+          "id": "f5269365-eec7-492d-810e-f8684e993479",
+          "type": "note",
+          "text": "E-scooters · December 2026\nIn all three cities, ride solo and stay off sidewalks.\n\nLondon · 18+ · 12.5 mph (20 km/h)\nOnly trial rentals in public. You need a valid driving licence.\nParis · 14+ · 25 km/h\nWear a helmet and reflective gear. Insurance is required.\nBerlin · 14+ · 20 km/h maximum design speed\nThe scooter must display a valid rear insurance sticker.",
+          "geometry": {
+            "x": 413,
+            "y": 308,
+            "width": 490,
+            "height": 194,
+            "rotation": 0
+          }
+        }
+      ],
+      "addedCoverAnything": false
+    },
+    {
+      "action": "Draw",
+      "agent": "Claude Code",
+      "object": "screen",
+      "pillWhileRunning": "Drawing…",
+      "status": "completed",
+      "usage": {
+        "inputTokens": 12,
+        "cacheReadTokens": 189070,
+        "cacheWriteTokens": 7369,
+        "outputTokens": 1427,
+        "costUsd": 0.23847530000000003,
+        "turns": 6,
+        "agentDurationMs": 15762,
+        "apiDurationMs": 18852
+      },
+      "durationMs": 18567,
+      "record": "2026-12-19T23-09-13-486Z-claude-code-3381f7b6-6883-4d78-a05e-83725302266c.json",
+      "messages": [
+        {
+          "author": "Host",
+          "text": "@Claude Code Draw a picture of this and add it in free space beside it"
+        },
+        {
+          "author": "Claude Code",
+          "text": "Your [login screen](frames:3e57299f-738c-4d40-982d-6e326d940740) is up, just to the right of [your note](frames:screen): logo on top, then email, password and a big green Sign in button. 🌿\n\nThe little leaf is a stand-in logo, so swap in your real one whenever it's ready. The password is eight dots, and I'll never tell. 🤫"
+        }
+      ],
+      "originalAfter": "A login screen: the logo on top, an email field, a password field and a Sign in button below them.",
+      "changedInPlace": false,
+      "added": [
+        {
+          "id": "3e57299f-738c-4d40-982d-6e326d940740",
+          "type": "image",
+          "text": "",
+          "geometry": {
+            "x": 1256,
+            "y": 120,
+            "width": 360,
+            "height": 480,
+            "rotation": 0
+          }
+        }
+      ],
+      "addedCoverAnything": false
+    },
+    {
+      "action": "Translate",
+      "agent": "Codex",
+      "object": "greet",
+      "pillWhileRunning": "Translating…",
+      "status": "completed",
+      "usage": {
+        "inputTokens": 114405,
+        "cacheReadTokens": 112268,
+        "cacheWriteTokens": 0,
+        "outputTokens": 364,
+        "reasoningTokens": 21,
+        "contextWindow": 258400
+      },
+      "durationMs": 55263,
+      "record": "2026-12-19T23-09-36-600Z-codex-82494864-5c17-4db5-a941-b84fe05e3581.json",
+      "messages": [
+        {
+          "author": "Host",
+          "text": "@Codex Translate this to Spanish and add it as a note in free space beside it"
+        },
+        {
+          "author": "Codex",
+          "text": "Added the [Spanish translation](frames:c79ef492-6f92-429d-81c5-a719d913e8ff) just to the left of the [original](frames:greet). 🇪🇸"
+        }
+      ],
+      "originalAfter": "Good morning, everyone. The report is ready and the meeting moves to Thursday at ten.",
+      "changedInPlace": false,
+      "added": [
+        {
+          "id": "c79ef492-6f92-429d-81c5-a719d913e8ff",
+          "type": "note",
+          "text": "Buenos días a todos. El informe ya está listo y la reunión pasa al jueves a las diez.",
+          "geometry": {
+            "x": -216,
+            "y": 520,
+            "width": 276,
+            "height": 170,
+            "rotation": 0
+          }
+        }
+      ],
+      "addedCoverAnything": false
+    },
+    {
+      "action": "Explain",
+      "agent": "Claude Code",
+      "object": "jargon",
+      "pillWhileRunning": "Explaining…",
+      "status": "completed",
+      "usage": {
+        "inputTokens": 10,
+        "cacheReadTokens": 174256,
+        "cacheWriteTokens": 3956,
+        "outputTokens": 556,
+        "costUsd": 0.3161345000000001,
+        "turns": 4,
+        "agentDurationMs": 6897,
+        "apiDurationMs": 25045
+      },
+      "durationMs": 10190,
+      "record": "2026-12-19T23-10-37-238Z-claude-code-fd8d9c8e-572f-49fe-886d-19ffd71a952d.json",
+      "messages": [
+        {
+          "author": "Host",
+          "text": "@Claude Code Explain this in plain words, in a short note in free space beside it"
+        },
+        {
+          "author": "Claude Code",
+          "text": "Done! [The plain-words version](frames:6b60327f-4480-408f-a4ce-c7e48e934962) sits just to the right of [the original](frames:jargon): everyone edits at once, the app combines the changes, and nobody waits their turn.\n\nThink of a shared kitchen where too many cooks actually works. 🍲"
+        }
+      ],
+      "originalAfter": "Our sync merges concurrent edits with a CRDT, so nobody needs a lock.",
+      "changedInPlace": false,
+      "added": [
+        {
+          "id": "6b60327f-4480-408f-a4ce-c7e48e934962",
+          "type": "note",
+          "text": "Everyone can edit at the same time. The app combines all the changes automatically, so every copy ends up the same and nobody has to wait for their turn.",
+          "geometry": {
+            "x": 836,
+            "y": 520,
+            "width": 320,
+            "height": 170,
+            "rotation": 0
+          }
+        }
+      ],
+      "addedCoverAnything": false
+    }
+  ],
+  "requests": 5
+}

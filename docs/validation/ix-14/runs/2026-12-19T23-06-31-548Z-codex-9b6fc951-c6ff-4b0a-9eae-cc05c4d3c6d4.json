@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "9b6fc951-c6ff-4b0a-9eae-cc05c4d3c6d4",
+  "request": {
+    "origin": "note",
+    "instructionChars": 2566,
+    "contextChars": 1139
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.3-astra",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-19T23:06:31.548Z",
+    "started": "2026-12-19T23:06:31.550Z",
+    "process": "2026-12-19T23:06:31.618Z",
+    "firstOutput": "2026-12-19T23:06:51.149Z",
+    "ended": "2026-12-19T23:09:08.175Z"
+  },
+  "durationMs": 156625,
+  "usage": {
+    "inputTokens": 343917,
+    "cacheReadTokens": 319092,
+    "cacheWriteTokens": 0,
+    "outputTokens": 1525,
+    "reasoningTokens": 65,
+    "contextWindow": 258400
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 35,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-20T03:03:21.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 5,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-26T22:03:21.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "search_board",
+      "argChars": 19,
+      "resultChars": 172,
+      "argumentShape": {
+        "query": {
+          "type": "string",
+          "length": 7
+        }
+      },
+      "status": 200,
+      "latencyMs": 3
+    },
+    {
+      "tool": "read_guide",
+      "argChars": 16,
+      "resultChars": 4373,
+      "argumentShape": {
+        "name": {
+          "type": "string",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 24
+    },
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 497,
+      "argumentShape": {},
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 50,
+      "resultChars": 3148,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 5
+        }
+      },
+      "status": 200,
+      "latencyMs": 3
+    },
+    {
+      "tool": "add_objects",
+      "argChars": 663,
+      "resultChars": 81,
+      "argumentShape": {
+        "taskId": {
+          "type": "string",
+          "length": 36
+        },
+        "basedOn": {
+          "type": "number"
+        },
+        "objects": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 17
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 1072,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    }
+  ],
+  "nativeTools": [
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    },
+    {
+      "name": "webSearch"
+    }
+  ],
+  "toolSearches": 0,
+  "guides": [
+    "voice"
+  ],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 460
+  }
+}

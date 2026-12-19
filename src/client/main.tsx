@@ -1,4 +1,5 @@
 import { announceShared } from './shared-channel';
+import { announceAgents, useObjectActions } from './object-actions';
 import { announceDebates, useDebates } from './debates';
 import { DebateFrame, debateNodes } from './debate-overlay';
 import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
@@ -145,6 +146,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     return () => { observer.disconnect(); panel.style.removeProperty('--options-clearance'); };
   }, [discussionView, mode, menu, openPicker]);
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
+  useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
@@ -231,6 +233,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        if (response.status === 200 || response.status === 204) announceAgents(response.headers.get('X-Frames-Agents'));
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
         announceDebates(response.headers.get('X-Frames-Debates'));
