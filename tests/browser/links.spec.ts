@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { Page } from '@playwright/test';
 import { cleanup, must, project } from '../helpers';
-import { board, drag, node, saved } from './canvas';
+import { board, center, drag, node, saved, zoomOut } from './canvas';
 import { guestContext, joinGuest, startSharedHost } from './shared-host';
 import { isBlockedAddress } from '../../src/server/link-preview';
 
@@ -239,8 +239,8 @@ test('a YouTube link shows its saved video details and opens the video in the bo
     await play.click();
     await expect(card.locator('iframe')).toHaveAttribute('src', 'https://www.youtube.com/embed/Z2d9kRYwPqQ?start=90&autoplay=1');
     await expect(card.frameLocator('iframe').getByText('Video player')).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Resize right bottom' })).toBeHidden();
-    await expect(card.getByRole('button', { name: 'Resize live view' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Resize right bottom' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Resize live view' })).toHaveCount(0);
     await card.getByRole('button', { name: 'Close live view' }).click();
     await expect(play).toBeFocused();
     await expect(card.getByRole('button', { name: 'Resize right bottom' })).toBeVisible();
@@ -484,7 +484,7 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
     await expect(frame).toHaveAttribute('title', 'YouTube video, live');
     await expect(page.frameLocator('iframe').getByText('The provider\'s own page')).toBeVisible();
-    expect((await youtube.locator('.link-live').boundingBox())!.width).toBeCloseTo(496, 0);
+    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(332);
     await expect(open).toHaveCount(0);
     await expect(youtube.getByRole('link', { name: 'Open on YouTube' })).toBeVisible();
 
@@ -495,27 +495,31 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     await expect(links(guest).filter({ hasText: 'Google Doc' }).getByRole('button', { name: 'Open', exact: true })).toBeVisible();
     await expect(guest.locator('iframe')).toHaveCount(0);
 
-    // The card stays put on hover, and resizes by its corner and remembers it.
+    // The card stays put on hover, resizes by the ordinary corner, and the new size is saved for everyone.
+    const width = () => youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth);
     await youtube.hover(); await page.waitForTimeout(400);
     expect(await youtube.locator('.link-lift').evaluate(el => getComputedStyle(el).transform)).toBe('none');
-    const corner = (await youtube.getByRole('button', { name: 'Resize live view' }).boundingBox())!;
-    await page.mouse.move(corner.x + 4, corner.y + 4); await page.mouse.down(); await page.mouse.move(corner.x + 124, corner.y + 84, { steps: 5 }); await page.mouse.up();
-    const resized = (await youtube.locator('.link-live').boundingBox())!;
-    expect(resized.width).toBeGreaterThan(600);
+    await youtube.locator('.youtube-text').click();
+    const corner = center((await youtube.getByRole('button', { name: 'Resize right bottom' }).boundingBox())!);
+    await drag(page, corner, { x: corner.x + 124, y: corner.y + 84 }); await saved(page);
+    const resized = await width();
+    expect(resized).toBeGreaterThan(400);
+    expect((await board(page, host.url)).objects.find(o => String(o.content.url).includes('dQw4w9WgXcQ'))!.geometry.width).toBeCloseTo(resized, 0);
     // The corner also takes the arrow keys, 20 px at a time.
-    const wide = await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth);
-    await youtube.getByRole('button', { name: 'Resize live view' }).focus(); await page.keyboard.press('ArrowLeft');
-    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(wide - 20);
-    await page.keyboard.press('ArrowRight');
+    await youtube.getByRole('button', { name: 'Resize right bottom' }).focus(); await page.keyboard.press('ArrowLeft');
+    expect(await width()).toBe(resized - 20);
+    await page.keyboard.press('Shift+ArrowRight');
+    expect(await width()).toBe(resized + 80);
+    await saved(page);
     await youtube.getByRole('button', { name: 'Close live view' }).click();
     await expect(frame).toHaveCount(0);
     await expect(open).toBeVisible();
     await expect(open).toBeFocused();
     await open.click();
-    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
+    expect(await width()).toBe(resized + 80);
     await page.reload(); await saved(page);
     await open.click();
-    expect(await youtube.locator('.link-live').evaluate(el => (el as HTMLElement).offsetWidth)).toBe(Math.round(resized.width));
+    expect(await width()).toBe(resized + 80);
 
     // The Open button sends the viewer's own browser to the Doc's address in a new tab, without a live embed.
     type Spied = { opened: unknown[][] };
@@ -524,4 +528,159 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     expect(await guest.evaluate(() => (window as unknown as Spied).opened)).toEqual([[`http://docs.google.com:${site.port}/document/d/1Qx/edit`, '_blank', 'noopener,noreferrer']]);
     await expect(guest.locator('iframe')).toHaveCount(0);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
+
+/** Two links made straight on the board: a YouTube card and a Figma file, each too small to play in without growing. */
+async function seedLiveCards(page: Page, url: string) {
+  const link = (id: string, address: string, text: string, geometry: { x: number; y: number; width: number; height: number }) => ({ type: 'create', object: {
+    id, type: 'link', content: { url: address, text, preview: { status: 'unavailable', site: new URL(address).hostname } },
+    geometry: { ...geometry, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' } } });
+  const added = await page.request.post(`${url}api/commands`, { data: { id: 'seed-live', commands: [
+    link('tube', 'https://youtu.be/Z2d9kRYwPqQ', 'A clip', { x: 100, y: 200, width: 332, height: 254 }),
+    link('plan', 'https://www.figma.com/design/abc123/Plan', 'Plan', { x: 470, y: 200, width: 240, height: 300 })] } });
+  expect(added.ok()).toBe(true);
+  await page.reload(); await saved(page);
+}
+const embedPage = '<title>embed</title><p>The provider\'s own page</p><script>window.loadId = Math.random()</script>';
+const scale = (page: Page) => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
+/** The frame the board draws and the card inside it, in screen pixels. */
+async function boxes(page: Page, id: string) {
+  const frame = (await node(page, id).locator('.canvas-object').boundingBox())!, card = (await node(page, id).locator('.link-face').boundingBox())!;
+  return { frame, card };
+}
+function sameBox(a: { x: number; y: number; width: number; height: number }, b: typeof a) {
+  for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(1.5);
+}
+const geometryOf = async (page: Page, url: string, id: string) => (await board(page, url)).objects.find(o => o.id === id)!.geometry;
+
+test('a live link is one box: its frame, handles and card agree, resizing keeps a video at 16:9, undo restores it, and nothing reloads', async ({ page, browser }) => {
+  const folder = await project('Link one box '), host = await startSharedHost(folder);
+  const guest = await (await guestContext(browser)).newPage();
+  for (const context of [page.context(), guest.context()]) await context.route(/^https:\/\/(www\.youtube\.com|embed\.figma\.com)\//, route => route.fulfill({ contentType: 'text/html', body: embedPage }));
+  try {
+    await page.goto(host.url); await saved(page);
+    await seedLiveCards(page, host.url); await zoomOut(page, 3);
+    const tube = node(page, 'tube'), plan = node(page, 'plan');
+    await tube.getByRole('button', { name: 'Play on the board' }).click();
+    await plan.getByRole('button', { name: 'Open live' }).click();
+    await expect(page.locator('iframe')).toHaveCount(2);
+    const frames = [tube.locator('iframe'), plan.locator('iframe')];
+    for (const frame of frames) await frame.evaluate(el => el.setAttribute('data-mark', 'same element'));
+    const loadIds = async () => Promise.all(frames.map(async frame => (await (await frame.elementHandle())!.contentFrame())!.evaluate(() => (window as unknown as { loadId: number }).loadId)));
+    const loaded = await loadIds();
+
+    // Opening writes nothing; the card plays in place, and the small Figma card opens at its default size.
+    expect((await geometryOf(page, host.url, 'plan')).width).toBe(240);
+    for (const id of ['tube', 'plan']) { const { frame, card } = await boxes(page, id); sameBox(frame, card); }
+    const zoom = await scale(page);
+    expect(await plan.locator('.link-live').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight])).toEqual([500, 276]);
+
+    // One set of handles for each card, and no second grip.
+    await tube.locator('.youtube-text').click();
+    await expect(tube.getByRole('button', { name: /^Resize / })).toHaveCount(4);
+    await expect(tube.getByRole('button', { name: 'Rotate object' })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Resize live view' })).toHaveCount(0);
+
+    // A corner drag follows the pointer, keeps 16:9 under the 67 tall row and the frame on the card.
+    const southEast = () => tube.getByRole('button', { name: 'Resize right bottom' });
+    const size = () => tube.locator('.link-live').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
+    const before = await size(), start = center((await southEast().boundingBox())!);
+    await drag(page, start, { x: start.x + 160 * zoom, y: start.y + 30 * zoom }); await saved(page);
+    const grown = await size();
+    expect(grown[0]!).toBeGreaterThan(before[0]! + 100);
+    expect(Math.abs(grown[1]! - (67 + grown[0]! * 9 / 16))).toBeLessThanOrEqual(1);
+    sameBox(...Object.values(await boxes(page, 'tube')) as [never, never]);
+    const saved1 = await geometryOf(page, host.url, 'tube');
+    expect([saved1.width, saved1.height]).toEqual(grown);
+
+    // The opposite corner stays where it was when the top left corner moves.
+    const bottomRight = async () => { const { frame } = await boxes(page, 'tube'); return { x: frame.x + frame.width, y: frame.y + frame.height }; };
+    const anchor = await bottomRight(), northWest = center((await tube.getByRole('button', { name: 'Resize left top' }).boundingBox())!);
+    await drag(page, northWest, { x: northWest.x + 40 * zoom, y: northWest.y + 90 * zoom }); await saved(page);
+    const shrunk = await size();
+    expect(shrunk[0]!).toBeLessThan(grown[0]!);
+    expect(Math.abs(shrunk[1]! - (67 + shrunk[0]! * 9 / 16))).toBeLessThanOrEqual(1);
+    const after = await bottomRight();
+    expect(Math.abs(after.x - anchor.x)).toBeLessThanOrEqual(1.5); expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(1.5);
+
+    // Undo puts the whole drag back as one change.
+    await page.getByRole('button', { name: 'Undo' }).click(); await saved(page);
+    expect(await size()).toEqual(grown);
+    await page.getByRole('button', { name: 'Undo' }).click(); await saved(page);
+    expect(await size()).toEqual(before);
+
+    // Another embed keeps its own proportions and stops at 320 by 200, and its frame stays on its card.
+    await plan.locator('.link-live-bar strong').click();
+    const planCorner = center((await plan.getByRole('button', { name: 'Resize right bottom' }).boundingBox())!);
+    await drag(page, planCorner, { x: planCorner.x + 120 * zoom, y: planCorner.y - 60 * zoom }); await saved(page);
+    const free = await plan.locator('.link-live').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
+    expect(free[0]!).toBeGreaterThan(600); expect(free[1]!).toBeLessThan(276);
+    sameBox(...Object.values(await boxes(page, 'plan')) as [never, never]);
+    const back = center((await plan.getByRole('button', { name: 'Resize right bottom' }).boundingBox())!);
+    await drag(page, back, { x: back.x - 900 * zoom, y: back.y - 900 * zoom }); await saved(page);
+    expect(await plan.locator('.link-live').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight])).toEqual([320, 200]);
+
+    // Every page stayed loaded through all of it.
+    for (const frame of frames) await expect(frame).toHaveAttribute('data-mark', 'same element');
+    expect(await loadIds()).toEqual(loaded);
+
+    // Someone else sees the saved size, on a card that is not live for them.
+    await joinGuest(guest, host.publicUrl, 'Grace');
+    const saved2 = await geometryOf(page, host.url, 'plan');
+    expect([saved2.width, saved2.height]).toEqual([320, 200]);
+    expect(await node(guest, 'plan').locator('.canvas-object').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight])).toEqual([320, 200]);
+    await expect(guest.locator('iframe')).toHaveCount(0);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('a live card that is not in use is dragged from anywhere on it, and a click puts its page back in use', async ({ page }) => {
+  const folder = await project('Link cover '), host = await startSharedHost(folder);
+  await page.context().route(/^https:\/\/(www\.youtube\.com|embed\.figma\.com)\//, route => route.fulfill({ contentType: 'text/html', body: embedPage }));
+  try {
+    await page.goto(host.url); await saved(page);
+    await seedLiveCards(page, host.url);
+    const tube = node(page, 'tube'), cover = tube.locator('.link-live-cover'), frame = tube.locator('iframe');
+    await tube.getByRole('button', { name: 'Play on the board' }).click();
+    await frame.evaluate(el => el.setAttribute('data-mark', 'same element'));
+    const loadId = async () => (await (await frame.elementHandle())!.contentFrame())!.evaluate(() => (window as unknown as { loadId: number }).loadId);
+    const loaded = await loadId();
+
+    // Right after opening, the page is in use and takes the pointer.
+    await expect(cover).toHaveCount(0);
+    await expect(tube.locator('.link-live-embed')).toHaveClass(/nodrag/);
+    // A press outside the card ends that, and the cover then carries the whole embed.
+    await page.mouse.click(30, 700);
+    await expect(cover).toHaveCount(1);
+    const embed = (await tube.locator('.link-live-embed').boundingBox())!, covered = (await cover.boundingBox())!;
+    sameBox(covered, embed);
+    const from = center(covered), zoom = await scale(page), moved = await geometryOf(page, host.url, 'tube');
+    await drag(page, from, { x: from.x + 150, y: from.y + 60 }); await saved(page);
+    const after = await geometryOf(page, host.url, 'tube');
+    // The canvas starts a move a few pixels into the drag.
+    expect(Math.abs(after.x - moved.x - 150 / zoom)).toBeLessThan(12); expect(Math.abs(after.y - moved.y - 60 / zoom)).toBeLessThan(12);
+    expect(after.x).toBeGreaterThan(moved.x + 50 / zoom);
+    expect({ width: after.width, height: after.height }).toEqual({ width: moved.width, height: moved.height });
+    await expect(cover).toHaveCount(1);
+
+    // The wheel over a covered page moves the board, not the page.
+    const view = () => page.locator('.react-flow__viewport').getAttribute('style');
+    const resting = await view(), now = center((await cover.boundingBox())!);
+    await page.mouse.move(now.x, now.y); await page.mouse.wheel(0, 240);
+    await expect.poll(view).not.toBe(resting);
+
+    // A click without movement puts the page back in use; pressing outside takes it away again.
+    const spot = center((await cover.boundingBox())!);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(cover).toHaveCount(0);
+    await expect(tube.locator('.link-live-embed')).toHaveClass(/nodrag/);
+    await page.mouse.click(30, 700);
+    await expect(cover).toHaveCount(1);
+
+    // The bar still drags the card, and Tab-style focus inside the page also puts it in use.
+    await frame.focus();
+    await expect(cover).toHaveCount(0);
+
+    await expect(frame).toHaveAttribute('data-mark', 'same element');
+    expect(await loadId()).toBe(loaded);
+  } finally { await host.stop(); await cleanup(folder); }
 });

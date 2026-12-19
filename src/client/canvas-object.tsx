@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useCallback, useRef, useState, ty
 import { Handle as FlowHandle, Position, useReactFlow, useViewport, type Node, type NodeProps } from '@xyflow/react';
 import { clone, CONTAINER_TYPES, HTML_TYPE, MARKDOWN_TYPE, objectTypeName, shapeKind, type BoardObject, type Geometry, type Handle } from '../domain/board';
 import type { Editor } from './editor';
-import { normalizeRotation, resizeGeometry } from './geometry';
+import { normalizeRotation, resizeGeometry, type ResizeRule } from './geometry';
+import { linkBox, resizeRule } from './link-box';
 import { ImageBody } from './image-crop';
 import { DocumentBody, HtmlDocumentBody } from './document';
 import { assetUrl, uploadAsset } from './board-assets';
@@ -18,39 +19,53 @@ import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
 
-export type ObjectNode = Node<{ object: BoardObject; overImage?: boolean; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined }, 'boardObject'>;
+export type ObjectNode = Node<{ object: BoardObject; overImage?: boolean; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined; live?: boolean }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
 export const TypingContext = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
 export const DiscussionContext = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
-function Resize({ object, sx, sy }: { object: BoardObject; sx: -1 | 1; sy: -1 | 1 }) {
+/** While a handle is held, the page of a live link under it must not take the pointer from the gesture. */
+const holding = (handle: HTMLElement, on: boolean) => handle.closest<HTMLElement>('.canvas-object')?.toggleAttribute('data-gesture', on);
+const KEY_STEPS: Partial<Record<string, readonly [number, number]>> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+/** A corner of the box the object shows: it starts from that box, and a rule can lock its proportions. */
+function Resize({ object, box, rule, sx, sy }: { object: BoardObject; box: Geometry; rule: ResizeRule | undefined; sx: -1 | 1; sy: -1 | 1 }) {
   const editor = useContext(EditorContext), { zoom } = useViewport();
   const { snapToGrid } = usePreferences();
   const gesture = useRef<{ x: number; y: number; start: Geometry; zoom: number } | null>(null);
   function down(e: ReactPointerEvent<HTMLButtonElement>) {
-    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
-    gesture.current = { x: e.clientX, y: e.clientY, start: clone(object.geometry), zoom }; editor.beginGesture();
+    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); holding(e.currentTarget, true);
+    gesture.current = { x: e.clientX, y: e.clientY, start: clone(box), zoom }; editor.beginGesture();
   }
   function end(e: ReactPointerEvent<HTMLButtonElement>) {
     if (!gesture.current) return;
-    gesture.current = null; editor.endGesture();
+    gesture.current = null; editor.endGesture(); holding(e.currentTarget, false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   }
+  // The arrow keys move this corner 20 px, or 100 with Shift, as one undoable change.
+  function key(e: ReactKeyboardEvent<HTMLButtonElement>) {
+    const by = KEY_STEPS[e.key];
+    if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); e.stopPropagation();
+    const step = e.shiftKey ? 100 : 20, lock = rule?.lock;
+    let dx = by[0] * step, dy = by[1] * step;
+    if (lock) { if (dx) dy = dx * lock.height / lock.width; else dx = dy * lock.width / lock.height; } // a locked card changes its width by the step, or its height by it
+    editor.beginGesture(); editor.update(object.id, 'geometry', resizeGeometry(clone(box), dx, dy, sx, sy, snapToGrid, rule)); editor.endGesture();
+  }
   return <button className={`resize nodrag nopan ${sx > 0 ? 'east' : 'west'} ${sy > 0 ? 'south' : 'north'}`} aria-label={`Resize ${sx > 0 ? 'right' : 'left'} ${sy > 0 ? 'bottom' : 'top'}`}
-    onPointerDown={down} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
-    onPointerMove={e => { const g = gesture.current; if (g) editor.update(object.id, 'geometry', resizeGeometry(g.start, (e.clientX - g.x) / g.zoom, (e.clientY - g.y) / g.zoom, sx, sy, snapToGrid)); }}/>;
+    onPointerDown={down} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={key}
+    onPointerMove={e => { const g = gesture.current; if (g) editor.update(object.id, 'geometry', resizeGeometry(g.start, (e.clientX - g.x) / g.zoom, (e.clientY - g.y) / g.zoom, sx, sy, snapToGrid, rule)); }}/>;
 }
-function Rotate({ object }: { object: BoardObject }) {
+function Rotate({ object, box }: { object: BoardObject; box: Geometry }) {
   const editor = useContext(EditorContext), flow = useReactFlow();
   const gesture = useRef<{ geometry: Geometry; center: { x: number; y: number }; angle: number } | null>(null);
   const angle = (x: number, y: number, c: { x: number; y: number }) => Math.atan2(y - c.y, x - c.x) * 180 / Math.PI;
   function end(e: ReactPointerEvent<HTMLButtonElement>) {
     if (!gesture.current) return;
-    gesture.current = null; editor.endGesture(); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    gesture.current = null; editor.endGesture(); holding(e.currentTarget, false); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   }
   return <button className="rotate nodrag nopan" aria-label="Rotate object" onPointerDown={e => {
-    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
-    const g = editor.absolute(object.id), center = flow.flowToScreenPosition({ x: g.x + g.width / 2, y: g.y + g.height / 2 });
+    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); holding(e.currentTarget, true);
+    const g = editor.absolute(object.id), center = flow.flowToScreenPosition({ x: g.x + box.width / 2, y: g.y + box.height / 2 });
     gesture.current = { geometry: clone(object.geometry), center, angle: angle(e.clientX, e.clientY, center) }; editor.beginGesture();
   }} onPointerMove={e => {
     const g = gesture.current; if (!g) return;
@@ -80,7 +95,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
         boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={uploadAsset} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
-  else if (object.type === 'link') body = <LinkBody object={object} boardId={editor.getSnapshot().board.id} hasSavedAsset={editor.hasSavedAsset}
+  else if (object.type === 'link') body = <LinkBody object={object} hasSavedAsset={editor.hasSavedAsset}
     onResize={geometry => editor.update(object.id, 'geometry', geometry)}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object} overImage={data.overImage}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
@@ -93,6 +108,8 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
       <textarea {...text} className={`object-text ${editable}${linked ? ' under-links' : ''}`} aria-label={`${name} text`}/></>;
   }
   const outlined = kind && kind !== 'table';
+  // A link shows one box, saved or live, for its frame, handles and connectors alike.
+  const box = object.type === 'link' ? linkBox(object, !!data.live) : object.geometry, rule = object.type === 'link' ? resizeRule(object, !!data.live) : undefined;
   const hasBackground = !outlined && object.type !== 'stroke';
   return <>
     <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ transform: `rotate(${object.geometry.rotation}deg)`, color: boardPaint(object.style.color, 'ink', data.overImage), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style, data.overImage), borderColor: boardPaint(object.style.stroke, 'outline', data.overImage) } : {} }}>
@@ -103,7 +120,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
         aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
         <Icon name="discussion"/>{messages > 0 && commentCounts && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
-      {selected && !cropping && <>{!isContainer(object) && <Rotate object={object}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} sx={sx} sy={sy}/>))}</>}
+      {selected && !cropping && <>{!isContainer(object) && <Rotate object={object} box={box}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} box={box} rule={rule} sx={sx} sy={sy}/>))}</>}
     </div>
     {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
   </>;

@@ -21,12 +21,31 @@ export function overlaps(a: Geometry, b: Geometry) {
     return Math.abs(dx * axis.x + dy * axis.y) < radius(a, aa) + radius(b, bb);
   });
 }
-export function resizeGeometry(start: Geometry, dx: number, dy: number, sx: -1 | 1, sy: -1 | 1, snapToGrid = false): Geometry {
+/** What a corner drag may do to an object: its smallest size, and a lock that ties the height to the width as `chrome + width * height / width` of the content ratio. */
+export interface ResizeRule { minWidth: number; minHeight: number; lock?: { chrome: number; width: number; height: number } }
+const FREE: ResizeRule = { minWidth: 0, minHeight: 0 };
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+
+/**
+ * The geometry after dragging the corner (sx, sy) by (dx, dy) board units, with the opposite corner fixed. A rule adds minimums, which never push a smaller
+ * object up, and a lock: the width then follows the pointer's nearest point on the locked proportions.
+ */
+export function resizeGeometry(start: Geometry, dx: number, dy: number, sx: -1 | 1, sy: -1 | 1, snapToGrid = false, rule: ResizeRule = FREE): Geometry {
   const angle = start.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
   const limits = OBJECT_SIZE_LIMITS;
   const align = snapToGrid ? snap : (value: number) => value;
-  const width = Math.max(limits.width.min, Math.min(limits.width.max, align(start.width + sx * (c * dx + s * dy))));
-  const height = Math.max(limits.height.min, Math.min(limits.height.max, align(start.height + sy * (-s * dx + c * dy))));
+  const reachedWidth = start.width + sx * (c * dx + s * dy), reachedHeight = start.height + sy * (-s * dx + c * dy);
+  const minWidth = Math.max(limits.width.min, Math.min(rule.minWidth, start.width)), minHeight = Math.max(limits.height.min, Math.min(rule.minHeight, start.height));
+  let width: number, height: number;
+  if (rule.lock) {
+    const { chrome, width: lockWidth, height: lockHeight } = rule.lock, k = lockHeight / lockWidth;
+    width = Math.round(clamp(align((reachedWidth + k * (reachedHeight - chrome)) / (1 + k * k)),
+      Math.max(minWidth, (minHeight - chrome) / k), Math.min(limits.width.max, (limits.height.max - chrome) / k)));
+    height = Math.round(chrome + width * lockHeight / lockWidth);
+  } else {
+    width = clamp(align(reachedWidth), minWidth, limits.width.max);
+    height = clamp(align(reachedHeight), minHeight, limits.height.max);
+  }
   const localX = sx * (width - start.width) / 2, localY = sy * (height - start.height) / 2;
   return { ...start, x: start.x + (start.width - width) / 2 + c * localX - s * localY,
     y: start.y + (start.height - height) / 2 + s * localX + c * localY, width, height };

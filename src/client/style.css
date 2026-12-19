@@ -987,24 +987,23 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 /* Open live: the card widens into the provider's embed at its own size, and the cloud stretches under it. Open, the new-tab button of Google files, is the same button. */
 .link-open-live { height: 28px; min-height: 28px; margin-left: auto; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: 12px; pointer-events: auto; }
 .link-open-live svg { width: 12px; height: 12px; }
-.link-card.is-live { position: absolute; top: 0; left: 0; }
 .link-card.is-live .link-cloud { left: -12%; width: 124%; bottom: -46px; height: 150px; }
 .link-card.is-live .link-ground { left: 6%; width: 88%; top: calc(100% + 52px); }
 .link-live { position: relative; }
-.link-live-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); pointer-events: auto; cursor: grab; }
+.link-live-bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--link-bar); padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); pointer-events: auto; cursor: grab; }
 .link-live-bar strong { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .link-live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #5edb8f; box-shadow: 0 0 0 3px light-dark(#d9f8e5, #253d32); }
 .link-live-close { flex: none; width: 28px; height: 28px; min-height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--card); color: var(--ink); cursor: pointer; pointer-events: auto; }
 .link-live-close:hover { background: light-dark(#f1f1f1, #2c2e37); }
-.link-live-close:focus-visible, .link-live-resize:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.link-live-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .link-live-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .link-live-embed { position: relative; flex: 1 1 0; min-height: 0; background: light-dark(#e5e5e5, #2c2e37); pointer-events: auto; cursor: auto; }
 .link-live-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 /* While the board moves with three or more live views on screen, their pages rest behind the card's saved cover (LK-10). Hidden, not removed: the page and its fields stay, and the page with keyboard focus keeps showing. */
 .link-live-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 [data-moving-live] .link-live-embed iframe:not([data-in-use]) { visibility: hidden; }
-.hand-tool .link-live-embed iframe, .pen-tool .link-live-embed iframe, .react-flow__node.dragging .link-live-embed iframe { pointer-events: none; }
-.link-live-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; background: linear-gradient(135deg, transparent 50%, light-dark(#70776e, #7e8492) 50%, light-dark(#70776e, #7e8492) 60%, transparent 60%, transparent 72%, light-dark(#70776e, #7e8492) 72%, light-dark(#70776e, #7e8492) 82%, transparent 82%); cursor: nwse-resize; pointer-events: auto; }
+.hand-tool .link-live-embed iframe, .pen-tool .link-live-embed iframe, .react-flow__node.dragging .link-live-embed iframe, .canvas-object[data-gesture] .link-live-embed iframe { pointer-events: none; }
+.link-live-cover { position: absolute; inset: 0; z-index: 1; cursor: grab; }
 .youtube-card { --youtube-red: #ff0033; --youtube-poster: #341e46; }
 .canvas-object.link:has(.youtube-card) { border-radius: 17px; }
 .youtube-card .link-face {
@@ -1037,7 +1036,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .youtube-info { display: flex; flex: none; align-items: center; gap: 4px; padding: 14px 12px 15px 15px; color: var(--ink); }
-.youtube-card:not(.is-live, [data-compact]) .youtube-info { height: 67px; max-height: 65%; padding-block: 0; }
+.youtube-card:not([data-compact]) .youtube-info { height: var(--youtube-info); max-height: 65%; padding-block: 0; }
 .youtube-text { flex: 1; min-width: 0; }
 .youtube-text strong {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
@@ -1062,16 +1061,9 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .youtube-card[data-compact] .youtube-info { flex: 1; min-width: 0; padding: 0 0 0 11px; gap: 2px; }
 .youtube-card[data-compact] .youtube-text strong { font-size: 14px; line-height: 17px; }
 .youtube-card[data-compact] .youtube-byline { font-size: 12px; margin-top: 4px; }
-.youtube-card.is-live, .youtube-card.is-live .link-face { height: auto; }
-.youtube-card.is-live .link-lift { position: relative; }
-.youtube-card.is-live .link-face { overflow: visible; }
 .youtube-card .link-live-embed { background: var(--youtube-poster); }
 .youtube-card .link-live-embed, .youtube-card .link-live-embed iframe, .youtube-card .link-live-still { border-radius: 17px 17px 0 0; }
 .youtube-card.is-live .youtube-info { pointer-events: auto; cursor: grab; }
-.canvas-object.is-selected:has(.youtube-card.is-live) { outline: none; }
-.canvas-object.is-selected .youtube-card.is-live .link-face { outline: 2px solid var(--focus); }
-.canvas-object:has(.youtube-card.is-live) > :is(.resize, .rotate) { display: none; }
-.react-flow__node:has(.youtube-card.is-live) > .connector-handle { visibility: hidden; }
 @keyframes link-bob { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) {
   .link-lift, .link-cloud, .link-ground, .link-face { transition: none !important; }

@@ -8,9 +8,11 @@ import { hiddenMessages, messageCount } from './discussion';
 import { pendingReviews } from './agent-conflicts';
 import { boardPaint } from './theme';
 import { overlaps } from './geometry';
+import { linkBox } from './link-box';
 
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
-export function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>, imageSizes: ReadonlyMap<string, ImageSize> = new Map()): ObjectNode[] {
+export function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>,
+  imageSizes: ReadonlyMap<string, ImageSize> = new Map(), live: ReadonlySet<string> = new Set()): ObjectNode[] {
   const byId = new Map(board.objects.map(o => [o.id, o])), nodes: ObjectNode[] = [], done = new Set<string>();
   const images: Geometry[] = [], overlays = new Set<string>();
   for (const id of board.order) {
@@ -30,8 +32,9 @@ export function nodesFor(board: Board, selected: string[], editing: string | nul
   const visit = (id: string) => {
     const o = byId.get(id); if (!o || done.has(id)) return;
     done.add(id); if (o.parent) visit(o.parent);
-    const messages = messageCount(board, o.id, hidden);
-    nodes.push({ id: o.id, type: 'boardObject', data: { object: o, overImage: overlays.has(o.id), editing: o.id === editing, messages, me, review: reviews.get(o.id), mediaType: objectMediaType(board, o) }, position: { x: o.geometry.x, y: o.geometry.y }, width: o.geometry.width, height: o.geometry.height, ...(o.parent === null || o.parent === undefined ? {} : { parentId: o.parent }),
+    const messages = messageCount(board, o.id, hidden), isLive = o.type === 'link' && live.has(o.id), box = isLive ? linkBox(o, true) : o.geometry;
+    const data = { object: o, live: isLive, overImage: overlays.has(o.id), editing: o.id === editing, messages, me, review: reviews.get(o.id), mediaType: objectMediaType(board, o) };
+    nodes.push({ id: o.id, type: 'boardObject', data, position: { x: o.geometry.x, y: o.geometry.y }, width: box.width, height: box.height, ...(o.parent === null || o.parent === undefined ? {} : { parentId: o.parent }),
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
   };
   board.order.forEach(visit);
