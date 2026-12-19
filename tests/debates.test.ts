@@ -329,3 +329,19 @@ test('a restart after the end keeps the votes and the result and starts no turn'
   expect(third.debates.views().find(item => item.id === ask)).toMatchObject({ status: 'closed', result: { winner: 1, counts: [0, 1] } });
   expect(again).toEqual([]);
 });
+
+test('connecting the agents again while a turn runs (saving the agent settings does) leaves the debate running', async () => {
+  const seen: Seen[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const slow: Script = async (agent, d) => { if (d.turn === 1) await gate; return jokeScript(agent, d); };
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, slow), Codex: player('Codex', seen, slow) });
+  await say('@Claude Code debate @Codex What came first, the egg or the chicken?');
+  await expect.poll(() => seen.length).toBe(2);
+  await sessions.connect();
+  expect(sessions.debates.views()[0]).toMatchObject({ status: 'running' });
+  release();
+  await sessions.idle();
+  expect(sessions.debates.views()[0]).toMatchObject({ status: 'voting', halted: null, turns: { done: 4, of: 4 } });
+  expect(seen).toHaveLength(4);
+});

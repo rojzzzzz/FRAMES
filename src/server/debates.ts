@@ -105,7 +105,8 @@ export class Debates {
   /** Picks up debates a stopped host left running: a turn it never saw end is over, and the next one may start. */
   resume() {
     for (const debate of [...this.debates.values()]) {
-      if (debate.status !== 'running') continue;
+      // A debate this host is already running (agents are connected again whenever settings are saved) is not one a restart left behind.
+      if (debate.status !== 'running' || this.looping.has(debate.id)) continue;
       this.track((async () => {
         const interrupted = debate.turns.find(turn => turn.status === 'running');
         if (interrupted) {
@@ -119,6 +120,9 @@ export class Debates {
 
   private nameOf(debate: Debate, side: Side) { return this.store.read().participants[debate.agents[side]]?.name ?? 'The agent'; }
 
+  /** Debates whose turns this process is taking right now. */
+  private readonly looping = new Set<string>();
+
   private async open(debate: Debate) {
     await this.serial(() => this.save(debate));
     await this.begin(debate.id);
@@ -126,6 +130,12 @@ export class Debates {
 
   /** Makes sure the section is on the board, then takes the debate's turns one after another. */
   private async begin(id: string) {
+    if (this.looping.has(id)) return;
+    this.looping.add(id);
+    try { await this.loop(id); } finally { this.looping.delete(id); }
+  }
+
+  private async loop(id: string) {
     const debate = this.debates.get(id)!;
     try {
       await this.store.changeAgent(debate.agents[0], async board => {
@@ -200,7 +210,15 @@ export class Debates {
         if (composed.problem) return { result: 'section' as const };
         if (!composed.commands.some(command => command.type === 'create')) return { result: 'empty' as const };
         // The record of what is about to be posted is saved first, so a stop here still knows every object the turn made.
-        await this.serial(() => this.save({ ...composed.debate, turns: this.debates.get(id)!.turns }));
+        // Only what the turn adds is merged onto the record as it is now, so a stop or vote that landed meanwhile is kept.
+        const stop = { closed: false };
+        await this.serial(async () => {
+          const now = this.debates.get(id)!;
+          if (now.status === 'closed') { stop.closed = true; return; }
+          const { posts, layout, labels, title } = composed.debate;
+          await this.save({ ...now, posts, layout, labels, title });
+        });
+        if (stop.closed) return { result: 'closed' as const };
         return { result: 'posted' as const, request: { id: `${debatePrefix(id)}-t${turn.n}`, taskId: debatePrefix(id), commands: composed.commands } };
       });
       if (placed === 'closed') return;

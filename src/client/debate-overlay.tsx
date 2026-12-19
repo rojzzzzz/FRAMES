@@ -45,12 +45,13 @@ export function DebateFrame({ data }: NodeProps<DebateNode>) {
     </div>)}
     {debate.posts.map(post => {
       const note = object(post.id);
-      if (!note) return null;
+      // A note someone dragged out of the section has left the frame's coordinates, so its badges stay behind.
+      if (!note || note.parent !== debate.sectionId) return null;
       return <span key={post.id}>
         {post.kind === 'reply' && <span className="debate-reply-icon" style={{ left: note.geometry.x - 12, top: note.geometry.y - 8 }}><Agent board={board} id={debate.agents[post.side]}/></span>}
         {post.sources.length > 0 && <span className="debate-sources" style={{ left: note.geometry.x, top: note.geometry.y + note.geometry.height + 6, width: note.geometry.width }}>
           {post.sources.map(source => <button key={source.objectId} type="button" className="debate-source nodrag nopan" disabled={!object(source.objectId)} onClick={() => onReveal(source.objectId)}>
-            <DocumentIcon/>{object(source.objectId) ? source.label : `${source.label}`}</button>)}
+            <DocumentIcon/>{source.label}</button>)}
         </span>}
         {post.fair !== null && <span className="debate-fair" style={{ left: note.geometry.x + note.geometry.width - 10, top: note.geometry.y + note.geometry.height - 13 }}>
           <Agent board={board} id={debate.agents[post.fair]}/>Fair point</span>}

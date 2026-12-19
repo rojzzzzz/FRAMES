@@ -26,6 +26,7 @@ it.each([
   ['debate somewhere after the start', 'Please @Claude Code debate @Codex tabs or spaces'],
   ['another word that starts with debate', '@Claude Code debated @Codex tabs or spaces'],
   ['debates', '@Claude Code debates @Codex tabs or spaces'],
+  ['debate joined to another word by a hyphen', '@Claude Code debate-proof @Codex tabs or spaces'],
   ['a negation', '@Claude Code do not debate @Codex tabs or spaces'],
   ['no question', '@Claude Code debate @Codex'],
   ['only punctuation after the agents', '@Claude Code debate @Codex ?!'],

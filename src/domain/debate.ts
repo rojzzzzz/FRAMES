@@ -26,7 +26,7 @@ export function parseDebateRequest(text: string, agents: readonly Pick<Actor, 'i
   const first = agentAt(start);
   if (!first) return undefined;
   const afterFirst = start.slice(1 + first.name.length);
-  const word = /^[\s,:;]*debate(?![\p{L}\p{N}_])/iu.exec(afterFirst);
+  const word = /^[\s,:;]*debate(?![\p{L}\p{N}_-])/iu.exec(afterFirst);
   if (!word) return undefined;
   let rest = afterFirst.slice(word[0].length).replace(/^[\s,:;]+/, '');
   let second = rest.startsWith('@') ? agentAt(rest) : undefined;

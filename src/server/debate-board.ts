@@ -19,21 +19,23 @@ export const sectionIdOf = (debateId: string) => `${debatePrefix(debateId)}-sect
 
 const same = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 const boxOf = (object: BoardObject): Box => ({ x: object.geometry.x, y: object.geometry.y, width: object.geometry.width, height: object.geometry.height });
-const escapeXml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
+const escapeXml = (text: string) => text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
 
 /** A bar chart as a picture: the board shows pictures of the kind it can already save, and a chart is only its numbers. */
-function chartSvg(title: string, rows: { label: string; value: number }[], side: Side): string {
+const fitted = (text: string, room: number) => [...text].length <= room ? text : [...text].slice(0, Math.max(1, room - 1)).join('').trimEnd() + '…';
+
+export function chartSvg(title: string, rows: { label: string; value: number }[], side: Side): string {
   const width = 300, height = 200, top = 52, base = 160, max = Math.max(...rows.map(row => row.value), 1);
   const slot = (width - 28) / rows.length, bar = Math.min(60, slot - 14);
   const bars = rows.map((row, index) => {
     const tall = Math.max(row.value > 0 ? 3 : 0, Math.round((row.value / max) * (base - top - 20))), x = 14 + slot * index + (slot - bar) / 2;
     return `<rect x="${x.toFixed(1)}" y="${base - tall}" width="${bar.toFixed(1)}" height="${tall}" rx="3" fill="${SIDE_BAR[side]}"/>`
       + `<text x="${(x + bar / 2).toFixed(1)}" y="${base - tall - 6}" font-size="14" font-weight="700" text-anchor="middle">${escapeXml(String(row.value))}</text>`
-      + `<text x="${(x + bar / 2).toFixed(1)}" y="${base + 20}" font-size="13" text-anchor="middle">${escapeXml(row.label)}</text>`;
+      + `<text x="${(x + bar / 2).toFixed(1)}" y="${base + 20}" font-size="13" text-anchor="middle">${escapeXml(fitted(row.label, Math.max(3, Math.floor(slot / 7))))}</text>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Segoe UI, system-ui, sans-serif" fill="#16171a">`
     + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#ffffff" stroke="#70776e"/>`
-    + `<text x="14" y="28" font-size="14" font-weight="700">${escapeXml(title)}</text>${bars}</svg>`;
+    + `<text x="14" y="28" font-size="14" font-weight="700">${escapeXml(fitted(title, 38))}</text>${bars}</svg>`;
 }
 
 const cell = (text: string) => text.replace(/[\\|]/g, char => '\\' + char).replace(/\r?\n/g, '<br>');
