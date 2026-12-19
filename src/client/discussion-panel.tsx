@@ -315,7 +315,8 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
 }
 
 function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply }: {
-  value: string; setValue: (text: string) => void; participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
+  value: string; setValue: (text: string) => void;
+  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
 }) {
   const [caret, setCaret] = useState(value.length), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
