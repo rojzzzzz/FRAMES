@@ -1,0 +1,186 @@
+import { createHash } from 'node:crypto';
+import { BOARD_PALETTE, createObject } from '../domain/object-defaults.ts';
+import { canvasGeometry, objectName, versionOf, type Board, type BoardObject, type Command, type NewAsset, type NewObject } from '../domain/board.ts';
+import type { Box, Debate, Post, PostKind, Side, Turn } from '../domain/debate.ts';
+import { FRAME, SECTION_WIDTH, noteHeight, stack, stickerBox, tableHeight, type LayoutItem } from '../domain/debate-layout.ts';
+import type { TurnPosts } from '../domain/debate-turn.ts';
+
+/** The colour of each side's notes, drawn from the board's own palette. */
+export const SIDE_FILL: Record<Side, string> = { 0: BOARD_PALETTE.amber, 1: BOARD_PALETTE.lilac };
+/** The stronger colour of each side, for its closing plan and its bars. */
+export const SIDE_BAR: Record<Side, string> = { 0: '#f2c14e', 1: '#a491f7' };
+const SECTION = '__section';
+const short = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 10);
+/** The prefix of every object ID a debate makes. */
+export const debatePrefix = (debateId: string) => `debate-${short(debateId)}`;
+export const sectionIdOf = (debateId: string) => `${debatePrefix(debateId)}-section`;
+
+const same = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+const boxOf = (object: BoardObject): Box => ({ x: object.geometry.x, y: object.geometry.y, width: object.geometry.width, height: object.geometry.height });
+const escapeXml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
+
+/** A bar chart as a picture: the board shows pictures of the kind it can already save, and a chart is only its numbers. */
+export function chartSvg(title: string, rows: { label: string; value: number }[], side: Side): string {
+  const width = 300, height = 200, top = 52, base = 160, max = Math.max(...rows.map(row => row.value), 1);
+  const slot = (width - 28) / rows.length, bar = Math.min(60, slot - 14);
+  const bars = rows.map((row, index) => {
+    const tall = Math.max(row.value > 0 ? 3 : 0, Math.round((row.value / max) * (base - top - 20))), x = 14 + slot * index + (slot - bar) / 2;
+    return `<rect x="${x.toFixed(1)}" y="${base - tall}" width="${bar.toFixed(1)}" height="${tall}" rx="3" fill="${SIDE_BAR[side]}"/>`
+      + `<text x="${(x + bar / 2).toFixed(1)}" y="${base - tall - 6}" font-size="14" font-weight="700" text-anchor="middle">${escapeXml(String(row.value))}</text>`
+      + `<text x="${(x + bar / 2).toFixed(1)}" y="${base + 20}" font-size="13" text-anchor="middle">${escapeXml(row.label)}</text>`;
+  }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Segoe UI, system-ui, sans-serif" fill="#16171a">`
+    + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#ffffff" stroke="#70776e"/>`
+    + `<text x="14" y="28" font-size="14" font-weight="700">${escapeXml(title)}</text>${bars}</svg>`;
+}
+
+const cell = (text: string) => text.replace(/[\\|]/g, char => '\\' + char).replace(/\r?\n/g, '<br>');
+/** A table shape keeps its cells as a Markdown table. */
+export const tableText = (rows: string[][]) => {
+  const line = (row: string[]) => `| ${row.map(cell).join(' | ')} |`;
+  return [line(rows[0]!), line(rows[0]!.map(() => '---')), ...rows.slice(1).map(line)].join('\n');
+};
+
+type Made = { post: Omit<Post, 'ref' | 'turn' | 'side'> & { ref?: string }; object: NewObject; width: number; height: number; indent: number };
+export type Composed = { commands: Command[]; debate: Debate; problem?: undefined } | { problem: 'section' };
+
+/** Where a new section goes: below everything on the board, left aligned with it. */
+export function sectionPlace(board: Board): { x: number; y: number } {
+  const boxes = board.objects.filter(object => !object.parent).map(object => canvasGeometry(board, object.id));
+  if (!boxes.length) return { x: 0, y: 80 };
+  return { x: Math.min(...boxes.map(box => box.x)), y: Math.max(...boxes.map(box => box.y + box.height)) + 140 };
+}
+
+/** The commands that start a debate: its section, which grows as turns are posted. */
+export function sectionCommand(board: Board, debate: Debate): Command {
+  const place = sectionPlace(board);
+  return { type: 'create', object: createObject(debate.sectionId, 'section', { text: debate.title, ...place, width: SECTION_WIDTH, height: FRAME.header + 120 + FRAME.footer, parent: null }) };
+}
+
+/**
+ * Turns what an agent posted into board commands: each thing becomes an object of the kind the board already has, sized to its text
+ * and set where the stack of its column puts it. An object a person moved stays where they left it; one they deleted is left out.
+ * `addAsset` stores a chart's picture.
+ */
+export async function composeTurn(input: {
+  board: Board; debate: Debate; turn: Turn; posts: TurnPosts; labels: [string, string]; addAsset: (svg: string, name: string) => Promise<NewAsset>;
+}): Promise<Composed> {
+  const { board, debate, turn, posts, labels } = input;
+  const section = board.objects.find(object => object.id === debate.sectionId);
+  if (!section) return { problem: 'section' };
+  const prefix = debatePrefix(debate.id), side = turn.side, fresh: Made[] = [];
+  const known = new Map<string, Post>(debate.posts.map(post => [post.ref, post]));
+  const next = () => `p${debate.posts.length + fresh.length + 1}`;
+  let counter = 0;
+  const id = () => `${prefix}-t${turn.n}-${++counter}`;
+  const commands: Command[] = [];
+  const target = (ref: string): Post | undefined => known.get(ref);
+  const alive = (post: Post) => board.objects.some(object => object.id === post.id && object.parent === section.id);
+  const style = (extra: Record<string, unknown> = {}) => ({ fill: SIDE_FILL[side], stroke: 'transparent', color: BOARD_PALETTE.ink, textSize: FRAME.textSize, ...extra });
+  const add = (kind: PostKind, column: Side, text: string, make: (id: string, height: number) => NewObject, extra: { to?: string; sources?: Post['sources']; width: number; height: number; indent?: number }) => {
+    const objectId = id(), ref = next(), object = make(objectId, extra.height);
+    const post: Post = { id: objectId, ref, turn: turn.n, side, kind, column, text, ...(extra.to ? { to: extra.to } : {}), ...(extra.sources?.length ? { sources: extra.sources } : {}) };
+    fresh.push({ post, object, width: extra.width, height: extra.height, indent: extra.indent ?? 0 });
+    known.set(ref, post);
+    return post;
+  };
+  const noteAt = (width: number, text: string, extra: Record<string, unknown> = {}) => (objectId: string, height: number) =>
+    createObject(objectId, 'note', { text, width, height, parent: section.id, style: style(extra) });
+  const sourcesOf = (ids: string[]) => ids.flatMap(sourceId => {
+    const object = board.objects.find(item => item.id === sourceId);
+    return object && !sourceId.startsWith(prefix) ? [{ objectId: sourceId, label: objectName(board, object) }] : [];
+  });
+
+  for (const argument of posts.arguments) {
+    const text = argument.title ? `${argument.title}\n\n${argument.text}` : argument.text;
+    const height = noteHeight(text, FRAME.columnWidth);
+    add('argument', side, text, noteAt(FRAME.columnWidth, text), { width: FRAME.columnWidth, height, sources: sourcesOf(argument.sources) });
+  }
+  for (const evidence of posts.evidence) {
+    // Evidence must name an object on the board; one that names nothing real is left out.
+    const source = sourcesOf([evidence.source]);
+    if (!source.length) continue;
+    if (evidence.kind === 'chart') {
+      const rows = evidence.rows.map(row => ({ label: row.label, value: Number(row.value) }));
+      const asset = await input.addAsset(chartSvg(evidence.title, rows, side), `${evidence.title}.svg`);
+      commands.push({ type: 'asset', asset });
+      add('evidence', side, `${evidence.title}: ${rows.map(row => `${row.label} ${row.value}`).join(', ')}`, objectId => ({
+        ...createObject(objectId, 'image', { width: FRAME.columnWidth, height: 200, parent: section.id }), content: { text: '', assetId: asset.id } }),
+        { width: FRAME.columnWidth, height: 200, sources: source });
+    } else {
+      const rows = [[evidence.title, ''], ...evidence.rows.map(row => [row.label, String(row.value)])];
+      const height = tableHeight(rows, FRAME.columnWidth);
+      add('evidence', side, `${evidence.title}: ${evidence.rows.map(row => `${row.label} ${row.value}`).join(', ')}`, objectId =>
+        createObject(objectId, 'shape', { text: tableText(rows), shape: 'table', width: FRAME.columnWidth, height, parent: section.id, style: { fill: BOARD_PALETTE.paper, stroke: BOARD_PALETTE.boundary, color: BOARD_PALETTE.ink, textSize: FRAME.tableSize } }),
+        { width: FRAME.columnWidth, height, sources: source });
+    }
+  }
+  const latest = (kind: PostKind, notBy: Side) => [...known.values()].reverse().find(post => post.kind === kind && post.side !== notBy && alive(post) || post.kind === kind && post.side !== notBy && post.turn === turn.n);
+  for (const reply of posts.replies) {
+    const answered = target(reply.to);
+    const to = answered && answered.kind !== 'sticker' && answered.side !== side && (alive(answered) || answered.turn === turn.n) ? answered : latest('argument', side);
+    if (!to) continue;
+    const width = FRAME.columnWidth - FRAME.indent, height = noteHeight(reply.text, width);
+    add('reply', to.column, reply.text, noteAt(width, reply.text), { to: to.ref, width, height, indent: FRAME.indent });
+  }
+  for (const sticker of posts.stickers) {
+    const on = target(sticker.on);
+    const to = on && on.kind !== 'sticker' && on.side !== side ? on : latest('argument', side);
+    if (!to) continue;
+    add('sticker', to.column, sticker.emoji, objectId => createObject(objectId, 'sticker', { text: sticker.emoji, width: FRAME.sticker, height: FRAME.sticker, parent: section.id }), { to: to.ref, width: FRAME.sticker, height: FRAME.sticker });
+  }
+  for (const drawing of posts.drawings) {
+    const text = drawing.caption ? `${drawing.emoji}\n${drawing.caption}` : drawing.emoji, height = noteHeight(text, FRAME.columnWidth, 28);
+    add('drawing', side, text, objectId => createObject(objectId, 'text', { text, width: FRAME.columnWidth, height, parent: section.id, style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink, textSize: 28, textAlign: 'center' } }), { width: FRAME.columnWidth, height });
+  }
+  for (const plan of posts.plans) {
+    const text = [plan.title, ...plan.steps.map((step, index) => `${index + 1}. ${step}`)].join('\n'), height = noteHeight(text, FRAME.columnWidth, 15);
+    add('plan', side, text, objectId => createObject(objectId, 'text', { text, width: FRAME.columnWidth, height, parent: section.id, style: { fill: BOARD_PALETTE.paper, stroke: SIDE_BAR[side], color: BOARD_PALETTE.ink, textSize: 15, textAlign: 'left', strokeWidth: 2 } }), { width: FRAME.columnWidth, height });
+  }
+  // A fair point goes to a reply the other side wrote; without a valid one, to the best they have.
+  let fair: Post | undefined;
+  for (const ref of posts.fair) {
+    const marked = target(ref);
+    fair = marked && marked.kind === 'reply' && marked.side !== side ? marked : [...known.values()].reverse().find(post => post.kind === 'reply' && post.side !== side && (alive(post) || post.turn === turn.n));
+  }
+
+  const posted: Post[] = [...debate.posts.map(post => post.id === fair?.id ? { ...post, fair: side } : post), ...fresh.map(({ post }) => post.id === fair?.id ? { ...post, fair: side } : post)] as Post[];
+  const madeById = new Map(fresh.map(item => [item.post.id, item]));
+  const existing = new Map(board.objects.filter(object => object.parent === section.id).map(object => [object.id, object]));
+  const present = posted.filter(post => madeById.has(post.id) || existing.has(post.id));
+  const refToId = new Map(posted.map(post => [post.ref, post.id]));
+  const stuck = new Set(present.filter(post => {
+    const object = existing.get(post.id);
+    return object && debate.layout[post.id] && !same(boxOf(object), debate.layout[post.id]!);
+  }).map(post => post.id));
+  const items: LayoutItem[] = present.filter(post => post.kind !== 'sticker').map(post => {
+    const made = madeById.get(post.id), object = existing.get(post.id);
+    const stickers = present.some(other => other.kind === 'sticker' && refToId.get(other.to ?? '') === post.id);
+    return { id: post.id, kind: post.kind, column: post.column, to: refToId.get(post.to ?? ''), width: made?.width ?? object!.geometry.width, height: made?.height ?? object!.geometry.height,
+      indent: made?.indent ?? Math.max(0, object!.geometry.x - FRAME.padding - post.column * (FRAME.columnWidth + FRAME.gutter)),
+      above: stickers ? 26 : 0, below: (post.sources?.length ? FRAME.chip : 0) + (post.fair !== undefined ? FRAME.fair : 0) };
+  });
+  const { boxes, height } = stack(items, stuck);
+  const layout: Record<string, Box> = { ...debate.layout };
+  const place = (post: Post, box: Box) => {
+    layout[post.id] = box;
+    const made = madeById.get(post.id), object = existing.get(post.id);
+    if (made) commands.push({ type: 'create', object: { ...made.object, geometry: { ...made.object.geometry, ...box } } });
+    else if (object && !same(boxOf(object), box)) commands.push({ type: 'set', objectId: object.id, field: 'geometry', value: box, expected: versionOf(object, 'geometry'), incarnation: object.incarnation });
+  };
+  for (const post of present) if (post.kind !== 'sticker' && boxes[post.id]) place(post, boxes[post.id]!);
+  for (const post of present.filter(item => item.kind === 'sticker')) {
+    const on = refToId.get(post.to ?? ''), onBox = on ? boxes[on] ?? (existing.get(on) ? boxOf(existing.get(on)!) : undefined) : undefined;
+    const moved = existing.get(post.id) && debate.layout[post.id] && !same(boxOf(existing.get(post.id)!), debate.layout[post.id]!);
+    if (onBox && !moved) place(post, stickerBox(onBox));
+  }
+  // Everything lands in order: assets before the objects that name them, then new objects, then moved ones.
+  commands.sort((a, b) => rank(a) - rank(b));
+  const needed = Math.max(height, FRAME.header + 120 + FRAME.footer);
+  const resized = !debate.layout[SECTION] || same(boxOf(section), debate.layout[SECTION]!);
+  if (resized && section.geometry.height !== needed) commands.push({ type: 'set', objectId: section.id, field: 'geometry', value: { height: needed }, expected: versionOf(section, 'geometry'), incarnation: section.incarnation });
+  layout[SECTION] = resized ? { ...boxOf(section), height: needed } : debate.layout[SECTION]!;
+  if (posts.title && turn.n === 0) commands.push({ type: 'set', objectId: section.id, field: 'text', value: posts.title, expected: versionOf(section, 'text'), incarnation: section.incarnation });
+  return { commands, debate: { ...debate, posts: posted, layout, labels: debate.labels ?? labels, title: turn.n === 0 && posts.title ? posts.title : debate.title } };
+}
+const rank = (command: Command) => command.type === 'asset' ? 0 : command.type === 'create' ? 1 : 2;
