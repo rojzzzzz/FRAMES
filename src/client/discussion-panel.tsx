@@ -11,7 +11,7 @@ import { boardPaint } from './theme';
 import { ObjectLinks } from './object-links';
 
 /** What people call a discussion's origin, whether it is on the board or was removed. */
-export type OriginName = (type: string, object?: BoardObject) => string;
+type OriginName = (type: string, object?: BoardObject) => string;
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Message text with each mention highlighted. */
 export function MessageText({ parts }: { parts: MessagePart[] }) {
