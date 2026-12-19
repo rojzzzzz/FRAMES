@@ -1,0 +1,335 @@
+{
+ "browserVersion": null,
+ "results": [
+  {
+   "host": "127.0.0.1",
+   "policy": "strict-origin-when-cross-origin",
+   "videos": [
+    {
+     "video": "youtube:9bZkp7q19f0",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:kJQP7kiw5Fk",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "youtube:YE7VzlLtp-4",
+     "loaded": {
+      "title": "Big Buck Bunny - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.4,
+      "decoded": 86,
+      "text": "Big Buck Bunny Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /9:56 Time duration 9 minutes, 56 seconds More videos 23:57 The"
+     }
+    },
+    {
+     "video": "youtube:LXb3EKWsInQ",
+     "loaded": {
+      "title": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) Jacob + Katie Schwarz Jacob + Katie Schwarz 816K subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 121,
+      "text": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) Jacob + Katie Schwarz Jacob + Katie Schwarz 816K subscribers 0:03 Time elapsed 3 seconds /5:14 Time du"
+     }
+    },
+    {
+     "video": "youtube:5qap5aO4i9A",
+     "loaded": {
+      "title": "lofi hip hop radio - beats to relax/study to - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "lofi hip hop radio - beats to relax/study to Lofi Girl Lofi Girl 15.8M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "lofi hip hop radio - beats to relax/study to - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": ""
+     }
+    },
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     },
+     "afterClick": {
+      "title": "YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "This video is unavailable Watch on YouTube"
+     }
+    },
+    {
+     "video": "vimeo:22439234",
+     "loaded": {
+      "title": "The Mountain from TSO Photography on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture The Mountain TSO Photography Like Add to Watch Later Share Embed Play 00:00 03:05 Settings Speed Picture-in-Pi"
+     },
+     "afterClick": {
+      "title": "The Mountain from TSO Photography on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.3,
+      "decoded": 105,
+      "text": "Playing in picture-in-picture The Mountain TSO Photography Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-P"
+     }
+    },
+    {
+     "video": "vimeo:148751763",
+     "loaded": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     },
+     "afterClick": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     }
+    },
+    {
+     "video": "vimeo:347119375",
+     "loaded": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     },
+     "afterClick": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     }
+    }
+   ]
+  },
+  {
+   "host": "localhost",
+   "policy": "strict-origin-when-cross-origin",
+   "videos": [
+    {
+     "video": "youtube:9bZkp7q19f0",
+     "loaded": {
+      "title": "PSY - GANGNAM STYLE(강남스타일) M/V - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "PSY - GANGNAM STYLE(강남스타일) M/V officialpsy officialpsy 20.6M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "PSY - GANGNAM STYLE(강남스타일) M/V - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.8,
+      "decoded": 96,
+      "text": "PSY - GANGNAM STYLE(강남스타일) M/V officialpsy officialpsy 20.6M subscribers 0:03 Time elapsed 3 seconds /4:13 Time duration 4 minutes, 13 secon"
+     }
+    },
+    {
+     "video": "youtube:kJQP7kiw5Fk",
+     "loaded": {
+      "title": "Luis Fonsi - Despacito ft. Daddy Yankee - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Luis Fonsi - Despacito ft. Daddy Yankee LuisFonsiVEVO LuisFonsiVEVO Watch on"
+     },
+     "afterClick": {
+      "title": "Luis Fonsi - Despacito ft. Daddy Yankee - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4.1,
+      "decoded": 102,
+      "text": ""
+     }
+    },
+    {
+     "video": "youtube:YE7VzlLtp-4",
+     "loaded": {
+      "title": "Big Buck Bunny - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Big Buck Bunny Blender Blender 1.26M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Big Buck Bunny - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 97,
+      "text": "Big Buck Bunny Blender Blender 1.26M subscribers 0:03 Time elapsed 3 seconds /9:57 Time duration 9 minutes, 57 seconds More videos 10:35 Big"
+     }
+    },
+    {
+     "video": "youtube:LXb3EKWsInQ",
+     "loaded": {
+      "title": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) Jacob + Katie Schwarz Jacob + Katie Schwarz 816K subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 3.9,
+      "decoded": 121,
+      "text": "COSTA RICA IN 4K 60fps HDR (ULTRA HD) Jacob + Katie Schwarz Jacob + Katie Schwarz 816K subscribers 0:03 Time elapsed 3 seconds /5:14 Time du"
+     }
+    },
+    {
+     "video": "youtube:5qap5aO4i9A",
+     "loaded": {
+      "title": "lofi hip hop radio - beats to relax/study to - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "lofi hip hop radio - beats to relax/study to Lofi Girl Lofi Girl 15.8M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "lofi hip hop radio - beats to relax/study to - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": ""
+     }
+    },
+    {
+     "video": "youtube:dQw4w9WgXcQ",
+     "loaded": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) Rick Astley Rick Astley 4.57M subscribers Watch on"
+     },
+     "afterClick": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube",
+      "video": true,
+      "paused": false,
+      "seconds": 4,
+      "decoded": 104,
+      "text": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) Rick Astley Rick Astley 4.57M subscribers 0:03 Time elapsed 3 seconds /"
+     }
+    },
+    {
+     "video": "vimeo:22439234",
+     "loaded": {
+      "title": "The Mountain from TSO Photography on Vimeo",
+      "video": true,
+      "paused": true,
+      "seconds": 0,
+      "decoded": 0,
+      "text": "Playing in picture-in-picture The Mountain TSO Photography Like Add to Watch Later Share Embed Play 00:00 03:05 Settings Speed Picture-in-Pi"
+     },
+     "afterClick": {
+      "title": "The Mountain from TSO Photography on Vimeo",
+      "video": true,
+      "paused": false,
+      "seconds": 3.5,
+      "decoded": 109,
+      "text": "Playing in picture-in-picture The Mountain TSO Photography Like Add to Watch Later Share Embed Pause 00:00 00:03 Settings Speed Picture-in-P"
+     }
+    },
+    {
+     "video": "vimeo:148751763",
+     "loaded": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     },
+     "afterClick": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     }
+    },
+    {
+     "video": "vimeo:347119375",
+     "loaded": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     },
+     "afterClick": {
+      "title": "Sorry",
+      "video": false,
+      "text": "Sorry This video does not exist."
+     }
+    }
+   ]
+  }
+ ]
+}
