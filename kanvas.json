@@ -5359,6 +5359,27 @@
           "text": "Tested: 21 Chromium tests passed. Live: Edge passed on a temporary board, including cancellation of deletion and retaining a draft. See docs/validation/ds-09/README.md."
         }
       ]
+    },
+    {
+      "id": "DS-10",
+      "title": "YouTube board link chip",
+      "state": "proposed",
+      "group": "DS",
+      "at": "2026-12-19T00:50:27Z",
+      "by": "codex",
+      "desc": "Give new and existing supported YouTube links the approved thumbnail card with compact and expanded modes, saved video details, on-board playback and an external video link. Keep other link cards and existing preview safeguards in place.",
+      "notes": [
+        {
+          "at": "2026-12-19T00:53:14Z",
+          "by": "codex",
+          "text": "The design and implementation were approved in the parent thread. The board has no approved card for this design yet, so the proposal records that work."
+        },
+        {
+          "at": "2026-12-19T01:11:19Z",
+          "by": "codex",
+          "text": "Tested: 13 link browser checks and 1,447 npm tests passed. Live: a public YouTube link saved its thumbnail, title and channel, played from its timestamp and closed back to the chip. See docs/validation/youtube-chip.md. Not verified: the live sample did not supply preview duration. Add a video that supplies duration to check the expanded badge live."
+        }
+      ]
     }
   ]
 }

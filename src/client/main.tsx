@@ -391,7 +391,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   /** Adds a link card once the host has fetched its preview, at `at` or the middle of the view. */
   async function addLink(address: string, at?: { x: number; y: number }) {
     try {
-      const preview = await requestLinkPreview(address, editor.getSnapshot().board.id), point = at ?? viewCenter(), { width, height } = objectSize('link');
+      const preview = await requestLinkPreview(address, editor.getSnapshot().board.id), point = at ?? viewCenter(), { width, height } = objectSize('link', { url: address });
       choose([editor.addLink(address, preview, { x: point.x - width / 2, y: point.y - height / 2 })]); setNotice('');
     } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
   }

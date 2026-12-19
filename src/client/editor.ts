@@ -19,8 +19,9 @@ function registered(board: Board, added: NewAsset[]): Record<string, Asset> {
 }
 const linkFiles = (preview: LinkPreviewResult) => [preview.image, preview.icon].filter((file): file is NewAsset => file !== undefined);
 /** The preview as a link card keeps it: pictures are named by their file. */
-const savedPreview = ({ status, site, description, image, icon }: LinkPreviewResult): LinkPreview =>
-  ({ status, site, ...(description && { description }), ...(image && { image: image.id }), ...(icon && { icon: icon.id }) });
+const savedPreview = ({ status, site, description, image, icon, channel, durationSeconds }: LinkPreviewResult): LinkPreview =>
+  ({ status, site, ...(description && { description }), ...(image && { image: image.id }), ...(icon && { icon: icon.id }),
+    ...(channel && { channel }), ...(durationSeconds && { durationSeconds }) });
 const imageIds = (images: Record<string, NewAsset>) => Object.fromEntries(Object.entries(images).map(([path, asset]) => [path, asset.id]));
 export function newObject(board: Board, id: string, type: BoardObject['type'], input: ObjectOptions, parent: string | null = input.parent ?? null): BoardObject {
   const now = new Date().toISOString();
@@ -213,7 +214,7 @@ export class Editor {
   /** Adds a link card for `address` with the preview the host fetched, registering the preview pictures in the same save. */
   addLink(address: string, preview: LinkPreviewResult, geometry: Pick<Geometry, 'x' | 'y'>): string {
     const board = this.state.board, id = crypto.randomUUID();
-    const card = newObject(board, id, 'link', { ...geometry, rotation: 0 }, null);
+    const card = newObject(board, id, 'link', { ...geometry, url: address, rotation: 0 }, null);
     card.content = { text: preview.text, url: address, preview: savedPreview(preview) };
     this.changed({ ...board, assets: registered(board, linkFiles(preview)), objects: [...board.objects, card], order: [...board.order, id] }, 0);
     return id;

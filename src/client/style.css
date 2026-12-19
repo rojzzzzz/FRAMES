@@ -1005,8 +1005,77 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 [data-moving-live] .link-live-embed iframe:not([data-in-use]) { visibility: hidden; }
 .hand-tool .link-live-embed iframe, .pen-tool .link-live-embed iframe, .react-flow__node.dragging .link-live-embed iframe { pointer-events: none; }
 .link-live-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; background: linear-gradient(135deg, transparent 50%, light-dark(#70776e, #7e8492) 50%, light-dark(#70776e, #7e8492) 60%, transparent 60%, transparent 72%, light-dark(#70776e, #7e8492) 72%, light-dark(#70776e, #7e8492) 82%, transparent 82%); cursor: nwse-resize; pointer-events: auto; }
+.youtube-card { --youtube-red: #ff0033; --youtube-poster: #341e46; }
+.canvas-object.link:has(.youtube-card) { border-radius: 17px; }
+.youtube-card .link-face {
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 2px 4px #10141c0b, 0 12px 24px -9px #14161f30;
+}
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .youtube-card:not(.is-live) .link-lift { transform: translateY(-3px); animation: none; }
+.react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .youtube-card:not(.is-live) .link-face { box-shadow: 0 0 0 1px var(--line), 0 2px 4px #10141c0b, 0 12px 24px -9px #14161f30; }
+.youtube-media { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; background: var(--youtube-poster); }
+.youtube-poster { position: relative; width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; }
+.youtube-thumbnail { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; }
+.youtube-thumbnail[data-loaded] { visibility: visible; }
+.youtube-play {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0;
+  padding: 0; border: 0; border-radius: 0; background: transparent; pointer-events: auto;
+}
+.youtube-play:hover { background: #110c210b; }
+.youtube-play:active { background: #110c213d; }
+.youtube-play:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: inset 0 0 0 6px var(--surface); }
+.youtube-play span {
+  display: grid; place-items: center; width: min(56px, 80%); height: min(39px, 80%);
+  border-radius: 11px; background: var(--youtube-red); box-shadow: 0 3px 10px #22001435; transition: scale var(--feedback);
+}
+.youtube-play:hover span { scale: 1.09; }
+.youtube-play span::after { content: ''; border-left: 15px solid white; border-block: 9px solid transparent; margin-left: 4px; }
+.youtube-poster time {
+  position: absolute; right: 9px; bottom: 9px; border-radius: 5px; padding-inline: 5px;
+  background: #0d0c14db; color: white; font-size: 11.5px; line-height: 19px; font-weight: 600;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.youtube-info { display: flex; flex: none; align-items: center; gap: 4px; padding: 14px 12px 15px 15px; color: var(--ink); }
+.youtube-card:not(.is-live, [data-compact]) .youtube-info { height: 67px; max-height: 65%; padding-block: 0; }
+.youtube-text { flex: 1; min-width: 0; }
+.youtube-text strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  font-size: 15px; letter-spacing: -.32px; line-height: 20px; font-weight: 650;
+}
+.youtube-byline { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 12.5px; line-height: 13px; }
+.youtube-byline svg { flex: none; }
+.youtube-byline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.youtube-action {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0;
+  border-radius: 7px; background: transparent; color: var(--muted); pointer-events: auto;
+}
+.youtube-action:hover { background: var(--hover); color: var(--ink); }
+.youtube-action:active { background: var(--active); }
+.canvas-object.link:has(.youtube-card[data-compact]) { border-radius: 14px; }
+.youtube-card[data-compact] .link-face { flex-direction: row; align-items: center; padding: 7px; border-radius: 14px; }
+.youtube-card[data-compact] .youtube-media { flex: none; width: min(100px, 29%); height: 100%; max-height: 68px; border-radius: 9px; overflow: hidden; }
+.youtube-card[data-compact] .youtube-poster { width: 100%; height: 100%; }
+.youtube-card[data-compact] .youtube-play span { width: 30px; height: 21px; border-radius: 6px; }
+.youtube-card[data-compact] .youtube-play span::after { border-width: 5px 0 5px 8px; margin-left: 2px; }
+.youtube-card[data-compact] time { display: none; }
+.youtube-card[data-compact] .youtube-info { flex: 1; min-width: 0; padding: 0 0 0 11px; gap: 2px; }
+.youtube-card[data-compact] .youtube-text strong { font-size: 14px; line-height: 17px; }
+.youtube-card[data-compact] .youtube-byline { font-size: 12px; margin-top: 4px; }
+.youtube-card.is-live, .youtube-card.is-live .link-face { height: auto; }
+.youtube-card.is-live .link-lift { position: relative; }
+.youtube-card.is-live .link-face { overflow: visible; }
+.youtube-card .link-live-embed { background: var(--youtube-poster); }
+.youtube-card .link-live-embed, .youtube-card .link-live-embed iframe, .youtube-card .link-live-still { border-radius: 17px 17px 0 0; }
+.youtube-card.is-live .youtube-info { pointer-events: auto; cursor: grab; }
+.canvas-object.is-selected:has(.youtube-card.is-live) { outline: none; }
+.canvas-object.is-selected .youtube-card.is-live .link-face { outline: 2px solid var(--focus); }
+.canvas-object:has(.youtube-card.is-live) > :is(.resize, .rotate) { display: none; }
+.react-flow__node:has(.youtube-card.is-live) > .connector-handle { visibility: hidden; }
 @keyframes link-bob { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) {
   .link-lift, .link-cloud, .link-ground, .link-face { transition: none !important; }
   .react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-lift { animation: none; transform: translateY(-6px); }
+  .react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .youtube-card:not(.is-live) .link-lift { transform: none; }
+  .youtube-play span { transition: none; }
 }

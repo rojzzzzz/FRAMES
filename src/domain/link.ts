@@ -2,15 +2,20 @@ import { ASSET_ID_PATTERN, type NewAsset } from './board-model.ts';
 import { isRecord } from './validation.ts';
 
 /** What the host answers for a link address: the card's title and preview, with its pictures already stored as files. */
-export type LinkPreviewResult = { text: string; status: LinkStatus; site: string; description?: string; image?: NewAsset; icon?: NewAsset };
+export type LinkPreviewResult = Omit<LinkPreview, 'image' | 'icon'> & { text: string; image?: NewAsset; icon?: NewAsset };
 const MAX_LINK_LENGTH = 2048;
 /** The longest title of a link card, as the host's preview saves it. */
 export const MAX_LINK_TITLE_LENGTH = 200;
 const LINK_STATUSES = ['ready', 'sign-in', 'unavailable'] as const;
 type LinkStatus = (typeof LINK_STATUSES)[number];
 /** What the host saved about a link: `ready` has a preview, `sign-in` needs the viewer's login, `unavailable` could not be read. */
-export type LinkPreview = { status: LinkStatus; site: string; description?: string; image?: string; icon?: string };
+export type LinkPreview = { status: LinkStatus; site: string; description?: string; image?: string; icon?: string; channel?: string; durationSeconds?: number };
 const MAX_SITE_LENGTH = 120, MAX_DESCRIPTION_LENGTH = 500;
+export const MAX_CHANNEL_LENGTH = 200;
+
+export function isVideoDuration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
 
 /** Whether `value` is a saved link address: `http` or `https`, on one line, of a sensible length. */
 export function isLinkAddress(value: unknown): value is string {
@@ -59,10 +64,12 @@ export function linkKind(address: string): LinkKind | undefined {
 /** Whether `value` is a preview as saved on a link card. */
 export function isLinkPreview(value: unknown): value is LinkPreview {
   if (!isRecord(value)) return false;
-  const { status, site, description, image, icon } = value;
+  const { status, site, description, image, icon, channel, durationSeconds } = value;
   const file = (id: unknown) => id === undefined || (typeof id === 'string' && ASSET_ID_PATTERN.test(id));
   return LINK_STATUSES.some(known => known === status) && typeof site === 'string' && site.length > 0 && site.length <= MAX_SITE_LENGTH &&
-    (description === undefined || (typeof description === 'string' && description.length <= MAX_DESCRIPTION_LENGTH)) && file(image) && file(icon);
+    (description === undefined || (typeof description === 'string' && description.length <= MAX_DESCRIPTION_LENGTH)) && file(image) && file(icon) &&
+    (channel === undefined || (typeof channel === 'string' && channel.length <= MAX_CHANNEL_LENGTH && !!channel.trim())) &&
+    (durationSeconds === undefined || isVideoDuration(durationSeconds));
 }
 
 /** What a link card an agent adds holds: the address, a title (the site when none is given) and no fetched preview, which only a person's Refresh makes. */
