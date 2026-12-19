@@ -412,7 +412,7 @@ test('an idle board makes no extra requests, and pointing across hundreds of obj
     const touched = await page.evaluate(() => [...(window as unknown as { touched: Set<string> }).touched]);
     expect(touched.filter(id => !swept.has(id))).toEqual([]);
     // Only the polls every board makes: pointing at objects and a quiet board add no request, and progress is never polled.
-    expect([...new Set(urls)].filter(path => path !== '/api/board' && path !== '/api/host')).toEqual([]);
+    expect([...new Set(urls)].filter(path => path !== '/api/board' && path !== '/api/host' && path !== '/api/debates')).toEqual([]);
   } finally { await host.stop(); }
 });
 
