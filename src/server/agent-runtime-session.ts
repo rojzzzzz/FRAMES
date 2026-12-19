@@ -7,6 +7,7 @@ import { listGuides } from './guides.ts';
 import { noRun, type RunLog } from './run-records.ts';
 import { contextJson } from './mention-context.ts';
 import { AgentFeedback } from './agent-feedback.ts';
+import { debatePrompt, isDebatePayload } from './debate-prompt.ts';
 import { framesMcpForAgent, isMentionPayload, MENTION_TIMEOUT_MS, mentionPrompt, standingMentionRules, type MentionRulesMode, type FramesMcpCommand } from './mention-prompt.ts';
 
 /** What one agent turn returns: its final reply and whether it refused a tool request, or a failure. */
@@ -28,6 +29,8 @@ const prompts = {
 };
 const scenarios = ['discussion', 'resume', 'write'] as const;
 
+/** A debate turn reads a little and answers briefly. */
+const DEBATE_TURN_TIMEOUT_MS = 5 * 60_000;
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 
 /**
@@ -61,6 +64,14 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
 
   return {
     async run(payload, { run = noRun, connectors }) {
+      // One turn of a debate: the host asked for it, and it answers with the JSON FRAMES places on the board.
+      if (isDebatePayload(payload)) {
+        if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
+        const result = await sessionTurn(run, debatePrompt(payload), JSON.stringify(payload).length, framesMcpForAgent(mcpCommand, name), DEBATE_TURN_TIMEOUT_MS, 'debate', undefined, connectors);
+        if ('status' in result) return result;
+        if (result.denied) return failed('permission_denied', `${label} denied a tool request.`);
+        return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${label} finished without a reply.`);
+      }
       if (isMentionPayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
         const origin = record(payload.origin) && typeof payload.origin['type'] === 'string' ? payload.origin['type'] : 'board';
