@@ -575,6 +575,11 @@ test('a live link is one box: its frame, handles and card agree, resizing keeps 
     const zoom = await scale(page);
     expect(await plan.locator('.link-live').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight])).toEqual([500, 276]);
 
+    // The selected card carries the frame itself, above its cloud.
+    await plan.locator('.link-live-bar strong').click();
+    expect(await plan.locator('.link-face').evaluate(el => getComputedStyle(el).outline)).toMatch(/^2px solid/);
+    expect(await plan.locator('.canvas-object').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
+
     // One set of handles for each card, and no second grip.
     await tube.locator('.youtube-text').click();
     await expect(tube.getByRole('button', { name: /^Resize / })).toHaveCount(4);

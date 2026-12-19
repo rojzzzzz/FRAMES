@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useCallback, useRef, useState, ty
 import { Handle as FlowHandle, Position, useReactFlow, useViewport, type Node, type NodeProps } from '@xyflow/react';
 import { clone, CONTAINER_TYPES, HTML_TYPE, MARKDOWN_TYPE, objectTypeName, shapeKind, type BoardObject, type Geometry, type Handle } from '../domain/board';
 import type { Editor } from './editor';
-import { normalizeRotation, resizeGeometry, type ResizeRule } from './geometry';
+import { keyDrag, normalizeRotation, resizeGeometry, type ResizeRule } from './geometry';
 import { linkBox, resizeRule } from './link-box';
 import { ImageBody } from './image-crop';
 import { DocumentBody, HtmlDocumentBody } from './document';
@@ -46,9 +46,7 @@ function Resize({ object, box, rule, sx, sy }: { object: BoardObject; box: Geome
     const by = KEY_STEPS[e.key];
     if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault(); e.stopPropagation();
-    const step = e.shiftKey ? 100 : 20, lock = rule?.lock;
-    let dx = by[0] * step, dy = by[1] * step;
-    if (lock) { if (dx) dy = dx * lock.height / lock.width; else dx = dy * lock.width / lock.height; } // a locked card changes its width by the step, or its height by it
+    const step = e.shiftKey ? 100 : 20, { dx, dy } = keyDrag(box, by[0] * step, by[1] * step, sx, sy, rule);
     editor.beginGesture(); editor.update(object.id, 'geometry', resizeGeometry(clone(box), dx, dy, sx, sy, snapToGrid, rule)); editor.endGesture();
   }
   return <button className={`resize nodrag nopan ${sx > 0 ? 'east' : 'west'} ${sy > 0 ? 'south' : 'north'}`} aria-label={`Resize ${sx > 0 ? 'right' : 'left'} ${sy > 0 ? 'bottom' : 'top'}`}

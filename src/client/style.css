@@ -959,6 +959,9 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .link-card { position: relative; width: 100%; height: 100%; pointer-events: none; }
 .link-lift { position: absolute; inset: 0; z-index: 2; transition: transform 220ms cubic-bezier(.2, .7, .2, 1); }
 .link-face { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; border-radius: 14px; background: var(--card); box-shadow: 0 14px 26px -14px var(--lift), 0 2px 6px rgba(0, 0, 0, .06); transition: box-shadow 220ms; }
+/* The cloud would cover the frame's lower edge, so the card itself carries it. */
+.canvas-object.link.is-selected { outline: none; }
+.canvas-object.link.is-selected .link-face { outline: 2px solid var(--focus); }
 .link-art { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; background: var(--art); color: var(--boundary); overflow: hidden; }
 .link-art.is-document { background: var(--art-document); }
 .link-art.has-image { background: light-dark(#ebe4ff, #352c50); }

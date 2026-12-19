@@ -26,6 +26,14 @@ export interface ResizeRule { minWidth: number; minHeight: number; lock?: { chro
 const FREE: ResizeRule = { minWidth: 0, minHeight: 0 };
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
+/** The drag that an arrow-key step on the corner (sx, sy) stands for. On a locked box the other side follows, along the box's own axes. */
+export function keyDrag(start: Geometry, x: number, y: number, sx: -1 | 1, sy: -1 | 1, rule?: ResizeRule) {
+  if (!rule?.lock) return { dx: x, dy: y };
+  const k = rule.lock.height / rule.lock.width, outward = sx * sy;
+  const alongX = x || y * outward / k, alongY = y || x * outward * k;
+  const angle = start.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+  return { dx: c * alongX - s * alongY, dy: s * alongX + c * alongY };
+}
 /**
  * The geometry after dragging the corner (sx, sy) by (dx, dy) board units, with the opposite corner fixed. A rule adds minimums, which never push a smaller
  * object up, and a lock: the width then follows the pointer's nearest point on the locked proportions.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardObject, Geometry } from '../src/domain/board';
 import { linkBox, resizeRule } from '../src/client/link-box';
-import { resizeGeometry } from '../src/client/geometry';
+import { keyDrag, resizeGeometry } from '../src/client/geometry';
 import { nodesFor } from '../src/client/canvas-adapter';
 import { createBoard } from '../src/domain/board';
 import { applyRequest } from '../src/domain/board';
@@ -50,6 +50,16 @@ describe('resizing a link by a corner', () => {
       expect(next.width).toBeGreaterThan(640);
       expect(anchor(next, sx, sy).x).toBeCloseTo(anchor(start, sx, sy).x, 6);
       expect(anchor(next, sx, sy).y).toBeCloseTo(anchor(start, sx, sy).y, 6);
+    }
+  });
+  it.each([[1, 1], [1, -1], [-1, 1], [-1, -1]] as const)('moves a locked corner (%i, %i) by the whole arrow-key step, rotated or not', (sx, sy) => {
+    for (const rotation of [0, 90, 200]) {
+      const start = geometry(640, 427, rotation), rule = resizeRule(link(YOUTUBE, start), true);
+      const press = (x: number, y: number) => { const { dx, dy } = keyDrag(start, x, y, sx, sy, rule); return resizeGeometry(start, dx, dy, sx, sy, false, rule); };
+      expect(press(20 * sx, 0).width).toBe(660);
+      expect(press(-20 * sx, 0).width).toBe(620);
+      expect(press(0, 20 * sy).height).toBe(447);
+      expect(press(0, -20 * sy).height).toBe(407);
     }
   });
   it('follows the pointer on both axes: a purely vertical drag still grows it and a pull inward shrinks it', () => {
