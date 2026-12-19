@@ -311,7 +311,7 @@ test('an object someone moved stays where they put it, and one they deleted is l
   let board = store.read();
   const moved = board.objects.find(item => item.content.text === 'Dinosaurs laid eggs. Case closed.')!, gone = board.objects.find(item => item.content.text === 'An egg can’t cross the road.')!;
   await store.change({ id: 'move', commands: [
-    { type: 'set', objectId: moved.id, field: 'geometry', value: { x: 500, y: 500 }, expected: moved.versions.geometry ?? moved.incarnation, incarnation: moved.incarnation },
+    { type: 'set', objectId: moved.id, field: 'geometry', value: { x: 500, y: 500 }, expected: moved.versions.geometry, incarnation: moved.incarnation },
     { type: 'delete', objectId: gone.id, expected: gone.versions.text, incarnation: gone.incarnation }] }, 'browser-asker');
   release();
   await sessions.idle();

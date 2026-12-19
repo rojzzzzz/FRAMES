@@ -10,7 +10,7 @@ export type Side = 0 | 1;
  * everything else): the host starts every turn, so this count is a limit in code, not a request in a prompt.
  */
 export const DEBATE_TURNS: Record<Tone, number> = { joke: 4, serious: 6 };
-export const MAX_QUESTION_LENGTH = 300;
+const MAX_QUESTION_LENGTH = 300;
 
 export type DebateRequest = { agentIds: [string, string]; question: string };
 
@@ -98,7 +98,9 @@ export type Debate = {
   layout: Record<string, Box>;
 };
 
-export function newDebate(input: { id: string; discussionId: string; askerId: string; question: string; agents: [string, string]; startedAt: string; sectionId: string; fixedTone?: Tone | undefined }): Debate {
+export function newDebate(
+  input: { id: string; discussionId: string; askerId: string; question: string; agents: [string, string]; startedAt: string; sectionId: string; fixedTone?: Tone | undefined },
+): Debate {
   const { fixedTone, ...rest } = input;
   return { version: 1, ...rest, labels: undefined, title: input.question, tone: fixedTone, turns: [], status: 'running', posts: [], votes: {}, layout: {} };
 }
@@ -160,3 +162,13 @@ export function stopDebate(debate: Debate, by: string): Debate | Refused<'not-as
 
 /** The button that votes for a side: "Vote egg" for "The egg". */
 export const voteLabel = (label: string) => `Vote ${label.replace(/^the\s+/i, '')}`;
+
+/** What a browser is told of a debate: everything on the section except the text the notes already show. */
+export type DebateView = {
+  id: string; askerId: string; question: string; title: string; sectionId: string; agents: [string, string]; labels: [string, string] | null;
+  tone: Tone | null; status: Debate['status']; closed: Debate['closed'] | null; halted: string | null; result: Debate['result'] | null;
+  votes: Record<string, Side>; counts: [number, number];
+  turns: { done: number; of: number | null };
+  running: { side: Side; activity: string } | null;
+  posts: { id: string; ref: string; kind: PostKind; side: Side; column: Side; to: string | null; sources: { objectId: string; label: string }[]; fair: Side | null; text: string }[];
+};

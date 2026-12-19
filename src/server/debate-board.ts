@@ -6,9 +6,9 @@ import { FRAME, SECTION_WIDTH, noteHeight, stack, stickerBox, tableHeight, type 
 import type { TurnPosts } from '../domain/debate-turn.ts';
 
 /** The colour of each side's notes, drawn from the board's own palette. */
-export const SIDE_FILL: Record<Side, string> = { 0: BOARD_PALETTE.amber, 1: BOARD_PALETTE.lilac };
+const SIDE_FILL: Record<Side, string> = { 0: BOARD_PALETTE.amber, 1: BOARD_PALETTE.lilac };
 /** The stronger colour of each side, for its closing plan and its bars. */
-export const SIDE_BAR: Record<Side, string> = { 0: '#f2c14e', 1: '#a491f7' };
+const SIDE_BAR: Record<Side, string> = { 0: '#f2c14e', 1: '#a491f7' };
 const SECTION = '__section';
 const short = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 10);
 /** The prefix of every object ID a debate makes. */
@@ -20,7 +20,7 @@ const boxOf = (object: BoardObject): Box => ({ x: object.geometry.x, y: object.g
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
 
 /** A bar chart as a picture: the board shows pictures of the kind it can already save, and a chart is only its numbers. */
-export function chartSvg(title: string, rows: { label: string; value: number }[], side: Side): string {
+function chartSvg(title: string, rows: { label: string; value: number }[], side: Side): string {
   const width = 300, height = 200, top = 52, base = 160, max = Math.max(...rows.map(row => row.value), 1);
   const slot = (width - 28) / rows.length, bar = Math.min(60, slot - 14);
   const bars = rows.map((row, index) => {
@@ -36,7 +36,7 @@ export function chartSvg(title: string, rows: { label: string; value: number }[]
 
 const cell = (text: string) => text.replace(/[\\|]/g, char => '\\' + char).replace(/\r?\n/g, '<br>');
 /** A table shape keeps its cells as a Markdown table. */
-export const tableText = (rows: string[][]) => {
+const tableText = (rows: string[][]) => {
   const line = (row: string[]) => `| ${row.map(cell).join(' | ')} |`;
   return [line(rows[0]!), line(rows[0]!.map(() => '---')), ...rows.slice(1).map(line)].join('\n');
 };
@@ -45,7 +45,7 @@ type Made = { post: Omit<Post, 'ref' | 'turn' | 'side'> & { ref?: string }; obje
 export type Composed = { commands: Command[]; debate: Debate; problem?: undefined } | { problem: 'section' };
 
 /** Where a new section goes: below everything on the board, left aligned with it. */
-export function sectionPlace(board: Board): { x: number; y: number } {
+function sectionPlace(board: Board): { x: number; y: number } {
   const boxes = board.objects.filter(object => !object.parent).map(object => canvasGeometry(board, object.id));
   if (!boxes.length) return { x: 0, y: 80 };
   return { x: Math.min(...boxes.map(box => box.x)), y: Math.max(...boxes.map(box => box.y + box.height)) + 140 };
@@ -115,7 +115,7 @@ export async function composeTurn(input: {
         { width: FRAME.columnWidth, height, sources: source });
     }
   }
-  const latest = (kind: PostKind, notBy: Side) => [...known.values()].reverse().find(post => post.kind === kind && post.side !== notBy && alive(post) || post.kind === kind && post.side !== notBy && post.turn === turn.n);
+  const latest = (kind: PostKind, notBy: Side) => [...known.values()].reverse().find(post => post.kind === kind && post.side !== notBy && (alive(post) || post.turn === turn.n));
   for (const reply of posts.replies) {
     const answered = target(reply.to);
     const to = answered && answered.kind !== 'sticker' && answered.side !== side && (alive(answered) || answered.turn === turn.n) ? answered : latest('argument', side);
@@ -144,7 +144,8 @@ export async function composeTurn(input: {
     fair = marked && marked.kind === 'reply' && marked.side !== side ? marked : [...known.values()].reverse().find(post => post.kind === 'reply' && post.side !== side && (alive(post) || post.turn === turn.n));
   }
 
-  const posted: Post[] = [...debate.posts.map(post => post.id === fair?.id ? { ...post, fair: side } : post), ...fresh.map(({ post }) => post.id === fair?.id ? { ...post, fair: side } : post)] as Post[];
+  const marked = (post: Post): Post => post.id === fair?.id ? { ...post, fair: side } : post;
+  const posted: Post[] = [...debate.posts.map(marked), ...fresh.map(({ post }) => marked(post))];
   const madeById = new Map(fresh.map(item => [item.post.id, item]));
   const existing = new Map(board.objects.filter(object => object.parent === section.id).map(object => [object.id, object]));
   const present = posted.filter(post => madeById.has(post.id) || existing.has(post.id));

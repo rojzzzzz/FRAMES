@@ -27,7 +27,7 @@ function glyph(char: string): number {
 }
 const CAUTION = 1.05;
 /** How many lines `text` takes in a box of `width` pixels of room for text, breaking at spaces and, for a word wider than a line, anywhere. */
-export function linesOf(text: string, width: number, size: number): number {
+function linesOf(text: string, width: number, size: number): number {
   let lines = 0;
   for (const line of text.replace(/\t/g, '    ').split(/\r\n|[\n\r\u2028\u2029]/u)) {
     lines++;

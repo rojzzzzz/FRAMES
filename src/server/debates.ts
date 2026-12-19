@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { objectName, type Board, type CreatedMessage } from '../domain/board.ts';
-import { castVote, endVote, finishTurn, newDebate, parseDebateRequest, startTurn, stopDebate, tally, toneAsked, turnLimit, type Debate, type PostKind, type Side, type Turn, type Tone } from '../domain/debate.ts';
+import { castVote, endVote, finishTurn, newDebate, parseDebateRequest, startTurn, stopDebate, tally, toneAsked, turnLimit, type Debate, type DebateView, type Side, type Turn } from '../domain/debate.ts';
 import { parseTurn } from '../domain/debate-turn.ts';
 import type { Requester } from '../domain/connectors.ts';
 import { isRecord } from '../domain/validation.ts';
@@ -23,15 +23,6 @@ export interface TurnRunner {
   activity(id: string): string | undefined;
 }
 
-/** What a browser is told of a debate: everything on the section except the text the notes already show. */
-export type DebateView = {
-  id: string; askerId: string; question: string; title: string; sectionId: string; agents: [string, string]; labels: [string, string] | null;
-  tone: Tone | null; status: Debate['status']; closed: Debate['closed'] | null; halted: string | null; result: Debate['result'] | null;
-  votes: Record<string, Side>; counts: [number, number];
-  turns: { done: number; of: number | null };
-  running: { side: Side; activity: string } | null;
-  posts: { id: string; ref: string; kind: PostKind; side: Side; column: Side; to: string | null; sources: { objectId: string; label: string }[]; fair: Side | null; text: string }[];
-};
 export type Refusal = { status: number; error: string };
 
 const shortOf = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text).replace(/[[\]()]/g, '');
@@ -268,7 +259,10 @@ export class Debates {
       tone: debate.tone ?? null, status: debate.status, closed: debate.closed ?? null, halted: debate.halted ?? null, result: debate.result ?? null,
       votes: debate.votes, counts: tally(debate), turns: { done: debate.turns.filter(turn => turn.status === 'done').length, of: debate.tone ? turnLimit(debate) : null },
       running: this.running(debate),
-      posts: debate.posts.map(post => ({ id: post.id, ref: post.ref, kind: post.kind, side: post.side, column: post.column, to: post.to ?? null, sources: post.sources ?? [], fair: post.fair ?? null, text: post.text })),
+      posts: debate.posts.map(post => ({
+        id: post.id, ref: post.ref, kind: post.kind, side: post.side, column: post.column,
+        to: post.to ?? null, sources: post.sources ?? [], fair: post.fair ?? null, text: post.text,
+      })),
     };
   }
   views(): DebateView[] { return [...this.debates.values()].map(debate => this.view(debate)); }

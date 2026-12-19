@@ -12,9 +12,9 @@ const SERIOUS: Slots[] = [
 ];
 export const turnSlots = (tone: Tone, n: number): Slots => ({ ...(tone === 'joke' ? JOKE : SERIOUS)[n] ?? none });
 
-export type Argument = { title?: string; text: string; sources: string[] };
-export type Evidence = { kind: 'chart' | 'table'; title: string; source: string; rows: { label: string; value: number | string }[] };
-export type Plan = { title: string; steps: string[] };
+type Argument = { title?: string; text: string; sources: string[] };
+type Evidence = { kind: 'chart' | 'table'; title: string; source: string; rows: { label: string; value: number | string }[] };
+type Plan = { title: string; steps: string[] };
 export type TurnPosts = {
   tone?: Tone | undefined; title?: string | undefined; sides?: [string, string] | undefined;
   arguments: Argument[]; replies: { to: string; text: string }[]; stickers: { on: string; emoji: string }[];

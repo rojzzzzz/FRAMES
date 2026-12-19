@@ -1,4 +1,6 @@
 import { announceShared } from './shared-channel';
+import { announceDebates, useDebates } from './debates';
+import { DebateFrame, debateNodes } from './debate-overlay';
 import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
 import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
@@ -56,6 +58,7 @@ const STROKES: [string, string][] = [
   [BOARD_PALETTE.boundary, 'Slate'], [BOARD_PALETTE.ink, 'Ink'], ['#4f6357', 'Moss'],
   [LEGACY_INK, 'Forest ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue'],
 ];
+const flowNodeTypes = { ...nodeTypes, debate: DebateFrame };
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
 const MIN_BOARD_ZOOM = 0.15;
 /** A visual read opens the canvas on one board region, without the application around it. */
@@ -106,7 +109,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const stroke = newObject(editor.getSnapshot().board, crypto.randomUUID(), 'stroke', geometry, null);
     editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', ...appearance } });
   }, [editor]);
-  const liveLinks = useLiveLinks();
+  const liveLinks = useLiveLinks(), debates = useDebates();
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const selectedObject = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
   const selectedStroke = selectedObject?.type === 'stroke' ? selectedObject : undefined;
@@ -145,6 +148,15 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
+  // A debate the person asked for opens in view once its section is on the board; debates already there when the page opened stay where they are.
+  const shownDebates = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!debates) return;
+    const shown = shownDebates.current;
+    if (!shown) { shownDebates.current = new Set(debates.map(debate => debate.id)); return; }
+    const fresh = debates.find(debate => !shown.has(debate.id) && debate.askerId === me && board.objects.some(object => object.id === debate.sectionId));
+    if (fresh) { shown.add(fresh.id); reveal(fresh.sectionId); }
+  });
   const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
   const pulseKey = useRef(0);
   const pulseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -221,6 +233,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
+        announceDebates(response.headers.get('X-Frames-Debates'));
         reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {
@@ -533,7 +546,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         onMoveStart={() => {
           const surface = drawingSurface.current;
@@ -551,7 +564,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) startTyping(o.id); }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if ((n.type as string) !== 'debate' && isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
