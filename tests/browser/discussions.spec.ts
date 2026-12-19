@@ -103,7 +103,17 @@ test('the sidebar switches between board and object threads without closing', as
     await list.getByRole('button', { name: /Note 1/ }).click();
     await expect(panel(page).getByRole('article')).toContainText('First thought');
     await expect(draft).toHaveValue('A private work in progress');
-    await panel(page).screenshot({ path: test.info().outputPath('split.png') });
+    const toolbarChat = page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion' });
+    await draft.fill('Revised draft');
+    await toolbarChat.click();
+    await expect(draft).toHaveValue('');
+    await list.getByRole('button', { name: /Note 1/ }).click();
+    await expect(draft).toHaveValue('Revised draft');
+    await draft.press('Enter'); await saved(page);
+    await toolbarChat.click();
+    await list.getByRole('button', { name: /Note 1/ }).click();
+    await expect(draft).toHaveValue('');
+    await expect(messages(page)).toHaveCount(2);
   } finally { await host.stop(); await cleanup(folder); }
 });
 
@@ -379,6 +389,7 @@ test('collaborators archive, restore and delete object discussions live, and kee
     await list(second).getByRole('button', { name: /Note 1/ }).click();
     await expect(messages(second)).toContainText('Launch plan');
     await expect(panel(second)).toContainText('Archived by');
+    await expect(archived(second).getByRole('button', { name: /Note 1/ })).toHaveAttribute('aria-current', 'page');
 
     await host.stop();
     host = await startHost(folder);
