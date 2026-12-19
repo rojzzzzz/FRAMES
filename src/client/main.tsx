@@ -18,6 +18,7 @@ import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Sli
 import { readTable } from './table';
 import { requestLinkPreview } from './link-card';
 import { restLiveViews, wakeLiveViews } from './link-live-navigation';
+import { useLiveLinks } from './link-live-state';
 import { spanLinks, unspanLinks } from './link-pan-layers';
 import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
@@ -105,6 +106,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const stroke = newObject(editor.getSnapshot().board, crypto.randomUUID(), 'stroke', geometry, null);
     editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', ...appearance } });
   }, [editor]);
+  const liveLinks = useLiveLinks();
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const selectedObject = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
   const selectedStroke = selectedObject?.type === 'stroke' ? selectedObject : undefined;
@@ -531,7 +533,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
         onMoveStart={() => {
           const surface = drawingSurface.current;

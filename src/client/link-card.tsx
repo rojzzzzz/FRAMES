@@ -1,12 +1,12 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { useReactFlow } from '@xyflow/react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { BoardObject, Geometry } from '../domain/board';
 import { linkEmbedUrl, linkOpenUrl, youtubeLink } from '../domain/link-embed';
 import { isLinkPreview, linkHost, linkKind, type LinkKind, type LinkPreview, type LinkPreviewResult } from '../domain/link';
 import { assetUrl } from './board-assets';
 import { resizeGeometry } from './geometry';
 import { Icon } from './icon';
-import { browserStorage, clampLiveSize, readLiveSize, writeLiveSize, type LiveSize } from './link-live-size';
+import { CHROME_HEIGHTS, compactYouTube } from './link-box';
+import { setLinkLive, useLiveLinks } from './link-live-state';
 
 /** Asks the host to fetch a link's preview. It answers a card even when the page could not be read. */
 export async function requestLinkPreview(address: string, boardId: string): Promise<LinkPreviewResult> {
@@ -123,42 +123,38 @@ function YouTubeLayout({ compact, geometry, onResize }: { compact: boolean; geom
   </button>;
 }
 
-/** The provider's own embed, loaded in this browser only and signed in as this viewer. The board never learns it is open. */
-function LiveView({ object, boardId, embed, title, favicon, still, onClose, youtube }: {
-  object: BoardObject; boardId: string; embed: string; title: string; favicon: ReactNode; still: string | undefined; onClose: () => void;
+/**
+ * The provider's own embed, loaded in this browser only and signed in as this viewer. The card fills the box the board shows for it, so its frame, handles
+ * and connectors are the card's own. Right after opening, the page is in use and takes the pointer; a press outside the card ends that, and a transparent
+ * cover then lets the card be dragged from anywhere on it. Clicking the cover puts the page back in use.
+ */
+function LiveView({ embed, title, favicon, still, onClose, youtube }: {
+  embed: string; title: string; favicon: ReactNode; still: string | undefined; onClose: () => void;
   youtube?: { watch: string; channel: string | undefined };
 }) {
-  const flow = useReactFlow(), [size, setSize] = useState<LiveSize>(() => readLiveSize(browserStorage, boardId, object.id, youtube ? { width: 496, height: 279 } : undefined));
-  const gesture = useRef<{ x: number; y: number; start: LiveSize; zoom: number } | null>(null);
-  function resize(next: LiveSize) { const clamped = clampLiveSize(next); setSize(clamped); return clamped; }
-  function end(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (!gesture.current) return;
-    gesture.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    writeLiveSize(browserStorage, boardId, object.id, size);
-  }
+  const [inUse, setInUse] = useState(true), card = useRef<HTMLDivElement>(null), pressed = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!inUse) return;
+    const outside = (e: PointerEvent) => { if (!card.current?.contains(e.target as Node)) setInUse(false); };
+    // A press inside another page never reaches this one; it takes the focus from this window instead.
+    const elsewhere = () => setTimeout(() => {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLIFrameElement && !card.current?.contains(focused)) setInUse(false);
+    });
+    document.addEventListener('pointerdown', outside, true); window.addEventListener('blur', elsewhere);
+    return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('blur', elsewhere); };
+  }, [inUse]);
   const close = <button type="button" className={`${youtube ? 'youtube-action' : 'link-live-close'} nodrag nopan`} aria-label="Close live view" title="Close live view" autoFocus
     onPointerDown={e => e.stopPropagation()} onClick={onClose}><Icon name="close"/></button>;
-  return <div className={`link-card is-live${youtube ? ' youtube-card' : ''}`} style={{ width: size.width, height: youtube ? undefined : 40 + size.height }}>
+  return <div ref={card} className={`link-card is-live${youtube ? ' youtube-card' : ''}`} style={CHROME_HEIGHTS}>
     <div className="link-lift"><div className="link-face link-live">
       {!youtube && <div className="link-live-bar"><span className="link-live-dot" aria-hidden="true"/>{favicon}<strong>{title}</strong>{close}</div>}
-      <div className="link-live-embed nodrag nopan nowheel" style={youtube ? { flexBasis: size.height } : undefined}>
+      <div className={`link-live-embed${inUse ? ' nodrag nopan nowheel' : ''}`} onFocus={() => setInUse(true)}>
         {still && <SavedImage className="link-live-still" assetId={still}/>}
         <iframe src={embed} title={`${title}, live`} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"/>
-        <button type="button" className="link-live-resize nodrag nopan" aria-label="Resize live view"
-          onPointerDown={e => {
-            e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
-            gesture.current = { x: e.clientX, y: e.clientY, start: size, zoom: flow.getZoom() };
-          }}
-          onPointerMove={e => { const g = gesture.current; if (g) resize({ width: g.start.width + (e.clientX - g.x) / g.zoom, height: g.start.height + (e.clientY - g.y) / g.zoom }); }}
-          onKeyDown={e => {
-            const step = e.shiftKey ? 100 : 20, by = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowDown: [0, step], ArrowUp: [0, -step] }[e.key];
-            if (!by) return;
-            e.preventDefault(); e.stopPropagation();
-            writeLiveSize(browserStorage, boardId, object.id, resize({ width: size.width + by[0]!, height: size.height + by[1]! }));
-          }}
-          onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/>
+        {!inUse && <div className="link-live-cover" onPointerDown={e => { pressed.current = { x: e.clientX, y: e.clientY }; }}
+          onClick={e => { const from = pressed.current; pressed.current = null; if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) < 4) setInUse(true); }}/>}
       </div>
       {youtube && <YouTubeInfo title={title} channel={youtube.channel} address={youtube.watch} actions={close}/>}
     </div></div>
@@ -167,10 +163,13 @@ function LiveView({ object, boardId, embed, title, favicon, still, onClose, yout
 }
 
 /** A link card: the saved preview on a cloud. The host fetched it once; nobody's browser fetches the page. */
-export function LinkBody({ object, boardId, hasSavedAsset, onResize }: {
-  object: BoardObject; boardId: string; hasSavedAsset: (id: string) => boolean; onResize: (geometry: Geometry) => void;
+export function LinkBody({ object, hasSavedAsset, onResize }: {
+  object: BoardObject; hasSavedAsset: (id: string) => boolean; onResize: (geometry: Geometry) => void;
 }) {
-  const [live, setLive] = useState(false), opener = useRef<HTMLButtonElement>(null), closed = useRef(false);
+  const live = useLiveLinks().has(object.id), opener = useRef<HTMLButtonElement>(null), closed = useRef(false);
+  const setLive = (open: boolean) => setLinkLive(object.id, open);
+  // A card that goes away while live takes its live state with it.
+  useEffect(() => () => setLinkLive(object.id, false), [object.id]);
   // Close puts focus back on the button that opened the live view.
   useEffect(() => { if (!live && closed.current) { closed.current = false; opener.current?.focus(); } }, [live]);
   const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
@@ -181,10 +180,10 @@ export function LinkBody({ object, boardId, hasSavedAsset, onResize }: {
   const close = () => { closed.current = true; setLive(false); };
   if (youtube) {
     const videoTitle = object.content.text && object.content.text !== linkHost(address) && object.content.text !== address ? object.content.text : 'YouTube video';
-    if (live) return <LiveView object={object} boardId={boardId} embed={`${youtube.embed}${youtube.embed.includes('?') ? '&' : '?'}autoplay=1`} title={videoTitle}
+    if (live) return <LiveView embed={`${youtube.embed}${youtube.embed.includes('?') ? '&' : '?'}autoplay=1`} title={videoTitle}
       onClose={close} favicon={null} still={still} youtube={{ watch: youtube.watch, channel: preview.channel }}/>;
-    const { width, height } = object.geometry, compact = width >= height * 2.5;
-    return <div className="link-card youtube-card" data-status={preview.status} data-compact={compact || undefined}>
+    const compact = compactYouTube(object.geometry);
+    return <div className="link-card youtube-card" style={CHROME_HEIGHTS} data-status={preview.status} data-compact={compact || undefined}>
       <div className="link-lift"><div className="link-face">
         <div className="youtube-media"><div className="youtube-poster">
           {still && <SavedImage key={still} className="youtube-thumbnail" assetId={still}/>}
@@ -200,7 +199,7 @@ export function LinkBody({ object, boardId, hasSavedAsset, onResize }: {
   const favicon = <Favicon icon={preview.icon && hasSavedAsset(preview.icon) ? preview.icon : undefined} kind={kind} site={preview.site}/>;
   const art: ReactNode = preview.image ? hasSavedAsset(preview.image) && <SavedImage key={preview.image} assetId={preview.image}/>
     : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? <DocumentArt art={kind.art}/> : <Icon name="link"/>;
-  if (live && embed) return <LiveView object={object} boardId={boardId} embed={embed} title={title} onClose={close} favicon={favicon} still={still}/>;
+  if (live && embed) return <LiveView embed={embed} title={title} onClose={close} favicon={favicon} still={still}/>;
   return <div className="link-card" data-status={preview.status}>
     <div className="link-lift"><div className="link-face">
       <div className={`link-art${preview.image ? ' has-image' : kind && kind.art !== 'generic' && preview.status !== 'unavailable' ? ' is-document' : ' is-plain'}`}>
