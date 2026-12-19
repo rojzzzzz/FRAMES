@@ -1,5 +1,5 @@
 // Run from the checkout after npm run build. See lk-10.md. Reuses the LK-08 board (120 video links, wheel pan) and its samplers.
-// node docs/measurements/lk-10.mjs [--rounds 4] [--check] [--real]
+// node docs/measurements/lk-10.mjs [--rounds 4] [--check] [--real] [--fix-off] [--embeds 8]
 // Local animated fixtures stand in for providers; --real loads public, signed-out YouTube embeds in this throwaway browser profile.
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -28,6 +28,8 @@ try {
   } } : { share: false, noOpen: true, port: 0, links: { lookup: async () => [], isBlocked: () => true } });
   browser = await chromium.launch({ channel: argument('--channel') });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // LK-15's box across the board is on in this build; --fix-off turns it off in every state, to measure the two builds in turn.
+  if (process.argv.includes('--fix-off')) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const style = document.createElement('style'); style.textContent = '[data-spans-links] .react-flow__viewport::before { content: none !important }'; document.head.append(style); }));
   const saved = () => page.waitForSelector('.board-status[data-state=saved]', { state: 'attached' });
   // YouTube answers "video unavailable" to an embed whose page is on 127.0.0.1, and plays one on localhost.
   await page.goto(real ? host.url.replace('127.0.0.1', 'localhost') : host.url); await saved();

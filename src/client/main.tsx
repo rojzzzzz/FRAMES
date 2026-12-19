@@ -18,6 +18,7 @@ import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Sli
 import { readTable } from './table';
 import { requestLinkPreview } from './link-card';
 import { restLiveViews, wakeLiveViews } from './link-live-navigation';
+import { spanLinks, unspanLinks } from './link-pan-layers';
 import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
@@ -534,10 +535,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         onMoveStart={() => {
           const surface = drawingSurface.current;
           if (!surface) return;
-          surface.toggleAttribute('data-moving-links', board.objects.some(o => o.type === 'link'));
-          restLiveViews(surface);
+          const links = board.objects.some(o => o.type === 'link'), showing = restLiveViews(surface);
+          surface.toggleAttribute('data-moving-links', links);
+          spanLinks(surface, links && !showing ? flow.current?.getNodesBounds(flow.current.getNodes()) ?? null : null);
         }}
-        onMoveEnd={() => { const surface = drawingSurface.current; if (!surface) return; surface.removeAttribute('data-moving-links'); wakeLiveViews(surface); }}
+        onMoveEnd={() => { const surface = drawingSurface.current; if (!surface) return; surface.removeAttribute('data-moving-links'); unspanLinks(surface); wakeLiveViews(surface); }}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}
