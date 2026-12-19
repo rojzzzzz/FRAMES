@@ -102,8 +102,9 @@ export class CornerStore {
   /** The element the bar is drawn into, so it keeps its size and place whatever the board's zoom. */
   stage: HTMLElement | null = null;
 
-  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
-    try { this.dismissed = new Set(JSON.parse(storage.getItem(DISMISSED_KEY) ?? '[]') as string[]); } catch { this.dismissed = new Set(); }
+  constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = undefined) {
+    // A browser that blocks storage throws on the first read; the board then just forgets dismissals and the language.
+    try { this.storage ??= globalThis.localStorage; this.dismissed = new Set(JSON.parse(this.storage.getItem(DISMISSED_KEY) ?? '[]') as string[]); } catch { this.dismissed = new Set(); }
   }
 
   get session() { return this.current; }

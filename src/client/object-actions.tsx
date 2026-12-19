@@ -99,6 +99,7 @@ function ActionBar({ object, options, agents, button }: { object: BoardObject; o
   const from = useRef<ObjectAction | null>(null);
   const [language, setLanguage] = useState(() => corners.lastLanguage(LANGUAGES) ?? LANGUAGES[0]!);
   const viewport = useViewport();
+  const [resized, setResized] = useState(0);
   const close = useCallback((back?: boolean) => {
     if (back) button.current?.focus({ preventScroll: true });
     corners.openFor(null);
@@ -114,7 +115,12 @@ function ActionBar({ object, options, agents, button }: { object: BoardObject; o
       top: shape.top - area.top, bottom: shape.bottom - area.top, buttonLeft: mark.left + mark.width / 2 - 13 - area.left, buttonTop: mark.top + mark.height / 2 - 13 - area.top });
     element.style.left = `${at.left}px`; element.style.top = `${at.top}px`;
     element.style.transformOrigin = `${Math.max(12, Math.min(element.offsetWidth - 12, mark.left + mark.width / 2 - area.left - at.left))}px ${at.below ? '0' : '100%'}`;
-  }, [viewport, step, object.geometry, button]);
+  }, [viewport, step, object.geometry, button, resized]);
+  useEffect(() => {
+    const again = () => setResized(n => n + 1);
+    globalThis.addEventListener('resize', again);
+    return () => globalThis.removeEventListener('resize', again);
+  }, []);
 
   // Focus goes to the first choice of each step; a click anywhere else closes the bar.
   useEffect(() => {
@@ -157,7 +163,7 @@ function ActionBar({ object, options, agents, button }: { object: BoardObject; o
     e.preventDefault(); buttons[next]?.focus({ preventScroll: true });
   }
   const label = step ? ACTION_LABELS[step] : 'What should an agent do?';
-  return <div ref={bar} className="object-bar" role="dialog" aria-label={label} onKeyDown={key} onPointerDown={stop} onClick={stop} onDoubleClick={stop} onContextMenu={e => { e.stopPropagation(); e.preventDefault(); }}>
+  return <div ref={bar} className="object-bar" role="dialog" aria-label={label} onKeyDown={key} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && e.relatedTarget !== button.current) close(); }} onPointerDown={stop} onClick={stop} onDoubleClick={stop} onContextMenu={e => { e.stopPropagation(); e.preventDefault(); }}>
     {step === null ? options.map(action => <button key={action} type="button" className="op" data-option={action} onClick={() => choose(action)}>
       <i aria-hidden="true">{EMOJI[action]}</i>{ACTION_LABELS[action]}</button>)
       : <>

@@ -221,7 +221,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
-        announceAgents(response.headers.get('X-Frames-Agents'));
+        if (response.status === 200 || response.status === 204) announceAgents(response.headers.get('X-Frames-Agents'));
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
         reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
