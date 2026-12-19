@@ -47,7 +47,7 @@ export function DebateFrame({ data }: NodeProps<DebateNode>) {
       const note = object(post.id);
       if (!note) return null;
       return <span key={post.id}>
-        {post.kind === 'reply' && <span className="debate-reply-icon" style={{ left: note.geometry.x - 12, top: note.geometry.y + 6 }}><Agent board={board} id={debate.agents[post.side]}/></span>}
+        {post.kind === 'reply' && <span className="debate-reply-icon" style={{ left: note.geometry.x - 12, top: note.geometry.y - 8 }}><Agent board={board} id={debate.agents[post.side]}/></span>}
         {post.sources.length > 0 && <span className="debate-sources" style={{ left: note.geometry.x, top: note.geometry.y + note.geometry.height + 6, width: note.geometry.width }}>
           {post.sources.map(source => <button key={source.objectId} type="button" className="debate-source nodrag nopan" disabled={!object(source.objectId)} onClick={() => onReveal(source.objectId)}>
             <DocumentIcon/>{object(source.objectId) ? source.label : `${source.label}`}</button>)}
@@ -62,7 +62,7 @@ export function DebateFrame({ data }: NodeProps<DebateNode>) {
       {debate.closed !== 'stopped' && <>
         <div className="debate-votes">{SIDES.map(side => <div key={side} className={`debate-vote${ended && winner === side ? ' is-winner' : ''}`}>
           {ended
-            ? <span className="debate-result"><span className="debate-badge"><Agent board={board} id={debate.agents[side]}/>{winner === side && <span className="debate-mark" aria-label={debate.tone === 'joke' ? 'Winner' : 'Winner'}>{debate.tone === 'joke' ? '👑' : '✓'}</span>}</span>{labels[side]}</span>
+            ? <span className="debate-result"><span className="debate-badge"><Agent board={board} id={debate.agents[side]}/>{winner === side && <span className="debate-mark" role="img" aria-label="Winner">{debate.tone === 'joke' ? '👑' : '✓'}</span>}</span>{labels[side]}</span>
             : <button type="button" className="nodrag nopan" aria-pressed={mine === side} disabled={!joined} onClick={() => { if (mine !== side) void act('vote', side); }}>{voteLabel(labels[side])}</button>}
           <span className="debate-crowd">{crowd(side).map(id => <span key={id} className={`debate-voter${id === me ? ' is-me' : ''}`} title={board.participants[id]?.name}><ParticipantIcon actor={board.participants[id]}/></span>)}</span>
         </div>)}</div>

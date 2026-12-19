@@ -6,6 +6,8 @@ import { FRAME, SECTION_WIDTH, noteHeight, stack, stickerBox, tableHeight, type 
 import type { TurnPosts } from '../domain/debate-turn.ts';
 
 /** The colour of each side's notes, drawn from the board's own palette. */
+/** The plan's outline eats into its box, so the box is made this much bigger on every side. */
+const PLAN_STROKE = 2;
 const SIDE_FILL: Record<Side, string> = { 0: BOARD_PALETTE.amber, 1: BOARD_PALETTE.lilac };
 /** The stronger colour of each side, for its closing plan and its bars. */
 const SIDE_BAR: Record<Side, string> = { 0: '#f2c14e', 1: '#a491f7' };
@@ -134,8 +136,8 @@ export async function composeTurn(input: {
     add('drawing', side, text, objectId => createObject(objectId, 'text', { text, width: FRAME.columnWidth, height, parent: section.id, style: { fill: 'transparent', stroke: 'transparent', color: BOARD_PALETTE.ink, textSize: 28, textAlign: 'center' } }), { width: FRAME.columnWidth, height });
   }
   for (const plan of posts.plans) {
-    const text = [plan.title, ...plan.steps.map((step, index) => `${index + 1}. ${step}`)].join('\n'), height = noteHeight(text, FRAME.columnWidth, 15);
-    add('plan', side, text, objectId => createObject(objectId, 'text', { text, width: FRAME.columnWidth, height, parent: section.id, style: { fill: BOARD_PALETTE.paper, stroke: SIDE_BAR[side], color: BOARD_PALETTE.ink, textSize: 15, textAlign: 'left', strokeWidth: 2 } }), { width: FRAME.columnWidth, height });
+    const text = [plan.title, ...plan.steps.map((step, index) => `${index + 1}. ${step}`)].join('\n'), height = noteHeight(text, FRAME.columnWidth - 2 * PLAN_STROKE, 15) + 2 * PLAN_STROKE;
+    add('plan', side, text, objectId => createObject(objectId, 'text', { text, width: FRAME.columnWidth, height, parent: section.id, style: { fill: BOARD_PALETTE.paper, stroke: SIDE_BAR[side], color: BOARD_PALETTE.ink, textSize: 15, textAlign: 'left', strokeWidth: PLAN_STROKE } }), { width: FRAME.columnWidth, height });
   }
   // A fair point goes to a reply the other side wrote; without a valid one, to the best they have.
   let fair: Post | undefined;
@@ -144,8 +146,8 @@ export async function composeTurn(input: {
     fair = marked && marked.kind === 'reply' && marked.side !== side ? marked : [...known.values()].reverse().find(post => post.kind === 'reply' && post.side !== side && (alive(post) || post.turn === turn.n));
   }
 
-  const marked = (post: Post): Post => post.id === fair?.id ? { ...post, fair: side } : post;
-  const posted: Post[] = [...debate.posts.map(marked), ...fresh.map(({ post }) => marked(post))];
+  const marked = <T extends { id: string }>(post: T): T => post.id === fair?.id ? { ...post, fair: side } : post;
+  const posted = [...debate.posts.map(marked), ...fresh.map(({ post }) => marked(post))] as Post[];
   const madeById = new Map(fresh.map(item => [item.post.id, item]));
   const existing = new Map(board.objects.filter(object => object.parent === section.id).map(object => [object.id, object]));
   const present = posted.filter(post => madeById.has(post.id) || existing.has(post.id));
