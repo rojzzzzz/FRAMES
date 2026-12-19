@@ -155,7 +155,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const shown = shownDebates.current;
     if (!shown) { shownDebates.current = new Set(debates.map(debate => debate.id)); return; }
     const fresh = debates.find(debate => !shown.has(debate.id) && debate.askerId === me && board.objects.some(object => object.id === debate.sectionId));
-    if (fresh) { shown.add(fresh.id); reveal(fresh.sectionId); }
+    if (fresh) { shown.add(fresh.id); void flow.current?.fitView({ nodes: [{ id: fresh.sectionId }], maxZoom: 1, duration: viewportTransition() }); }
   });
   const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
   const pulseKey = useRef(0);

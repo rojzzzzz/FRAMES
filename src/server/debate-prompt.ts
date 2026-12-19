@@ -61,6 +61,6 @@ export function debatePrompt(payload: DebatePayload): string {
   const body = tone === null && asked === null && turn === 0
     ? [`If it is a joke:\n${JOKE[0]}`, `If it is serious:\n${SERIOUS[0]}`]
     : [plan[turn] ?? plan[plan.length - 1]!];
-  return [...head, ...first, ...body, TRUTH, 'Write in the language of the question. Refer to earlier posts by their ref.',
+  return [...head, ...first, ...body, TRUTH, 'Write in the language of the question. Use post numbers such as p1 only in the "to", "on" and "fair" fields, never in your words.',
     '', '<frames-context>', JSON.stringify(payload).replace(/</g, '\\u003c'), '</frames-context>'].join('\n');
 }

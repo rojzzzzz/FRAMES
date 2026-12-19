@@ -84,3 +84,27 @@ it('takes the tone only from the first answer', () => {
   expect(parseTurn(fence({ tone: 'serious', say: ['x'] }), 'joke', 1)).toMatchObject({ ok: true, tone: undefined });
   expect(parseTurn(fence({ tone: 'other', say: ['x'] }), 'joke', 0)).toMatchObject({ ok: true, tone: undefined });
 });
+
+it('drops a post number the agent copied in front of its words and keeps a word that only starts with p', () => {
+  const good = parseTurn(fence({ say: ['p4: Egg took a detour', 'p12 - Pancakes are round.'] }), 'joke', 0);
+  expect(good).toMatchObject({ ok: true, arguments: [{ text: 'Egg took a detour' }, { text: 'Pancakes are round.' }] });
+  const kept = parseTurn(fence({ say: ['Pizza first.', 'p4ncakes are round.'] }), 'joke', 0);
+  expect(kept).toMatchObject({ ok: true, arguments: [{ text: 'Pizza first.' }, { text: 'p4ncakes are round.' }] });
+  const drawn = parseTurn(fence({ draw: { emoji: '🥚➜🍳', caption: 'p4: Egg took a detour' } }), 'joke', 3);
+  expect(drawn).toMatchObject({ ok: true, drawings: [{ caption: 'Egg took a detour' }] });
+});
+
+it('accepts a long drawing of emoji, arrows and marks, and still refuses words in it', () => {
+  const long = '🌭➡️🍞➡️🥪❓ ⇒ 🥖 ⟶ 🌮 ➕ 🥙 ＝ 🤔💭';
+  expect(parseTurn(fence({ draw: { emoji: long, caption: 'Sandwich family tree' } }), 'joke', 3)).toMatchObject({ ok: true, drawings: [{ emoji: long }] });
+  expect(parseTurn(fence({ draw: { emoji: '🌭➡️🍞➡️🥪➡️🥖➡️🌮➡️🥙➡️🫓➡️🍔➡️🥨➡️🧆➡️🍕', caption: 'Very long' } }), 'joke', 3)).toMatchObject({ ok: true });
+  expect(parseTurn(fence({ draw: { emoji: '🌭 is a sandwich', caption: 'x' } }), 'joke', 3)).toEqual({ ok: false, reason: 'did not post anything' });
+});
+
+it('cuts a long answer after its last whole sentence or, failing that, its last whole word', () => {
+  const sentences = 'First point stands. '.repeat(40) + 'Last point.';
+  const cut = parseTurn(fence({ argument: { title: 'T', text: sentences, sources: [] } }), 'serious', 0);
+  expect(cut.ok && cut.arguments[0]!.text).toMatch(/^(First point stands\. ?)+$/);
+  const words = parseTurn(fence({ argument: { title: 'Spend the next sprint getting sign in and import to pass, because both launch options need them to work first and more', text: 'x', sources: [] } }), 'serious', 0);
+  expect(words.ok && words.arguments[0]!.title).toBe('Spend the next sprint getting sign in and import to pass, because both launch options need them to work first…');
+});

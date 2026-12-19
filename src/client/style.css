@@ -1102,8 +1102,8 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .debate-votes { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
 .debate-vote { display: flex; align-items: center; gap: 12px; min-height: 48px; flex-wrap: wrap; min-width: 0; }
 .debate-vote > button { min-height: 44px; padding: 0 16px; border: 1px solid var(--brand-ink); background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; line-height: 20px; }
-.debate-vote > button:hover:not(:disabled) { background: var(--accent-hover); }
-.debate-vote > button:active:not(:disabled) { background: var(--accent-press); }
+.debate-vote > button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--accent-hover); }
+.debate-vote > button:active:not(:disabled, [aria-pressed="true"]) { background: var(--accent-press); }
 .debate-vote > button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .debate-vote > button:disabled { opacity: .55; cursor: default; }
 .debate-frame button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

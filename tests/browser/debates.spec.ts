@@ -81,6 +81,9 @@ test('a joke debate plays out, two people vote and the asker ends it with a crow
 
     await frame(guest).getByRole('button', { name: 'Vote egg' }).click();
     await expect(frame(guest).getByRole('button', { name: 'Vote egg' })).toHaveAttribute('aria-pressed', 'true');
+    // The vote you cast stays marked while the pointer is still over it.
+    const fill = (name: string) => frame(guest).getByRole('button', { name }).evaluate(button => getComputedStyle(button).backgroundColor);
+    expect(await fill('Vote egg')).not.toBe(await fill('Vote chicken'));
     await frame(host).getByRole('button', { name: 'Vote chicken' }).click();
     await expect(frame(host).getByRole('img', { name: /1.*1/ })).toBeVisible();
     await frame(guest).getByRole('button', { name: 'Vote chicken' }).click();

@@ -22,14 +22,20 @@ export type TurnPosts = {
 };
 export type TurnReading = ({ ok: true } & TurnPosts) | { ok: false; reason: string };
 
-const LIMITS = { jokeLine: 120, jokeReply: 140, title: 80, argument: 500, seriousReply: 360, label: 24, value: 16, planTitle: 60, step: 110, caption: 40, evidenceTitle: 50, sourceId: 128 };
+const LIMITS = { jokeLine: 120, jokeReply: 140, title: 110, argument: 500, seriousReply: 360, label: 24, value: 16, planTitle: 60, step: 110, caption: 40, evidenceTitle: 50, sourceId: 128 };
 const clamp = (value: unknown, max: number): string => {
-  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-  return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
+  // Agents sometimes copy the post number they were shown in front of their own words.
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().replace(/^p\d+(?::|\s+-|\s)\s*(?=\S)/i, '') : '';
+  if (text.length <= max) return text;
+  // Keep whole sentences when at least half of the room is used by them, otherwise whole words.
+  const head = text.slice(0, max), stop = [...head.matchAll(/[.!?](?=\s)/g)].at(-1)?.index;
+  if (stop !== undefined && stop + 1 >= max / 2) return head.slice(0, stop + 1);
+  return head.slice(0, head.lastIndexOf(' ') > max / 2 ? head.lastIndexOf(' ') : max - 1).trimEnd().replace(/[,;:]$/, '') + '…';
 };
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
 const STICKER = /^\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*$/u;
-const DRAWING = /^(?=.*\p{Extended_Pictographic})(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D|[\s➜➡→←↑↓+=?!…-])+$/u;
+// A drawing has at least one emoji and no letters, digits or angle brackets: arrows, signs and spaces are all it may add.
+const DRAWING = /^(?=.*\p{Extended_Pictographic})[^\p{L}\p{N}<>&]+$/u;
 
 /** The answer of a turn, read from the first JSON object in what the agent replied. */
 function answerObject(reply: string): Record<string, unknown> | undefined {
@@ -89,7 +95,7 @@ export function parseTurn(reply: string, tone: Tone | undefined, n: number): Tur
   });
   posts.drawings = [...list(answer['draw']), ...list(answer['drawing'])].flatMap(item => {
     const emoji = isRecord(item) && typeof item['emoji'] === 'string' ? item['emoji'].trim() : '', caption = isRecord(item) ? clamp(item['caption'], LIMITS.caption) : '';
-    return emoji && [...emoji].length <= 24 && DRAWING.test(emoji) ? [{ emoji, caption }] : [];
+    return emoji && [...emoji].length <= 48 && DRAWING.test(emoji) ? [{ emoji, caption }] : [];
   });
   posts.evidence = list(answer['evidence']).flatMap(item => evidenceOf(item) ?? []);
   posts.fair = list(answer['fair']).map(ref => clamp(ref, 16)).filter(Boolean);
