@@ -145,6 +145,19 @@ export function createBoardServer(
           }
         }
         case 'agent-other': break;
+        case 'debates': return reply(200, { signature: tasks?.debates.signature() ?? '0', debates: tasks?.debates.views() ?? [] });
+        case 'debate-act': {
+          if (!tasks) break;
+          const [, id, action] = match!;
+          if (!participantId) return reply(403, { error: 'Join the board first.' });
+          let body: unknown;
+          const bytes = await readRequestBody(request, route.body!);
+          if (!bytes) return reply(413, { error: 'This request is too large.' });
+          try { body = JSON.parse(bytes.toString('utf8')); } catch { /* A vote without a side is refused below. */ }
+          const side = (body as { side?: unknown } | null)?.side;
+          const answer = action === 'vote' ? await tasks.debates.vote(id!, participantId, side) : action === 'end' ? await tasks.debates.end(id!, participantId) : await tasks.debates.stop(id!, participantId);
+          return 'error' in answer ? reply(answer.status, { error: answer.error }) : reply(200, answer);
+        }
         case 'task-progress': {
           if (url.searchParams.get('board') !== store.boardId) return reply(409, { error: 'This address now serves a different board.' });
           if (!tasks) {
@@ -198,6 +211,7 @@ export function createBoardServer(
           if (effect) response.setHeader('X-Frames-Effect', encodeURIComponent(JSON.stringify(effect)));
           // Any board change may rename or admit someone a running card shows, so the version moves with the board too.
           response.setHeader('X-Frames-Shared', `${store.shared.version}.${store.revision}`);
+          response.setHeader('X-Frames-Debates', tasks?.debates.signature() ?? '0');
           if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();

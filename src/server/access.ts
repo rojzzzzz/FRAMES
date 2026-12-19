@@ -19,6 +19,7 @@ export type RouteId =
   | 'effects' | 'html-app-effect' | 'link-preview'
   | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
   | 'export' | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other' | 'connectors' | 'connectors-other'
+  | 'debates' | 'debate-act'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
 
 export interface Route {
@@ -82,6 +83,9 @@ export const ROUTES: readonly Route[] = [
   // What everyone running a card shares: read by anyone, written by joined collaborators from the board page.
   { id: 'html-app-shared',       method: 'GET',  path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})\/shared$/, who: 'anyone' },
   { id: 'html-app-shared-write', method: 'POST', path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})\/shared$/, who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: maxSharedBytes + 4096 },
+  // Debates: anyone may read them; a vote, the end of the vote and a stop come from the board page, and the host checks who sent them.
+  { id: 'debates',        method: 'GET',  path: '/api/debates',                                   who: 'anyone' },
+  { id: 'debate-act',     method: 'POST', path: /^\/api\/debates\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(vote|end|stop)$/, who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 1024 },
   // Managing agents starts processes and changes what runs, so only the host's board page may.
   { id: 'settings',       method: 'GET',  path: '/api/agent-settings',                            who: 'host' },
   { id: 'settings-save',  method: 'PUT',  path: '/api/agent-settings',                            who: 'host', fromBoard: 'origin+header', refusal: CHANGES, body: 64_000 },
