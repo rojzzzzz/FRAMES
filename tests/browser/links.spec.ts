@@ -215,6 +215,20 @@ test('a YouTube link shows its saved video details and opens the video in the bo
     await expect(card.getByText('2:04')).toBeVisible();
     await expect(card.getByRole('img', { name: 'YouTube' })).toBeVisible();
     await expect(card.locator('img')).toHaveAttribute('src', /^\/api\/assets\//);
+    await page.keyboard.press('Tab');
+    await play.focus();
+    await expect(play).not.toHaveCSS('box-shadow', 'none');
+    for (const control of [play, card.getByRole('button', { name: 'Compact view' }), card.getByRole('link', { name: 'Open on YouTube' })]) {
+      await control.hover();
+      const hover = await control.evaluate(async el => {
+        await Promise.all(el.getAnimations().map(animation => animation.finished));
+        return getComputedStyle(el).backgroundColor;
+      });
+      await page.mouse.down();
+      await expect(control).not.toHaveCSS('background-color', hover, { timeout: 1500 });
+      await page.mouse.move(10, 10);
+      await page.mouse.up();
+    }
     const poster = (await play.boundingBox())!;
     expect(poster.width / poster.height).toBeCloseTo(16 / 9, 1);
     expect(external).toEqual([]);

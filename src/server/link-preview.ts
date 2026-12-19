@@ -124,21 +124,20 @@ function readMeta(source: string, youtube: boolean): Meta {
   const document = parse(source), found: Record<string, string> = {}, icons: string[] = [];
   let title: string | undefined;
   let duration: string | undefined, video: Record<string, unknown> | undefined;
-  const pending: DefaultTreeAdapterTypes.ParentNode[] = [document];
-  while (pending.length) {
-    const parent = pending.shift()!;
+  const pending: { parent: DefaultTreeAdapterTypes.ParentNode; inBody: boolean }[] = [{ parent: document, inBody: false }];
+  for (const { parent, inBody } of pending) {
     for (const node of parent.childNodes) {
       if (!defaultTreeAdapter.isElementNode(node)) continue;
       const attribute = (name: string) => node.attrs.find(a => a.name === name)?.value;
       const contents = () => node.childNodes.map(child => defaultTreeAdapter.isTextNode(child) ? child.value : '').join('');
       if (node.tagName === 'meta') {
         const key = (attribute('property') ?? attribute('name'))?.toLowerCase(), content = attribute('content');
-        if (key && content !== undefined && !(key in found)) found[key] = content;
+        if (!inBody && key && content !== undefined && !(key in found)) found[key] = content;
         if (youtube && attribute('itemprop') === 'duration') duration ??= content;
-      } else if (node.tagName === 'link' && attribute('rel')?.toLowerCase().split(/\s+/).includes('icon') && attribute('href')) icons.push(attribute('href')!);
-      else if (node.tagName === 'title' && title === undefined) title = contents();
+      } else if (!inBody && node.tagName === 'link' && attribute('rel')?.toLowerCase().split(/\s+/).includes('icon') && attribute('href')) icons.push(attribute('href')!);
+      else if (!inBody && node.tagName === 'title' && title === undefined) title = contents();
       else if (youtube && node.tagName === 'script' && attribute('type') === 'application/ld+json') video ??= videoJsonLd(contents());
-      if (node.tagName !== 'body') pending.push(node);
+      if (node.tagName !== 'body' || youtube) pending.push({ parent: node, inBody: inBody || node.tagName === 'body' });
     }
   }
   const author = video?.['author'], name = isRecord(author) ? author['name'] : author;

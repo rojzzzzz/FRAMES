@@ -1022,8 +1022,9 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
   position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0;
   padding: 0; border: 0; border-radius: 0; background: transparent; pointer-events: auto;
 }
-.youtube-play:hover, .youtube-play:active { background: #110c210b; }
-.youtube-play:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+.youtube-play:hover { background: #110c210b; }
+.youtube-play:active { background: #110c213d; }
+.youtube-play:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: inset 0 0 0 6px var(--surface); }
 .youtube-play span {
   display: grid; place-items: center; width: min(56px, 80%); height: min(39px, 80%);
   border-radius: 11px; background: var(--youtube-red); box-shadow: 0 3px 10px #22001435; transition: scale var(--feedback);
@@ -1050,6 +1051,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
   border-radius: 7px; background: transparent; color: var(--muted); pointer-events: auto;
 }
 .youtube-action:hover { background: var(--hover); color: var(--ink); }
+.youtube-action:active { background: var(--active); }
 .canvas-object.link:has(.youtube-card[data-compact]) { border-radius: 14px; }
 .youtube-card[data-compact] .link-face { flex-direction: row; align-items: center; padding: 7px; border-radius: 14px; }
 .youtube-card[data-compact] .youtube-media { flex: none; width: min(100px, 29%); height: 100%; max-height: 68px; border-radius: 9px; overflow: hidden; }

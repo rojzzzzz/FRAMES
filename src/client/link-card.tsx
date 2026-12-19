@@ -92,7 +92,7 @@ function YouTubeInfo({ title, channel, address, actions }: { title: string; chan
   return <div className="youtube-info">
     <div className="youtube-text"><strong title={title}>{title}</strong><div className="youtube-byline"><YouTubeMark/>{channel && <span title={channel}>{channel}</span>}</div></div>
     {actions}
-    <a className="youtube-action nodrag nopan" href={address} target="_blank" rel="noopener noreferrer" aria-label="Open on YouTube" title="Open on YouTube"
+    <a draggable={false} className="youtube-action nodrag nopan" href={address} target="_blank" rel="noopener noreferrer" aria-label="Open on YouTube" title="Open on YouTube"
       onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg>
     </a>

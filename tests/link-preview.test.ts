@@ -87,6 +87,16 @@ it('reads the channel and duration from the video page through the existing prev
   expect(asked).toEqual([address, '/cover.png', address, '/cover.png']);
 });
 
+it('reads YouTube video details in the body without treating body tags as page metadata', async () => {
+  const { port } = await webServer(page(`<head><title>Sunset</title></head><body><div>
+    <meta property="og:title" content="Related video"><meta itemprop="duration" content="PT24S">
+    <script type="application/ld+json">{"@type":"VideoObject","author":{"name":"Studio North"}}</script>
+  </div></body>`));
+  const { save } = await saving();
+  const video = await fetchLinkPreview(`http://www.youtube.com:${port}/watch?v=Z2d9kRYwPqQ`, save, local());
+  expect(video).toMatchObject({ text: 'Sunset', channel: 'Studio North', durationSeconds: 24 });
+});
+
 it('saves YouTube oEmbed details when the watch page has no video preview', async () => {
   const { port, asked } = await webServer((request, response) => {
     const path = request.url ?? '';
