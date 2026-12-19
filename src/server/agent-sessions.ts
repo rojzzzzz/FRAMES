@@ -3,7 +3,7 @@ import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
 import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
-import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
+import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task.ts';
 import { recoveredProgress, type TaskRecord } from '../domain/agent-task-recovery.ts';
 import { agentChain, agentMentions, MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, type OfferReplies } from './agent.ts';
@@ -107,6 +107,10 @@ const runtimeFailure: AgentOutcome = { status: 'failed', code: 'runtime_error', 
 /** Stands in for a mention payload FRAMES could not build, so the task fails in the discussion instead of vanishing. */
 const unreadableContext = Symbol('unreadable mention context');
 const contextFailure: AgentOutcome = { status: 'failed', code: 'context_unavailable', explanation: 'FRAMES could not gather the board context for this request.' };
+
+/** How long a failed or interrupted task stays on the list browsers show. */
+const RECENT_FAILURE_MS = 60 * 60_000;
+const MAX_LISTED_RUNS = 40;
 
 /** One host owns one board. Each binding has one adapter session and its own serial queue. */
 export class AgentSessions {
@@ -231,6 +235,20 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       ...[...this.recovered.values()].filter(task => task.record.objectId === objectId).map(task => task.progress),
       ...[...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress),
     ];
+  }
+
+  /**
+   * The tasks every browser on the board may show: those queued or working, and those that failed or were interrupted within the
+   * last hour, oldest first. Browsers read this from each board poll, so it is small and holds no request text.
+   */
+  visibleRuns(now = Date.now()): { id: string; agent: string; status: AgentTaskStatus; activity?: string }[] {
+    const recent = (at: string) => now - Date.parse(at) < RECENT_FAILURE_MS;
+    const entries = [
+      ...[...this.recovered.values()].map(({ progress, record }) => ({ progress, at: record.acceptedAt })),
+      ...[...this.requests.values()].map(({ progress, acceptedAt }) => ({ progress, at: acceptedAt })),
+    ].filter(({ progress, at }) => progress.status === 'queued' || progress.status === 'active' || ((progress.status === 'failed' || progress.status === 'interrupted') && recent(at)));
+    return entries.sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_LISTED_RUNS)
+      .map(({ progress: { requestId, agentName, status, activity } }) => ({ id: requestId, agent: agentName, status, ...activity ? { activity } : {} }));
   }
 
   /** Starts a task from a request sent over HTTP. */
