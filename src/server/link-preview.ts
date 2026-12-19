@@ -4,7 +4,9 @@ import { lookup as resolveName } from 'node:dns/promises';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5';
 import { ASSET_TYPES, isImageType, type NewAsset } from '../domain/board.ts';
-import { isLinkAddress, linkHost, linkKind, type LinkPreviewResult } from '../domain/link.ts';
+import { youtubeLink } from '../domain/link-embed.ts';
+import { isLinkAddress, isVideoDuration, linkHost, linkKind, MAX_CHANNEL_LENGTH, type LinkPreviewResult } from '../domain/link.ts';
+import { isRecord } from '../domain/validation.ts';
 import { decodeHtml } from './html-preview.ts';
 
 export type SaveAsset = (bytes: Buffer, mediaType: string, name: string) => Promise<NewAsset>;
@@ -98,33 +100,75 @@ async function get(address: string, options: Required<Pick<LinkFetchOptions, 'lo
 const SIGN_IN_HOST = /^(?:accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|[a-z0-9-]+\.okta\.com|id\.atlassian\.com|auth0\.com)$/;
 const SIGN_IN_PATH = /\/(?:log-?in|sign-?in|servicelogin|signin|sso|auth)(?:[/?]|$)/i;
 
-type Meta = { title?: string; site?: string; description?: string; image?: string; icon?: string };
+type VideoMeta = Pick<LinkPreviewResult, 'channel' | 'durationSeconds'>;
+type Meta = VideoMeta & { title?: string; site?: string; description?: string; image?: string; icon?: string };
 const text = (value: string | undefined, max: number) => { const clean = value?.replace(/\s+/g, ' ').trim(); return clean ? clean.slice(0, max) : undefined; };
+
+function videoDuration(value: unknown): number | undefined {
+  const parts = typeof value === 'string' && /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value);
+  if (!parts) return undefined;
+  const duration = Number(parts[1] ?? 0) * 3600 + Number(parts[2] ?? 0) * 60 + Number(parts[3] ?? 0);
+  return isVideoDuration(duration) ? duration : undefined;
+}
+
+function videoJsonLd(source: string): Record<string, unknown> | undefined {
+  try {
+    const data: unknown = JSON.parse(source);
+    const entries = isRecord(data) && Array.isArray(data['@graph']) ? data['@graph'] : Array.isArray(data) ? data : [data];
+    return entries.find(entry => isRecord(entry) && entry['@type'] === 'VideoObject');
+  } catch { return undefined; }
+}
+
 /** Reads what a page says about itself: Open Graph first, then its own title, description and icon. */
-function readMeta(source: string): Meta {
+function readMeta(source: string, youtube: boolean): Meta {
   const document = parse(source), found: Record<string, string> = {}, icons: string[] = [];
   let title: string | undefined;
+  let duration: string | undefined, video: Record<string, unknown> | undefined;
   const pending: DefaultTreeAdapterTypes.ParentNode[] = [document];
   while (pending.length) {
     const parent = pending.shift()!;
     for (const node of parent.childNodes) {
       if (!defaultTreeAdapter.isElementNode(node)) continue;
       const attribute = (name: string) => node.attrs.find(a => a.name === name)?.value;
+      const contents = () => node.childNodes.map(child => defaultTreeAdapter.isTextNode(child) ? child.value : '').join('');
       if (node.tagName === 'meta') {
         const key = (attribute('property') ?? attribute('name'))?.toLowerCase(), content = attribute('content');
         if (key && content !== undefined && !(key in found)) found[key] = content;
+        if (youtube && attribute('itemprop') === 'duration') duration ??= content;
       } else if (node.tagName === 'link' && attribute('rel')?.toLowerCase().split(/\s+/).includes('icon') && attribute('href')) icons.push(attribute('href')!);
-      else if (node.tagName === 'title' && title === undefined) title = node.childNodes.map(child => defaultTreeAdapter.isTextNode(child) ? child.value : '').join('');
+      else if (node.tagName === 'title' && title === undefined) title = contents();
+      else if (youtube && node.tagName === 'script' && attribute('type') === 'application/ld+json') video ??= videoJsonLd(contents());
       if (node.tagName !== 'body') pending.push(node);
     }
   }
+  const author = video?.['author'], name = isRecord(author) ? author['name'] : author;
+  const channel = youtube ? text(typeof name === 'string' ? name : found['author'], MAX_CHANNEL_LENGTH) : undefined;
+  const durationSeconds = youtube ? videoDuration(duration) ?? videoDuration(video?.['duration']) : undefined;
   return {
     ...(text(found['og:title'] ?? found['twitter:title'] ?? title, 200) && { title: text(found['og:title'] ?? found['twitter:title'] ?? title, 200)! }),
     ...(text(found['og:site_name'], 120) && { site: text(found['og:site_name'], 120)! }),
     ...(text(found['og:description'] ?? found['description'] ?? found['twitter:description'], 500) && { description: text(found['og:description'] ?? found['description'] ?? found['twitter:description'], 500)! }),
     ...((found['og:image'] ?? found['twitter:image']) && { image: (found['og:image'] ?? found['twitter:image'])! }),
     ...(icons[0] !== undefined && { icon: icons[0] }),
+    ...(channel && { channel }), ...(durationSeconds && { durationSeconds }),
   };
+}
+
+/** oEmbed supplies the public video details when the watch page omits them. Its HTML is never used. */
+async function readYouTubeOEmbed(pageUrl: string, id: string, read: (url: string) => Promise<Fetched>): Promise<Meta> {
+  const origin = new URL(pageUrl);
+  const url = new URL('/oembed', origin.hostname === 'www.youtube.com' ? origin : 'https://www.youtube.com');
+  url.search = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${id}`, format: 'json' }).toString();
+  try {
+    const reply = await read(url.href);
+    if (reply.status !== 200 || reply.type !== 'application/json' || reply.body.length > MAX_PAGE_BYTES) return {};
+    const data: unknown = JSON.parse(reply.body.toString('utf8'));
+    if (!isRecord(data)) return {};
+    const title = text(typeof data['title'] === 'string' ? data['title'] : undefined, 200);
+    const channel = text(typeof data['author_name'] === 'string' ? data['author_name'] : undefined, MAX_CHANNEL_LENGTH);
+    const image = typeof data['thumbnail_url'] === 'string' && URL.canParse(data['thumbnail_url'], reply.url) ? new URL(data['thumbnail_url'], reply.url).href : undefined;
+    return { ...(title && { title }), ...(channel && { channel }), ...(image && { image }) };
+  } catch { return {}; }
 }
 
 /**
@@ -145,7 +189,10 @@ export async function fetchLinkPreview(address: string, save: SaveAsset, options
       return { text: kind?.label ?? host, status: 'sign-in', site: host };
     }
     if (page.status >= 400 || !page.type.includes('html')) return unavailable;
-    const meta = readMeta(decodeHtml(page.body));
+    const video = youtubeLink(address), sameVideo = video !== undefined && video.id === youtubeLink(page.url)?.id;
+    const meta = readMeta(decodeHtml(page.body), sameVideo);
+    const extra = sameVideo && (!meta.title || !meta.channel || !meta.image)
+      ? readYouTubeOEmbed(page.url, video.id, url => get(url, settings, signal, true)) : undefined;
     const picture = async (reference: string | undefined, name: string) => {
       if (!reference) return undefined;
       try {
@@ -158,8 +205,11 @@ export async function fetchLinkPreview(address: string, save: SaveAsset, options
     const cover = picture(meta.image, 'preview');
     const samePicture = meta.image && meta.icon && URL.canParse(meta.image, page.url) && URL.canParse(meta.icon, page.url)
       && new URL(meta.image, page.url).href === new URL(meta.icon, page.url).href;
-    const [image, icon] = await Promise.all([cover, samePicture ? cover : picture(meta.icon, 'icon')]);
-    return { text: meta.title ?? host, status: 'ready', site: meta.site ?? host, ...(meta.description && { description: meta.description }), ...(image && { image }), ...(icon && { icon }) };
+    const [originalImage, icon, fallback] = await Promise.all([cover, samePicture ? cover : picture(meta.icon, 'icon'), extra]);
+    const image = originalImage ?? (fallback?.image ? await picture(fallback.image, 'preview') : undefined);
+    const { site, description, durationSeconds } = meta, title = fallback?.title ?? meta.title, channel = meta.channel ?? fallback?.channel;
+    return { text: title ?? host, status: 'ready', site: site ?? host, ...(description && { description }), ...(image && { image }), ...(icon && { icon }),
+      ...(channel && { channel }), ...(durationSeconds && { durationSeconds }) };
   } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof Error)) throw error;
     return unavailable;

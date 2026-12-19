@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { Page } from '@playwright/test';
 import { cleanup, must, project } from '../helpers';
-import { board, node, saved } from './canvas';
+import { board, drag, node, saved } from './canvas';
 import { guestContext, joinGuest, startSharedHost } from './shared-host';
 import { isBlockedAddress } from '../../src/server/link-preview';
 
@@ -17,6 +17,11 @@ async function website() {
   const withCover = (response: ServerResponse) => { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end('<title>Clip</title><meta property="og:image" content="/cover.png">'); };
   const handlers: Record<string, (response: ServerResponse) => void> = {
     '/watch?v=clipnumber1': withCover, '/watch?v=clipnumber2': withCover, '/watch?v=clipnumber3': withCover,
+    '/watch?v=Z2d9kRYwPqQ&t=1m30s': response => { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end(`<html><head>
+      <meta property="og:title" content="Painting a Sunset in Layers"><meta property="og:image" content="/cover.png">
+      <link itemprop="name" content="Studio North"><meta itemprop="duration" content="PT2M4S">
+      <script type="application/ld+json">{"@type":"VideoObject","author":{"name":"Studio North"},"duration":"PT2M4S"}</script>
+      </head></html>`); },
     '/roadmap': response => { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end(`<title>${title.text}</title><meta property="og:site_name" content="Acme Docs"><meta property="og:description" content="What ships, and when."><meta property="og:image" content="/cover.png"><link rel="icon" href="/cover.png">`); },
     '/cover.png': response => { response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(cover); },
     '/document/d/1Qx/edit': response => { response.writeHead(302, { Location: `http://accounts.google.com:${port}/ServiceLogin` }); response.end(); },
@@ -194,6 +199,94 @@ test('the cloud and card follow the theme: a white cloud in light mode, a dark g
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });
 
+test('a YouTube link shows its saved video details and opens the video in the board or on YouTube', async ({ page }) => {
+  const site = await website(), folder = await project('YouTube chip '), host = await startSharedHost(folder, site.links);
+  const external: string[] = [];
+  await page.context().route('https://www.youtube.com/**', route => {
+    external.push(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: '<p>Video player</p>' });
+  });
+  try {
+    await page.goto(host.url); await saved(page);
+    await paste(page, `http://www.youtube.com:${site.port}/watch?v=Z2d9kRYwPqQ&t=1m30s`);
+    const card = links(page), play = card.getByRole('button', { name: 'Play on the board' });
+    await expect(card.getByText('Painting a Sunset in Layers')).toBeVisible();
+    await expect(card.getByText('Studio North')).toBeVisible();
+    await expect(card.getByText('2:04')).toBeVisible();
+    await expect(card.getByRole('img', { name: 'YouTube' })).toBeVisible();
+    await expect(card.locator('img')).toHaveAttribute('src', /^\/api\/assets\//);
+    const poster = (await play.boundingBox())!;
+    expect(poster.width / poster.height).toBeCloseTo(16 / 9, 1);
+    expect(external).toEqual([]);
+
+    const open = card.getByRole('link', { name: 'Open on YouTube' });
+    await expect(open).toHaveAttribute('href', 'https://www.youtube.com/watch?v=Z2d9kRYwPqQ&t=90s');
+    await expect(open).toHaveAttribute('target', '_blank');
+    await play.click();
+    await expect(card.locator('iframe')).toHaveAttribute('src', 'https://www.youtube.com/embed/Z2d9kRYwPqQ?start=90&autoplay=1');
+    await expect(card.frameLocator('iframe').getByText('Video player')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Resize right bottom' })).toBeHidden();
+    await expect(card.getByRole('button', { name: 'Resize live view' })).toBeVisible();
+    await card.getByRole('button', { name: 'Close live view' }).click();
+    await expect(play).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Resize right bottom' })).toBeVisible();
+    await saved(page);
+    await page.reload();
+    await expect(card.getByText('Studio North')).toBeVisible();
+    await expect(card.getByText('2:04')).toBeVisible();
+    await expect(card.locator('iframe')).toHaveCount(0);
+    expect(site.hits.get('/watch?v=Z2d9kRYwPqQ&t=1m30s')).toBe(1);
+  } finally { await host.stop(); await site.close(); await cleanup(folder); }
+});
+
+test('an older YouTube card uses a branded fallback and can be compacted, moved, resized and expanded', async ({ page }) => {
+  const folder = await project('Old YouTube card '), host = await startSharedHost(folder);
+  try {
+    await page.goto(host.url); await saved(page);
+    const address = 'https://youtu.be/Z2d9kRYwPqQ?t=4';
+    const added = await page.request.post(`${host.url}api/commands`, { data: { id: 'seed-youtube', commands: [{ type: 'create', object: {
+      id: 'old-video', type: 'link', content: { url: address, text: 'youtu.be', preview: { status: 'unavailable', site: 'youtu.be' } },
+      geometry: { x: 300, y: 300, width: 240, height: 264, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' },
+    } }] } });
+    expect(added.ok()).toBe(true);
+    await page.reload(); await saved(page);
+    const card = links(page), play = card.getByRole('button', { name: 'Play on the board' });
+    const compact = card.getByRole('button', { name: 'Compact view' }), expand = card.getByRole('button', { name: 'Expand view' });
+    await expect(card.getByText('YouTube video')).toBeVisible();
+    await expect(card.getByRole('img', { name: 'YouTube' })).toBeVisible();
+    await expect(card.locator('img, time, iframe')).toHaveCount(0);
+    await expect(compact).toBeVisible();
+    const height = (await card.boundingBox())!.height;
+    await compact.click();
+    await expect(expand).toBeFocused();
+    await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(height / 2);
+
+    const geometry = async () => (await board(page, host.url)).objects[0]!.geometry;
+    await saved(page);
+    const before = await geometry(), title = (await card.getByText('YouTube video').boundingBox())!;
+    const grip = { x: title.x + 10, y: title.y + 8 };
+    await drag(page, grip, { x: grip.x + 100, y: grip.y + 20 }); await saved(page);
+    await expect(card).toHaveClass(/is-selected/);
+    expect((await geometry()).x).toBeGreaterThan(before.x);
+    const corner = (await card.getByRole('button', { name: 'Resize right bottom' }).boundingBox())!;
+    const start = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+    await drag(page, start, { x: start.x + 30, y: start.y }); await saved(page);
+    expect((await geometry()).width).toBeGreaterThan(before.width);
+
+    await page.reload(); await saved(page);
+    await expect(expand).toBeVisible();
+    const faceColor = () => card.locator('.link-face').evaluate(face => getComputedStyle(face).backgroundColor);
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(await faceColor()).toBe('rgb(255, 255, 255)');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await faceColor()).toBe('rgb(34, 36, 43)');
+    await expand.click();
+    await expect(compact).toBeFocused();
+    const poster = (await play.boundingBox())!;
+    expect(poster.width / poster.height).toBeCloseTo(16 / 9, 1);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
 test('a live view keeps its page, typed text and focus while the board pans away and back and zooms', async ({ page }) => {
   const site = await website(), folder = await project('Link live pan '), host = await startSharedHost(folder, site.links);
   await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
@@ -204,8 +297,8 @@ test('a live view keeps its page, typed text and focus while the board pans away
     await page.reload(); await saved(page);
     const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, `http://www.youtube.com:${site.port}/watch?v=dQw4w9WgXcQ`);
     await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: 400, clientY: 300 });
-    const youtube = links(page).filter({ hasText: 'youtube.com' }), frame = youtube.locator('iframe');
-    await youtube.getByRole('button', { name: 'Open live' }).click();
+    const youtube = links(page), frame = youtube.locator('iframe');
+    await youtube.getByRole('button', { name: 'Play on the board' }).click();
     const note = page.frameLocator('iframe').getByRole('textbox', { name: 'Note' });
     await note.click(); await note.pressSequentially('minute 42');
     const inside = await (await frame.elementHandle())!.contentFrame(), loaded = await inside!.evaluate(() => (window as unknown as { loadId: number }).loadId);
@@ -245,7 +338,7 @@ test('with three or more live views on screen, moving the board rests their page
     }
     await expect(links(page)).toHaveCount(3);
     const frames = page.locator('.link-live-embed iframe'), covers = page.locator('.link-live-still');
-    for (const card of await links(page).all()) await card.getByRole('button', { name: 'Open live' }).click();
+    for (const card of await links(page).all()) await card.getByRole('button', { name: 'Play on the board' }).click();
     await expect(frames).toHaveCount(3);
     await expect(covers).toHaveCount(3);
     await expect(covers.first()).toHaveJSProperty('complete', true);
@@ -332,14 +425,14 @@ test('the box across the board waits while a live page keeps painting, and comes
     });
     const settle = () => expect(page.locator('.react-flow')).not.toHaveAttribute('data-moving-links');
     expect(await box()).toBe(true); await settle();
-    await links(page).first().getByRole('button', { name: 'Open live' }).click();
+    await links(page).first().getByRole('button', { name: 'Play on the board' }).click();
     await expect(page.locator('.link-live-embed iframe')).toHaveCount(1);
     expect(await box()).toBe(false); await settle();
     // Two painting pages are still more than the box helps with; the third makes them rest.
-    await page.getByRole('button', { name: 'Open live' }).first().click();
+    await page.getByRole('button', { name: 'Play on the board' }).first().click();
     await expect(page.locator('.link-live-embed iframe')).toHaveCount(2);
     expect(await box()).toBe(false); await settle();
-    await page.getByRole('button', { name: 'Open live' }).first().click();
+    await page.getByRole('button', { name: 'Play on the board' }).first().click();
     await expect(page.locator('.link-live-embed iframe')).toHaveCount(3);
     expect(await box()).toBe(true);
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
@@ -357,7 +450,7 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
       await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: x, clientY: 300 });
     }
     await expect(links(page)).toHaveCount(3);
-    const video = links(page).filter({ has: page.getByRole('button', { name: 'Open live' }) }), doc = links(page).filter({ hasText: 'Google Doc' });
+    const video = links(page).filter({ has: page.getByRole('img', { name: 'YouTube' }) }), doc = links(page).filter({ hasText: 'Google Doc' });
     await expect(video).toHaveCount(1);
     await expect(doc.getByRole('img', { name: 'Needs sign-in' })).toBeVisible();
     await expect(doc.getByRole('button', { name: 'Open live' })).toHaveCount(0);
@@ -369,19 +462,17 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
     await saved(page);
     const before = JSON.stringify((await board(page, host.url)).objects);
 
-    const youtube = links(page).filter({ hasText: 'youtube.com' }), open = youtube.getByRole('button', { name: 'Open live' });
-    const button = await open.evaluate(el => { const s = getComputedStyle(el); return { background: s.backgroundColor, border: s.borderTopWidth, radius: s.borderTopLeftRadius, height: s.height }; });
-    expect(button).toEqual({ background: 'rgb(136, 244, 179)', border: '1px', radius: '6px', height: '28px' });
+    const youtube = video, open = youtube.getByRole('button', { name: 'Play on the board' });
     await open.click();
     await expect(youtube.getByRole('button', { name: 'Close live view' })).toBeFocused();
     const frame = youtube.locator('iframe');
-    await expect(frame).toHaveAttribute('src', 'https://www.youtube.com/embed/dQw4w9WgXcQ');
+    await expect(frame).toHaveAttribute('src', 'https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1');
     await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    await expect(frame).toHaveAttribute('title', 'youtube.com, live');
+    await expect(frame).toHaveAttribute('title', 'YouTube video, live');
     await expect(page.frameLocator('iframe').getByText('The provider\'s own page')).toBeVisible();
-    expect((await youtube.locator('.link-live').boundingBox())!.width).toBeCloseTo(500, 0);
-    await expect(youtube.getByRole('button', { name: 'Open live' })).toHaveCount(0);
-    await expect(youtube.locator('.link-live-bar .link-live-dot')).toBeVisible();
+    expect((await youtube.locator('.link-live').boundingBox())!.width).toBeCloseTo(496, 0);
+    await expect(open).toHaveCount(0);
+    await expect(youtube.getByRole('link', { name: 'Open on YouTube' })).toBeVisible();
 
     // Only this browser is live: the board holds the same objects, and a guest still sees the preview.
     await saved(page);

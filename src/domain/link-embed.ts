@@ -14,15 +14,14 @@ function seconds(t: string | null): number | undefined {
   const parts = t?.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
   if (!t || !parts) return undefined;
   const total = Number(parts[1] ?? 0) * 3600 + Number(parts[2] ?? 0) * 60 + Number(parts[3] ?? 0);
-  return total > 0 ? total : undefined;
+  return Number.isSafeInteger(total) && total > 0 ? total : undefined;
 }
-function youtube(url: URL): string | undefined {
+function youtubeVideo(url: URL) {
   const host = url.hostname.replace(/^(?:www|m)\./, '');
-  const id = host === 'youtu.be' ? url.pathname.slice(1)
+  const id = url.hostname === 'youtu.be' ? url.pathname.slice(1)
     : host === 'youtube.com' ? url.pathname === '/watch' ? url.searchParams.get('v') : url.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1] : undefined;
   if (!id || !YOUTUBE_ID.test(id)) return undefined;
-  const start = seconds(url.searchParams.get('t') ?? url.searchParams.get('start'));
-  return `https://www.youtube.com/embed/${id}${start ? `?start=${start}` : ''}`;
+  return { id, start: seconds(url.searchParams.get('t') ?? url.searchParams.get('start')) };
 }
 function vimeo(url: URL): string | undefined {
   const [, id, hash] = (url.hostname === 'player.vimeo.com' ? url.pathname.match(/^\/video\/(\d+)()$/) : url.pathname.match(/^\/(\d+)(?:\/([\da-f]+))?\/?$/)) ?? [];
@@ -44,6 +43,19 @@ function google(url: URL): string | undefined {
 /** `URL.parse` is missing from older browsers, and this runs while a card draws. */
 function parse(address: string): URL | undefined { try { return new URL(address); } catch { return undefined; } }
 
+/** The same video in the player and on YouTube, with the start time carried to both. */
+export function youtubeLink(address: string) {
+  const url = parse(address);
+  const video = url && (url.protocol === 'https:' || url.protocol === 'http:') && youtubeVideo(url);
+  if (!video) return undefined;
+  const { id, start } = video;
+  return {
+    id,
+    embed: `https://www.youtube.com/embed/${id}${start ? `?start=${start}` : ''}`,
+    watch: `https://www.youtube.com/watch?v=${id}${start ? `&t=${start}s` : ''}`,
+  };
+}
+
 /** The card's own address when it names a Google Doc, Sheet or Slides file: these open in a new tab, never live. */
 export function linkOpenUrl(address: string): string | undefined {
   const url = parse(address);
@@ -55,7 +67,7 @@ export function linkEmbedUrl(address: string): string | undefined {
   const url = parse(address);
   if (!url || url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
   const host = url.hostname;
-  if (/^(?:(?:www|m)\.)?youtube\.com$|^youtu\.be$/.test(host)) return youtube(url);
+  if (/^(?:(?:www|m)\.)?youtube\.com$|^youtu\.be$/.test(host)) return youtubeLink(address)?.embed;
   if (/^(?:www\.|player\.)?vimeo\.com$/.test(host)) return vimeo(url);
   if (/^(?:www\.)?loom\.com$/.test(host)) {
     const id = url.pathname.match(/^\/(?:share|embed)\/([\da-f]+)\/?$/)?.[1];
