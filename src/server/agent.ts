@@ -28,7 +28,8 @@ const effectTools = {
 
 /** Tool definitions for `GET /api/agent/tools`, in the shape MCP lists them. */
 export const AGENT_TOOLS: { name: string; description: string; inputSchema: Schema }[] =
-  Object.entries({ ...readTools, ...writeTools, ...replyTools, ...debateTools, ...effectTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
+  Object.entries({ ...readTools, ...writeTools, ...replyTools, ...debateTools, ...effectTools })
+    .map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
 export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${nameKey(name)}`).digest('hex').slice(0, 32)}`;
@@ -74,7 +75,7 @@ function startDebateTool(call: Record<string, unknown>, start: StartDebate | und
     const result = typeof task === 'string' ? start?.(task, ask) : undefined;
     if (!result) return failure(403, 'debate_refused', 'Start a debate only while answering a person’s message. Send that message’s taskId.');
     if ('refused' in result) return failure(result.refused.status, result.refused.code, result.refused.message, result.refused.path ? { path: result.refused.path } : undefined);
-    return success({ ...result, next: 'FRAMES runs the debate and its vote. Do not argue it yourself; end with at most one short line.' });
+    return success({ ...result, next: 'FRAMES runs the debate and its vote. Do not argue it yourself; end with at most one short line that mentions no one.' });
   } catch (error) {
     if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);
     throw error;

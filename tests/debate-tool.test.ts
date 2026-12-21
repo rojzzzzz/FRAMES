@@ -13,11 +13,12 @@ afterEach(async () => { for (const { folder, store } of opened.splice(0)) { awai
 
 type Reply = { status: number; body: any };
 /** What an agent does with an ordinary mention: the tool calls it makes, and the answer it ends with. */
-type Mention = (call: (tool: string, args: Record<string, unknown>) => Promise<Reply>, taskId: string) => Promise<string>;
+type Call = (tool: string, args: Record<string, unknown>) => Promise<Reply>;
+type Mention = (call: Call, taskId: string) => Promise<string>;
 const events: string[] = [];
 
 /** A fake agent: it plays debate turns from a script and answers every other request by running `mention`. */
-function agent(name: string, seen: Seen[], script: Script, mention: Mention, requesters: (string | undefined)[] = [], inTurn?: (call: (tool: string, args: Record<string, unknown>) => Promise<Reply>) => Promise<void>): AgentAdapter {
+function agent(name: string, seen: Seen[], script: Script, mention: Mention, requesters: (string | undefined)[] = [], inTurn?: (call: Call) => Promise<void>): AgentAdapter {
   return { async open() { return { async run(payload, context) {
     if (isDebatePayload(payload)) {
       events.push(`${name} turn ${payload.debate.turn}`);
@@ -166,7 +167,7 @@ test('a request that came from another agent, an unknown task, a finished task a
 test('an agent cannot start a debate from inside a debate turn', async () => {
   const seen: Seen[] = [];
   const inside: Reply[] = [];
-  const turn = async (call: (tool: string, args: Record<string, unknown>) => Promise<Reply>) => { inside.push(await call('start_debate', { question: 'Another one', opponent: 'Claude Code' })); };
+  const turn = async (call: Call) => { inside.push(await call('start_debate', { question: 'Another one', opponent: 'Claude Code' })); };
   const asked = await setup({
     'Claude Code': agent('Claude Code', seen, jokeScript, startOf({ question: 'Tabs or spaces?', opponent: 'Codex', tone: 'joke' })),
     Codex: agent('Codex', seen, jokeScript, async () => 'Hi.', [], turn) });

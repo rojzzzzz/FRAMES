@@ -105,7 +105,8 @@ export type Debate = {
 };
 
 export function newDebate(
-  input: { id: string; discussionId: string; askerId: string; question: string; agents: [string, string]; startedAt: string; sectionId: string; fixedTone?: Tone | undefined; asked?: Tone | undefined },
+  input: { id: string; discussionId: string; askerId: string; question: string; agents: [string, string]; startedAt: string; sectionId: string;
+    fixedTone?: Tone | undefined; asked?: Tone | undefined },
 ): Debate {
   const { fixedTone, asked, ...rest } = input;
   return { version: 1, ...rest, labels: undefined, title: input.question, tone: fixedTone, ...(asked ? { asked } : {}), turns: [], status: 'running', posts: [], votes: {}, layout: {} };
