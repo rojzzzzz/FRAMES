@@ -32,7 +32,7 @@ function glyph(char: string, bold: boolean): number {
   if (/\p{L}/u.test(char)) return code > 0x24f ? 0.75 : bold ? 0.58 : 0.54;
   return 0.65;
 }
-const CAUTION = 1.03;
+const CAUTION = 1.02;
 /** How many lines `text` takes in a box with `width` pixels of room for text, breaking at spaces and after hyphens and, for a word wider than a line, anywhere. */
 function linesOf(text: string, width: number, size: number, bold = false): number {
   let lines = 0;

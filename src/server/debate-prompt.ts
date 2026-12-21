@@ -35,13 +35,14 @@ const JOKE: string[] = [
   'Give a silly drawing made of a few emoji and arrows with a caption of up to 5 words. Use no tools.\n{"draw":{"emoji":"…","caption":"…"}}',
 ];
 const EVIDENCE = '"evidence":{"kind":"chart or table","title":"…","source":"<board object id>","rows":[{"label":"…","value":1}]}';
+const READ = 'Read the board and the project first (board_outline, search_board, read_objects, the project\'s files).';
+const OPEN = `${READ} Then post one argument: an argument title of up to 60 characters, its text of 3 to 4 sentences, up to 400 characters, and its source. Then post one chart (numbers) or table (words): evidence with a title of up to 30 characters and up to 6 rows, a label of up to 16 characters and a value of up to 10. Use only what you read; give the board object id of each source, and leave out evidence that no object backs.`;
+const OPENING = `\n{"argument":{"title":"…","text":"…","sources":["<board object id>"]},${EVIDENCE}}`;
 const SERIOUS: string[] = [
-  `Read the board and the project first (board_outline, search_board, read_objects, the project's files). Then post one full argument of 3 to 4 sentences with its source, and one chart (numbers) or table (words), up to 6 rows. Use only what you read; give the board object id of each source, and leave out evidence that no object backs.\n{"argument":{"title":"one sentence","text":"…","sources":["<board object id>"]},${EVIDENCE}}`,
-  `Read the board and the project first (board_outline, search_board, read_objects, the project's files). Then post one full argument of 3 to 4 sentences with its source, and one chart (numbers) or table (words), up to 6 rows. Use only what you read; give the board object id of each source, and leave out evidence that no object backs.\n{"argument":{"title":"one sentence","text":"…","sources":["<board object id>"]},${EVIDENCE}}`,
-  'Read the other side’s posts, and read what they cite if you need to. Then write two full replies of 2 to 3 sentences, each to a different post of the other side.\n{"replies":[{"to":"<ref>","text":"…"},{"to":"<ref>","text":"…"}]}',
-  'Read the other side’s posts, and read what they cite if you need to. Then write two full replies of 2 to 3 sentences, each to a different post of the other side.\n{"replies":[{"to":"<ref>","text":"…"},{"to":"<ref>","text":"…"}]}',
-  'Pick the best reply the other side wrote to your posts as a fair point, then write your closing plan: what happens if we choose your side, in up to 4 concrete steps.\n{"fair":"<ref of their reply>","plan":{"title":"If we choose …","steps":["…"]}}',
-  'Pick the best reply the other side wrote to your posts as a fair point, then write your closing plan: what happens if we choose your side, in up to 4 concrete steps.\n{"fair":"<ref of their reply>","plan":{"title":"If we choose …","steps":["…"]}}',
+  OPEN + OPENING,
+  `${OPEN} Their evidence is already on the board: show something it does not show, or leave evidence out.${OPENING}`,
+  ...[2, 3].map(() => 'Read the other side’s posts, and read what they cite if you need to. Write two replies of 2 to 3 sentences, up to 280 characters each: the first to their argument, the second to their evidence, or to their argument again if they posted no evidence. Each is about the post it answers.\n{"replies":[{"to":"<ref of their argument>","text":"…"},{"to":"<ref of their evidence>","text":"…"}]}'),
+  ...[4, 5].map(() => 'Pick the best reply the other side wrote to your posts as a fair point, then write your closing plan: what happens if we choose your side, with a title of up to 40 characters and up to 4 steps of up to 90 characters each.\n{"fair":"<ref of their reply>","plan":{"title":"If we choose …","steps":["…"]}}'),
 ];
 const TRUTH = 'Never invent a number, date or name: call a guess a guess ("My guess: …"), and say less when you do not know.';
 

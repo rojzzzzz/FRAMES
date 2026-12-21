@@ -108,20 +108,28 @@ test('a joke debate plays out, two people vote and the asker ends it with a crow
 });
 
 test('a serious debate ends with a check mark and no crown, in a narrow dark window', async ({ browser }) => {
-  const { url, store, stop } = await serve(seriousScript);
+  // The debate opens in view while its first turns are still short, then grows past the window's edge before the vote opens.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const slow: Script = async (agent, d) => { if (d.turn === 2) await gate; return seriousScript(agent, d); };
+  const { url, store, stop } = await serve(slow);
   const page = await (await browser.newContext({ colorScheme: 'dark', reducedMotion: 'reduce', viewport: { width: 390, height: 800 } })).newPage();
   try {
     await page.goto(url);
     await start(page, 'Launch in March or May? seriously');
+    await expect(frame(page)).toBeAttached({ timeout: 20_000 });
+    await expect(page.locator('.react-flow__node-boardObject').filter({ hasText: 'Nine people asked' })).toBeAttached({ timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    release();
     await expect(frame(page).getByRole('button', { name: /^Vote/ }).first()).toBeAttached({ timeout: 40_000 });
-    await page.getByRole('button', { name: 'Fit board' }).click();
+    await page.waitForTimeout(1200);
     await expectTidy(page, store);
-    // On a phone the floating toolbars can cover the vote row until the board is moved, so these two presses skip the pointer check.
-    await frame(page).getByRole('button', { name: /^Vote/ }).first().dispatchEvent('click');
-    await frame(page).getByRole('button', { name: 'End vote' }).dispatchEvent('click');
+    // When the vote opens the debate comes into view with its vote row clear of the toolbars, so a real press reaches it even on a phone.
+    await frame(page).getByRole('button', { name: /^Vote/ }).first().click();
+    await frame(page).getByRole('button', { name: 'End vote' }).click();
     await expect(frame(page).getByRole('img', { name: 'Winner' })).toBeVisible();
     await expect(frame(page).locator('.debate-mark')).not.toContainText('👑');
-  } finally { await page.context().close(); await stop(); }
+  } finally { release(); await page.context().close(); await stop(); }
 });
 
 test('the asker can stop a debate that is still running', async ({ browser }) => {
