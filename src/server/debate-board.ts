@@ -89,9 +89,12 @@ export async function composeTurn(input: {
     // A note has one text style, so a bold title is a text box of its own, set over the note.
     const heading = extra.heading && (() => {
       const headingId = id(), height = textBoxHeight(extra.heading.text, extra.width, extra.heading.size, true);
-      return { id: headingId, height, object: createObject(headingId, 'text', { text: extra.heading.text, width: extra.width, height, parent: section.id, style: { fill: extra.heading.fill, stroke: 'transparent', color: BOARD_PALETTE.ink, textSize: extra.heading.size, textStyle: 'bold', textAlign: 'left' } }) };
+      const { text: words, fill, size } = extra.heading;
+      return { id: headingId, height, object: createObject(headingId, 'text', { text: words, width: extra.width, height, parent: section.id,
+        style: { fill, stroke: 'transparent', color: BOARD_PALETTE.ink, textSize: size, textStyle: 'bold', textAlign: 'left' } }) };
     })();
-    const post: Post = { id: objectId, ref, turn: turn.n, side, kind, column, text, ...(extra.to ? { to: extra.to } : {}), ...(extra.sources?.length ? { sources: extra.sources } : {}), ...(extra.shows ? { shows: extra.shows } : {}), ...(heading ? { heading: { id: heading.id } } : {}) };
+    const post: Post = { id: objectId, ref, turn: turn.n, side, kind, column, text, ...(extra.to ? { to: extra.to } : {}),
+      ...(extra.sources?.length ? { sources: extra.sources } : {}), ...(extra.shows ? { shows: extra.shows } : {}), ...(heading ? { heading: { id: heading.id } } : {}) };
     fresh.push({ post, object, width: extra.width, height: extra.height, indent: extra.indent ?? 0, ...(heading ? { heading: { object: heading.object, height: heading.height } } : {}) });
     known.set(ref, post);
     return post;

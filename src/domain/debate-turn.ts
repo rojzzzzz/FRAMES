@@ -27,7 +27,10 @@ export type TurnReading = ({ ok: true } & TurnPosts) | { ok: false; reason: stri
  * characters, its text up to 400, a reply up to 280, a plan's title up to 40 and a step up to 90, evidence's title up to 30, a label 16 and a value 10)
  * so that an answer which follows it is never cut: these are the safety limits for one that does not.
  */
-const LIMITS = { jokeLine: 120, jokeReply: 140, title: 110, heading: 160, argument: 600, seriousReply: 480, label: 28, value: 20, planTitle: 80, step: 150, caption: 40, evidenceTitle: 60, sourceId: 128 };
+const LIMITS = {
+  jokeLine: 120, jokeReply: 140, title: 110, heading: 160, argument: 600, seriousReply: 480, label: 28, value: 20,
+  planTitle: 80, step: 150, caption: 40, evidenceTitle: 60, sourceId: 128,
+};
 const clamp = (value: unknown, max: number): string => {
   // Agents sometimes copy the post number they were shown in front of their own words.
   const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().replace(/^p\d+(?::|\s+-|\s)\s*(?=\S)/i, '') : '';
