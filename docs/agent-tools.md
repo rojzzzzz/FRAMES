@@ -407,6 +407,20 @@ Offers quick replies as buttons under your answer, for a question to the request
 
 Send the `taskId` of the mention you are answering, as an argument or beside the call; no `basedOn` is needed. A call outside a running mention task, or for another task, returns `suggestion_refused`. A call that breaks the rules above returns `invalid_arguments` or `too_large`. The result includes `revision` and the saved `suggestions`. Calling it again during the same task replaces the earlier options.
 
+### `start_debate`
+
+Starts a debate that FRAMES runs between two agents, with a vote, for a person who asked you in ordinary words to debate or argue a question with another agent. Call it instead of arguing in the chat; a message that only mentions a debate is not a request. The host takes every turn itself (4 for a joke, 6 for a serious debate), so end your task with at most one short line: FRAMES posts its own "Started a debate" reply. The exact form `@Agent debate @Agent <question>` keeps working without the tool. See [ADR 0009](adr/0009-debates-run-by-the-host.md).
+
+| Input | Meaning |
+| --- | --- |
+| `question` | What to debate: up to 300 characters, with at least one letter or digit |
+| `opponent` | The other agent’s name, up to 80 characters. Optional when exactly one other agent is connected; with only you connected you argue both sides. Required when several others are connected |
+| `tone` | `joke` or `serious`, only when the person said so; otherwise the agents judge the question as they do for the typed form |
+
+Send the `taskId` of the person's message you are answering. The person who wrote it is the asker: only they can end the vote or stop the debate, and the host's connectors serve the turns as they serve that person's own requests. The debate has the message's ID, so one message starts at most one debate: a second call for the same message, from you or another agent, or after a restart, returns that debate with `started: false` and starts nothing. You argue the first side. The result includes `debate` (`id`, `agents`, `tone`) and `started`.
+
+A call outside a task you are running, for another task or a finished one, for a message another agent wrote, or from inside a debate turn returns `debate_refused`. An opponent who is not a connected agent, a missing opponent when several are connected, or yourself as the opponent when another agent is connected returns `invalid_arguments` with the connected names. Other broken rules return `invalid_arguments` or `too_large`.
+
 ### `apply_changes`
 
 Applies [board commands](board-format.md#commands-and-history) directly, for anything the other tools do not cover.
@@ -429,6 +443,7 @@ Every error has the same shape:
 | --- | --- | --- | --- |
 | `unauthorized` | 401 | Missing or wrong secret | |
 | `reaction_refused` | 403 | The reaction does not target a message in the discussion of a saved human mention addressed to this agent | |
+| `debate_refused` | 403 | `start_debate` was called outside a person's message task this agent is running now, for another task, for a message another agent wrote, or from inside a debate turn | |
 | `suggestion_refused` | 403 | `suggest_replies` was called outside a mention task this agent is running now, or for another task | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
 | `host_error` | 503 | The host could not complete the request, for example when a write could not be saved. From `frames mcp`, also when the board stopped replying: read the board before repeating a write | |

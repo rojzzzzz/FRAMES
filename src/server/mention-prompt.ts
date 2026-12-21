@@ -26,6 +26,7 @@ const imageInstruction = (agent: string) => agent === 'Codex'
 const contextInstruction = 'request.text is the request; request.replyTo the answered message. Context: origin, selection, attachments, priorObjects created earlier in this discussion (newest first), board hint. Read omitted IDs as needed.';
 const readInstruction = 'Read the board with board_outline, search_board and read_objects; follow `next` only as far as you need. view_object shows images, documents and diagrams with a board coordinate mapping.';
 const behaviorInstruction = 'Otherwise answer questions in the discussion. Use only the board tools when board content is enough to complete the request. Read needed project files with native tools and project guidance; change them only on explicit request. Respect tool denials and do not work around them.';
+const debateInstruction = 'To debate or argue a question with another agent, call start_debate; never argue it in the chat. Only a request counts, not a mention of a debate.';
 const replyInstruction = 'Reply under the request. Answer directly in the requester’s language. Briefly confirm changes, except sticker verdicts. No workflow or tool narration. Report a tool limitation only if it prevented part of the requested work.';
 const voiceInstruction = 'Be warm and playful; follow the voice guide. For a simple verdict on an object, read the voice guide, place a sticker and reply only with its linked emoji. Create images only when asked or clearly the best answer.';
 
@@ -55,7 +56,7 @@ export const standingMentionRules = [
   contextInstruction, readInstruction,
   writeInstruction('set to request.taskId', 'board.revision'),
   `If origin is null: ${boardPlacementInstruction} Otherwise: ${originEditInstruction}`,
-  behaviorInstruction, replyInstruction, objectLinkInstruction, voiceInstruction,
+  behaviorInstruction, debateInstruction, replyInstruction, objectLinkInstruction, voiceInstruction,
 ].join('\n');
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */

@@ -1,6 +1,6 @@
 # ADR 0009 - Debates are run by the host
 
-Status: Proposed, 2026-12-19. Covers IX-15.
+Status: Proposed, 2026-12-19. Covers IX-15 and IX-18.
 
 ## Context
 
@@ -11,11 +11,12 @@ Two agents argue a question on the board and everyone votes. An agent that hands
 - The host runs the debate. It reads a person's message that starts `@Agent debate @Agent <question>` (or `@Agent debate <question>` when one agent is connected, who then argues both sides), starts each turn itself and counts it in `.frames/debates/` before the agent is asked. The hop limit stays as it is.
 - An agent answers a debate turn with one JSON object. The host checks it, keeps what fits the turn's limits, drops evidence whose source is not a real board object, and writes the objects with `changeAgent`, so they are attributed to the agent and can be moved or deleted like any others.
 - Sizes come from the fitted text sizes in `src/domain/debate-layout.ts`, so notes do not overlap at real lengths.
+- An agent can also start a debate with the `start_debate` tool, for a request in ordinary words. The tool works only while the agent answers a person's message (the run's `taskId`, like `suggest_replies`) and never from another agent's message or from inside a debate turn. The message's author is the asker, the message's ID is the debate's ID, so one message starts at most one debate however often or by whichever agent it is called, and the host still runs every turn. The agent that called it argues the first side. The hop limit is untouched, because the host, not an agent hand-off, starts each turn.
 - Votes, who asked and the result are host state, not board history: they are not undoable, and they are not carried in an archive. The board format does not change.
 - A turn that fails, cannot be read, cannot be placed or was interrupted by a restart halts the debate and opens the vote with what is posted. Only the asker can end the vote or stop the debate; the host enforces it.
 
 ## Consequences
 
-- No agent tool, no change to ordinary mention prompts. The debate prompt exists only in debate turns.
+- The debate prompt exists only in debate turns. Ordinary mentions carry one sentence for debates: a request to debate a question with another agent means calling `start_debate`, not arguing in the chat, and merely mentioning a debate is not a request.
 - Stopping cannot kill an agent that is already answering: its answer is discarded.
 - An imported archive keeps the debate's objects but not its votes.

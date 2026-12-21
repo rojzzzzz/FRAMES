@@ -15,6 +15,7 @@ export function boardActivity(board: Board, call: unknown): string {
     case 'search_board': case 'search_document': return `Searching ${title}…`;
     case 'view_object': return `Looking at ${title}…`;
     case 'read_guide': return 'Reading a guide…';
+    case 'start_debate': return 'Starting a debate…';
     case 'create_diagram': return 'Drawing a diagram…';
     case 'edit_document': return `Editing ${title}…`;
     case 'attach_asset': return 'Adding a file…';

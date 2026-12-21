@@ -298,7 +298,7 @@ it('lists the tools an agent can call', async () => {
 
   expect(response.status).toBe(200);
   const { tools } = await response.json();
-  expect(tools.map((tool: any) => tool.name)).toEqual(['view_object', 'board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'read_guide', 'react', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'edit_document', 'apply_changes', 'suggest_replies', 'celebrate', 'commiserate']);
+  expect(tools.map((tool: any) => tool.name)).toEqual(['view_object', 'board_info', 'board_outline', 'read_objects', 'search_board', 'read_document', 'search_document', 'read_guide', 'react', 'create_diagram', 'add_objects', 'update_objects', 'attach_asset', 'edit_document', 'apply_changes', 'suggest_replies', 'start_debate', 'celebrate', 'commiserate']);
   expect(tools.find((tool: any) => tool.name === 'apply_changes').inputSchema).toMatchObject({ type: 'object', required: ['basedOn', 'commands'] });
 });
 

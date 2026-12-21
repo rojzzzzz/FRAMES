@@ -3,7 +3,8 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { objectName, type Board, type CreatedMessage } from '../domain/board.ts';
-import { castVote, endVote, finishTurn, newDebate, parseDebateRequest, startTurn, stopDebate, tally, toneAsked, turnLimit, type Debate, type DebateView, type Side, type Turn } from '../domain/debate.ts';
+import { castVote, endVote, finishTurn, newDebate, parseDebateRequest, startTurn, stopDebate, tally, toneAsked, turnLimit, type Debate, type DebateView, type Side, type Tone, type Turn } from '../domain/debate.ts';
+import { nameKey } from '../domain/participants.ts';
 import { parseTurn } from '../domain/debate-turn.ts';
 import type { Requester } from '../domain/connectors.ts';
 import { isRecord } from '../domain/validation.ts';
@@ -82,6 +83,8 @@ export class Debates {
     while (this.working.size) await Promise.all([...this.working]);
     await this.chain;
   }
+  /** Whether a debate is still taking turns. */
+  busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }
 
   /** Picks the debates out of messages a change just saved, starts each, and returns the IDs of those messages: they are not ordinary mentions. */
@@ -100,6 +103,35 @@ export class Debates {
       this.track(this.open(this.debates.get(debate.id)!));
     }
     return taken;
+  }
+
+  /**
+   * Starts the debate a person asked `agent` for in ordinary words. The debate is the message's own, as for the typed form, so a message
+   * starts one at most: asking again, from this agent or another, or after a restart, gets that debate back and starts nothing.
+   */
+  startFor(board: Board, input: { discussionId: string; message: { id: string; authorId: string }; agent: string; question: string; opponent?: string | undefined; tone?: Tone | undefined }):
+    { problem: string; path?: string } | { debate: Debate; started: boolean } {
+    const existing = this.debates.get(input.message.id);
+    if (existing) return { debate: existing, started: false };
+    const names = this.runner.agents(), caller = names.find(name => nameKey(name) === nameKey(input.agent));
+    if (!caller) return { problem: 'Only a connected agent can start a debate.' };
+    const others = names.filter(name => name !== caller), list = others.join(' or ');
+    let second: string | undefined = caller;
+    if (input.opponent) {
+      const asked = names.find(name => nameKey(name) === nameKey(input.opponent!));
+      if (!asked) return { problem: `No connected agent is named ${input.opponent}. ${others.length ? `Name the opponent: ${list}.` : 'You are the only agent connected, so leave the opponent out and argue both sides.'}`, path: 'arguments/opponent' };
+      if (asked === caller && others.length) return { problem: `Name another agent as the opponent: ${list}.`, path: 'arguments/opponent' };
+      second = asked;
+    } else if (others.length === 1) second = others[0];
+    else if (others.length > 1) return { problem: `Name the opponent: ${list}.`, path: 'arguments/opponent' };
+    const agents = [caller, second!].map(name => agentId(board.id, name)) as [string, string];
+    const away = [...new Set(agents)].find(participant => !board.participants[participant]);
+    if (away) return { problem: `${names.find(name => agentId(board.id, name) === away)} has not joined the board yet. Try again in a moment.` };
+    const debate = newDebate({ id: input.message.id, discussionId: input.discussionId, askerId: input.message.authorId, question: input.question, agents,
+      startedAt: new Date().toISOString(), sectionId: sectionIdOf(input.message.id), fixedTone: input.tone ?? toneAsked(input.question), ...(input.tone ? { asked: input.tone } : {}) });
+    this.debates.set(debate.id, { ...debate, title: shortOf(input.question, 60) });
+    this.track(this.open(this.debates.get(debate.id)!));
+    return { debate: this.debates.get(debate.id)!, started: true };
   }
 
   /** Picks up debates a stopped host left running: a turn it never saw end is over, and the next one may start. */
@@ -167,7 +199,7 @@ export class Debates {
   private payload(debate: Debate, turn: Turn, board: Board, agent: string): DebatePayload {
     const mine = turn.side;
     return { debate: {
-      id: debate.id, turn: turn.n, of: debate.tone ? turnLimit(debate) : null, tone: debate.tone ?? null, asked: toneAsked(debate.question) ?? null,
+      id: debate.id, turn: turn.n, of: debate.tone ? turnLimit(debate) : null, tone: debate.tone ?? null, asked: debate.asked ?? toneAsked(debate.question) ?? null,
       question: debate.question, asker: board.participants[debate.askerId]?.name ?? 'Someone', agent,
       sides: debate.labels ? { yours: debate.labels[mine], theirs: debate.labels[mine === 0 ? 1 : 0] } : null,
       alone: debate.agents[0] === debate.agents[1],
