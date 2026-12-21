@@ -21,7 +21,7 @@ export type DebateAsk = { question: string; opponent?: string; tone?: Tone };
 /** The question, opponent and tone of a call that passed its schema. */
 export function debateAsk(args: unknown): DebateAsk {
   const { question, opponent, tone } = args as { question: string; opponent?: string; tone?: Tone };
-  const trimmed = question.trim();
+  const trimmed = question.replace(/\s+/g, ' ').trim();
   if (!/[\p{L}\p{N}]/u.test(trimmed)) invalid('arguments/question', 'say what to debate');
   return { question: trimmed, ...(opponent?.trim() ? { opponent: opponent.trim().replace(/^@/, '') } : {}), ...(tone ? { tone } : {}) };
 }

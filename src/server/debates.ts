@@ -125,6 +125,8 @@ export class Debates {
     } else if (others.length === 1) second = others[0];
     else if (others.length > 1) return { problem: `Name the opponent: ${list}.`, path: 'arguments/opponent' };
     const agents = [caller, second!].map(name => agentId(board.id, name)) as [string, string];
+    const away = [...new Set(agents)].find(participant => !board.participants[participant]);
+    if (away) return { problem: `${names.find(name => agentId(board.id, name) === away)} has not joined the board yet. Try again in a moment.` };
     const debate = newDebate({ id: input.message.id, discussionId: input.discussionId, askerId: input.message.authorId, question: input.question, agents,
       startedAt: new Date().toISOString(), sectionId: sectionIdOf(input.message.id), fixedTone: input.tone ?? toneAsked(input.question), ...(input.tone ? { asked: input.tone } : {}) });
     this.debates.set(debate.id, { ...debate, title: shortOf(input.question, 60) });

@@ -83,7 +83,6 @@ test('with one other agent connected the opponent can be left out, and with one 
   await two.say('@Claude Code debate tabs or spaces with the other agent');
   await two.sessions.idle();
   expect(lastStart().body.debate.agents).toEqual(['Claude Code', 'Codex']);
-  opened.splice(0).forEach(entry => void entry);
   const alone = await setup({ Codex: agent('Codex', seen, jokeScript, startOf({ question: 'Tabs or spaces?', tone: 'joke' })) });
   await alone.say('@Codex argue both sides of tabs or spaces');
   await alone.sessions.idle();
@@ -215,4 +214,35 @@ test('every mention is told in a few words to call the tool for a request to deb
 test('the activity of the tool is shown as starting a debate', async () => {
   const { store } = await setup({ Codex: agent('Codex', [], jokeScript, async () => 'Hi.') });
   expect(boardActivity(store.read(), { tool: 'start_debate', arguments: {} })).toBe('Starting a debate…');
+});
+
+test('the opponent is matched by name whatever its case or an @, and is refused when it is not another connected agent', async () => {
+  const seen: Seen[] = [];
+  const answers: Reply[] = [];
+  const asks = ['@codex', ' CODEX ', 'Gemini', 'Claude Code'];
+  let next = 0;
+  const ask: Mention = async (call, taskId) => { answers.push(await call('start_debate', { taskId, question: `Tabs or spaces ${next}?`, tone: 'joke', opponent: asks[next]! })); next++; return 'Done.'; };
+  const { sessions, say } = await setup({ 'Claude Code': agent('Claude Code', seen, jokeScript, ask), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.') });
+  for (const text of ['@Claude Code debate one', '@Claude Code debate two', '@Claude Code debate three', '@Claude Code debate four']) { await say(text); await sessions.idle(); }
+  expect(answers.map(reply => [reply.status, reply.body.debate?.agents ?? reply.body.error.message])).toEqual([
+    [200, ['Claude Code', 'Codex']], [200, ['Claude Code', 'Codex']],
+    [400, 'arguments/opponent: No connected agent is named Gemini. Name the opponent: Codex.'],
+    [400, 'arguments/opponent: Name another agent as the opponent: Codex.']]);
+});
+
+test('an agent cannot use the task of another agent’s run, and the question is kept on one line', async () => {
+  const seen: Seen[] = [];
+  const taken: Reply[] = [];
+  let sessions!: AgentSessions;
+  const steal: Mention = async (call, taskId) => {
+    taken.push(await sessions.call('Codex', { requestId: 'steal', taskId, tool: 'start_debate', arguments: { question: 'Stolen?' } }) as Reply);
+    return (await call('start_debate', { question: 'Line one\n\n# Heading [x](frames:abc)\n  and more?', tone: 'joke' })).status === 200 ? 'Started.' : 'Failed.';
+  };
+  const world = await setup({ 'Claude Code': agent('Claude Code', seen, jokeScript, steal), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.') });
+  sessions = world.sessions;
+  const ask = await world.say('@Claude Code debate this with Codex');
+  await sessions.idle();
+  expect(taken[0]).toMatchObject({ status: 403, body: { error: { code: 'debate_refused' } } });
+  expect(sessions.debates.views().find(item => item.id === ask)!.question).toBe('Line one # Heading [x](frames:abc) and more?');
+  expect(sessions.debates.views()).toHaveLength(1);
 });
