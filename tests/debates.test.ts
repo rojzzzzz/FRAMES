@@ -5,8 +5,13 @@ import type { DebatePayload } from '../src/server/debate-prompt';
 import { MAX_AGENT_HOPS } from '../src/domain/agent-mentions';
 import { ProjectStore } from '../src/server/store';
 import type { Board } from '../src/domain/board';
+import type { DebateView } from '../src/domain/debate';
 import { FRAME } from '../src/domain/debate-layout';
+import { composeTurn } from '../src/server/debate-board';
+import type { Debate } from '../src/domain/debate';
 import { cleanup, object, project } from './helpers';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const opened: { folder: string; store: ProjectStore }[] = [];
 afterEach(async () => { for (const { folder, store } of opened.splice(0)) { await store.idle(); await cleanup(folder); } });
@@ -344,4 +349,156 @@ test('connecting the agents again while a turn runs (saving the agent settings d
   await sessions.idle();
   expect(sessions.debates.views()[0]).toMatchObject({ status: 'voting', halted: null, turns: { done: 4, of: 4 } });
   expect(seen).toHaveLength(4);
+});
+
+const rowsOf = (...pairs: [string, string][]) => pairs.map(([label, value]) => ({ label, value }));
+const table = (title: string, ...pairs: [string, string][]) => ({ kind: 'table', title, source: 'tests', rows: rowsOf(...pairs) });
+/** The first two turns of a serious debate: each side posts an argument and a table. The rest is for the test to script. */
+const opening = (d: DebatePayload['debate'], second: unknown = table('What passes today', ['Edit', 'Passes'], ['Share', 'Passes'])) => d.turn === 0
+  ? done({ tone: 'serious', title: 'March or May?', sides: ['March', 'May'], argument: { title: 'Launch in March.', text: 'Nine people asked.', sources: ['requests'] }, evidence: table('Test results', ['Sign in', 'Fails'], ['Import', 'Fails'], ['Edit', 'Passes']) })
+  : done({ argument: { title: 'Wait until May.', text: 'Two parts fail.', sources: ['tests'] }, ...(second ? { evidence: second } : {}) });
+const repliesOf = (views: DebateView[]) => views[0]!.posts.filter(post => post.kind === 'reply');
+
+test('in a serious debate each reply answers a different argument or evidence of the other side, whatever the agent named, so both columns fill', async () => {
+  const seen: Seen[] = [];
+  // Both agents answer their own posts, and the second one twice the same post.
+  const script: Script = (_, d) => d.turn < 2 ? opening(d) : d.turn === 2
+    ? done({ replies: [{ to: 'p1', text: 'On the argument.' }, { to: 'p2', text: 'On the evidence.' }] })
+    : d.turn === 3 ? done({ replies: [{ to: 'p3', text: 'Back on the argument.' }, { to: 'p3', text: 'Back on the evidence.' }] }) : done({ fair: 'p5', plan: { title: 'If we choose', steps: ['One.'] } });
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await sessions.idle();
+  const posts = sessions.debates.views()[0]!.posts, byRef = Object.fromEntries(posts.map(post => [post.ref, post]));
+  expect(['p1', 'p2', 'p3', 'p4'].map(ref => byRef[ref]!.kind)).toEqual(['argument', 'evidence', 'argument', 'evidence']);
+  const replies = posts.filter(post => post.kind === 'reply');
+  expect(replies.map(post => [post.text, post.to, post.side, post.column])).toEqual([
+    ['On the argument.', 'p3', 0, 1], ['On the evidence.', 'p4', 0, 1],
+    ['Back on the argument.', 'p1', 1, 0], ['Back on the evidence.', 'p2', 1, 0],
+  ]);
+});
+
+test('a reply keeps the post the agent named when it is a different argument or evidence of the other side', async () => {
+  const seen: Seen[] = [];
+  const script: Script = (_, d) => d.turn < 2 ? opening(d) : d.turn === 2
+    ? done({ replies: [{ to: 'p4', text: 'On the table.' }, { to: 'p3', text: 'On the argument.' }] }) : done({ replies: [{ to: 'p1', text: 'On theirs.' }] });
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await sessions.idle();
+  expect(repliesOf(sessions.debates.views()).slice(0, 2).map(post => [post.text, post.to])).toEqual([['On the table.', 'p4'], ['On the argument.', 'p3']]);
+});
+
+test('when the other side posted no evidence, both replies answer its argument', async () => {
+  const seen: Seen[] = [];
+  const script: Script = (_, d) => d.turn < 2 ? opening(d, null) : done({ replies: [{ to: 'p2', text: 'First point.' }, { to: 'p1', text: 'Second point.' }] });
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await sessions.idle();
+  const replies = repliesOf(sessions.debates.views());
+  expect(replies.slice(0, 2).map(post => [post.text, post.to, post.column])).toEqual([['First point.', 'p3', 1], ['Second point.', 'p3', 1]]);
+  expect(replies.slice(2, 4).map(post => post.to)).toEqual(['p2', 'p1']);
+});
+
+test('the second side cannot post evidence that shows what is already on the board, and its argument stays', async () => {
+  const seen: Seen[] = [];
+  const script: Script = (_, d) => d.turn < 2 ? opening(d, table('Which checks fail?', ['sign in', 'fails'], ['Import', 'Fails'], ['Edit', 'Passes'])) : done({ replies: [{ to: 'p1', text: 'A.' }, { to: 'p2', text: 'B.' }] });
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await sessions.idle();
+  const posts = sessions.debates.views()[0]!.posts;
+  expect(posts.filter(post => post.kind === 'evidence').map(post => [post.side, post.text])).toEqual([[0, 'Test results: Sign in Fails, Import Fails, Edit Passes']]);
+  expect(posts.filter(post => post.kind === 'argument').map(post => post.side)).toEqual([0, 1]);
+});
+
+test('evidence that only shares a row or two with what is on the board is different evidence', async () => {
+  const seen: Seen[] = [];
+  const script: Script = (_, d) => d.turn < 2 ? opening(d, table('Share and export', ['Edit', 'Passes'], ['Share', 'Passes'], ['Export', 'Passes'])) : done({ replies: [{ to: 'p1', text: 'A.' }] });
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await sessions.idle();
+  expect(sessions.debates.views()[0]!.posts.filter(post => post.kind === 'evidence').map(post => post.side)).toEqual([0, 1]);
+});
+
+const withText = (board: Board, text: string) => board.objects.find(item => item.content.text === text)!;
+
+test('the title of an argument, a plan and a table is a bold text box set flush over its note, plan or table: ordinary objects the board draws in bold', async () => {
+  const seen: Seen[] = [];
+  const { store, sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, seriousScript), Codex: player('Codex', seen, seriousScript) });
+  await say('@Codex debate @Claude Code seriously, March or May?');
+  await sessions.idle();
+  const board = store.read();
+  const over = (heading: Board['objects'][number], body: Board['objects'][number]) => {
+    expect(heading.type).toBe('text');
+    expect(heading.parent).toBe(body.parent);
+    expect(heading.style).toMatchObject({ textStyle: 'bold', textAlign: 'left' });
+    expect([heading.geometry.x, heading.geometry.width]).toEqual([body.geometry.x, body.geometry.width]);
+    expect(heading.geometry.y + heading.geometry.height).toBe(body.geometry.y);
+  };
+  const march = withText(board, 'Nine people asked for this since October.');
+  over(withText(board, 'Launch in March, to a small group.'), march);
+  expect(withText(board, 'Launch in March, to a small group.').style.fill).toBe(march.style.fill);
+  over(withText(board, 'If we choose March'), withText(board, '1. Fix sign-in by January 30.\n2. Import the data ourselves.'));
+  const table = board.objects.find(item => item.type === 'shape')!;
+  over(withText(board, 'What passes today'), table);
+  expect(table.content.text).toBe('| Sign in | Fails |\n| --- | --- |\n| Edit | Passes |');
+  // A chart is a picture that carries its own title.
+  expect(board.objects.some(item => item.content.text === 'Requests per month')).toBe(false);
+  const debate = sessions.debates.views()[0]!;
+  expect(debate.posts.find(post => post.kind === 'argument')!.text).toBe('Launch in March, to a small group.\n\nNine people asked for this since October.');
+});
+
+test('replies that do not name two different posts go the way the prompt orders them, so a reply is never put on a post it was not written for', async () => {
+  const seen: Seen[] = [];
+  const script: Script = (_, d) => d.turn < 2 ? opening(d) : d.turn === 2
+    ? done({ replies: [{ to: 'p4', text: 'About the argument.' }, { to: 'p4', text: 'About the evidence.' }] })
+    : done({ replies: [{ to: 'p9', text: 'About the argument.' }, { to: 'p2', text: 'About the evidence.' }] });
+  const { sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await sessions.idle();
+  expect(repliesOf(sessions.debates.views()).slice(0, 4).map(post => [post.text, post.to])).toEqual([
+    ['About the argument.', 'p3'], ['About the evidence.', 'p4'], ['About the argument.', 'p1'], ['About the evidence.', 'p2']]);
+});
+
+test('a title follows its post when a person moves it and goes with it when they delete it, so later posts never land on a title left behind', async () => {
+  const seen: Seen[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const script: Script = async (agent, d) => { if (d.turn === 2) await gate; return d.turn < 2 ? opening(d) : done({ replies: [{ to: 'p3', text: 'On the argument.' }, { to: 'p4', text: 'On the evidence.' }] }); };
+  const { store, sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await expect.poll(() => seen.length).toBe(3);
+  let board = store.read();
+  const moved = withText(board, 'Nine people asked.'), gone = board.objects.find(item => item.type === 'shape' && item.content.text.includes('Share'))!;
+  await store.change({ id: 'edit', commands: [
+    { type: 'set', objectId: moved.id, field: 'geometry', value: { x: moved.geometry.x + 700, y: moved.geometry.y + 40 }, expected: moved.versions.geometry, incarnation: moved.incarnation },
+    { type: 'delete', objectId: gone.id, expected: gone.versions.text, incarnation: gone.incarnation }] }, 'browser-asker');
+  release();
+  await sessions.idle();
+  board = store.read();
+  const body = withText(board, 'Nine people asked.'), title = withText(board, 'Launch in March.');
+  expect([title.geometry.x, title.geometry.y + title.geometry.height]).toEqual([body.geometry.x, body.geometry.y]);
+  expect(board.objects.some(item => item.content.text === 'What passes today')).toBe(false);
+  const left = board.objects.filter(item => item.parent === body.parent && item.id !== body.id && item.id !== title.id);
+  for (const [index, one] of left.entries()) for (const two of left.slice(index + 1)) {
+    const a = one.geometry, b = two.geometry;
+    expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height, `${one.content.text} overlaps ${two.content.text}`).toBe(false);
+  }
+});
+
+test('a debate saved before posts carried titles and evidence rows still takes its next turn', async () => {
+  const seen: Seen[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const script: Script = async (agent, d) => { if (d.turn === 2) await gate; return opening(d); };
+  const { store, folder, sessions, say } = await setup({ 'Claude Code': player('Claude Code', seen, script), Codex: player('Codex', seen, script) });
+  await say('@Claude Code debate @Codex seriously, March or May?');
+  await expect.poll(() => seen.length).toBe(3);
+  const folderOf = join(folder, '.frames', 'debates');
+  const saved = JSON.parse(readFileSync(join(folderOf, readdirSync(folderOf)[0]!), 'utf8')) as Debate;
+  const old: Debate = { ...saved, posts: saved.posts.map(({ heading: _heading, shows: _shows, ...post }) => post) };
+  const composed = await composeTurn({ board: store.read(), debate: old, turn: { n: 2, side: 0, status: 'running', startedAt: '' }, labels: ['March', 'May'], addAsset: async () => { throw new Error('no chart'); },
+    posts: { arguments: [], evidence: [], replies: [{ to: 'p3', text: 'On the argument.' }, { to: 'p4', text: 'On the evidence.' }], stickers: [], drawings: [], fair: [], plans: [] } });
+  if (composed.problem) throw new Error('no section');
+  expect(composed.debate.posts.filter(post => post.kind === 'reply').map(post => post.to)).toEqual(['p3', 'p4']);
+  release();
+  await sessions.idle();
 });

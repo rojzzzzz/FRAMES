@@ -66,6 +66,10 @@ export type Post = {
   sources?: { objectId: string; label: string }[] | undefined;
   /** The side that called this reply a fair point. */
   fair?: Side | undefined;
+  /** The bold text box that titles this post, set over it: a note holds one style, so its title is an object of its own. */
+  heading?: { id: string } | undefined;
+  /** What a table or chart shows, one entry for each of its rows, to tell evidence that shows the same thing. */
+  shows?: string[] | undefined;
 };
 export type Turn = { n: number; side: Side; status: 'running' | 'done' | 'failed'; startedAt: string };
 export type Debate = {

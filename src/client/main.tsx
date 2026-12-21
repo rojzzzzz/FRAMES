@@ -15,6 +15,7 @@ import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, o
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { GRID_SIZE, snapPosition } from './geometry';
+import { fitPadding } from './fit-padding';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
@@ -149,16 +150,29 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
-  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
+  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() }); };
   // A debate the person asked for opens in view once its section is on the board; debates already there when the page opened stay where they are.
+  // When its turns are over and the vote opens, the whole debate comes into view again, because by then it has grown past the edge of the window.
   const shownDebates = useRef<Set<string> | null>(null);
+  const debateStatus = useRef(new Map<string, string>());
   useEffect(() => {
     if (!debates) return;
+    const before = debateStatus.current;
+    const voting = debates.filter(debate => before.get(debate.id) === 'running' && debate.status === 'voting' && debate.askerId === me);
+    for (const debate of debates) before.set(debate.id, debate.status);
     const shown = shownDebates.current;
     if (!shown) { shownDebates.current = new Set(debates.map(debate => debate.id)); return; }
     const fresh = debates.find(debate => !shown.has(debate.id) && debate.askerId === me && board.objects.some(object => object.id === debate.sectionId));
-    if (fresh) { shown.add(fresh.id); void flow.current?.fitView({ nodes: [{ id: fresh.sectionId }], maxZoom: 1, duration: viewportTransition() }); }
+    const opened = fresh ?? voting.find(debate => board.objects.some(object => object.id === debate.sectionId));
+    if (fresh) shown.add(fresh.id);
+    if (opened) void flow.current?.fitView({ nodes: [{ id: opened.sectionId }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() });
   });
+  /** Fitting leaves the bottom of what is shown clear of the toolbars that float over it, so a vote at the bottom of a debate stays within reach. */
+  const clearOfBars = (margin: number) => {
+    const stage = document.querySelector('.react-flow')?.getBoundingClientRect();
+    if (!stage) { const all: `${number}%` = `${margin * 100}%`; return { top: all, right: all, bottom: all, left: all }; }
+    return fitPadding(stage, margin, [...document.querySelectorAll('.board-tools, .tool-options, .edit-actions, .react-flow__controls')].map(bar => bar.getBoundingClientRect().top - stage.top));
+  };
   const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
   const pulseKey = useRef(0);
   const pulseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -515,7 +529,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   function fit(animate = true) {
     if (!board.objects.length) return;
     const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
-    void flow.current?.fitBounds(bounds(objects), { padding: matchMedia('(max-width: 600px)').matches ? '8%' : '14%', duration: animate ? viewportTransition() : 0 });
+    void flow.current?.fitBounds(bounds(objects), { padding: clearOfBars(matchMedia('(max-width: 600px)').matches ? 0.08 : 0.14), duration: animate ? viewportTransition() : 0 });
   }
   return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : 'app-shell'}>
     <header className="top-bar">

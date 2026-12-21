@@ -101,10 +101,21 @@ it('accepts a long drawing of emoji, arrows and marks, and still refuses words i
   expect(parseTurn(fence({ draw: { emoji: '🌭 is a sandwich', caption: 'x' } }), 'joke', 3)).toEqual({ ok: false, reason: 'did not post anything' });
 });
 
-it('cuts a long answer after its last whole sentence or, failing that, its last whole word', () => {
-  const sentences = 'First point stands. '.repeat(40) + 'Last point.';
+it('cuts a long answer after its last whole sentence or, failing that, its last whole word, only far past what the prompt allows', () => {
+  const sentences = 'First point stands. '.repeat(60) + 'Last point.';
   const cut = parseTurn(fence({ argument: { title: 'T', text: sentences, sources: [] } }), 'serious', 0);
   expect(cut.ok && cut.arguments[0]!.text).toMatch(/^(First point stands\. ?)+$/);
-  const words = parseTurn(fence({ argument: { title: 'Spend the next sprint getting sign in and import to pass, because both launch options need them to work first and more', text: 'x', sources: [] } }), 'serious', 0);
-  expect(words.ok && words.arguments[0]!.title).toBe('Spend the next sprint getting sign in and import to pass, because both launch options need them to work first…');
+  const words = parseTurn(fence({ argument: { title: 'Spend the next sprint getting sign in and import to pass, because both launch options need them to work first, and then look at what people asked for in the support inbox this quarter and more', text: 'x', sources: [] } }), 'serious', 0);
+  expect(words.ok && words.arguments[0]!.title).toBe('Spend the next sprint getting sign in and import to pass, because both launch options need them to work first, and then look at what people asked for in the…');
+});
+
+it('keeps an answer that is as long as the prompt allows, whole', () => {
+  const sentence = (length: number) => 'Word '.repeat(Math.floor(length / 5)).trim().slice(0, length - 1) + '.';
+  const answer = { argument: { title: sentence(60), text: sentence(400), sources: ['requests'] }, evidence: { kind: 'table', title: sentence(30), source: 'tests', rows: [{ label: 'L'.repeat(16), value: 'V'.repeat(10) }] } };
+  const first = parseTurn(fence(answer), 'serious', 0);
+  expect(first).toMatchObject({ ok: true, arguments: [{ title: answer.argument.title, text: answer.argument.text }], evidence: [{ title: answer.evidence.title, rows: [{ label: 'L'.repeat(16), value: 'V'.repeat(10) }] }] });
+  const replies = [{ to: 'p1', text: sentence(280) }, { to: 'p2', text: sentence(280) }];
+  expect(parseTurn(fence({ replies }), 'serious', 2)).toMatchObject({ ok: true, replies });
+  const plan = { title: sentence(40), steps: [sentence(90), sentence(90), sentence(90), sentence(90)] };
+  expect(parseTurn(fence({ fair: 'p3', plan }), 'serious', 4)).toMatchObject({ ok: true, plans: [plan] });
 });
