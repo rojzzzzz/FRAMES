@@ -10,7 +10,7 @@ export type Side = 0 | 1;
  * everything else): the host starts every turn, so this count is a limit in code, not a request in a prompt.
  */
 export const DEBATE_TURNS: Record<Tone, number> = { joke: 4, serious: 6 };
-const MAX_QUESTION_LENGTH = 300;
+export const MAX_QUESTION_LENGTH = 300;
 
 export type DebateRequest = { agentIds: [string, string]; question: string };
 
@@ -88,6 +88,8 @@ export type Debate = {
   sectionId: string;
   /** Set by the question's words, or by the first agent's answer. */
   tone: Tone | undefined;
+  /** The tone the asking agent was told, when the person said it in words the question does not carry. */
+  asked?: Tone | undefined;
   turns: Turn[];
   /** running: agents are taking turns. voting: everyone may vote. closed: ended with a winner or stopped. */
   status: 'running' | 'voting' | 'closed';
@@ -103,10 +105,10 @@ export type Debate = {
 };
 
 export function newDebate(
-  input: { id: string; discussionId: string; askerId: string; question: string; agents: [string, string]; startedAt: string; sectionId: string; fixedTone?: Tone | undefined },
+  input: { id: string; discussionId: string; askerId: string; question: string; agents: [string, string]; startedAt: string; sectionId: string; fixedTone?: Tone | undefined; asked?: Tone | undefined },
 ): Debate {
-  const { fixedTone, ...rest } = input;
-  return { version: 1, ...rest, labels: undefined, title: input.question, tone: fixedTone, turns: [], status: 'running', posts: [], votes: {}, layout: {} };
+  const { fixedTone, asked, ...rest } = input;
+  return { version: 1, ...rest, labels: undefined, title: input.question, tone: fixedTone, ...(asked ? { asked } : {}), turns: [], status: 'running', posts: [], votes: {}, layout: {} };
 }
 
 /** How many turns this debate takes, once it is known. Only the first turn can start before that. */

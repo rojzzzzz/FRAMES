@@ -7,6 +7,7 @@ import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../dom
 import { recoveredProgress, type TaskRecord } from '../domain/agent-task-recovery.ts';
 import { agentChain, agentMentions, MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, type OfferReplies } from './agent.ts';
+import type { StartDebate } from './agent-debate.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
@@ -173,7 +174,20 @@ export class AgentSessions {
       dispatch.suggestions = options;
       return true;
     };
-    const reply = await callAgentTool(this.store, name, call, offer);
+    const startDebate: StartDebate = (offered, ask) => {
+      const refused = (message: string, status = 403, code = 'debate_refused') => ({ refused: { status, code, message } });
+      const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
+      if (dispatch?.progress.status !== 'active' || dispatch.ended) return refused('Start a debate only while answering a person’s message. Send that message’s taskId.');
+      if (dispatch.turn) return refused('An agent cannot start a debate from inside a debate turn.');
+      const board = this.store.read();
+      const message = board.discussions.find(item => item.id === dispatch.discussionId)?.messages.find(item => item.id === offered);
+      if (!message || board.participants[message.authorId]?.kind !== 'human') return refused('Start a debate only for a person’s message, not for one from another agent.');
+      const started = this.debates.startFor(board, { discussionId: dispatch.discussionId, message, agent: name, ...ask });
+      if ('problem' in started) return { refused: { status: 400, code: 'invalid_arguments', message: started.problem, ...(started.path ? { path: started.path } : {}) } };
+      const { debate } = started;
+      return { started: started.started, debate: { id: debate.id, agents: debate.agents.map(participant => board.participants[participant]?.name ?? 'An agent'), tone: debate.tone ?? null } };
+    };
+    const reply = await callAgentTool(this.store, name, call, offer, startDebate);
     const run = current;
     // A write names its task: a late call from an earlier task's process is not this task's.
     if (run && (taskId === undefined || taskId === run.taskId)) {
@@ -236,10 +250,13 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   }
 
   async idle(): Promise<void> {
-    await this.debates.idle();
-    await Promise.all([...this.sessions.values()].map(queue => queue.tail));
-    await this.writes;
-    await this.journal.idle();
+    // A task may start a debate and a debate's turn may queue another task, so go round until neither is left.
+    do {
+      await this.debates.idle();
+      await Promise.all([...this.sessions.values()].map(queue => queue.tail));
+      await this.writes;
+      await this.journal.idle();
+    } while (this.debates.busy() || [...this.requests.values()].some(task => task.progress.status === 'queued' || task.progress.status === 'active'));
   }
 
   progress(objectId: string | null): AgentTaskProgress[] {

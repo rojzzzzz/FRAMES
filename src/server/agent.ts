@@ -8,6 +8,7 @@ import type { ProjectStore } from './store.ts';
 import { idPattern as requestId, isRecord as record } from '../domain/validation.ts';
 import { validate, writeAgentTool, writeTools } from './agent-write.ts';
 import { replyTools, suggestedOptions } from './agent-replies.ts';
+import { debateAsk, debateTools, type StartDebate } from './agent-debate.ts';
 import { WriteError, writeLimit } from './agent-write-common.ts';
 import { listGuides, readGuide } from './guides.ts';
 import { viewObject, viewRegion } from './agent-visual.ts';
@@ -27,7 +28,7 @@ const effectTools = {
 
 /** Tool definitions for `GET /api/agent/tools`, in the shape MCP lists them. */
 export const AGENT_TOOLS: { name: string; description: string; inputSchema: Schema }[] =
-  Object.entries({ ...readTools, ...writeTools, ...replyTools, ...effectTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
+  Object.entries({ ...readTools, ...writeTools, ...replyTools, ...debateTools, ...effectTools }).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema: publish(inputSchema) }));
 
 /** The participant an agent name always maps to on this board, ignoring letter case. */
 export const agentId = (boardId: string, name: string) => `agent-${createHash('sha256').update(`${boardId}\n${nameKey(name)}`).digest('hex').slice(0, 32)}`;
@@ -65,8 +66,23 @@ function suggestReplies(call: Record<string, unknown>, revision: number, offer: 
   }
 }
 
+function startDebateTool(call: Record<string, unknown>, start: StartDebate | undefined): AgentReply {
+  try {
+    validate(debateTools.start_debate.inputSchema, call['arguments']);
+    const ask = debateAsk(call['arguments']), task = call['taskId'] ?? (call['arguments'] as { taskId?: unknown }).taskId;
+    if (task !== undefined && (typeof task !== 'string' || !requestId.test(task))) return failure(400, 'invalid_arguments', 'send an ID of letters, digits, and _ . : -', { path: 'taskId' });
+    const result = typeof task === 'string' ? start?.(task, ask) : undefined;
+    if (!result) return failure(403, 'debate_refused', 'Start a debate only while answering a person’s message. Send that message’s taskId.');
+    if ('refused' in result) return failure(result.refused.status, result.refused.code, result.refused.message, result.refused.path ? { path: result.refused.path } : undefined);
+    return success({ ...result, next: 'FRAMES runs the debate and its vote. Do not argue it yourself; end with at most one short line.' });
+  } catch (error) {
+    if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);
+    throw error;
+  }
+}
+
 /** Runs one tool call from the agent named `name`. */
-export async function callAgentTool(store: ProjectStore, name: string, call: unknown, offer?: OfferReplies): Promise<AgentReply> {
+export async function callAgentTool(store: ProjectStore, name: string, call: unknown, offer?: OfferReplies, startDebate?: StartDebate): Promise<AgentReply> {
   const board = store.read();
   const identity = agentIdentity(board, name);
   if (identity.problem !== undefined) return failure(400, 'invalid_arguments', `X-Frames-Agent: ${identity.problem}`, { path: 'X-Frames-Agent' });
@@ -105,6 +121,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
 
   if (call['tool'] === 'read_guide') return readGuideTool(call['arguments']);
   if (call['tool'] === 'suggest_replies') return suggestReplies(call, board.revision, offer);
+  if (call['tool'] === 'start_debate') return startDebateTool(call, startDebate);
 
   try {
     const result = await writeAgentTool(store, participantId, current => agentProfile(current, participantId, name),
