@@ -3,15 +3,14 @@ import { chartSvg } from '../src/server/debate-board';
 
 const texts = (svg: string) => [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(match => match[1]!);
 
-it('shortens chart labels to the room each bar has and the title to the room it has', () => {
-  const rows = Array.from({ length: 6 }, (_, index) => ({ label: 'A very long label number ' + index, value: index + 1 }));
+it('draws a label of the 16 characters the prompt allows whole, and shortens a longer one and the title to the room they have', () => {
+  const rows = Array.from({ length: 6 }, (_, index) => ({ label: index < 5 ? 'Sixteen letters!' : 'A very long label number six', value: index + 1 }));
   const svg = chartSvg('A title that is much too long to fit on one line of a small chart', rows, 0);
   const [title, ...rest] = texts(svg);
   expect(title!.length).toBeLessThanOrEqual(38);
   expect(title!.endsWith('…')).toBe(true);
-  const labels = rest.filter((_, index) => index % 2 === 1);
-  expect(labels).toHaveLength(6);
-  for (const label of labels) expect(label.length).toBeLessThanOrEqual(6);
+  const labels = rest.filter((_, index) => index % 2 === 0);
+  expect(labels).toEqual([...Array(5).fill('Sixteen letters!'), 'A very long lab…']);
 });
 
 it('keeps short labels whole and draws valid text when a label has control characters or markup', () => {

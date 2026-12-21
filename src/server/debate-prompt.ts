@@ -40,10 +40,11 @@ const OPEN = `${READ} Then post one argument: an argument title of up to 60 char
 const OPENING = `\n{"argument":{"title":"…","text":"…","sources":["<board object id>"]},${EVIDENCE}}`;
 const SERIOUS: string[] = [
   OPEN + OPENING,
-  `${OPEN} Their evidence is already on the board: show something it does not show, or leave evidence out.${OPENING}`,
+  OPEN + OPENING,
   ...[2, 3].map(() => 'Read the other side’s posts, and read what they cite if you need to. Write two replies of 2 to 3 sentences, up to 280 characters each: the first to their argument, the second to their evidence, or to their argument again if they posted no evidence. Each is about the post it answers.\n{"replies":[{"to":"<ref of their argument>","text":"…"},{"to":"<ref of their evidence>","text":"…"}]}'),
   ...[4, 5].map(() => 'Pick the best reply the other side wrote to your posts as a fair point, then write your closing plan: what happens if we choose your side, with a title of up to 40 characters and up to 4 steps of up to 90 characters each.\n{"fair":"<ref of their reply>","plan":{"title":"If we choose …","steps":["…"]}}'),
 ];
+const SHOWN = ' Their evidence is already on the board: show something it does not show, or leave evidence out.';
 const TRUTH = 'Never invent a number, date or name: call a guess a guess ("My guess: …"), and say less when you do not know.';
 
 /** The instruction for a debate turn. It is only ever sent for a turn of a debate, so ordinary mentions carry none of it. */
@@ -62,6 +63,8 @@ export function debatePrompt(payload: DebatePayload): string {
   const body = tone === null && asked === null && turn === 0
     ? [`If it is a joke:\n${JOKE[0]}`, `If it is serious:\n${SERIOUS[0]}`]
     : [plan[turn] ?? plan[plan.length - 1]!];
+  // The second side hears about the other side's evidence only when there is some on the board.
+  if (plan === SERIOUS && turn === 1 && payload.debate.posts.some(post => post.from === 'theirs' && post.kind === 'evidence')) body[0] = body[0]!.replace(OPENING, SHOWN + OPENING);
   return [...head, ...first, ...body, TRUTH, 'Write in the language of the question. Use post numbers such as p1 only in the "to", "on" and "fair" fields, never in your words.',
     '', '<frames-context>', JSON.stringify(payload).replace(/</g, '\\u003c'), '</frames-context>'].join('\n');
 }

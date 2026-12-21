@@ -24,9 +24,11 @@ it('tells a serious opening the real limits, so an answer that follows them is n
   expect(text).toContain('evidence with a title of up to 30 characters and up to 6 rows, a label of up to 16 characters and a value of up to 10');
 });
 
-it('tells the second side to show other evidence than what is on the board, or none', () => {
-  const text = debatePrompt(payload(1, 'serious'));
-  expect(text).toContain('Their evidence is already on the board: show something it does not show, or leave evidence out.');
+it('tells the second side to show other evidence than what is on the board, or none, only when the first side posted some', () => {
+  const theirs = payload(1, 'serious');
+  theirs.debate.posts.push({ ref: 'p2', from: 'theirs', kind: 'evidence', text: 'Sales: Oct 4' });
+  expect(debatePrompt(theirs)).toContain('Their evidence is already on the board: show something it does not show, or leave evidence out.');
+  expect(debatePrompt(payload(1, 'serious'))).not.toContain('already on the board');
   expect(debatePrompt(payload(0, 'serious'))).not.toContain('already on the board');
 });
 

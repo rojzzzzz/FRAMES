@@ -23,13 +23,14 @@ const escapeXml = (text: string) => text.replace(/[\u0000-\u0008\u000B\u000C\u00
 const fitted = (text: string, room: number) => [...text].length <= room ? text : [...text].slice(0, Math.max(1, room - 1)).join('').trimEnd() + '…';
 
 export function chartSvg(title: string, rows: { label: string; value: number }[], side: Side): string {
-  const width = 300, height = 200, top = 52, base = 160, max = Math.max(...rows.map(row => row.value), 1);
-  const slot = (width - 28) / rows.length, bar = Math.min(60, slot - 14);
+  // Bars run sideways so a label of 16 characters has a column of its own.
+  const width = 300, height = 200, top = 44, labelRoom = 112, start = 14 + labelRoom + 6, longest = width - start - 14 - 34;
+  const max = Math.max(...rows.map(row => row.value), 1), pitch = Math.min(30, (height - top - 10) / rows.length), bar = Math.round(pitch * 0.62);
   const bars = rows.map((row, index) => {
-    const tall = Math.max(row.value > 0 ? 3 : 0, Math.round((row.value / max) * (base - top - 20))), x = 14 + slot * index + (slot - bar) / 2;
-    return `<rect x="${x.toFixed(1)}" y="${base - tall}" width="${bar.toFixed(1)}" height="${tall}" rx="3" fill="${SIDE_BAR[side]}"/>`
-      + `<text x="${(x + bar / 2).toFixed(1)}" y="${base - tall - 6}" font-size="14" font-weight="700" text-anchor="middle">${escapeXml(String(row.value))}</text>`
-      + `<text x="${(x + bar / 2).toFixed(1)}" y="${base + 20}" font-size="13" text-anchor="middle">${escapeXml(fitted(row.label, Math.max(3, Math.floor(slot / 7))))}</text>`;
+    const y = top + pitch * index + (pitch - bar) / 2, long = Math.max(row.value > 0 ? 3 : 0, Math.round((row.value / max) * longest)), middle = (y + bar / 2 + 4.5).toFixed(1);
+    return `<text x="14" y="${middle}" font-size="13">${escapeXml(fitted(row.label, 16))}</text>`
+      + `<rect x="${start}" y="${y.toFixed(1)}" width="${long}" height="${bar}" rx="3" fill="${SIDE_BAR[side]}"/>`
+      + `<text x="${start + long + 6}" y="${middle}" font-size="13" font-weight="700">${escapeXml(String(row.value))}</text>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Segoe UI, system-ui, sans-serif" fill="#16171a">`
     + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#ffffff" stroke="#70776e"/>`
@@ -136,8 +137,9 @@ export async function composeTurn(input: {
   const latest = (kind: PostKind, notBy: Side) => [...known.values()].reverse().find(post => post.kind === kind && post.side !== notBy && (alive(post) || post.turn === turn.n));
   /**
    * Where each reply goes. In a joke it is the post the agent named, or the other side's latest argument. In a serious debate a reply answers
-   * the other side's argument or its evidence, one reply each: both columns fill evenly and a reply never answers another reply. A named post
-   * that is one of those is kept; the others take what is left, in order, and two replies share the argument when there is no evidence.
+   * the other side's argument or its evidence, one reply each: both columns fill evenly and a reply never answers another reply. They go
+   * where they name when that is two different such posts, else the first to the argument and the second to the evidence (both to the
+   * argument when there is no evidence).
    */
   function replyTargets(): { text: string; to: Post }[] {
     if ((debate.tone ?? posts.tone ?? 'joke') !== 'serious') {
@@ -149,15 +151,11 @@ export async function composeTurn(input: {
     }
     const options = (['argument', 'evidence'] as const).flatMap(kind => latest(kind, side) ?? []);
     if (!options.length) return [];
-    const taken = new Set<Post>(), chosen = posts.replies.map(reply => {
-      const named = options.find(option => option.ref === reply.to);
-      if (named && !taken.has(named)) { taken.add(named); return named; }
-      return undefined;
-    });
-    return posts.replies.map((reply, index) => {
-      const to = chosen[index] ?? options.find(option => !taken.has(option) && taken.add(option)) ?? options[0]!;
-      return { text: reply.text, to };
-    });
+    // The replies came in the order the prompt asks for: the first to the argument, the second to the evidence. They go where they name
+    // when that is two different posts of the other side; otherwise by that order, so a reply's text never lands on a post it was not written for.
+    const named = posts.replies.map(reply => options.find(option => option.ref === reply.to));
+    const asNamed = named.every(Boolean) && new Set(named).size === named.length;
+    return posts.replies.map((reply, index) => ({ text: reply.text, to: asNamed ? named[index]! : options[Math.min(index, options.length - 1)]! }));
   }
   for (const { text, to } of replyTargets()) {
     const width = FRAME.columnWidth - FRAME.indent, height = noteHeight(text, width);
@@ -225,6 +223,15 @@ export async function composeTurn(input: {
     if (title && !title.moved) put(title.id, { x: box.x, y: box.y - title.height, width: box.width, height: title.height }, title.object);
   };
   for (const post of present) if (post.kind !== 'sticker' && boxes[post.id]) place(post, boxes[post.id]!);
+  // A title stays with its post: it follows one a person moved, and goes when they deleted the post.
+  for (const post of present) {
+    const title = titleOf(post), body = existing.get(post.id);
+    if (post.kind !== 'sticker' && !boxes[post.id] && title && !title.moved && body) put(title.id, { x: body.geometry.x, y: body.geometry.y - title.height, width: body.geometry.width, height: title.height }, undefined);
+  }
+  for (const post of posted) {
+    const title = post.heading && !madeById.has(post.id) && !existing.has(post.id) ? existing.get(post.heading.id) : undefined;
+    if (title && !(debate.layout[title.id] && !same(boxOf(title), debate.layout[title.id]!))) commands.push({ type: 'delete', objectId: title.id, expected: title.revision, incarnation: title.incarnation });
+  }
   for (const post of present.filter(item => item.kind === 'sticker')) {
     const on = refToId.get(post.to ?? ''), onPost = posted.find(item => item.id === on), onBox = on ? boxes[on] ?? (existing.get(on) ? boxOf(existing.get(on)!) : undefined) : undefined;
     const moved = existing.get(post.id) && debate.layout[post.id] && !same(boxOf(existing.get(post.id)!), debate.layout[post.id]!);
@@ -241,4 +248,4 @@ export async function composeTurn(input: {
   if (posts.title && turn.n === 0) commands.push({ type: 'set', objectId: section.id, field: 'text', value: posts.title, expected: versionOf(section, 'text'), incarnation: section.incarnation });
   return { commands, debate: { ...debate, posts: posted, layout, labels: debate.labels ?? labels, title: turn.n === 0 && posts.title ? posts.title : debate.title } };
 }
-const rank = (command: Command) => command.type === 'asset' ? 0 : command.type === 'create' ? 1 : 2;
+const rank = (command: Command) => command.type === 'asset' ? 0 : command.type === 'create' ? 1 : command.type === 'delete' ? 3 : 2;

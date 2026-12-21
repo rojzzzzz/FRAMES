@@ -150,7 +150,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
-  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
+  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() }); };
   // A debate the person asked for opens in view once its section is on the board; debates already there when the page opened stay where they are.
   // When its turns are over and the vote opens, the whole debate comes into view again, because by then it has grown past the edge of the window.
   const shownDebates = useRef<Set<string> | null>(null);
