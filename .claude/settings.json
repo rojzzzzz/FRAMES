@@ -1,4 +1,55 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git * checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git * checkout .)",
+      "Bash(git restore *)",
+      "Bash(git * restore *)",
+      "Bash(git clean *)",
+      "Bash(git * clean *)",
+      "Bash(git stash drop*)",
+      "Bash(git * stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git * stash clear*)",
+      "Bash(git worktree remove *--force*)",
+      "Bash(git * worktree remove *--force*)",
+      "Bash(git worktree remove -f *)",
+      "Bash(git * worktree remove -f *)",
+      "Bash(git worktree remove * -f)",
+      "Bash(git * worktree remove * -f)",
+      "Bash(gh pr merge *--admin*)",
+      "PowerShell(git * --hard*)",
+      "PowerShell(git checkout -- *)",
+      "PowerShell(git * checkout -- *)",
+      "PowerShell(git checkout .)",
+      "PowerShell(git * checkout .)",
+      "PowerShell(git restore *)",
+      "PowerShell(git * restore *)",
+      "PowerShell(git clean *)",
+      "PowerShell(git * clean *)",
+      "PowerShell(git stash drop*)",
+      "PowerShell(git * stash drop*)",
+      "PowerShell(git stash clear*)",
+      "PowerShell(git * stash clear*)",
+      "PowerShell(git worktree remove *--force*)",
+      "PowerShell(git * worktree remove *--force*)",
+      "PowerShell(git worktree remove -f *)",
+      "PowerShell(git * worktree remove -f *)",
+      "PowerShell(git worktree remove * -f)",
+      "PowerShell(git * worktree remove * -f)",
+      "PowerShell(gh pr merge *--admin*)",
+      "Edit(//**/.claude/hooks/**)",
+      "Edit(//**/.claude/settings.json)",
+      "Edit(//**/.github/**)",
+      "Edit(//**/scripts/check.sh)",
+      "Edit(//**/scripts/edit-check.mjs)"
+    ]
+  },
   "hooks": {
     "PostToolUse": [
       {
@@ -8,6 +59,17 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/edit-check.mjs\"",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/on-stop.mjs\"",
+            "timeout": 900
           }
         ]
       }

@@ -85,6 +85,8 @@ const unique = () => crypto.randomUUID();
 const probes = (boardId: string, page: { asset: string; app: string }): Record<string, Probe> => ({
   'POST /api/effects': { route: 'effects', method: 'POST', path: '/api/effects', type: json, body: () => ({ kind: 'confetti' }) },
   'POST /api/html-apps/:card/:n/:id/effect': { route: 'html-app-effect', method: 'POST', path: page.app + '/effect', type: json, body: () => ({ kind: 'rain' }) },
+  'GET /api/debates': { route: 'debates', method: 'GET', path: '/api/debates' },
+  'POST /api/debates/:unknown/vote': { route: 'debate-act', method: 'POST', path: '/api/debates/nothing/vote', type: json, body: () => ({ side: 0 }) },
   'POST /api/link-preview': { route: 'link-preview', method: 'POST', path: '/api/link-preview', type: json, body: () => ({ url: 'http://127.0.0.1:1/' }) },
   'GET /': { route: 'static', method: 'GET', path: '/' },
   'GET /missing.js': { route: 'static', method: 'GET', path: '/missing.js' },
@@ -152,6 +154,8 @@ async function matrix(url: string, boardId: string, page: { asset: string; app: 
 const expected: Record<string, number[]> = {
   'POST /api/effects': [200, 403, 403, 403, 403, 200, 403, 403],
   'POST /api/html-apps/:card/:n/:id/effect': [200, 403, 403, 403, 403, 200, 403, 403],
+  'GET /api/debates': [200, 200, 200, 200, 200, 200, 200, 200],
+  'POST /api/debates/:unknown/vote': [404, 403, 403, 403, 403, 404, 403, 403],
   'POST /api/link-preview': [200, 403, 403, 403, 403, 200, 403, 403],
   'GET /': [200, 200, 200, 200, 200, 200, 200, 200],
   'GET /missing.js': [404, 404, 404, 404, 404, 404, 404, 404],

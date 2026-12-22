@@ -3,10 +3,11 @@ import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
 import type { CreatedMessage } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
-import { agentTasks, type AgentTaskProgress } from '../domain/agent-task.ts';
+import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task.ts';
 import { recoveredProgress, type TaskRecord } from '../domain/agent-task-recovery.ts';
 import { agentChain, agentMentions, MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, type OfferReplies } from './agent.ts';
+import type { StartDebate } from './agent-debate.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
 import type { ProjectStore } from './store.ts';
@@ -16,6 +17,7 @@ import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
 import { boardActivity } from './agent-activity.ts';
 import { TaskJournal } from './task-journal.ts';
+import { Debates } from './debates.ts';
 
 export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
@@ -76,6 +78,8 @@ type Dispatch = {
   suggestions?: string[];
   /** The agent's run has returned: options offered from here on would miss the saved answer. */
   ended?: true;
+  /** A turn the host started for a debate: it answers no message and leaves no journal record, since the debate record says what became of it. */
+  turn?: true;
 };
 
 /** Argument values stay out of the record, including nested content and paths. */
@@ -108,6 +112,10 @@ const runtimeFailure: AgentOutcome = { status: 'failed', code: 'runtime_error', 
 const unreadableContext = Symbol('unreadable mention context');
 const contextFailure: AgentOutcome = { status: 'failed', code: 'context_unavailable', explanation: 'FRAMES could not gather the board context for this request.' };
 
+/** How long a failed or interrupted task stays on the list browsers show. */
+const RECENT_FAILURE_MS = 60 * 60_000;
+const MAX_LISTED_RUNS = 40;
+
 /** One host owns one board. Each binding has one adapter session and its own serial queue. */
 export class AgentSessions {
   private readonly requests = new Map<string, Dispatch>();
@@ -119,12 +127,16 @@ export class AgentSessions {
   /** Tasks an earlier host accepted and never saw end. They are never run again; what became of them is all this host reports. */
   private readonly recovered = new Map<string, { progress: AgentTaskProgress; record: TaskRecord }>();
 
+  /** The debates people asked agents for. The host starts every turn of them itself, so they never use the agent-to-agent hand-off. */
+  readonly debates: Debates;
+
   constructor(
     private readonly store: ProjectStore, private readonly adapter: AgentAdapter, private readonly log = new HostLog(),
     private readonly runs = new RunRecords(store.project, { log }),
     private readonly journal = new TaskJournal(store.project, log),
   ) {
     this.recoverTasks();
+    this.debates = new Debates(store, { agents: () => this.adapter.agents ?? [], turn: (name, input) => this.turn(name, input), activity: id => this.activity(id) }, log);
   }
 
   /** Reads what the last host left in the journal and settles each task from the board: answered, interrupted, or never started. */
@@ -162,7 +174,20 @@ export class AgentSessions {
       dispatch.suggestions = options;
       return true;
     };
-    const reply = await callAgentTool(this.store, name, call, offer);
+    const startDebate: StartDebate = (offered, ask) => {
+      const refused = (message: string, status = 403, code = 'debate_refused') => ({ refused: { status, code, message } });
+      const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
+      if (dispatch?.progress.status !== 'active' || dispatch.ended) return refused('Start a debate only while answering a person’s message. Send that message’s taskId.');
+      if (dispatch.turn) return refused('An agent cannot start a debate from inside a debate turn.');
+      const board = this.store.read();
+      const message = board.discussions.find(item => item.id === dispatch.discussionId)?.messages.find(item => item.id === offered);
+      if (!message || board.participants[message.authorId]?.kind !== 'human') return refused('Start a debate only for a person’s message, not for one from another agent.');
+      const started = this.debates.startFor(board, { discussionId: dispatch.discussionId, message, agent: name, ...ask });
+      if ('problem' in started) return { refused: { status: 400, code: 'invalid_arguments', message: started.problem, ...(started.path ? { path: started.path } : {}) } };
+      const { debate } = started;
+      return { started: started.started, debate: { id: debate.id, agents: debate.agents.map(participant => board.participants[participant]?.name ?? 'An agent'), tone: debate.tone ?? null } };
+    };
+    const reply = await callAgentTool(this.store, name, call, offer, startDebate);
     const run = current;
     // A write names its task: a late call from an earlier task's process is not this task's.
     if (run && (taskId === undefined || taskId === run.taskId)) {
@@ -200,6 +225,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
         } };
       });
     }
+    // Debates a stopped host left running pick up where they were, once the agents are on the board again.
+    this.debates.resume();
   }
 
   /**
@@ -212,7 +239,9 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     if (!names.length) return;
     const board = this.store.read();
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
-    for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages, new Set(agents.keys()))) {
+    // A request for a debate starts one, and is not an ordinary mention of the agents it names.
+    const debating = this.debates.dispatch(board, messages);
+    for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages.filter(({ message }) => !debating.has(message.id)), new Set(agents.keys()))) {
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.
       this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
@@ -221,9 +250,13 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   }
 
   async idle(): Promise<void> {
-    await Promise.all([...this.sessions.values()].map(queue => queue.tail));
-    await this.writes;
-    await this.journal.idle();
+    // A task may start a debate and a debate's turn may queue another task, so go round until neither is left.
+    do {
+      await this.debates.idle();
+      await Promise.all([...this.sessions.values()].map(queue => queue.tail));
+      await this.writes;
+      await this.journal.idle();
+    } while (this.debates.busy() || [...this.requests.values()].some(task => task.progress.status === 'queued' || task.progress.status === 'active'));
   }
 
   progress(objectId: string | null): AgentTaskProgress[] {
@@ -231,6 +264,20 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       ...[...this.recovered.values()].filter(task => task.record.objectId === objectId).map(task => task.progress),
       ...[...this.requests.values()].filter(task => task.objectId === objectId).map(task => task.progress),
     ];
+  }
+
+  /**
+   * The tasks every browser on the board may show: those queued or working, and those that failed or were interrupted within the
+   * last hour, oldest first. Browsers read this from each board poll, so it is small and holds no request text.
+   */
+  visibleRuns(now = Date.now()): { id: string; agent: string; status: AgentTaskStatus; activity?: string }[] {
+    const recent = (at: string) => now - Date.parse(at) < RECENT_FAILURE_MS;
+    const entries = [
+      ...[...this.recovered.values()].map(({ progress, record }) => ({ progress, at: record.acceptedAt })),
+      ...[...this.requests.values()].map(({ progress, acceptedAt }) => ({ progress, at: acceptedAt })),
+    ].filter(({ progress, at }) => progress.status === 'queued' || progress.status === 'active' || ((progress.status === 'failed' || progress.status === 'interrupted') && recent(at)));
+    return entries.sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_LISTED_RUNS)
+      .map(({ progress: { requestId, agentName, status, activity } }) => ({ id: requestId, agent: agentName, status, ...activity ? { activity } : {} }));
   }
 
   /** Starts a task from a request sent over HTTP. */
@@ -297,10 +344,47 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     return { status: 202, body: progress };
   }
 
+  /**
+   * Runs one agent turn the host itself started, such as a turn of a debate: it answers no message and is queued behind the agent's
+   * other tasks. What the agent replied is returned for the host to place; nothing is saved here.
+   */
+  async turn(name: string, { id, payload, objectId, requester }: { id: string; payload: unknown; objectId: string | null; requester: Requester }): Promise<AgentOutcome> {
+    const board = this.store.read(), { id: boardId } = board;
+    const identity = agentIdentity(board, name);
+    if (identity.problem !== undefined) return { status: 'failed', code: 'invalid_arguments', explanation: identity.problem };
+    const { participantId, profile } = identity;
+    const progress: AgentTaskProgress = { requestId: id, taskId: id, agentId: participantId, agentName: profile.name, status: 'queued' };
+    const task: Dispatch = { progress, discussionId: '', objectId, fingerprint: '', requester, acceptedAt: new Date().toISOString(), turn: true,
+      record: this.runs.begin({ agent: profile.name, taskId: id }, kind => {
+        if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
+      }) };
+    this.requests.set(id, task);
+    const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
+    this.sessions.set(participantId, queue);
+    const outcome = new Promise<AgentOutcome>(resolve => {
+      queue.tail = queue.tail.then(async () => {
+        const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId, name }));
+        session.catch(() => { if (queue.session === session) queue.session = undefined; });
+        const result = await this.execute(task, name, Promise.resolve(payload), session).catch((): AgentOutcome => runtimeFailure);
+        if (this.working.get(participantId) === task.record) this.working.delete(participantId);
+        progress.status = result.status;
+        delete progress.activity;
+        this.requests.delete(id);
+        this.writes = this.writes.then(() => task.record.finish(result));
+        resolve(result);
+      });
+    });
+    return outcome;
+  }
+
+  /** What the agent running the turn `id` is doing now, in the words of its progress. */
+  activity(id: string): string | undefined { return this.requests.get(id)?.progress.activity; }
+
   private resultId(requestId: string) { return `agent-result-${hash(requestId)}`; }
 
-  private async run(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>) {
-    const { progress, discussionId } = task;
+  /** Runs the agent on a task, recording the run, and reports how it ended. Nothing is saved to the board here. */
+  private async execute(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>): Promise<AgentOutcome> {
+    const { progress } = task;
     progress.status = 'active';
     progress.activity = 'Working…';
     task.startedAt = new Date().toISOString();
@@ -312,7 +396,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     try {
       const payload = await context;
       // The record says the agent is working before it can change anything, so a stop from here on is never mistaken for a request that never began.
-      await this.journal.save(this.recordOf(task));
+      if (!task.turn) await this.journal.save(this.recordOf(task));
       outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
         run: task.record, requester: task.requester,
@@ -330,6 +414,12 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       running = false;
       task.ended = true;
     }
+    return outcome;
+  }
+
+  private async run(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>) {
+    const { progress, discussionId } = task;
+    let outcome = await this.execute(task, name, context, session);
     const resultId = this.resultId(progress.requestId);
     let fresh = false, answered = false;
     try {

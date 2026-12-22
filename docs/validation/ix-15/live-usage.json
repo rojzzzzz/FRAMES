@@ -1,0 +1,127 @@
+[
+ {
+  "debate": "What came first, the egg or the ch",
+  "tone": "joke",
+  "runs": 4,
+  "usage": {
+   "Claude Code": {
+    "inputTokens": 6,
+    "cacheReadTokens": 32786,
+    "cacheWriteTokens": 33627,
+    "outputTokens": 217,
+    "reasoningTokens": 0,
+    "costUsd": 0.5446340000000001,
+    "ms": 15552
+   },
+   "Codex": {
+    "inputTokens": 43534,
+    "cacheReadTokens": 33174,
+    "cacheWriteTokens": 0,
+    "outputTokens": 327,
+    "reasoningTokens": 202,
+    "costUsd": 0,
+    "ms": 35507
+   }
+  }
+ },
+ {
+  "debate": "Should we launch to a small group ",
+  "tone": "serious",
+  "runs": 6,
+  "usage": {
+   "Claude Code": {
+    "inputTokens": 16,
+    "cacheReadTokens": 180627,
+    "cacheWriteTokens": 6973,
+    "outputTokens": 1061,
+    "reasoningTokens": 0,
+    "costUsd": 1.1072368,
+    "ms": 17359
+   },
+   "Codex": {
+    "inputTokens": 152378,
+    "cacheReadTokens": 145951,
+    "cacheWriteTokens": 0,
+    "outputTokens": 736,
+    "reasoningTokens": 75,
+    "costUsd": 0,
+    "ms": 91747
+   }
+  }
+ },
+ {
+  "debate": "Is a hot dog a sandwich? for fun",
+  "tone": "joke",
+  "runs": 4,
+  "usage": {
+   "Claude Code": {
+    "inputTokens": 8,
+    "cacheReadTokens": 81805,
+    "cacheWriteTokens": 1498,
+    "outputTokens": 223,
+    "reasoningTokens": 0,
+    "costUsd": 0.8344750000000001,
+    "ms": 7569
+   },
+   "Codex": {
+    "inputTokens": 58851,
+    "cacheReadTokens": 57558,
+    "cacheWriteTokens": 0,
+    "outputTokens": 400,
+    "reasoningTokens": 256,
+    "costUsd": 0,
+    "ms": 36183
+   }
+  }
+ },
+ {
+  "debate": "Should we spend next sprint fixing",
+  "tone": "serious",
+  "runs": 6,
+  "usage": {
+   "Claude Code": {
+    "inputTokens": 14,
+    "cacheReadTokens": 181768,
+    "cacheWriteTokens": 8726,
+    "outputTokens": 996,
+    "reasoningTokens": 0,
+    "costUsd": 1.5783296,
+    "ms": 16873
+   },
+   "Codex": {
+    "inputTokens": 192229,
+    "cacheReadTokens": 187716,
+    "cacheWriteTokens": 0,
+    "outputTokens": 790,
+    "reasoningTokens": 127,
+    "costUsd": 0,
+    "ms": 83412
+   }
+  }
+ },
+ {
+  "debate": "Is cereal a soup? for fun",
+  "tone": "joke",
+  "runs": 4,
+  "usage": {
+   "Claude Code": {
+    "inputTokens": 8,
+    "cacheReadTokens": 102243,
+    "cacheWriteTokens": 1455,
+    "outputTokens": 217,
+    "reasoningTokens": 0,
+    "costUsd": 1.1579126,
+    "ms": 14964
+   },
+   "Codex": {
+    "inputTokens": 70277,
+    "cacheReadTokens": 69120,
+    "cacheWriteTokens": 0,
+    "outputTokens": 266,
+    "reasoningTokens": 134,
+    "costUsd": 0,
+    "ms": 46552
+   }
+  }
+ }
+]

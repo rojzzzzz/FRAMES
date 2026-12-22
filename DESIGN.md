@@ -79,8 +79,8 @@ rounded:
   section: "4px"
   control: "6px"
   toolbar: "12px"
-  board-rail: "16px"
-  board-rail-control: "9px"
+  board-dock: "14px"
+  tool-options: "24px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -107,7 +107,7 @@ Read this guide when designing FRAMES UI or branded assets. For UI work, Use [th
 ## Colors
 
 - Use `canvas`, `surface`, `ink`, and `muted` from the active theme. Use `divider` for quiet separators, `boundary` for meaningful outlines and connectors, and `grid` for the board grid.
-- Use brand mint with brand ink for the primary action. Use a dark green icon on a pale mint fill for the active board tool in Light mode, and a mint icon on a muted green fill in Dark mode. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
+- Use brand mint with brand ink for the primary action. Invert the toolbar surface and icon colors for the active board tool. Give a mint button a dark outline on a light surface. Use the themed `action-hover` and `action-active` fills for pointer and press feedback.
 - Use themed `focus` for keyboard focus and board selection. Use the active theme's `focus` for focus on the toolbar.
 - Use the themed note fills with the theme's `ink`. Use `success`, `warning`, and `danger` as status text and icon colors over their paired status surfaces. In the top bar, show a status label only when there is a problem: **Not saved** for a save error or **Disconnected** when the connection is lost. Keep successful saves and in-progress saves silent; do not show **Saved** or **Unsaved** labels.
 
@@ -133,7 +133,7 @@ For brand graphics, use the [horizontal logo](docs/brand/frames-logo.png) on whi
 
 - **Board.** Use the themed canvas, a subtle grid, labeled sections, and flat note fills. Keep connectors legible where they cross section and canvas surfaces.
 - **Top bar.** Keep the brand mark and board title in the left island. Group presence, problem status, Share, Notifications, Preferences, and the participant icon in the right island. Offer Retry for a connected save error when there is no conflict. Keep status text readable when shown.
-- **Toolbar.** Use a low-profile rail with rounded edges and consistent icon strokes. Separate Discussion with a single subtle vertical rule. Use the active tool treatment for open tool pickers. Match the edit bar to the tool bar's light or dark surface.
+- **Toolbar.** Use one rounded dock with consistent icon strokes. Use subtle vertical rules to group Select and Hand and separate Discussion on wide screens. On narrow screens, wrap the dock into two rows and hide the rules. Use the active tool treatment for open pickers. Center a rounded pill above the dock for contextual options. Match the edit bar and options to the toolbar surface.
 - **Controls.** Keep default, hover, pressed, and keyboard-focus states visible. Use 120–160 ms transitions for feedback and honor `prefers-reduced-motion`.
 
 ## Do's and Don'ts

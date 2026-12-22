@@ -14,7 +14,9 @@ async function send(page: Page, text: string) {
 }
 async function attribution(page: Page, id: string) {
   await node(page, id).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Info' }).click();
   const text = await page.locator('.object-attribution').innerText();
+  await page.getByRole('menuitem', { name: 'Back', exact: true }).click();
   await page.keyboard.press('Escape');
   return text;
 }

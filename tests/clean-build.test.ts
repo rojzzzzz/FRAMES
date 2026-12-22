@@ -9,6 +9,11 @@ describe('clean build', () => {
     expect(attrs).toContain('text: set');
   });
 
+  it('pins shell scripts to LF, since bash on Windows fails on CRLF', () => {
+    const attrs = execFileSync('git', ['check-attr', 'eol', '--', 'scripts/check.sh'], { encoding: 'utf8' });
+    expect(attrs.trim()).toBe('scripts/check.sh: eol: lf');
+  });
+
   it('writes notices with LF endings only', () => {
     execFileSync('node', ['scripts/notices.mjs'], { stdio: 'ignore' });
     expect(readFileSync('THIRD_PARTY_NOTICES.txt', 'utf8')).not.toContain('\r');

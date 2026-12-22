@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "agent": "Codex",
+  "product": "Codex",
+  "taskId": "82494864-5c17-4db5-a941-b84fe05e3581",
+  "request": {
+    "origin": "note",
+    "instructionChars": 2567,
+    "contextChars": 1183
+  },
+  "settings": {
+    "asked": {},
+    "applied": {
+      "model": "gpt-6.3-astra",
+      "effort": "high",
+      "speed": "default",
+      "approvalPolicy": "never",
+      "sandbox": "readOnly"
+    }
+  },
+  "times": {
+    "queued": "2026-12-19T23:09:36.600Z",
+    "started": "2026-12-19T23:09:36.602Z",
+    "process": "2026-12-19T23:09:38.273Z",
+    "firstOutput": "2026-12-19T23:09:54.277Z",
+    "ended": "2026-12-19T23:10:31.865Z"
+  },
+  "durationMs": 55263,
+  "usage": {
+    "inputTokens": 114405,
+    "cacheReadTokens": 112268,
+    "cacheWriteTokens": 0,
+    "outputTokens": 364,
+    "reasoningTokens": 21,
+    "contextWindow": 258400
+  },
+  "rateLimits": [
+    {
+      "window": "primary",
+      "usedPercent": 38,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-20T03:03:21.000Z"
+    },
+    {
+      "window": "secondary",
+      "usedPercent": 6,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-26T22:03:21.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "board_outline",
+      "argChars": 2,
+      "resultChars": 728,
+      "argumentShape": {},
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "search_board",
+      "argChars": 24,
+      "resultChars": 217,
+      "argumentShape": {
+        "query": {
+          "type": "string",
+          "length": 12
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 128,
+      "resultChars": 5216,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 7
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "add_objects",
+      "argChars": 295,
+      "resultChars": 82,
+      "argumentShape": {
+        "taskId": {
+          "type": "string",
+          "length": 36
+        },
+        "basedOn": {
+          "type": "number"
+        },
+        "objects": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 16
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 708,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "completed",
+    "explanationChars": 131
+  }
+}

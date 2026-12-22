@@ -25,6 +25,7 @@
     "test:mutation:baseline": "node scripts/mutation.mjs --all",
     "worktree:new": "node scripts/worktree-new.mjs",
     "worktree:clean": "node scripts/worktree-clean.mjs",
+    "verify:board": "node scripts/verify-board.mjs",
     "test:live": "node scripts/test-live.mjs",
     "test:isolation": "node scripts/verify-test-isolation.mjs",
     "test:browser": "npm run build && playwright test",

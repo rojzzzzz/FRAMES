@@ -31,7 +31,9 @@ test('each participant shows their own icon next to their name on objects and me
     expect(response.headers()['content-type']).toContain('image/png');
 
     await node(second, id).click({ button: 'right' });
+    await second.getByRole('menuitem', { name: 'Info' }).click();
     await expect(second.locator('.object-attribution .participant-icon')).toHaveAttribute('data-icon', mine!);
+    await second.getByRole('menuitem', { name: 'Back', exact: true }).click();
     await second.keyboard.press('Escape');
 
     await host.stop();

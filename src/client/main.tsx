@@ -1,4 +1,7 @@
 import { announceShared } from './shared-channel';
+import { announceAgents, useObjectActions } from './object-actions';
+import { announceDebates, useDebates } from './debates';
+import { DebateFrame, debateNodes } from './debate-overlay';
 import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
 import { BoardTitle } from './board-title';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
@@ -12,11 +15,15 @@ import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, o
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { GRID_SIZE, snapPosition } from './geometry';
+import { fitPadding } from './fit-padding';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
-import { Choices, ContextMenu, MenuItem, Separator, Slider, Swatches } from './menu';
+import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
 import { requestLinkPreview } from './link-card';
+import { restLiveViews, wakeLiveViews } from './link-live-navigation';
+import { useLiveLinks } from './link-live-state';
+import { spanLinks, unspanLinks } from './link-pan-layers';
 import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
@@ -25,9 +32,10 @@ import { openShortcuts, pressed, SHORTCUTS } from './shortcuts';
 import { ShortcutsList } from './shortcuts-list';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
+import { ToolColorSwatches } from './tool-color-swatches';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
-import { DiscussionList, DiscussionPanel } from './discussion-panel';
+import { DiscussionPanel } from './discussion-panel';
 import { mentionList, type MentionedMessage } from './discussion';
 import { useMessageMarks } from './message-marks';
 import { useNotificationsMenu } from './notifications';
@@ -47,10 +55,12 @@ const FILLS: [string, string][] = [
   ['#f6e8a6', 'Yellow'], ['#e2eee6', 'Green'], [BOARD_PALETTE.paper, 'White'],
   ['#f5dcd6', 'Rose'], ['#dce8f5', 'Blue'], ['#f3f5f1', 'Mist'],
 ];
+const TOOL_FILLS = FILLS.filter(([, name]) => ['Mint', 'Lilac', 'Amber', 'White', 'Rose'].includes(name));
 const STROKES: [string, string][] = [
   [BOARD_PALETTE.boundary, 'Slate'], [BOARD_PALETTE.ink, 'Ink'], ['#4f6357', 'Moss'],
   [LEGACY_INK, 'Forest ink'], ['#a23c2c', 'Red'], ['#2f5f8f', 'Blue'],
 ];
+const flowNodeTypes = { ...nodeTypes, debate: DebateFrame };
 const brandMark = new URL('./assets/frames-mark.svg', import.meta.url).href;
 const MIN_BOARD_ZOOM = 0.15;
 /** A visual read opens the canvas on one board region, without the application around it. */
@@ -101,22 +111,68 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const stroke = newObject(editor.getSnapshot().board, crypto.randomUUID(), 'stroke', geometry, null);
     editor.add({ ...stroke, content: { ...stroke.content, points }, style: { ...stroke.style, fill: 'transparent', ...appearance } });
   }, [editor]);
+  const liveLinks = useLiveLinks(), debates = useDebates();
   const live = selected.filter(id => board.objects.some(o => o.id === id));
   const selectedObject = live.length === 1 ? board.objects.find(o => o.id === live[0]) : undefined;
   const selectedStroke = selectedObject?.type === 'stroke' ? selectedObject : undefined;
+  const selectedFill = selectedObject?.type === 'note' || selectedObject?.type === 'section' ? selectedObject : undefined;
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
+  const formattingText = isSelecting && textObject && textObject.type !== 'text' && editing === textObject.id ? textObject : undefined;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
-  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | 'list' | null>(null);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | null>(null);
+  const [compactDiscussions, setCompactDiscussions] = useState(false);
   // A conversation someone else deleted while it was open leads back to the list.
-  const openGone = discussionView !== null && discussionView !== 'list' && discussionView.objectId !== null &&
+  const openGone = discussionView !== null && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
-  useEffect(() => { if (openGone) setDiscussionView('list'); }, [openGone]);
+  useEffect(() => { if (openGone) setDiscussionView({ objectId: null }); }, [openGone]);
+  // Keep the draft mounted while drawing, including when the options wrap or the panel is resized.
+  useLayoutEffect(() => {
+    const canvas = surface.current;
+    const panel = canvas?.querySelector<HTMLElement>('.discussion-panel');
+    if (!canvas || !panel) return;
+    const options = [...canvas.querySelectorAll<HTMLElement>('.tool-options')];
+    const fitDiscussion = () => {
+      const chat = panel.getBoundingClientRect();
+      const height = Math.max(0, ...options.map(option => {
+        const box = option.getBoundingClientRect();
+        return box.right > chat.left && box.left < chat.right ? box.height : 0;
+      }));
+      panel.style.setProperty('--options-clearance', height ? `calc(${height}px + var(--dock-gap))` : '0px');
+    };
+    const observer = new ResizeObserver(fitDiscussion);
+    [canvas, panel, ...options].forEach(element => observer.observe(element));
+    fitDiscussion();
+    return () => { observer.disconnect(); panel.style.removeProperty('--options-clearance'); };
+  }, [discussionView, mode, menu, openPicker]);
   const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
+  useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
-  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, duration: viewportTransition() }); };
+  const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() }); };
+  // A debate the person asked for opens in view once its section is on the board; debates already there when the page opened stay where they are.
+  // When its turns are over and the vote opens, the whole debate comes into view again, because by then it has grown past the edge of the window.
+  const shownDebates = useRef<Set<string> | null>(null);
+  const debateStatus = useRef(new Map<string, string>());
+  useEffect(() => {
+    if (!debates) return;
+    const before = debateStatus.current;
+    const voting = debates.filter(debate => before.get(debate.id) === 'running' && debate.status === 'voting' && debate.askerId === me);
+    for (const debate of debates) before.set(debate.id, debate.status);
+    const shown = shownDebates.current;
+    if (!shown) { shownDebates.current = new Set(debates.map(debate => debate.id)); return; }
+    const fresh = debates.find(debate => !shown.has(debate.id) && debate.askerId === me && board.objects.some(object => object.id === debate.sectionId));
+    const opened = fresh ?? voting.find(debate => board.objects.some(object => object.id === debate.sectionId));
+    if (fresh) shown.add(fresh.id);
+    if (opened) void flow.current?.fitView({ nodes: [{ id: opened.sectionId }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() });
+  });
+  /** Fitting leaves the bottom of what is shown clear of the toolbars that float over it, so a vote at the bottom of a debate stays within reach. */
+  const clearOfBars = (margin: number) => {
+    const stage = document.querySelector('.react-flow')?.getBoundingClientRect();
+    if (!stage) { const all: `${number}%` = `${margin * 100}%`; return { top: all, right: all, bottom: all, left: all }; }
+    return fitPadding(stage, margin, [...document.querySelectorAll('.board-tools, .tool-options, .edit-actions, .react-flow__controls')].map(bar => bar.getBoundingClientRect().top - stage.top));
+  };
   const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
   const pulseKey = useRef(0);
   const pulseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -191,8 +247,10 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        if (response.status === 200 || response.status === 204) announceAgents(response.headers.get('X-Frames-Agents'));
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
+        announceDebates(response.headers.get('X-Frames-Debates'));
         reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {
@@ -365,7 +423,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   /** Adds a link card once the host has fetched its preview, at `at` or the middle of the view. */
   async function addLink(address: string, at?: { x: number; y: number }) {
     try {
-      const preview = await requestLinkPreview(address, editor.getSnapshot().board.id), point = at ?? viewCenter(), { width, height } = objectSize('link');
+      const preview = await requestLinkPreview(address, editor.getSnapshot().board.id), point = at ?? viewCenter(), { width, height } = objectSize('link', { url: address });
       choose([editor.addLink(address, preview, { x: point.x - width / 2, y: point.y - height / 2 })]); setNotice('');
     } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
   }
@@ -413,16 +471,27 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     };
     const table = single && single.type === 'shape' && shapeKind(single) === 'table' && cell ? readTable(single.content.text) : undefined;
     const name = (actor: string) => <><ParticipantIcon actor={board.participants[actor]}/>{board.participants[actor]?.name ?? 'Someone'}</>;
-    return <>
-      <MenuItem onSelect={run(() => editor.arrange(ids, 'front'))}>Bring to front</MenuItem>
-      <MenuItem onSelect={run(() => [...byOrder].reverse().forEach(id => step(id, 1)))}>Bring forward</MenuItem>
-      <MenuItem onSelect={run(() => byOrder.forEach(id => step(id, -1)))}>Send backward</MenuItem>
-      <MenuItem onSelect={run(() => editor.arrange(ids, 'back'))}>Send to back</MenuItem>
-      <Separator/>
-      <MenuItem onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}>Copy</MenuItem>
-      <MenuItem disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}>Paste</MenuItem>
-      <MenuItem onSelect={run(() => place(copyObjects(board, ids), 1))}>Duplicate</MenuItem>
-      {single && <><Separator/><MenuItem onSelect={run(() => setRenaming(single.id))}>Rename</MenuItem><MenuItem onSelect={run(() => openDiscussion(single.id))}>Discuss</MenuItem>
+    return <ObjectMenu onDelete={run(() => remove(ids))}
+      actions={<>
+        <QuickAction icon="copy" label="Copy" onSelect={run(() => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); })}/>
+        <QuickAction icon="paste" label="Paste" disabled={!lastClip.current} onSelect={run(() => { if (lastClip.current) place(lastClip.current, ++pastes.current); })}/>
+        <QuickAction icon="duplicate" label="Duplicate" onSelect={run(() => place(copyObjects(board, ids), 1))}/>
+        {single && <QuickAction icon="pen" label="Rename" onSelect={run(() => setRenaming(single.id))}/>}
+        {single && <QuickAction icon="discussion" label="Discuss" onSelect={run(() => openDiscussion(single.id))}/>}
+      </>}
+      arrange={<>
+        <MenuItem onSelect={run(() => editor.arrange(ids, 'front'))}>Bring to front</MenuItem>
+        <MenuItem onSelect={run(() => [...byOrder].reverse().forEach(id => step(id, 1)))}>Bring forward</MenuItem>
+        <MenuItem onSelect={run(() => byOrder.forEach(id => step(id, -1)))}>Send backward</MenuItem>
+        <MenuItem onSelect={run(() => editor.arrange(ids, 'back'))}>Send to back</MenuItem>
+      </>}
+      info={single && single.revision > 0 && <div className="object-attribution">
+          <time dateTime={single.provenance.createdAt} title={new Date(single.provenance.createdAt).toLocaleString()}>Created by {name(single.provenance.createdBy)}</time>
+          {(single.provenance.updatedBy !== single.provenance.createdBy || single.provenance.updatedAt !== single.provenance.createdAt) &&
+            <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
+        </div>}
+    >
+      {single && <>
         {single.type === 'link' && <><MenuItem onSelect={run(() => { window.open(String(single.content.url), '_blank', 'noopener,noreferrer'); })}>Open link</MenuItem>
           <MenuItem onSelect={run(() => { void refreshLink(single); })}>Refresh</MenuItem></>}
         {isAssetObjectType(single.type) && <MenuItem disabled={single.type === 'document' && !editor.hasSavedDocumentAsset(single)}
@@ -440,18 +509,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         <MenuItem disabled={table.length < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-row', at: cell[0] }))}>Delete row</MenuItem>
         <MenuItem disabled={(table[0]?.length ?? 0) < 2} onSelect={run(() => editor.editCells(single.id, { type: 'delete-column', at: cell[1] }))}>Delete column</MenuItem>
       </>}
-      {colourable.length > 0 && <><Separator/><Swatches label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
+      {colourable.length > 0 && <><Swatches compact label="Colour" colors={strokesOnly ? STROKES : FILLS} value={single?.style[strokesOnly ? 'stroke' : 'fill']} paint={strokesOnly ? 'outline' : 'fill'}
         onSelect={color => { for (const o of colourable) editor.update(o.id, 'style', o.type === 'stroke' ? { stroke: color } : { fill: color }); }}/>
         {!strokesOnly && <Slider label="Transparency" value={single && isFillTransparency(single.style.fillTransparency) ? single.style.fillTransparency : 0}
           onChange={fillTransparency => { for (const o of colourable) if (o.type !== 'stroke') editor.update(o.id, 'style', { fillTransparency }); }}/>}</>}
-      <Separator/>
-      <MenuItem danger onSelect={run(() => remove(ids))}>Delete</MenuItem>
-      {single && single.revision > 0 && <div className="object-attribution">
-        <time dateTime={single.provenance.createdAt} title={new Date(single.provenance.createdAt).toLocaleString()}>Created by {name(single.provenance.createdBy)}</time>
-        {(single.provenance.updatedBy !== single.provenance.createdBy || single.provenance.updatedAt !== single.provenance.createdAt) &&
-          <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
-      </div>}
-    </>;
+    </ObjectMenu>;
   }
   function connectorMenu(id: string) {
     const c = board.connections.find(x => x.id === id); if (!c) return null;
@@ -467,7 +529,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   function fit(animate = true) {
     if (!board.objects.length) return;
     const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
-    void flow.current?.fitBounds(bounds(objects), { padding: matchMedia('(max-width: 600px)').matches ? '8%' : '14%', duration: animate ? viewportTransition() : 0 });
+    void flow.current?.fitBounds(bounds(objects), { padding: clearOfBars(matchMedia('(max-width: 600px)').matches ? 0.08 : 0.14), duration: animate ? viewportTransition() : 0 });
   }
   return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : 'app-shell'}>
     <header className="top-bar">
@@ -501,10 +563,16 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={nodesFor(board, live, editing, me, cleared, imageSizes).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node)} edges={edgesFor(board, edge)} nodeTypes={nodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
-        onMoveStart={() => drawingSurface.current?.toggleAttribute('data-moving-links', board.objects.some(o => o.type === 'link'))}
-        onMoveEnd={() => drawingSurface.current?.removeAttribute('data-moving-links')}
+        onMoveStart={() => {
+          const surface = drawingSurface.current;
+          if (!surface) return;
+          const links = board.objects.some(o => o.type === 'link'), showing = restLiveViews(surface);
+          surface.toggleAttribute('data-moving-links', links);
+          spanLinks(surface, links && !showing ? flow.current?.getNodesBounds(flow.current.getNodes()) ?? null : null);
+        }}
+        onMoveEnd={() => { const surface = drawingSurface.current; if (!surface) return; surface.removeAttribute('data-moving-links'); unspanLinks(surface); wakeLiveViews(surface); }}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
         nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}
@@ -513,7 +581,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) startTyping(o.id); }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if ((n.type as string) !== 'debate' && isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
@@ -540,14 +608,6 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           <ControlButton aria-label="Fit board" title="Fit board" onClick={() => fit()}><Icon name="fit"/></ControlButton>
         </Controls>
       </ReactFlow>
-      {!menu && !openPicker && mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
-      {!menu && !openPicker && isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
-        onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
-      {!menu && mode === 'text' && !openPicker && <TextBoxFormatting style={textStyle} drawing
-        onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
-      {!menu && isSelecting && textObject && !openPicker && (textObject.type === 'text' || editing === textObject.id) && (textObject.type === 'text'
-        ? <TextBoxFormatting style={textObject.style} editing={editing === textObject.id} onChange={style => editor.update(textObject.id, 'style', style)}/>
-        : <TextFormatting object={textObject} onClose={() => startTyping(null)} onChange={style => editor.update(textObject.id, 'style', style)}/>)}
       <div className="edit-actions" role="toolbar" aria-label="Edit actions">
         <button type="button" aria-label="Undo" title="Undo" disabled={!editor.canUndo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('undo'); }}><Icon name="undo"/></button>
         <button type="button" aria-label="Redo" title="Redo" disabled={!editor.canRedo} onClick={() => { choose([]); selectEdge(null); void editor.reverse('redo'); }}><Icon name="redo"/></button>
@@ -563,25 +623,44 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           if (!address) { setNotice('Enter a web address, such as https://example.com.'); return false; }
           closePicker(); setBoardMode('select'); void addLink(address); return true;
         }}/>
+      {!menu && !openPicker && <>
+        <div className="tool-options" data-text-formatting-for={formattingText?.id} onBlur={event => {
+          if (!formattingText) return;
+          const next = event.relatedTarget as HTMLElement | null;
+          if (!event.currentTarget.contains(next) && next?.closest('.react-flow__node')?.getAttribute('data-id') !== formattingText.id) startTyping(null);
+        }}>
+          {mode === 'pen' && <PenFormatting appearance={pen} onChange={patch => setPen(current => ({ ...current, ...patch }))}/>}
+          {isSelecting && selectedStroke && <PenFormatting appearance={strokeAppearance(selectedStroke.style)}
+            onChange={patch => editor.update(selectedStroke.id, 'style', patch)}/>}
+          {isSelecting && selectedFill && <ToolColorSwatches colors={TOOL_FILLS} label="Fill" paint="fill" value={selectedFill.style.fill}
+            onSelect={fill => editor.update(selectedFill.id, 'style', { fill })}/>}
+          {formattingText && <TextFormatting object={formattingText} onChange={style => editor.update(formattingText.id, 'style', style)}/>}
+        </div>
+        {mode === 'text' && <TextBoxFormatting style={textStyle} drawing onChange={patch => setTextStyle(current => ({ ...current, ...patch }))}/>}
+        {isSelecting && textObject?.type === 'text' && <TextBoxFormatting style={textObject.style} editing={editing === textObject.id}
+          onChange={style => editor.update(textObject.id, 'style', style)}/>}
+      </>}
       <input ref={picker} type="file" hidden multiple accept={[...Object.keys(ASSET_TYPES), '.md', '.markdown', '.html', '.htm'].join(',')} onChange={e => {
         const files = [...e.target.files ?? []].filter(isBoardFile); e.target.value = '';
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
-      {discussionView === 'list' && <DiscussionList board={board} cleared={cleared} name={originName} onClose={() => setDiscussionView(null)} onBack={() => openDiscussion(null)} onOpen={objectId => {
-        openDiscussion(objectId); if (board.objects.some(o => o.id === objectId)) choose([objectId]);
-      }}/>}
-      {discussionView && discussionView !== 'list' && !openGone && <DiscussionPanel onRename={() => setRenaming(discussionView.objectId)} key={discussionView.objectId === null ? 'board' : 'object-' + discussionView.objectId} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
+      {discussionView && !openGone && <DiscussionPanel compact={compactDiscussions} onCompact={setCompactDiscussions}
+        onOpen={objectId => {
+          openDiscussion(objectId);
+          if (objectId && board.objects.some(o => o.id === objectId)) choose([objectId]);
+        }}
+        onRename={() => setRenaming(discussionView.objectId)} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
-        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onBack={() => setDiscussionView('list')} onSend={(text, replyTo) => {
+        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo) => {
           const command = text.trim().toLowerCase();
           if (command === '/celebrate' || command === '/rain') { void triggerEffect(board.id, command === '/rain' ? 'rain' : 'confetti'); return; }
           editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo);
         }}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
-        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) setDiscussionView('list'); }}
-        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); setDiscussionView('list'); }}
-        cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view && view !== 'list' ? { ...view, requestId: undefined } : view); }}
+        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
+        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
+        cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>

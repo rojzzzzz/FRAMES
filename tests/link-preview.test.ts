@@ -71,6 +71,51 @@ it('fetches a shared cover and icon once per preview, including on refresh', asy
   expect(asked).toEqual(['/', '/cover.png', '/', '/cover.png']);
 });
 
+it('reads the channel and duration from the video page through the existing preview fetch', async () => {
+  const { port, asked } = await webServer((request, response) => {
+    if (request.url === '/cover.png') { response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(png); return; }
+    page(`<head><meta property="og:title" content="Painting a Sunset in Layers"><meta property="og:image" content="/cover.png">
+      <meta itemprop="duration" content="PT1H2M4S"><meta name="author" content="Studio North"></head>`)(request, response);
+  });
+  const { save } = await saving();
+  const address = `/watch?v=Z2d9kRYwPqQ`;
+  const video = await fetchLinkPreview(`http://www.youtube.com:${port}${address}`, save, local());
+  expect(video).toMatchObject({ text: 'Painting a Sunset in Layers', channel: 'Studio North', durationSeconds: 3724 });
+  const ordinary = await fetchLinkPreview(`http://roadmap.test:${port}${address}`, save, local());
+  expect(ordinary).not.toHaveProperty('channel');
+  expect(ordinary).not.toHaveProperty('durationSeconds');
+  expect(asked).toEqual([address, '/cover.png', address, '/cover.png']);
+});
+
+it('reads YouTube video details in the body without treating body tags as page metadata', async () => {
+  const { port } = await webServer(page(`<head><title>Sunset</title></head><body><div>
+    <meta property="og:title" content="Related video"><meta itemprop="duration" content="PT24S">
+    <script type="application/ld+json">{"@type":"VideoObject","author":{"name":"Studio North"}}</script>
+  </div></body>`));
+  const { save } = await saving();
+  const video = await fetchLinkPreview(`http://www.youtube.com:${port}/watch?v=Z2d9kRYwPqQ`, save, local());
+  expect(video).toMatchObject({ text: 'Sunset', channel: 'Studio North', durationSeconds: 24 });
+});
+
+it('saves YouTube oEmbed details when the watch page has no video preview', async () => {
+  const { port, asked } = await webServer((request, response) => {
+    const path = request.url ?? '';
+    if (path === '/cover.png') { response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(png); return; }
+    if (path.startsWith('/oembed?')) {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ title: 'Painting a Sunset in Layers', author_name: 'Studio North', thumbnail_url: '/cover.png', html: '<iframe src="https://example.com"></iframe>' }));
+      return;
+    }
+    page('<head><title>YouTube</title></head>')(request, response);
+  });
+  const { save, file } = await saving();
+  const preview = await fetchLinkPreview(`http://www.youtube.com:${port}/watch?v=Z2d9kRYwPqQ&t=7&si=share-token`, save, local());
+  expect(preview).toMatchObject({ text: 'Painting a Sunset in Layers', channel: 'Studio North', image: { mediaType: 'image/png' } });
+  expect(preview).not.toHaveProperty('durationSeconds');
+  expect(await file(preview.image!)).toEqual(png);
+  expect(asked).toEqual(['/watch?v=Z2d9kRYwPqQ&t=7&si=share-token', '/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DZ2d9kRYwPqQ&format=json', '/cover.png']);
+});
+
 it('falls back to the page title and meta description, and names the site by its host', async () => {
   const { port } = await webServer(page('<html><head><title>  Plain   page </title><meta name="description" content="Just text."></head></html>'));
   const { save } = await saving();

@@ -98,6 +98,17 @@ test('Pen appearance applies to new strokes and remains editable after drawing',
     const pattern = options.getByRole('combobox', { name: 'Style' });
     const size = options.getByRole('combobox', { name: 'Size' });
     const color = options.getByLabel('Color', { exact: true });
+    const dock = page.getByRole('toolbar', { name: 'Board tools' });
+    const pill = (await options.boundingBox())!, bar = (await dock.boundingBox())!;
+    expect(pill.y + pill.height).toBeLessThan(bar.y);
+    expect(pill.x + pill.width / 2).toBeCloseTo(bar.x + bar.width / 2, 0);
+    await dock.getByRole('button', { name: 'Pen' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(options.getByRole('button', { name: 'Ink' })).toBeFocused();
+    await options.getByRole('button', { name: 'Lilac' }).click();
+    await expect(options.getByRole('button', { name: 'Lilac' })).toHaveAttribute('aria-pressed', 'true');
+    await options.getByRole('button', { name: 'Bold' }).click();
+    await expect(size).toHaveValue('6');
     await pattern.selectOption('dashed');
     await size.selectOption('12');
     await color.fill('#2f5f8f');

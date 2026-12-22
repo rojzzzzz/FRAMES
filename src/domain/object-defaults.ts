@@ -1,4 +1,5 @@
 import type { BoardObject, Connection, Geometry, NewObject, ObjectStyle, ShapeKind } from './board.ts';
+import { youtubeLink } from './link-embed.ts';
 
 export const BOARD_PALETTE = {
   ink: '#16171a',
@@ -23,11 +24,14 @@ export const OBJECT_DEFAULTS: Record<string, ObjectDefault> & { shape: ObjectDef
 };
 
 type ObjectPlacement = Partial<Geometry> & { parent?: string | null | undefined; center?: { x: number; y: number } };
-export type ObjectOptions = ObjectPlacement & { name?: string; text?: string; shape?: ShapeKind | undefined; style?: Partial<ObjectStyle> };
+export type ObjectOptions = ObjectPlacement & { name?: string; text?: string; shape?: ShapeKind | undefined; style?: Partial<ObjectStyle>; url?: string };
 
 /** Shared initial geometry; explicit dimensions always win. */
 export function objectSize(type: string, input: ObjectOptions = {}) {
-  if (type === 'link') return { width: input.width ?? 240, height: input.height ?? 264 };
+  if (type === 'link') {
+    const video = input.url && youtubeLink(input.url);
+    return { width: input.width ?? (video ? 332 : 240), height: input.height ?? (video ? 254 : 264) };
+  }
   return { width: input.width ?? (type === 'section' ? 640 : input.shape === 'circle' || input.shape === 'rounded' ? 180 : 240),
     height: input.height ?? (type === 'section' ? 420 : 180) };
 }

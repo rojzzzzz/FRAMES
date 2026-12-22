@@ -1212,6 +1212,24 @@
     }
   },
   {
+    "name": "start_debate",
+    "description": "Start a debate with another agent that FRAMES runs, with a vote. Call this when someone asks you to debate or argue a question with another agent; never argue it in the chat. Mentioning a debate is not a request. Send the message’s taskId and the question; name the opponent when several agents are connected; send tone only if the person said joke or serious. Then end with at most one short line.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+        },
+        "question": { "type": "string", "maxLength": 300 },
+        "opponent": { "type": "string", "maxLength": 80 },
+        "tone": { "enum": ["joke", "serious"] }
+      },
+      "required": ["question"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "celebrate",
     "description": "Celebrate good news with confetti for everyone on the board. Nothing is saved. One effect per board every 10 seconds.",
     "inputSchema": {

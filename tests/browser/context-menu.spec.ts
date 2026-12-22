@@ -35,13 +35,22 @@ test('right-click reaches everything the side panel did, and more', async ({ pag
     await expect(page.getByRole('complementary')).toHaveCount(0); await expect(page.getByRole('spinbutton')).toHaveCount(0);
 
     await node(page, 'a').click({ button: 'right' });
+    const actions = menu(page).getByRole('group', { name: 'Quick actions' });
+    await expect(actions.getByRole('menuitem')).toHaveCount(5);
+    await expect(actions.getByRole('menuitem', { name: 'Paste' })).toBeDisabled();
+    await expect(menu(page).getByText('Created by Host')).toHaveCount(0);
+    await menu(page).getByRole('menuitem', { name: 'Info' }).click();
     await expect(menu(page).getByText('Created by Host')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu(page).getByRole('menuitem', { name: 'Info' })).toBeFocused();
+    await expect(menu(page).getByRole('menuitem', { name: 'Bring to front' })).toHaveCount(0);
+    await menu(page).getByRole('menuitem', { name: 'Arrange' }).click();
     await choose(page, 'Bring to front'); await saved(page);
     expect((await board(page, host.url)).order).toEqual(['b', 'c', 'table', 'a']);
-    await node(page, 'a').click({ button: 'right' }); await choose(page, 'Send to back'); await saved(page);
+    await node(page, 'a').click({ button: 'right' }); await menu(page).getByRole('menuitem', { name: 'Arrange' }).click(); await choose(page, 'Send to back'); await saved(page);
     expect((await board(page, host.url)).order).toEqual(['a', 'b', 'c', 'table']);
-    await node(page, 'a').click({ button: 'right' }); await choose(page, 'Bring forward'); await saved(page);
-    await node(page, 'c').click({ button: 'right' }); await choose(page, 'Send backward'); await saved(page);
+    await node(page, 'a').click({ button: 'right' }); await menu(page).getByRole('menuitem', { name: 'Arrange' }).click(); await choose(page, 'Bring forward'); await saved(page);
+    await node(page, 'c').click({ button: 'right' }); await menu(page).getByRole('menuitem', { name: 'Arrange' }).click(); await choose(page, 'Send backward'); await saved(page);
     expect((await board(page, host.url)).order).toEqual(['b', 'c', 'a', 'table']);
 
     await node(page, 'b').click({ button: 'right' }); await menu(page).getByRole('menuitemradio', { name: 'Rose' }).click(); await saved(page);
@@ -75,8 +84,13 @@ test('right-click reaches everything the side panel did, and more', async ({ pag
 
     // The keyboard opens the same menu on a focused object, and Escape closes it.
     await node(page, 'c').focus(); await page.keyboard.press('Shift+F10');
+    await expect(menu(page).getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+    await menu(page).getByRole('menuitem', { name: 'Arrange' }).press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await expect(menu(page).getByRole('menuitem', { name: 'Bring to front' })).toBeFocused();
     await page.keyboard.press('ArrowDown'); await expect(menu(page).getByRole('menuitem', { name: 'Bring forward' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu(page).getByRole('menuitem', { name: 'Arrange' })).toBeFocused();
     await page.keyboard.press('Escape'); await expect(menu(page)).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally { await host.stop(); await cleanup(folder); }
