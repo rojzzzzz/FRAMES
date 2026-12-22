@@ -114,14 +114,14 @@ it('keeps the colour profile of a photo, so a browser shows its colours as it sh
 });
 
 it('keeps an animated PNG as sent, so it still moves', async () => {
-  const still = await sharp({ create: { width: 800, height: 420, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).png().toBuffer();
+  const still = await sharp({ create: { width: 800, height: 420, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).png().toBuffer();
   const header = still.subarray(0, 33), animation = Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from('acTL'), Buffer.from([0, 0, 0, 2, 0, 0, 0, 0]), Buffer.from([0, 0, 0, 0])]);
   const apng = Buffer.concat([header, animation, still.subarray(33)]);
   expect(await untouched(apng, 'image/png')).toBe(true);
 });
 
 it('shrinks a very wide cover enough for WebP, which cannot hold a side over 16,383 pixels', async () => {
-  const wide = await sharp({ create: { width: 17000, height: 400, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 20 } } }).jpeg({ quality: 80 }).toBuffer();
+  const wide = await sharp({ create: { width: 17000, height: 400, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 20 } } }).jpeg({ quality: 80 }).toBuffer();
   const cover = await shrinkCover(wide, 'image/jpeg');
   expect(cover?.mediaType).toBe('image/webp');
   expect((await sharp(cover!.bytes).metadata()).width).toBe(4096);
