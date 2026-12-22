@@ -75,7 +75,7 @@ test('Claude Code with connectors off starts with exactly the board tools, stric
       '--strict-mcp-config', '--setting-sources', 'project,local',
       '--mcp-config', JSON.stringify({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'], alwaysLoad: true } } }),
       '--allowedTools', 'mcp__frames',
-      '--disallowedTools', 'Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,TaskStop',
+      '--disallowedTools', 'Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch',
       '--settings', JSON.stringify({ disableBundledSkills: true }),
     ]);
     expect(connectorLines(run!.prompt)).toEqual([]);
@@ -86,9 +86,9 @@ test('Claude Code keeps PowerShell unless the host has Git Bash for Claude Code 
   const folder = await project('Claude shells ');
   try {
     const [without] = await claudeRuns(folder, [{ requester: 'host' }]);
-    expect(after(without!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,TaskStop');
+    expect(after(without!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
     const [withBash] = (await claudeRuns(folder, [{ requester: 'host' }], true)).slice(-1);
-    expect(after(withBash!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,TaskStop,PowerShell');
+    expect(after(withBash!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch,PowerShell');
   } finally { await cleanup(folder); }
 });
 
@@ -107,7 +107,7 @@ test('Claude Code with a connector allowed loads only that one and approves only
       deniedMcpServers: [{ serverUrl: drive.id }, { serverUrl: unusable.id }],
     });
     expect(after(args, '--allowedTools')).toBe('mcp__frames,mcp__claude_ai_Google_Docs');
-    expect(after(args, '--disallowedTools')).toBe('mcp__claude_ai_Google_Drive,mcp__claude_ai_Monid_MCP,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,TaskStop');
+    expect(after(args, '--disallowedTools')).toBe('mcp__claude_ai_Google_Drive,mcp__claude_ai_Monid_MCP,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
     expect(prompt).toContain('Only use these connectors for outside services: Google Docs.');
   } finally { await cleanup(folder); }
 });
@@ -118,7 +118,7 @@ test('Claude Code names a connector\u2019s tools however its name is punctuated,
     const odd: Connector = { id: 'https://odd.example/mcp', name: 'Foo (beta)', available: true };
     const [run] = await claudeRuns(folder, [{ requester: 'host', connectors: { requester: 'host', allowed: [odd], denied: [{ ...drive, name: 'Sheets & Slides' }] } }]);
     expect(after(run!.args, '--allowedTools')).toBe('mcp__frames,mcp__claude_ai_Foo_beta');
-    expect(after(run!.args, '--disallowedTools')).toBe('mcp__claude_ai_Sheets___Slides,mcp__claude_ai_Sheets_Slides,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,TaskStop');
+    expect(after(run!.args, '--disallowedTools')).toBe('mcp__claude_ai_Sheets___Slides,mcp__claude_ai_Sheets_Slides,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
   } finally { await cleanup(folder); }
 });
 

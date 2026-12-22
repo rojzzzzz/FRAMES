@@ -35,13 +35,14 @@ const connectorTools = (connector: Connector) => {
  * Claude Code tools no board task uses, denied for every board launch (docs/measurements/lk-claude-launch-breakdown.md, lk-14.md):
  * its claude.ai publishing tools (about 13k tokens a turn, and an account feature a board agent should reach only as an allowed
  * connector), the tools that schedule or push work outside the session (cron, wake-ups, remote triggers, notifications, design sync
- * and code-review findings, about 2.6k), and the subagent tools: `Task` and the agent list it carries, with the tools that message or
- * stop a subagent (about 3.7k; denying `Task` also gives the agent a direct `WebFetch`). No run record shows any of them called. Read,
- * Write, Edit, Glob, Grep, Bash, WebSearch, Skill, ToolSearch and the rest stay: agents have used them.
+ * and code-review findings, about 2.6k), and the subagent tools: `Task` with the agent list it carries, and `ListAgents` and `SendMessage`
+ * (about 3.7k). `WebFetch` is denied with them: Claude Code offers it only once `Task` is gone, and a board launch refuses it either way.
+ * No run record shows any of these called. `TaskStop` stays, because it stops a background `Bash`. Read, Write, Edit, Glob, Grep, Bash,
+ * WebSearch, Skill, ToolSearch and the rest stay: the file and search tools a board task may need, and the ones agents called.
  */
 const UNUSED_TOOLS = [
   'Artifact', 'ArtifactComments', 'ArtifactData', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'RemoteTrigger', 'PushNotification',
-  'DesignSync', 'ReportFindings', 'Task', 'ListAgents', 'SendMessage', 'TaskStop',
+  'DesignSync', 'ReportFindings', 'Task', 'ListAgents', 'SendMessage', 'WebFetch',
 ];
 
 /** The reasoning levels Claude Code's `--effort` accepts. */

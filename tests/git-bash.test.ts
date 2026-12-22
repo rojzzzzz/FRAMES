@@ -39,3 +39,12 @@ it('says no off Windows, whatever files exist', () => {
   expect(windowsHasGitBash({ platform: 'linux', env: {}, exists: () => true })).toBe(false);
   expect(windowsHasGitBash({ platform: 'darwin', env: {}, exists: () => true })).toBe(false);
 });
+
+it('reads the PATH under either spelling of its name', () => {
+  expect(windows(['D:\\Tools\\Git\\cmd\\git.exe', 'D:\\Tools\\Git\\bin\\bash.exe'], { Path: 'D:\\Tools\\Git\\cmd' })).toBe(true);
+});
+
+it('does not trust a git inside a virtual environment folder either', () => {
+  expect(windows(['D:\\app\\.venv\\Scripts\\git.exe', 'D:\\app\\.venv\\bin\\bash.exe'], { PATH: 'D:\\app\\.venv\\Scripts' })).toBe(false);
+  expect(windows(['D:\\app\\env\\cmd\\git.exe', 'D:\\app\\env\\bin\\bash.exe'], { PATH: 'D:\\app\\env\\cmd' })).toBe(false);
+});
