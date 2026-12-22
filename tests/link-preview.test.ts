@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assetPath, type NewAsset } from '../src/domain/board';
+import sharp from 'sharp';
 import { isBlockedAddress, fetchLinkPreview, type LinkFetchOptions } from '../src/server/link-preview';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, project } from './helpers';
@@ -53,6 +54,41 @@ it('saves the title, site, description and image of a public page, and its icon,
   const preview = await fetchLinkPreview(`http://roadmap.test:${port}/plan`, save, local());
   expect(preview).toMatchObject({ text: 'Q3 roadmap', status: 'ready', site: 'Acme Docs', description: 'What we ship, and when.', image: { mediaType: 'image/png' }, icon: { mediaType: 'image/png' } });
   expect(await file(preview.image!)).toEqual(png);
+});
+
+/** A 2400 by 1260 JPEG with fine grain, the size of a 2x Open Graph cover. */
+async function bigCover() {
+  const grain = Buffer.alloc(2400 * 1260 * 3);
+  let seed = 3;
+  for (let i = 0; i < grain.length; i++) { seed = Math.imul(seed, 1664525) + 1013904223 | 0; grain[i] = 90 + (i / 3 % 2400) / 2400 * 90 + ((seed >>> 24) - 128) * 0.15; }
+  return sharp(grain, { raw: { width: 2400, height: 1260, channels: 3 } }).jpeg({ quality: 90 }).toBuffer();
+}
+
+it('saves a large cover as a smaller WebP, and an icon as it came', async () => {
+  const cover = await bigCover();
+  const { port } = await webServer((request, response) => {
+    if (request.url === '/cover.jpg') { response.writeHead(200, { 'Content-Type': 'image/jpeg' }); response.end(cover); return; }
+    if (request.url === '/icon.png') { response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(png); return; }
+    page('<title>Plan</title><meta property="og:image" content="/cover.jpg"><link rel="icon" href="/icon.png">')(request, response);
+  });
+  const { save, file } = await saving();
+  const preview = await fetchLinkPreview(`http://plan.test:${port}/`, save, local());
+  expect(preview.image?.mediaType).toBe('image/webp');
+  const saved = await file(preview.image!);
+  expect(saved.length).toBeLessThan(cover.length / 2);
+  expect((await sharp(saved).metadata()).width).toBe(1800);
+  expect(preview.icon).toMatchObject({ mediaType: 'image/png' });
+  expect(await file(preview.icon!)).toEqual(png);
+});
+
+it('shows a preview without a cover when the cover is not a real picture', async () => {
+  const { port } = await webServer((request, response) => {
+    if (request.url === '/cover.jpg') { response.writeHead(200, { 'Content-Type': 'image/jpeg' }); response.end('<html>Not found, but with status 200</html>'); return; }
+    page('<title>Plan</title><meta property="og:image" content="/cover.jpg">')(request, response);
+  });
+  const { save } = await saving();
+  const preview = await fetchLinkPreview(`http://plan.test:${port}/`, save, local());
+  expect(preview).toEqual({ text: 'Plan', status: 'ready', site: 'plan.test' });
 });
 
 it('fetches a shared cover and icon once per preview, including on refresh', async () => {

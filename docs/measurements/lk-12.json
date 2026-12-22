@@ -1,0 +1,350 @@
+{
+ "note": "Final run of docs/measurements/lk-12.mjs, before = origin/main at 21d4911, after = this branch. Machine at 80-100% CPU from other work, so milliseconds are inflated; compare within a run.",
+ "photo-before": {
+  "dist": "origin/main build",
+  "set": "photo",
+  "node": "v24.20.0",
+  "browser": "159.0.4402.72",
+  "originalBytes": [
+   103782,
+   106470,
+   99602,
+   86122
+  ],
+  "runs": [
+   {
+    "pasteMs": [
+     655,
+     298,
+     120,
+     119
+    ],
+    "assetBytes": [
+     103782,
+     106470,
+     99602,
+     86122
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 395976
+   },
+   {
+    "pasteMs": [
+     107,
+     100,
+     106,
+     101
+    ],
+    "assetBytes": [
+     103782,
+     106470,
+     99602,
+     86122
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 395976
+   },
+   {
+    "pasteMs": [
+     99,
+     101,
+     89,
+     122
+    ],
+    "assetBytes": [
+     103782,
+     106470,
+     99602,
+     86122
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 395976
+   }
+  ],
+  "medianPasteMs": 107,
+  "totalBytes": 395976
+ },
+ "photo-after": {
+  "dist": "this branch build",
+  "set": "photo",
+  "node": "v24.20.0",
+  "browser": "159.0.4402.72",
+  "originalBytes": [
+   103782,
+   106470,
+   99602,
+   86122
+  ],
+  "runs": [
+   {
+    "pasteMs": [
+     1185,
+     1196,
+     875,
+     548
+    ],
+    "assetBytes": [
+     50360,
+     52750,
+     45298,
+     35390
+    ],
+    "assetTypes": [
+     "image/webp",
+     "image/webp",
+     "image/webp",
+     "image/webp"
+    ],
+    "total": 183798
+   },
+   {
+    "pasteMs": [
+     479,
+     431,
+     483,
+     471
+    ],
+    "assetBytes": [
+     50360,
+     52750,
+     45298,
+     35390
+    ],
+    "assetTypes": [
+     "image/webp",
+     "image/webp",
+     "image/webp",
+     "image/webp"
+    ],
+    "total": 183798
+   },
+   {
+    "pasteMs": [
+     421,
+     384,
+     380,
+     380
+    ],
+    "assetBytes": [
+     50360,
+     52750,
+     45298,
+     35390
+    ],
+    "assetTypes": [
+     "image/webp",
+     "image/webp",
+     "image/webp",
+     "image/webp"
+    ],
+    "total": 183798
+   }
+  ],
+  "medianPasteMs": 479,
+  "totalBytes": 183798
+ },
+ "noise-before": {
+  "dist": "origin/main build",
+  "set": "noise",
+  "node": "v24.20.0",
+  "browser": "159.0.4402.72",
+  "originalBytes": [
+   536007,
+   536080,
+   536003,
+   535910
+  ],
+  "runs": [
+   {
+    "pasteMs": [
+     348,
+     398,
+     197,
+     375
+    ],
+    "assetBytes": [
+     536007,
+     536080,
+     536003,
+     535910
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 2144000
+   },
+   {
+    "pasteMs": [
+     597,
+     618,
+     530,
+     463
+    ],
+    "assetBytes": [
+     536007,
+     536080,
+     536003,
+     535910
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 2144000
+   },
+   {
+    "pasteMs": [
+     399,
+     414,
+     473,
+     365
+    ],
+    "assetBytes": [
+     536007,
+     536080,
+     536003,
+     535910
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 2144000
+   }
+  ],
+  "medianPasteMs": 414,
+  "totalBytes": 2144000
+ },
+ "noise-after": {
+  "dist": "this branch build",
+  "set": "noise",
+  "node": "v24.20.0",
+  "browser": "159.0.4402.72",
+  "originalBytes": [
+   536007,
+   536080,
+   536003,
+   535910
+  ],
+  "runs": [
+   {
+    "pasteMs": [
+     983,
+     747,
+     721,
+     637
+    ],
+    "assetBytes": [
+     536007,
+     536080,
+     536003,
+     535910
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 2144000
+   },
+   {
+    "pasteMs": [
+     908,
+     916,
+     785,
+     683
+    ],
+    "assetBytes": [
+     536007,
+     536080,
+     536003,
+     535910
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 2144000
+   },
+   {
+    "pasteMs": [
+     712,
+     1004,
+     936,
+     701
+    ],
+    "assetBytes": [
+     536007,
+     536080,
+     536003,
+     535910
+    ],
+    "assetTypes": [
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg",
+     "image/jpeg"
+    ],
+    "total": 2144000
+   }
+  ],
+  "medianPasteMs": 785,
+  "totalBytes": 2144000
+ },
+ "earlierRunEffort2": {
+  "photo": {
+   "before": {
+    "medianPasteMs": 86,
+    "totalBytes": 395976
+   },
+   "after": {
+    "medianPasteMs": 283,
+    "totalBytes": 183798
+   }
+  },
+  "noise": {
+   "before": {
+    "medianPasteMs": 112,
+    "totalBytes": 2144000
+   },
+   "after": {
+    "medianPasteMs": 467,
+    "totalBytes": 2144000
+   }
+  }
+ },
+ "isolatedShrinkCoverMs": {
+  "1200x630 grainy photo, 167986 -> 132914 bytes": 242,
+  "2400x1260 grainy photo, 667984 -> 194544 bytes": 872
+ },
+ "liveCardPSNR": {
+  "dpr2": 41.1,
+  "dpr1": 40.6,
+  "note": "before vs after, card picture at zoom 2.5, 32/16 px border (selection handles) excluded; largest channel difference 19"
+ }
+}

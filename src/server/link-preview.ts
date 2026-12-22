@@ -7,6 +7,7 @@ import { ASSET_TYPES, isImageType, type NewAsset } from '../domain/board.ts';
 import { youtubeLink } from '../domain/link-embed.ts';
 import { isLinkAddress, isVideoDuration, linkHost, linkKind, MAX_CHANNEL_LENGTH, type LinkPreviewResult } from '../domain/link.ts';
 import { isRecord } from '../domain/validation.ts';
+import { shrinkCover } from './cover-image.ts';
 import { decodeHtml } from './html-preview.ts';
 
 export type SaveAsset = (bytes: Buffer, mediaType: string, name: string) => Promise<NewAsset>;
@@ -197,7 +198,9 @@ export async function fetchLinkPreview(address: string, save: SaveAsset, options
       try {
         const file = await get(new URL(reference, page.url).href, settings, signal, false);
         if (file.status !== 200 || !isImageType(file.type) || !Object.hasOwn(ASSET_TYPES, file.type) || !file.body.length) return undefined;
-        return await save(file.body, file.type, name);
+        // A cover is saved no larger than a card ever shows it. An icon is already small.
+        const saved = name === 'preview' ? await shrinkCover(file.body, file.type) : { bytes: file.body, mediaType: file.type };
+        return saved && await save(saved.bytes, saved.mediaType, name);
       } catch { return undefined; }
     };
     // Some sites use their icon as the cover. Share only this fetch, so a refresh still sees new bytes.
