@@ -593,9 +593,10 @@ is the host's own participant, and a guest otherwise.
   `allowedMcpServers` (`frames` and the allowed connectors' addresses) and
   `deniedMcpServers` (every other connector the agent has). It approves the
   allowed connectors' tools next to `mcp__frames` and lists the others under
-  `--disallowedTools`. Every board launch also denies Claude Code's own
-  `Artifact`, `ArtifactComments` and `ArtifactData` tools, which cost about 13k tokens a turn
-  ([measurement](measurements/lk-claude-off-tokens.md)).
+  `--disallowedTools`. Every board launch also denies Claude Code's
+  `Artifact*` tools (about 13k tokens a turn, [measurement](measurements/lk-claude-off-tokens.md)) and its cron, wake-up, remote-trigger,
+  notification, design-sync and review-findings tools, and sets `disableBundledSkills` in the `--settings` overlay so only the guides and three built-in plugin skills are listed
+  (about 5.6k, [measurement](measurements/lk-claude-launch-breakdown.md)).
 - **Codex** adds `features.apps` and an `apps` table to the thread config: each
   allowed app is on with its tools approved, `_default` and every other
   app it has are off.
