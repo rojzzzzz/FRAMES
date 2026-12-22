@@ -596,8 +596,8 @@ is the host's own participant, and a guest otherwise.
   `--disallowedTools`. Every board launch also denies Claude Code's
   `Artifact*` tools (about 13k tokens a turn, [measurement](measurements/lk-claude-off-tokens.md)) and its cron, wake-up, remote-trigger,
   notification, design-sync and review-findings tools, and sets `disableBundledSkills` in the `--settings` overlay so only the guides and three built-in plugin skills are listed
-  (about 5.6k, [measurement](measurements/lk-claude-launch-breakdown.md)); it denies the subagent tools `Task`, `ListAgents`, `SendMessage` and `TaskStop` (about 3.7k, and
-  Claude Code then offers `WebFetch` directly), and `PowerShell` (about 3.9k) on a Windows host where Claude Code finds Git Bash and so has `Bash`
+  (about 5.6k, [measurement](measurements/lk-claude-launch-breakdown.md)); it denies the subagent tools `Task`, `ListAgents` and `SendMessage` (about 3.7k) and `WebFetch`, which Claude Code offers only
+  without `Task` and a board launch refuses; it also denies `PowerShell` (about 4.0k) on a Windows host where Claude Code finds Git Bash and so has `Bash`
   ([measurement](measurements/lk-14.md)).
 - **Codex** adds `features.apps` and an `apps` table to the thread config: each
   allowed app is on with its tools approved, `_default` and every other

@@ -1,24 +1,27 @@
-// Counts native tool calls in FRAMES run records and the live-run files checked into docs/reviews.
-// Usage: node collect.mjs <folder-with-main-runs> <folder-with-ix09> <docs/reviews folder>
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+// Tallies of the native tools agents called, from run records (`.frames/runs/*.json`) and the live runs checked in under docs/reviews.
+// node docs/measurements/lk-14-evidence.mjs <folder of real run records> <folder of scratch-board run records> <docs/reviews> > lk-14-evidence.json
+// Prints one row per run: source, agent, origin, date, status, tools, toolSearches, guides. Tool details are left out.
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-const [mainRuns, ix09, reviews] = process.argv.slice(2);
-const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.json') ? [join(dir, e.name)] : []);
-const rows = []; // one per run
-const visit = (node, source, file, ctx = {}) => {
-  if (Array.isArray(node)) { node.forEach(n => visit(n, source, file, ctx)); return; }
+const [real, scratch, reviews] = process.argv.slice(2);
+const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.json') ? [join(dir, e.name)] : []);
+const rows = [];
+const visit = (node, source) => {
+  if (Array.isArray(node)) { node.forEach(n => visit(n, source)); return; }
   if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node.nativeTools) && (node.times || node.scenario || node.taskId !== undefined || node.boardCalls !== undefined)) {
-    const agent = node.agent ?? node.product ?? (node.scenario ? 'Claude Code' : ctx.agent ?? '?');
-    const origin = node.request?.origin ?? (node.scenario ? 'bench:' + node.scenario : ctx.origin ?? '?');
-    const date = (node.times?.queued ?? ctx.date ?? '').slice(0, 10);
-    const names = node.nativeTools.map(t => typeof t === 'string' ? t.split(' ')[0] : t.name);
-    rows.push({ source, file, agent: String(agent).replace('Claude Code', 'Claude').replace('Claude', 'Claude Code'), origin, date, status: node.outcome?.status ?? (node.ok === false ? 'failed' : 'completed'), names, toolSearches: node.toolSearches ?? 0, guides: node.guides ?? [] });
+  if (Array.isArray(node.nativeTools) && (node.times || node.scenario)) {
+    const agent = node.agent ?? node.product ?? 'Claude Code';
+    rows.push({
+      source, agent: agent === 'Claude' ? 'Claude Code' : agent, origin: node.request?.origin ?? (node.scenario ? 'bench:' + node.scenario : '?'),
+      date: (node.times?.queued ?? '').slice(0, 10), status: node.outcome?.status ?? (node.ok === false ? 'failed' : 'completed'),
+      tools: node.nativeTools.map(t => typeof t === 'string' ? t.split(' ')[0] : t.name), toolSearches: node.toolSearches ?? 0, guides: node.guides ?? [],
+    });
     return;
   }
-  for (const v of Object.values(node)) visit(v, source, file, ctx);
+  for (const value of Object.values(node)) visit(value, source);
 };
-for (const [dir, source] of [[mainRuns, 'human-project'], [ix09, 'scratch-ix09'], [reviews, 'checked-in-live']]) {
-  for (const f of files(dir)) { try { visit(JSON.parse(readFileSync(f, 'utf8')), source, f.replace(/\\/g, '/').split('/').slice(-3).join('/')); } catch { /* not a run file */ } }
+for (const [dir, source] of [[real, 'human-project'], [scratch, 'scratch-board'], [reviews, 'checked-in-live']]) {
+  // A results.json repeats the per-scenario files beside it, and a chart summary repeats a run file.
+  for (const file of files(dir)) if (!/results\.json$|summary\.json$/.test(file)) { try { visit(JSON.parse(readFileSync(file, 'utf8')), source); } catch { /* not a run file */ } }
 }
 console.log(JSON.stringify(rows, null, 1));

@@ -1,81 +1,12 @@
 {
- "claude": "2.1.353 (Claude Code)",
- "note": "launches in parallel on 2026-12-21, scratch board, prompt \"reply with just: ok\", total = input + cacheRead + cacheWrite",
- "variants": {
-  "before": {
-   "totals": [
-    27034,
-    27033,
-    27035
-   ],
-   "denied": [
-    "Artifact",
-    "ArtifactComments",
-    "ArtifactData",
-    "CronCreate",
-    "CronDelete",
-    "CronList",
-    "ScheduleWakeup",
-    "RemoteTrigger",
-    "PushNotification",
-    "DesignSync",
-    "ReportFindings"
-   ],
-   "tools": [
-    "Task",
-    "Bash",
-    "Edit",
-    "EnterWorktree",
-    "ExitWorktree",
-    "Glob",
-    "Grep",
-    "ListAgents",
-    "Monitor",
-    "NotebookEdit",
-    "PowerShell",
-    "Read",
-    "SavePlugin",
-    "SendMessage",
-    "Skill",
-    "TaskStop",
-    "ToolSearch",
-    "WebSearch",
-    "Write"
-   ],
-   "boardTools": 19,
-   "skills": [
-    "frames-guides:diagrams",
-    "frames-guides:html-apps",
-    "frames-guides:images",
-    "frames-guides:large-documents",
-    "frames-guides:voice",
-    "doctor",
-    "plugin-authoring"
-   ]
-  },
+ "claude": "2.1.354 (Claude Code)",
+ "note": "Launches run in parallel on a scratch board, prompt \"reply with just: ok\", total = input + cacheRead + cacheWrite. \"before\" denies the 11 tools of the launch before this change.",
+ "whole": {
   "after-windows-git-bash": {
    "totals": [
     19382,
-    19378,
-    19376
-   ],
-   "denied": [
-    "Artifact",
-    "ArtifactComments",
-    "ArtifactData",
-    "CronCreate",
-    "CronDelete",
-    "CronList",
-    "ScheduleWakeup",
-    "RemoteTrigger",
-    "PushNotification",
-    "DesignSync",
-    "ReportFindings",
-    "Task",
-    "ListAgents",
-    "SendMessage",
-    "TaskStop",
-    "PowerShell"
+    19387,
+    19387
    ],
    "tools": [
     "Bash",
@@ -89,8 +20,8 @@
     "Read",
     "SavePlugin",
     "Skill",
+    "TaskStop",
     "ToolSearch",
-    "WebFetch",
     "WebSearch",
     "Write"
    ],
@@ -107,26 +38,9 @@
   },
   "after-keep-powershell": {
    "totals": [
-    23304,
-    23299,
-    23298
-   ],
-   "denied": [
-    "Artifact",
-    "ArtifactComments",
-    "ArtifactData",
-    "CronCreate",
-    "CronDelete",
-    "CronList",
-    "ScheduleWakeup",
-    "RemoteTrigger",
-    "PushNotification",
-    "DesignSync",
-    "ReportFindings",
-    "Task",
-    "ListAgents",
-    "SendMessage",
-    "TaskStop"
+    23369,
+    23373,
+    23377
    ],
    "tools": [
     "Bash",
@@ -141,8 +55,46 @@
     "Read",
     "SavePlugin",
     "Skill",
+    "TaskStop",
     "ToolSearch",
-    "WebFetch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "before": {
+   "totals": [
+    27101,
+    27103,
+    27103
+   ],
+   "tools": [
+    "Task",
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "ListAgents",
+    "Monitor",
+    "NotebookEdit",
+    "PowerShell",
+    "Read",
+    "SavePlugin",
+    "SendMessage",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
     "WebSearch",
     "Write"
    ],
@@ -159,40 +111,51 @@
   }
  },
  "single": {
-  "base": {
+  "sub-tools-webfetch": {
    "totals": [
-    27034,
-    27038
+    23372,
+    23371
    ],
-   "extraDenied": []
-  },
-  "sub4": {
-   "totals": [
-    23307,
-    23308
-   ],
-   "extraDenied": [
+   "alsoDenied": [
     "Task",
     "ListAgents",
     "SendMessage",
+    "WebFetch"
+   ]
+  },
+  "base": {
+   "totals": [
+    27098,
+    27104
+   ],
+   "alsoDenied": []
+  },
+  "sub-tools": {
+   "totals": [
+    23376,
+    23378
+   ],
+   "alsoDenied": [
+    "Task",
+    "ListAgents",
+    "SendMessage"
+   ]
+  },
+  "taskstop": {
+   "totals": [
+    27098,
+    27093
+   ],
+   "alsoDenied": [
     "TaskStop"
    ]
   },
-  "saveplugin": {
+  "nb-wt": {
    "totals": [
-    27030,
-    27026
+    27074,
+    27073
    ],
-   "extraDenied": [
-    "SavePlugin"
-   ]
-  },
-  "nb-wt-sp": {
-   "totals": [
-    27014,
-    27011
-   ],
-   "extraDenied": [
+   "alsoDenied": [
     "NotebookEdit",
     "EnterWorktree",
     "ExitWorktree"
@@ -200,54 +163,28 @@
   },
   "monitor": {
    "totals": [
-    27032,
-    27032
+    27091,
+    27095
    ],
-   "extraDenied": [
+   "alsoDenied": [
     "Monitor"
    ]
   },
-  "ps": {
+  "saveplugin": {
    "totals": [
-    23118,
-    23116
+    27094,
+    27090
    ],
-   "extraDenied": [
-    "PowerShell"
-   ]
-  },
-  "all9": {
-   "totals": [
-    23268,
-    23271
-   ],
-   "extraDenied": [
-    "Task",
-    "ListAgents",
-    "SendMessage",
-    "TaskStop",
-    "Monitor",
-    "NotebookEdit",
-    "EnterWorktree",
-    "ExitWorktree",
+   "alsoDenied": [
     "SavePlugin"
    ]
   },
-  "all10": {
+  "powershell": {
    "totals": [
-    19348,
-    19346
+    23112,
+    23115
    ],
-   "extraDenied": [
-    "Task",
-    "ListAgents",
-    "SendMessage",
-    "TaskStop",
-    "Monitor",
-    "NotebookEdit",
-    "EnterWorktree",
-    "ExitWorktree",
-    "SavePlugin",
+   "alsoDenied": [
     "PowerShell"
    ]
   }

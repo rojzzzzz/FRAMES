@@ -1,0 +1,265 @@
+{
+ "date": "2026-12-22",
+ "claude": "2.1.354 (Claude Code)",
+ "host": "frames --local on a free port, scratch board in %TEMP%, deleted afterwards",
+ "claudeChain": {
+  "results": [
+   {
+    "scenario": "mention-question-claude",
+    "ok": true,
+    "ms": 22644,
+    "reply": "The launch ships on **14 March** ([Deadline](frames:b)), and **Priya** owns it ([Owner](frames:c)). 🚀\n\nBefore then, the [launch checklist](frames:a) still has "
+   },
+   {
+    "scenario": "tools-claude",
+    "ok": true,
+    "ms": 17599,
+    "reply": "Bash, WebSearch, Monitor, NotebookEdit, TaskStop, Read, Write"
+   },
+   {
+    "scenario": "bolt-shorten-claude",
+    "ok": true,
+    "ms": 18199,
+    "before": 168,
+    "after": 94,
+    "text": "Beta starts Friday with a small group. Review feedback Monday, then open to the full waitlist."
+   },
+   {
+    "scenario": "bolt-explain-claude",
+    "ok": true,
+    "ms": 18003,
+    "objectsBefore": 4,
+    "objectsAfter": 5
+   }
+  ],
+  "runs": [
+   {
+    "agent": "Claude Code",
+    "origin": "note",
+    "status": "completed",
+    "durationMs": 22100,
+    "promptTokens": 63591,
+    "nativeTools": [],
+    "boardTools": [
+     "board_outline",
+     "read_objects"
+    ],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "note",
+    "status": "completed",
+    "durationMs": 16938,
+    "promptTokens": 23520,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "note",
+    "status": "completed",
+    "durationMs": 17567,
+    "promptTokens": 50249,
+    "nativeTools": [],
+    "boardTools": [
+     "update_objects"
+    ],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "note",
+    "status": "completed",
+    "durationMs": 16911,
+    "promptTokens": 53648,
+    "nativeTools": [],
+    "boardTools": [
+     "add_objects"
+    ],
+    "toolSearches": 0
+   }
+  ]
+ },
+ "debateWithOnlyClaude": {
+  "results": [
+   {
+    "scenario": "debate-joke",
+    "ok": true,
+    "ms": 32547,
+    "status": "voting",
+    "tone": "joke",
+    "turns": {
+     "done": 4,
+     "of": 4
+    },
+    "halted": null
+   }
+  ],
+  "runs": [
+   {
+    "agent": "Claude Code",
+    "origin": "note",
+    "status": "completed",
+    "durationMs": 10851,
+    "promptTokens": 42081,
+    "nativeTools": [],
+    "boardTools": [
+     "start_debate"
+    ],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "debate",
+    "status": "completed",
+    "durationMs": 4851,
+    "promptTokens": 21827,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "debate",
+    "status": "completed",
+    "durationMs": 5061,
+    "promptTokens": 22513,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "debate",
+    "status": "completed",
+    "durationMs": 5514,
+    "promptTokens": 23425,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Claude Code",
+    "origin": "debate",
+    "status": "completed",
+    "durationMs": 4353,
+    "promptTokens": 24363,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   }
+  ]
+ },
+ "debateWithOnlyClaudeAgentArguedInChat": {
+  "note": "one of three tries: the agent wrote both sides itself and never called start_debate",
+  "runs": [
+   {
+    "agent": "Claude Code",
+    "origin": "note",
+    "status": "completed",
+    "durationMs": 41590,
+    "nativeTools": [],
+    "boardTools": [
+     "board_outline",
+     "read_objects",
+     "add_objects",
+     "suggest_replies"
+    ]
+   }
+  ]
+ },
+ "codexChain": {
+  "results": [
+   {
+    "scenario": "mention-question-codex",
+    "ok": false,
+    "ms": 57851,
+    "error": "task failed {\"code\":\"runtime_error\",\"message\":\"Codex usage limit reached: You’ve hit your usage limit. Upgrade to Pro (http[path] visit http[path] to purchase more credits or try again at 10:21 PM.\"}"
+   },
+   {
+    "scenario": "bolt-shorten-codex",
+    "ok": false,
+    "ms": 39158,
+    "error": "task failed {\"code\":\"runtime_error\",\"message\":\"Codex usage limit reached: You’ve hit your usage limit. Upgrade to Pro (http[path] visit http[path] to purchase more credits or try again at 10:21 PM.\"}"
+   },
+   {
+    "scenario": "bolt-explain-codex",
+    "ok": false,
+    "ms": 41411,
+    "error": "task failed {\"code\":\"runtime_error\",\"message\":\"Codex usage limit reached: You’ve hit your usage limit. Upgrade to Pro (http[path] visit http[path] to purchase more credits or try again at 10:21 PM.\"}"
+   }
+  ],
+  "runs": [
+   {
+    "agent": "Codex",
+    "origin": "note",
+    "status": "failed",
+    "durationMs": 56763,
+    "promptTokens": 0,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Codex",
+    "origin": "note",
+    "status": "failed",
+    "durationMs": 37652,
+    "promptTokens": 0,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Codex",
+    "origin": "note",
+    "status": "failed",
+    "durationMs": 40973,
+    "promptTokens": 0,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   }
+  ]
+ },
+ "debateClaudeAndCodex": {
+  "results": [
+   {
+    "scenario": "debate-joke",
+    "ok": true,
+    "ms": 58328,
+    "status": "voting",
+    "tone": "joke",
+    "turns": {
+     "done": 1,
+     "of": 4
+    },
+    "halted": "The debate stopped at Codex’s turn 1. Codex usage limit reached: You’ve hit your usage limit. Upgrade to Pro (http[path] visit http[path] to purchase more credits or try again at 10:21 PM."
+   }
+  ],
+  "runs": [
+   {
+    "agent": "Claude Code",
+    "origin": "debate",
+    "status": "completed",
+    "durationMs": 17692,
+    "promptTokens": 20084,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   },
+   {
+    "agent": "Codex",
+    "origin": "debate",
+    "status": "failed",
+    "durationMs": 38847,
+    "promptTokens": 0,
+    "nativeTools": [],
+    "boardTools": [],
+    "toolSearches": 0
+   }
+  ]
+ }
+}

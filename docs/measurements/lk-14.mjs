@@ -34,7 +34,7 @@ try {
     const init = ev.find(e => e.subtype === 'init'), res = ev.find(e => e.type === 'result');
     const u = res?.usage ?? {};
     const used = ev.filter(e => e.type === 'assistant').flatMap(e => e.message.content).filter(c => c.type === 'tool_use').map(c => c.name);
-    (results[name] ??= []).push({ total: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), usage: u, result: res?.result, denied: deny, tools: init?.tools, skills: init?.skills, agents: init?.agents, used, err: r.e.slice(0, 300) });
+    (results[name] ??= []).push({ total: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), usage: u, result: res?.result, permission_denials: res?.permission_denials, denied: deny, tools: init?.tools, skills: init?.skills, agents: init?.agents, used, err: r.e.slice(0, 300) });
   }));
 } finally {
   spawnSync('taskkill', ['/PID', String(host.pid), '/T', '/F'], { windowsHide: true });
