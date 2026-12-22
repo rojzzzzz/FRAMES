@@ -57,12 +57,12 @@ test('grid visibility and snapping apply to gestures and survive reload', async 
     await expect(toggle(page, 'Show grid')).toHaveAttribute('aria-checked', 'true');
     await expect(toggle(page, 'Snap to grid')).toHaveAttribute('aria-checked', 'false');
     await toggle(page, 'Show grid').click(); await toggle(page, 'Snap to grid').click();
-    await expect(page.locator('.react-flow__background')).toHaveCount(0);
+    await expect(page.locator('.board-grid')).toHaveCount(0);
     expect(await geometry()).toMatchObject({ x: 113, y: 137 });
     await page.reload(); await saved(page); await open(page);
     await expect(toggle(page, 'Show grid')).toHaveAttribute('aria-checked', 'false');
     await expect(toggle(page, 'Snap to grid')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('.react-flow__background')).toHaveCount(0);
+    await expect(page.locator('.board-grid')).toHaveCount(0);
     await page.keyboard.press('Escape'); await zoomOut(page);
     await moveTo(page, host.url, id, { x: 153, y: 174 });
     expect(await geometry()).toMatchObject({ x: 160, y: 180 });
@@ -72,7 +72,7 @@ test('grid visibility and snapping apply to gestures and survive reload', async 
     await page.reload(); await saved(page); await open(page);
     await expect(toggle(page, 'Show grid')).toHaveAttribute('aria-checked', 'true');
     await expect(toggle(page, 'Snap to grid')).toHaveAttribute('aria-checked', 'false');
-    await expect(page.locator('.react-flow__background')).toHaveCount(1);
+    await expect(page.locator('.board-grid')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await moveTo(page, host.url, id, { x: 193, y: 217 });
     await resizeTo(page, host.url, id, 273, 207);
@@ -171,7 +171,7 @@ test('theme choices apply immediately and survive reload', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
     await expect(page.locator('.react-flow')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
-    await expect(page.locator('.react-flow__background circle')).toHaveCSS('fill', 'rgb(204, 209, 201)');
+    expect(await page.locator('.board-grid-dots').evaluate(box => getComputedStyle(box).backgroundImage)).toContain('rgb(181, 188, 178)');
     await expect(page.locator('.react-flow__controls')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(page.locator('.react-flow__controls-button').first()).toHaveCSS('color', 'rgb(22, 23, 26)');
     await expect(page.getByRole('banner').locator('.island').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
