@@ -35,7 +35,7 @@ const connectorTools = (connector: Connector) => {
  * Claude Code tools no board task uses, denied for every board launch (docs/measurements/lk-claude-launch-breakdown.md):
  * its claude.ai publishing tools (about 13k tokens a turn, and an account feature a board agent should reach only as an allowed
  * connector), and the tools that schedule or push work outside the session: cron, wake-ups, remote triggers, notifications, design sync
- * and code-review findings (about 2.3k tokens). Read, Write, Edit, Glob, Grep, Bash, PowerShell, WebSearch, Skill, ToolSearch and the
+ * and code-review findings (about 2.6k tokens). Read, Write, Edit, Glob, Grep, Bash, PowerShell, WebSearch, Skill, ToolSearch and the
  * rest stay: agents have used them.
  */
 const UNUSED_TOOLS = [

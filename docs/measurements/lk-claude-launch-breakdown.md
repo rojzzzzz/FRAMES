@@ -15,6 +15,8 @@ Off drops by about 5,564 tokens (17.3%) and on by about 5,561. Both still list t
 
 ## What the 32.1k was made of
 
+These runs predate the `start_debate` board tool (PR 291): they list 18 board tools, and the host now exposes 19.
+
 Each row is one probe of the launch before this change with one thing changed, so the rows are measured differences, not a partition.
 
 | Part | Tokens | How measured |
@@ -44,7 +46,7 @@ Every board launch now also passes `--settings` with `disableBundledSkills: true
 
 ## Left for a later task
 
-**Not verified** — Candidates without evidence either way, about 14k together: `PowerShell` (3.9k, hosts may use it), `Task` and the agent list (3.0k), `Monitor`, `NotebookEdit`, `EnterWorktree`, `ExitWorktree`, `ListAgents`, `SendMessage`, `TaskStop`, and the 18 board tool descriptions (about 8.5k, FRAMES's own text). Proposed as a Kanvas task: record which native tools agents call over a week of real runs, then trim what none called.
+**Not verified** — Candidates without evidence either way: `PowerShell` (3.9k, hosts may use it), `Task` and the agent list (3.0k), `Monitor`, `NotebookEdit`, `EnterWorktree`, `ExitWorktree`, `ListAgents`, `SendMessage`, `TaskStop` (together about 9k), and the board tool descriptions (about 8.5k, FRAMES's own text). Proposed as a Kanvas task: record which native tools agents call over a week of real runs, then trim what none called.
 
 ## Repeat the run
 
