@@ -1,0 +1,255 @@
+{
+ "claude": "2.1.353 (Claude Code)",
+ "note": "launches in parallel on 2026-12-21, scratch board, prompt \"reply with just: ok\", total = input + cacheRead + cacheWrite",
+ "variants": {
+  "before": {
+   "totals": [
+    27034,
+    27033,
+    27035
+   ],
+   "denied": [
+    "Artifact",
+    "ArtifactComments",
+    "ArtifactData",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "ScheduleWakeup",
+    "RemoteTrigger",
+    "PushNotification",
+    "DesignSync",
+    "ReportFindings"
+   ],
+   "tools": [
+    "Task",
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "ListAgents",
+    "Monitor",
+    "NotebookEdit",
+    "PowerShell",
+    "Read",
+    "SavePlugin",
+    "SendMessage",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "after-windows-git-bash": {
+   "totals": [
+    19382,
+    19378,
+    19376
+   ],
+   "denied": [
+    "Artifact",
+    "ArtifactComments",
+    "ArtifactData",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "ScheduleWakeup",
+    "RemoteTrigger",
+    "PushNotification",
+    "DesignSync",
+    "ReportFindings",
+    "Task",
+    "ListAgents",
+    "SendMessage",
+    "TaskStop",
+    "PowerShell"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "NotebookEdit",
+    "Read",
+    "SavePlugin",
+    "Skill",
+    "ToolSearch",
+    "WebFetch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "after-keep-powershell": {
+   "totals": [
+    23304,
+    23299,
+    23298
+   ],
+   "denied": [
+    "Artifact",
+    "ArtifactComments",
+    "ArtifactData",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "ScheduleWakeup",
+    "RemoteTrigger",
+    "PushNotification",
+    "DesignSync",
+    "ReportFindings",
+    "Task",
+    "ListAgents",
+    "SendMessage",
+    "TaskStop"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "NotebookEdit",
+    "PowerShell",
+    "Read",
+    "SavePlugin",
+    "Skill",
+    "ToolSearch",
+    "WebFetch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  }
+ },
+ "single": {
+  "base": {
+   "totals": [
+    27034,
+    27038
+   ],
+   "extraDenied": []
+  },
+  "sub4": {
+   "totals": [
+    23307,
+    23308
+   ],
+   "extraDenied": [
+    "Task",
+    "ListAgents",
+    "SendMessage",
+    "TaskStop"
+   ]
+  },
+  "saveplugin": {
+   "totals": [
+    27030,
+    27026
+   ],
+   "extraDenied": [
+    "SavePlugin"
+   ]
+  },
+  "nb-wt-sp": {
+   "totals": [
+    27014,
+    27011
+   ],
+   "extraDenied": [
+    "NotebookEdit",
+    "EnterWorktree",
+    "ExitWorktree"
+   ]
+  },
+  "monitor": {
+   "totals": [
+    27032,
+    27032
+   ],
+   "extraDenied": [
+    "Monitor"
+   ]
+  },
+  "ps": {
+   "totals": [
+    23118,
+    23116
+   ],
+   "extraDenied": [
+    "PowerShell"
+   ]
+  },
+  "all9": {
+   "totals": [
+    23268,
+    23271
+   ],
+   "extraDenied": [
+    "Task",
+    "ListAgents",
+    "SendMessage",
+    "TaskStop",
+    "Monitor",
+    "NotebookEdit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "SavePlugin"
+   ]
+  },
+  "all10": {
+   "totals": [
+    19348,
+    19346
+   ],
+   "extraDenied": [
+    "Task",
+    "ListAgents",
+    "SendMessage",
+    "TaskStop",
+    "Monitor",
+    "NotebookEdit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "SavePlugin",
+    "PowerShell"
+   ]
+  }
+ }
+}

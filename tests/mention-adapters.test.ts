@@ -140,7 +140,7 @@ test('Claude Code mentions run with only FRAMES\'s own setup, next to the board 
     expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true,"disableBundledSkills":true}');
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
-    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings');
+    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,TaskStop');
   } finally { await cleanup(folder); }
 });
 

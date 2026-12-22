@@ -32,15 +32,16 @@ const connectorTools = (connector: Connector) => {
 };
 
 /**
- * Claude Code tools no board task uses, denied for every board launch (docs/measurements/lk-claude-launch-breakdown.md):
+ * Claude Code tools no board task uses, denied for every board launch (docs/measurements/lk-claude-launch-breakdown.md, lk-14.md):
  * its claude.ai publishing tools (about 13k tokens a turn, and an account feature a board agent should reach only as an allowed
- * connector), and the tools that schedule or push work outside the session: cron, wake-ups, remote triggers, notifications, design sync
- * and code-review findings (about 2.6k tokens). Read, Write, Edit, Glob, Grep, Bash, PowerShell, WebSearch, Skill, ToolSearch and the
- * rest stay: agents have used them.
+ * connector), the tools that schedule or push work outside the session (cron, wake-ups, remote triggers, notifications, design sync
+ * and code-review findings, about 2.6k), and the subagent tools: `Task` and the agent list it carries, with the tools that message or
+ * stop a subagent (about 3.7k; denying `Task` also gives the agent a direct `WebFetch`). No run record shows any of them called. Read,
+ * Write, Edit, Glob, Grep, Bash, WebSearch, Skill, ToolSearch and the rest stay: agents have used them.
  */
 const UNUSED_TOOLS = [
   'Artifact', 'ArtifactComments', 'ArtifactData', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'RemoteTrigger', 'PushNotification',
-  'DesignSync', 'ReportFindings',
+  'DesignSync', 'ReportFindings', 'Task', 'ListAgents', 'SendMessage', 'TaskStop',
 ];
 
 /** The reasoning levels Claude Code's `--effort` accepts. */
@@ -59,11 +60,12 @@ const failure = (code: string, explanation: string): AgentOutcome => ({ status: 
 /**
  * Runs Claude Code headless in the project. `prefix` precedes the CLI arguments (for a script runtime),
  * `mcpCommand` starts `frames mcp` for mention tasks, `settings` gives the host's current choices for each turn,
- * and `guides` is where FRAMES installed its guides, loaded as a plugin for mentions.
+ * `guides` is where FRAMES installed its guides, loaded as a plugin for mentions, and `denyPowerShell` drops the `PowerShell` tool
+ * (about 3.9k tokens a turn) on a host where Claude Code has `Bash` instead; without Git Bash it is the only shell.
  */
 export function claudeCodeAgent(
   project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}),
-  guides?: GuideFolders, log = new HostLog(), mentionRules: MentionRulesMode = 'message',
+  guides?: GuideFolders, log = new HostLog(), mentionRules: MentionRulesMode = 'message', denyPowerShell = false,
 ): AgentAdapter {
   const bindings = new AgentBindings(project, log);
   return {
@@ -104,7 +106,7 @@ export function claudeCodeAgent(
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
-            ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...UNUSED_TOOLS].join(',')] : []),
+            ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...UNUSED_TOOLS, ...(denyPowerShell ? ['PowerShell'] : [])].join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
             // Fast mode, the bundled skills and the connector allowlist are Claude Code settings, applied to this run only.

@@ -1,0 +1,1057 @@
+[
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [
+   "imageGeneration"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "voice",
+   "images"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "shape",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [
+   "webSearch"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [
+   "shell"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "html-apps"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [
+   "webSearch"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "diagrams"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "failed",
+  "tools": [
+   "Bash"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "failed",
+  "tools": [
+   "mcp__claude_ai_Google_Docs__read_doc",
+   "Bash",
+   "Grep",
+   "Grep"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "completed",
+  "tools": [
+   "mcp__claude_ai_Google_Docs__update_doc"
+  ],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "completed",
+  "tools": [
+   "shell",
+   "codex_apps.google_drive.search",
+   "codex_apps.google_drive.create_file",
+   "codex_apps.google_drive.batch_update_document"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "completed",
+  "tools": [
+   "mcp__claude_ai_Google_Drive__create_file"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "link",
+  "date": "2026-12-15",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-19",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "diagrams",
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-19",
+  "status": "failed",
+  "tools": [
+   "WebSearch"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "note",
+  "date": "2026-12-19",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "note",
+  "date": "2026-12-19",
+  "status": "completed",
+  "tools": [
+   "imageGeneration"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "images",
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-20",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "human-project",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-20",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "voice"
+  ]
+ },
+ {
+  "source": "human-project",
+  "agent": "Claude Code",
+  "origin": "debate",
+  "date": "2026-12-20",
+  "status": "failed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "scratch-ix09",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "scratch-ix09",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "html-apps"
+  ]
+ },
+ {
+  "source": "scratch-ix09",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "scratch-ix09",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-14",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "html-apps"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-11",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 2,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "board",
+  "date": "2026-12-11",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [
+   "shell",
+   "shell"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-11",
+  "status": "failed",
+  "tools": [
+   "shell",
+   "shell",
+   "imageGeneration"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [
+   "shell"
+  ],
+  "toolSearches": 0,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "document",
+  "date": "2026-12-10",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "note",
+  "date": "2026-12-10",
+  "status": "failed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-11",
+  "status": "failed",
+  "tools": [
+   "codex_apps.codex_document_control.list_document_sessions",
+   "node_repl.js"
+  ],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-11",
+  "status": "failed",
+  "tools": [
+   "codex_apps.codex_document_control.list_document_sessions",
+   "node_repl.js"
+  ],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Codex",
+  "origin": "board",
+  "date": "2026-12-11",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": [
+   "images"
+  ]
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S1-rewrite",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S2-question",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S3-large-html",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S4-large-markdown",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S5-html-app",
+  "date": "",
+  "status": "completed",
+  "tools": [
+   "Write",
+   "Bash"
+  ],
+  "toolSearches": 2,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S6-image",
+  "date": "",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S7-multistep",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 2,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "",
+  "status": "failed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S1-rewrite",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S2-question",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S3-large-html",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S4-large-markdown",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S5-html-app",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 2,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S6-image",
+  "date": "",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S7-multistep",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S1-rewrite",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S2-question",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S3-large-html",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S4-large-markdown",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S5-html-app",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S6-image",
+  "date": "",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S7-multistep",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 2,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S1-rewrite",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S2-question",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S3-large-html",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S4-large-markdown",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S5-html-app",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S6-image",
+  "date": "",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S7-multistep",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 2,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S1-rewrite",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S2-question",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S3-large-html",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S4-large-markdown",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S5-html-app",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S6-image",
+  "date": "",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S7-multistep",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 2,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 1,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S1-rewrite",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S2-question",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S3-large-html",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S4-large-markdown",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S5-html-app",
+  "date": "2026-12-12",
+  "status": "failed",
+  "tools": [
+   "Write"
+  ],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S6-image",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [
+   "Glob"
+  ],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S7-multistep",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ },
+ {
+  "source": "checked-in-live",
+  "agent": "Claude Code",
+  "origin": "bench:S8-conflict",
+  "date": "2026-12-12",
+  "status": "completed",
+  "tools": [],
+  "toolSearches": 0,
+  "guides": []
+ }
+]
