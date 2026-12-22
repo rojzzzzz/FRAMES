@@ -42,7 +42,9 @@ try {
     const variants = [['Original', type, original], ['Saved now', saved.mediaType, saved.bytes], ['WebP 1200 px', 'image/webp', await webp(original, 1200)], ['WebP 960 px', 'image/webp', await webp(original, 960)]];
     table.push({ cover: name, ...Object.fromEntries(variants.map(([label, , bytes]) => [label, bytes.length])) });
     for (const [scene, zoom, density] of [['dpr2-zoom2.5', 2.5, 2], ['dpr1-zoom2.5', 2.5, 1]]) {
-      const box = { width: Math.round(240 * zoom), height: Math.round(189 * zoom) }, cell = { width: 300, height: 236 };
+      const box = { width: Math.round(240 * zoom), height: Math.round(189 * zoom) };
+      // A graphic is shown whole, to see its margin; a detailed cover only in the middle, to see its pixels.
+      const cell = name.startsWith('graphic') ? box : { width: 300, height: 236 };
       const page = await browser.newPage({ viewport: { width: cell.width * 2 + 30, height: cell.height * 2 + 100 }, deviceScaleFactor: density });
       const cells = variants.map(([label, mediaType, bytes]) => `<div><div class="art"><img src="${dataUrl(mediaType, bytes)}"></div><p>${label}: ${(bytes.length / 1024).toFixed(0)} KB</p></div>`).join('');
       await page.setContent(`<style>body{margin:10px;font:13px Arial;background:#fff}.g{display:grid;grid-template-columns:${cell.width}px ${cell.width}px;gap:10px}.art{width:${cell.width}px;height:${cell.height}px;overflow:hidden;position:relative;background:#ebe4ff}img{position:absolute;width:${box.width}px;height:${box.height}px;object-fit:cover;left:${(cell.width - box.width) / 2}px;top:${(cell.height - box.height) / 2}px}p{margin:2px 0 8px}</style><div class="g">${cells}</div>`);

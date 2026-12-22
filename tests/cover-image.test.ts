@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import sharp from 'sharp';
-import { shrinkCover } from '../src/server/cover-image';
+import { clearlySmaller, shrinkCover } from '../src/server/cover-image';
 
 /** A photo-like picture: smooth colour with fine grain, so a JPEG of it is large enough to shrink. */
 async function photo(width: number, height: number, quality = 90) {
@@ -25,11 +25,25 @@ it('saves a cover sharper than any card shows it as a WebP just big enough to fi
   expect({ width, height, format }).toEqual({ width: 1800, height: 945, format: 'webp' });
 });
 
-it('never enlarges a small cover', async () => {
-  const original = await photo(600, 315, 95);
-  const cover = await shrinkCover(original, 'image/jpeg');
-  const { width, height } = await sharp(cover?.bytes ?? original).metadata();
+it('never enlarges a small cover, and still saves it smaller', async () => {
+  const grain = Buffer.from(Buffer.alloc(600 * 315 * 3).map((_, i) => 100 + (i / 3 % 600) / 8 + (Math.imul(i, 2654435761) >>> 29)));
+  const original = await sharp(grain, { raw: { width: 600, height: 315, channels: 3 } }).png().toBuffer();
+  const cover = await shrinkCover(original, 'image/png');
+  expect(cover?.mediaType).toBe('image/webp');
+  expect(cover!.bytes.length).toBeLessThan(original.length);
+  const { width, height } = await sharp(cover!.bytes).metadata();
   expect({ width, height }).toEqual({ width: 600, height: 315 });
+});
+
+it.each([
+  ['saves 10% and 10 KB', 90_000, 100_000, true],
+  ['saves 9% of a big file', 91_000, 100_000, false],
+  ['saves 1 KB of a small file', 3_976, 5_000, true],
+  ['saves 1,023 bytes of a small file', 3_977, 5_000, false],
+  ['is not smaller at all', 5_000, 5_000, false],
+  ['is bigger', 5_001, 5_000, false],
+])('treats a version that %s as clearly smaller: %s', (_, smaller, original, expected) => {
+  expect(clearlySmaller(smaller, original)).toBe(expected);
 });
 
 it('keeps the original when the smaller version is not clearly smaller', async () => {
@@ -97,4 +111,18 @@ it('keeps the colour profile of a photo, so a browser shows its colours as it sh
   expect(tagged?.mediaType).toBe('image/webp');
   expect((await sharp(tagged!.bytes).metadata()).icc).toBeDefined();
   expect((await sharp(untagged!.bytes).metadata()).icc).toBeUndefined();
+});
+
+it('keeps an animated PNG as sent, so it still moves', async () => {
+  const still = await sharp({ create: { width: 800, height: 420, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).png().toBuffer();
+  const header = still.subarray(0, 33), animation = Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from('acTL'), Buffer.from([0, 0, 0, 2, 0, 0, 0, 0]), Buffer.from([0, 0, 0, 0])]);
+  const apng = Buffer.concat([header, animation, still.subarray(33)]);
+  expect(await untouched(apng, 'image/png')).toBe(true);
+});
+
+it('shrinks a very wide cover enough for WebP, which cannot hold a side over 16,383 pixels', async () => {
+  const wide = await sharp({ create: { width: 17000, height: 400, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 20 } } }).jpeg({ quality: 80 }).toBuffer();
+  const cover = await shrinkCover(wide, 'image/jpeg');
+  expect(cover?.mediaType).toBe('image/webp');
+  expect((await sharp(cover!.bytes).metadata()).width).toBe(4096);
 });
