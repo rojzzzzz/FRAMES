@@ -1,8 +1,8 @@
-import { must } from './helpers';
+import { must, object } from './helpers';
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type Board } from '../src/domain/board';
 import type { AgentTaskProgress } from '../src/domain/agent-task';
-import { discussionThread, hasReply, originRemoval, type ThreadMessage } from '../src/client/discussion';
+import { areaLabel, discussionThread, hasReply, originRemoval, type ThreadMessage } from '../src/client/discussion';
 
 const human = { id: 'host', name: 'Host', kind: 'human' as const }, agent = { id: 'agent', name: 'Claude', kind: 'agent' as const };
 const none: ReadonlySet<string> = new Set(), idle: ReadonlyMap<string, AgentTaskProgress> = new Map();
@@ -138,4 +138,15 @@ it('marks only the answer that tried a third hop as a stopped handoff', () => {
   const { roots } = discussionThread(handoffs(3), null, { cleared: none, progress: idle });
   const first = must(roots[0], 'root').agent!, third = first.answer!.agent!.answer!.agent!.answer!;
   expect([first.answer!.stopped, first.answer!.agent!.answer!.stopped, third.stopped]).toEqual([undefined, undefined, true]);
+});
+
+it('calls a circled area by the one object in it, or by how many there are', () => {
+  const b = applyRequest(board(), { id: 'seed', commands: [{ type: 'create', object: { ...object('plan'), content: { text: 'Launch plan' } } }] }, human.id);
+  const points: [number, number][] = [[0, 0], [1, 0], [1, 1]];
+  expect(areaLabel(b, { points, objectIds: ['plan', 'other'] })).toBe('2 objects');
+  expect(areaLabel(b, { points, objectIds: ['plan'] })).toBe('Launch plan');
+  // It keeps the name after the object is removed; one the board never held has none.
+  const removed = applyRequest(b, { id: 'gone', commands: [{ type: 'delete', objectId: 'plan', expected: must(b.objects[0], 'b.objects[0]').revision, incarnation: must(b.objects[0], 'b.objects[0]').incarnation! }] }, human.id);
+  expect(areaLabel(removed, { points, objectIds: ['plan'] })).toBe('Launch plan');
+  expect(areaLabel(b, { points, objectIds: ['never'] })).toBe('1 object');
 });

@@ -21,7 +21,8 @@ export function drawnGeometry(object: BoardObject, geometry: Geometry): Geometry
   return { ...geometry, y: geometry.y - titleSpace, height: geometry.height + titleSpace };
 }
 
-const VIEW_MARGIN = 40;
+/** The space a view keeps around what it frames. */
+export const VIEW_MARGIN = 40;
 
 /**
  * The board area a view of `id` frames: a section or group with what it holds; any other object or a connector

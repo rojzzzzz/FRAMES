@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyRequestWithResult, parseBoard, type Board, type Command, type NewMessage } from '../src/domain/board';
+import { applyRequestWithResult, parseBoard, serializeBoard, type Board, type Command, type NewMessage } from '../src/domain/board';
 import { create, diagram, later, room, save, time } from './board-fixtures';
 import { must, object } from './helpers';
 
@@ -216,4 +216,34 @@ it('rejects a saved board whose quick replies are malformed', () => {
   for (const bad of [[], ['a', 'b', 'c', 'd'], [''], ['x'.repeat(41)], ['A', 'a'], 'Shorter']) expect(() => reopenWith(bad)).toThrow('Invalid or duplicate discussion.');
   const byPerson = { ...thread, messages: [{ ...thread!.messages[0], suggestions: ['Shorter'] }, thread!.messages[1]] };
   expect(() => reopen(answered, byPerson)).toThrow('Invalid or duplicate discussion.');
+});
+
+const loop: [number, number][] = [[0, 0], [300, 0], [300, 200]];
+const circled = (area: unknown) => reply('topic', { ...say('asked'), area } as NewMessage);
+const areaRule = 'A circled area is 3 to 64 points on the board with up to 500 object IDs.';
+
+it('keeps a circled area on the message through saving and reloading, without anything else it carried', () => {
+  const area = { points: loop, objectIds: ['b', 'removed-since'] };
+  const saved = save(threads(), [circled({ ...area, path: 'C:/secret', points: loop })]);
+  const message = must(saved.discussions[0]?.messages[1], 'message');
+  expect(message.area).toEqual(area);
+  expect(parseBoard(serializeBoard(saved)).discussions[0]?.messages[1]?.area).toEqual(area);
+  // Older messages have none, and load as they were.
+  expect(saved.discussions[0]?.messages[0]).not.toHaveProperty('area');
+});
+
+it('takes an area of 64 points and 500 objects, and refuses a larger or broken one', () => {
+  const points = Array.from({ length: 64 }, (_, i): [number, number] => [i, -1e7]);
+  const objectIds = Array.from({ length: 500 }, (_, i) => `object-${i}`);
+  expect(save(threads(), [circled({ points, objectIds })]).discussions[0]?.messages[1]?.area?.points).toHaveLength(64);
+  const good = { points: loop, objectIds: ['b'] };
+  for (const area of [
+    null, 'area', {}, { ...good, points: loop.slice(1) }, { ...good, points: [...points, [0, 0]] }, { ...good, points: [[0, 0], [1, 1], [2]] },
+    { ...good, points: [[0, 0], [1, 1], [2, '2']] }, { ...good, points: [[0, 0], [1, 1], [2, 1e7 + 1]] }, { ...good, points: [[0, 0], [1, 1], [2, null]] },
+    { ...good, objectIds: [] }, { ...good, objectIds: ['b', 'b'] }, { ...good, objectIds: ['../notes'] }, { ...good, objectIds: [...objectIds, 'one-more'] },
+  ]) expect(() => save(threads(), [circled(area)]), JSON.stringify(area).slice(0, 80)).toThrow(areaRule);
+  const saved = save(threads(), [circled(good)]);
+  const broken = JSON.parse(serializeBoard(saved));
+  broken.discussions[0].messages[1].area.points = [[0, 0]];
+  expect(() => parseBoard(JSON.stringify(broken))).toThrow('Invalid or duplicate discussion.');
 });

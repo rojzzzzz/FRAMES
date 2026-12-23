@@ -11,13 +11,14 @@ import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMedi
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, ControlButton, Controls, ConnectionMode, getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
-import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
+import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, MARKDOWN_TYPE, parseBoard, shapeKind, type Area, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { snapPosition } from './geometry';
 import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
+import { areaRegion } from '../domain/board-area';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
@@ -37,7 +38,8 @@ import { ToolColorSwatches } from './tool-color-swatches';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionPanel } from './discussion-panel';
-import { mentionList, type MentionedMessage } from './discussion';
+import { CircleOverlay, useCircleArea } from './circle-area';
+import { areaLabel, mentionList, type MentionedMessage } from './discussion';
 import { useMessageMarks } from './message-marks';
 import { useNotificationsMenu } from './notifications';
 import { JoinMenu } from './join-menu';
@@ -124,6 +126,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
   const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | null>(null);
   const [compactDiscussions, setCompactDiscussions] = useState(false);
+  const circle = useCircleArea(board, discussionView?.objectId);
+  // While circling, a drag on the canvas draws the loop instead of moving or selecting what is under it.
+  const canSelect = isSelecting && !circle.circling;
   // A conversation someone else deleted while it was open leads back to the list.
   const openGone = discussionView !== null && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
@@ -211,6 +216,24 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       arrivalTimer.current = setTimeout(() => pulseObject(id), 380);
     }
   }
+  /** Shows the area sent with a message again, moving the view only when the loop is out of sight. */
+  function showArea(area: Area) {
+    circle.show(area);
+    // Measured once the discussion has made way, which it does on a narrow screen.
+    requestAnimationFrame(() => {
+      const instance = flow.current, canvas = surface.current?.getBoundingClientRect(), panel = surface.current?.querySelector('.discussion-panel')?.getBoundingClientRect();
+      if (!instance || !canvas) return;
+      // The room beside a side panel, or above a panel along the bottom.
+      const beside = panel && panel.left > canvas.left + canvas.width / 4;
+      const width = panel && beside ? panel.left - canvas.left : canvas.width, height = panel && !beside ? panel.top - canvas.top : canvas.height;
+      const corners = area.points.map(([x, y]) => instance.flowToScreenPosition({ x, y }));
+      if (corners.every(({ x, y }) => x >= canvas.left && x <= canvas.left + width && y >= canvas.top && y <= canvas.top + height)) return;
+      const zoom = Math.max(MIN_BOARD_ZOOM, instance.getZoom());
+      const target = getViewportForBounds(areaRegion(editor.getSnapshot().board, area), width, height, MIN_BOARD_ZOOM, zoom,
+        { left: '24px', right: '24px', top: '80px', bottom: '24px' });
+      void instance.setViewport(target, { duration: viewportTransition(500), ease: t => 1 - (1 - t) ** 3 });
+    });
+  }
   const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });
   function openMention({ message, objectId }: MentionedMessage) {
     openDiscussion(objectId, message.id);
@@ -223,8 +246,14 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       select([]); selectEdge(null); startTyping(null);
     }
   }
+  /** Circling takes the canvas over, so whatever was being done there ends first. */
+  function toggleCircle() {
+    if (!circle.circling) { setBoardMode('select'); choose([]); selectEdge(null); startTyping(null); setMenu(null); closePicker(); }
+    circle.toggle();
+  }
   function runTool(id: BoardTool) {
     setMenu(null);
+    circle.cancel();
     if (id === 'shape' || id === 'stickers' || id === 'link') {
       setOpenPicker(open => open === id ? null : id);
       return;
@@ -564,8 +593,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
-        className={`${mode}-tool`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={isSelecting} selectionKeyCode={isSelecting ? 'Shift' : null}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node).map(node => circle.outlined?.includes(node.id) ? { ...node, className: 'circled' } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+        className={`${mode}-tool${circle.circling ? ' circling' : ''}`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={canSelect} selectionKeyCode={canSelect ? 'Shift' : null}
         onMoveStart={() => {
           const surface = drawingSurface.current;
           if (!surface) return;
@@ -575,8 +604,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         }}
         onMoveEnd={() => { const surface = drawingSurface.current; if (!surface) return; surface.removeAttribute('data-moving-links'); unspanLinks(surface); wakeLiveViews(surface); }}
         panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
-        nodesDraggable={isSelecting} nodesConnectable={isSelecting} elementsSelectable={isSelecting}
-        connectionMode={ConnectionMode.Loose} edgesReconnectable={isSelecting} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}
+        nodesDraggable={canSelect} nodesConnectable={canSelect} elementsSelectable={canSelect}
+        connectionMode={ConnectionMode.Loose} edgesReconnectable={canSelect} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
         onReconnect={(old, c) => {
           const link = board.connections.find(x => x.id === old.id);
@@ -603,6 +632,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
         {showGrid && <BoardGrid/>}
+        <CircleOverlay circle={circle} surface={drawingSurface} flow={flow}/>
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
         {mode === 'text' && <TextBoxDrawing flow={flow} onDraw={addTextBox} onCancel={() => setBoardMode('select')}/>}
         <Controls position="bottom-right" showInteractive={false} showFitView={false}>
@@ -653,16 +683,20 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         }}
         onRename={() => setRenaming(discussionView.objectId)} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
-        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo) => {
+        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo, composed) => {
           const command = text.trim().toLowerCase();
           if (command === '/celebrate' || command === '/rain') { void triggerEffect(board.id, command === '/rain' ? 'rain' : 'confetti'); return; }
-          editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo);
+          const area = composed ? circle.area : undefined;
+          editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo, area);
+          if (area) circle.remove();
         }}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
-        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
+        onDelete={() => { circle.remove(); editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
         onCreateFolder={name => editor.createFolder(name)} onRenameFolder={(id, name) => editor.renameFolder(id, name)}
         onDeleteFolder={id => editor.deleteFolder(id)} onMove={(objectId, folderId) => editor.moveToFolder(objectId, folderId)}
+        circle={{ circling: circle.circling, onToggle: toggleCircle, onShow: showArea, showing: !!circle.shown,
+          area: circle.area, label: circle.area && areaLabel(board, circle.area), onRemove: circle.remove }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}

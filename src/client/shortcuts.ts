@@ -31,6 +31,7 @@ export const SHORTCUTS = {
   sizeTextBox: { action: 'Size the box', keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] },
   placeTextBox: { action: 'Place the box', keys: ['Enter'] },
   cancelTextBox: { action: 'Cancel the box', keys: ['Escape'] },
+  cancelCircle: { action: 'Cancel circling', keys: ['Escape'] },
   shortcuts: { action: 'Keyboard shortcuts', keys: ['?'] },
 } as const satisfies Record<string, Shortcut>;
 
@@ -41,7 +42,7 @@ export const SHORTCUT_GROUPS: readonly { name: string; shortcuts: readonly Short
   { name: 'Edit', shortcuts: [S.copy, S.paste, S.duplicate, S.remove, S.save] },
   { name: 'Objects', shortcuts: [S.startTyping, S.stopTyping, S.nextCell, S.objectMenu, S.snapRotation] },
   { name: 'Text box', shortcuts: [S.sizeTextBox, S.placeTextBox, S.cancelTextBox] },
-  { name: 'Canvas', shortcuts: [S.pan, S.shortcuts] },
+  { name: 'Canvas', shortcuts: [S.pan, S.cancelCircle, S.shortcuts] },
 ];
 
 type Press = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;

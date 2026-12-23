@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { nameKey } from '../domain/participants';
-import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Board, type Message, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
-import { agentResultText, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
+import { agentResultText, areaLabel, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
 import { DiscussionList, type Naming } from './discussion-list';
 import { useClosedFolders } from './folder-state';
 import { ContextMenu, MenuChoice, MenuItem, Separator } from './menu';
@@ -20,6 +20,9 @@ export function MessageText({ parts }: { parts: MessagePart[] }) {
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
+const circleIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4.5c5 0 8.5 2.6 8.5 6.4S17 17.5 12 17.5 3.5 15 3.5 11 7 4.5 12 4.5z" strokeDasharray="3.6 3"/><path d="M15 17.2l2.2 3.3"/></svg>;
+const areaIcon = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4c5 0 9 2.7 9 6.6S17 17 12 17s-9-2.6-9-6.4S7 4 12 4z" strokeDasharray="3.5 3.2"/></svg>;
+const removeAreaIcon = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 const archiveIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg>;
 const restoreIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M12 17v-5M9.5 14.5 12 12l2.5 2.5"/></svg>;
 const deleteIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>;
@@ -59,10 +62,21 @@ type DiscussionProps = {
   onMove: (objectId: string, folderId: string | null) => void;
   compact: boolean; onCompact: (compact: boolean) => void;
   onRename: () => void; onOpen: (id: string | null) => void; board: Board; me: string; objectId: string | null;
-  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
+  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName;
+  /** `composed` marks the message written in the box, which takes the attached area with it; a quick reply does not. */
+  onSend: (text: string, replyTo?: string, composed?: boolean) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
+  circle: ComposerCircle;
+};
+/** Circling part of the board for the message being written. */
+type ComposerCircle = {
+  circling: boolean; onToggle: () => void;
+  /** The area attached to the message being written, and what to call it. */
+  area: Area | undefined; label: string | undefined; onRemove: () => void;
+  /** Shows the area sent with a message on the board again; `showing` while it does. */
+  onShow: (area: Area) => void; showing: boolean;
 };
 type Draft = { text: string; replyId: string | undefined };
 
@@ -83,7 +97,7 @@ export function DiscussionPanel(props: DiscussionProps) {
 }
 
 function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, draft, remember }: DiscussionProps & {
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, circle, draft, remember }: DiscussionProps & {
   draft: Draft | undefined; remember: (draft?: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
@@ -196,14 +210,17 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
         <time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
       {answered && quote(answered)}
       <p><MessageText parts={messageParts(message, board)}/></p>
+      {message.area && <button type="button" className="area-chip message-area" aria-label={`Circled area: ${areaLabel(board, message.area)}`} onClick={() => circle.onShow(message.area!)}>
+        {areaIcon}<span>{areaLabel(board, message.area)}</span></button>}
       {reactions(message)}
       {renderTask(thread)}
     </article>{renderBranch(thread)}</li>;
   }
-  return <aside className={`discussion-panel${compact ? ' compact' : ''}${browsing ? ' browsing' : ''}`} aria-label="Discussion" style={style} onKeyDown={e => {
+  return <aside className={`discussion-panel${compact ? ' compact' : ''}${browsing ? ' browsing' : ''}${circle.circling || circle.showing ? ' yield' : ''}`} aria-label="Discussion" style={style} onKeyDown={e => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (browsing) browse(false);
+    else if (circle.label !== undefined && e.target === field.current) circle.onRemove();
     else if (replyTarget) selectReply();
     else onClose();
   }}>
@@ -240,8 +257,8 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     </ol>
     <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
-      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); remember(); }}
-      onClear={() => { if (clearable.length) setClearing(clearable); }}/>
+      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id, true); remember(); }}
+      onClear={() => { if (clearable.length) setClearing(clearable); }} circle={circle}/>
     {moving && objectId !== null && <ContextMenu at={moving} label="Move to folder" onClose={closeMove}>
       {board.folders.map(folder => <MenuChoice key={folder.id} checked={folder.id === folderId} onSelect={() => { closeMove(); onMove(objectId, folder.id); setOpen(folder.id, true); }}><Icon name="folder"/><span>{folder.name}</span></MenuChoice>)}
       {folderId !== undefined && <MenuItem onSelect={() => { closeMove(); onMove(objectId, null); }}><Icon name="undo"/>Take out of folder</MenuItem>}
@@ -352,16 +369,22 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return query !== undefined ? { start: caret - query.length - 1, query } : undefined;
 }
 
-function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply }: {
+function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply, circle }: {
   value: string; setValue: (text: string) => void;
-  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
+  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode; circle: ComposerCircle;
 }) {
   const [caret, setCaret] = useState(value.length), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
-  const options = typed ? Object.values(participants).filter(p => nameKey(p.name).startsWith(nameKey(typed.query)) && p.name !== typed.query).slice(0, 8) : [];
+  // Escape closes the mention list first; it stays closed until the query is typed anew.
+  const [dismissed, setDismissed] = useState<number>();
+  const options = typed && typed.start !== dismissed
+    ? Object.values(participants).filter(p => nameKey(p.name).startsWith(nameKey(typed.query)) && p.name !== typed.query).slice(0, 8) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
+  // An area just circled, on the canvas, hands the person back to their message. Its label may change later, with the object's text.
+  useEffect(() => { if (circle.area) field.current?.focus(); }, [circle.area, field]);
+  const areaId = useRef(`area-${crypto.randomUUID()}`).current;
   // Place the caret with the inserted value, before another keystroke can arrive.
   const pickedCaret = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -393,19 +416,30 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
     setCaret(0);
   }
   function keys(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (options.length && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(typed?.start); return; }
     if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); return; }
     if (options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); const actor = options.at(Math.min(active, options.length - 1)); if (actor) pick(actor); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   }
   return <form className="discussion-composer" onSubmit={e => { e.preventDefault(); send(); }}>
     {reply && <div className="composer-reply">{reply}</div>}
+    {circle.label !== undefined && <div className="composer-area"><span className="area-chip">{areaIcon}<span id={areaId}>{circle.label}</span>
+      <button type="button" aria-label="Remove circled area" title="Remove circled area" onClick={() => { circle.onRemove(); field.current?.focus(); }}>{removeAreaIcon}</button></span></div>}
     {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
       {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}><ParticipantIcon actor={actor}/>{actor.name}</li>)}
     </ul>}
     <textarea ref={field} aria-label="Message" placeholder="Write a message…" rows={1} maxLength={10_000} value={value}
       role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
-      onChange={e => { setValue(e.target.value); setCaret(e.target.selectionStart); setActive(0); }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
-    <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>
+      aria-describedby={circle.label === undefined ? undefined : areaId}
+      onChange={e => {
+        const { value: next, selectionStart } = e.target;
+        setValue(next); setCaret(selectionStart); setActive(0);
+        if (!mentionQuery(next, selectionStart)) setDismissed(undefined);
+      }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
+    <div className="composer-tools">
+      <button type="button" className="icon-button circle-button" aria-label="Circle part of the board" title="Circle part of the board" aria-pressed={circle.circling} onClick={circle.onToggle}>{circleIcon}</button>
+      <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>
+    </div>
     <button type="submit" className="primary" disabled={!value.trim()}>Send
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
     </button>

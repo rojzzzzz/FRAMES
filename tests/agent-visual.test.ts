@@ -161,3 +161,51 @@ it('reports an image registration missing from a visual read snapshot', async ()
     await expect(viewObject(store, snapshot, card)).rejects.toMatchObject({ code: 'ENOENT', message: `The card image file is missing: ${image.id}.` });
   } finally { await cleanup(folder); }
 });
+
+it('shows a circled area by its message, with the loop drawn around what was caught', async () => {
+  const folder = await project('Visual area ');
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, env: edgeEnv });
+  try {
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'seed', commands: [
+      { type: 'create', object: { ...object('price', 'shape'), content: { text: '', shape: 'rectangle' }, style: { fill: '#ff0000', stroke: '#000000', color: '#16171a' } } },
+      { type: 'create', object: { ...object('pen', 'stroke'), content: { text: '', points: [[0, 0], [1, 1]] }, geometry: { x: 360, y: 100, width: 120, height: 120, rotation: 0 }, style: { fill: 'transparent', stroke: '#0000ff', color: '#16171a', strokeWidth: 8 } } },
+      { type: 'create', object: { ...object('far'), geometry: { x: 3000, y: 3000, width: 240, height: 180, rotation: 0 } } },
+      { type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: 'What is this?', mentions: [], area: { points: [[0, 0], [600, 0], [600, 400], [0, 400]], objectIds: ['price', 'pen'] } } } },
+      { type: 'reply', discussionId: 'thread', message: { id: 'wide', text: 'And all of this?', mentions: [], area: { points: [[0, 0], [1968, 0], [1968, 1200], [0, 1200]], objectIds: ['price'] } } },
+    ] });
+    const result = await callAgentTool(store, 'Planner', { requestId: 'look', tool: 'view_object', arguments: { id: 'ask' } });
+    expect(result.status).toBe(200);
+    const body = result.body as { image: { data: string }; mapping: unknown };
+    // The loop's own box with 40 board units around it, at 100%.
+    expect(body).toMatchObject({ id: 'ask', image: { mimeType: 'image/png', width: 680, height: 480 },
+      mapping: { origin: { x: -40, y: -40 }, xAxis: { x: 680, y: 0 }, yAxis: { x: 0, y: 480 } } });
+    const page = await browser.newPage();
+    const seen = await page.evaluate(async data => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3).join(',');
+      return {
+        // The top edge of the loop, dashed, lies 40 units down.
+        loop: Array.from({ length: 30 }, (_, i) => at(200 + i, 40)),
+        // Middles of the red shape and of the pen line, at their places on the board.
+        shape: at(100 + 40 + 120, 100 + 40 + 90), pen: at(360 + 40 + 60, 100 + 40 + 60),
+      };
+    }, body.image.data);
+    expect(seen.loop).toContain('82,51,170');
+    expect(seen.shape).toBe('255,0,0');
+    expect(seen.pen).toBe('0,0,255');
+    // An area twice the size of the largest picture is drawn at half scale, its loop with it.
+    const wide = (await callAgentTool(store, 'Planner', { requestId: 'wide', tool: 'view_object', arguments: { id: 'wide' } })).body as { image: { data: string } };
+    expect(wide).toMatchObject({ image: { width: 1024, height: 640 }, mapping: { origin: { x: -40, y: -40 }, xAxis: { x: 2048, y: 0 } } });
+    const edge = await page.evaluate(async data => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+      // The top edge lies 40 board units down, so 20 pixels.
+      return Array.from({ length: 60 }, (_, i) => [19, 20].map(y => [...context.getImageData(500 + i, y, 1, 1).data].slice(0, 3).join(','))).flat();
+    }, wide.image.data);
+    expect(edge).toContain('82,51,170');
+  } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
+}, 60_000);

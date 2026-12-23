@@ -672,7 +672,32 @@ input, textarea { caret-color: currentColor; }
   line-height: 1.4;
 }
 .discussion-composer textarea::placeholder { color: var(--muted); }
-.discussion-composer .mention-button { justify-self: start; font-size: 18px; color: var(--muted); }
+.composer-tools { display: flex; gap: 2px; justify-self: start; }
+.composer-area { grid-column: 1 / -1; display: flex; min-width: 0; }
+.area-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 0 8px; border-radius: 6px; background: var(--note-lilac); color: var(--on-note-lilac); font-size: 13px; font-weight: 600; }
+.area-chip svg { flex: none; }
+.area-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.area-chip button { flex: none; min-height: 28px; width: 28px; margin-inline-end: -8px; padding: 0; justify-content: center; border: 0; background: transparent; color: inherit; }
+.message-area { margin-top: 6px; border: 1px solid transparent; }
+.message-area:hover { background: color-mix(in srgb, var(--note-lilac) 78%, var(--brand-lilac)); border-color: var(--focus); }
+.area-loop { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.area-loop svg { position: absolute; top: 0; left: 0; overflow: visible; transform-origin: top left; }
+.area-loop path { fill: color-mix(in srgb, var(--focus) 9%, transparent); stroke: var(--focus); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.area-loop path.closed { stroke-dasharray: 7 6; }
+/* A loop that caught nothing shakes and goes. */
+.area-loop.missed { animation: loop-miss .8s forwards; }
+@keyframes loop-miss { 12% { translate: -5px; } 30% { translate: 5px; } 45% { translate: -3px; } 60% { translate: 0; opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .area-loop.shown { animation: loop-shown 2s forwards; }
+  @keyframes loop-shown { 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+.react-flow__node.circled .canvas-object { outline: 2px solid var(--focus); outline-offset: 3px; }
+.react-flow__node.circled .canvas-object.stroke { outline-offset: 6px; }
+.react-flow.circling .react-flow__pane { cursor: crosshair; touch-action: none; }
+.react-flow.circling :is(.react-flow__node, .react-flow__edge, .react-flow__nodesselection), .react-flow.circling :is(.react-flow__node, .react-flow__edge, .react-flow__nodesselection) * { pointer-events: none !important; }
+.discussion-composer .mention-button { font-size: 18px; color: var(--muted); }
+.discussion-composer .circle-button { color: var(--muted); }
+.discussion-composer .circle-button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .discussion-composer .primary { min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 9px; }
 .discussion-composer .primary:disabled { background: var(--canvas); color: var(--muted); border-color: transparent; opacity: 1; }
 .mention-options { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 5px); max-height: min(36dvh, 290px); overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-float); }
@@ -776,11 +801,16 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
     max-width: none;
     height: min(68%, calc(100% - var(--chat-bottom) - var(--below-bar)));
   }
+  /* While circling, or showing a circled area, the messages make way for the board. */
+  .discussion-panel.yield { height: auto; }
+  /* Squeezed rather than removed, so the conversation keeps its scroll position. */
+  .discussion-panel.yield .discussion-messages { flex: none; height: 0; padding-block: 0; overflow: hidden; }
 }
 
 
 @media (max-width: 800px) and (max-height: 560px) {
   .discussion-panel { inset-block: var(--below-bar) calc(var(--above-tool-dock) + var(--options-clearance, 0px)); height: auto; }
+  .discussion-panel.yield { inset-block-start: auto; }
   .discussion-composer textarea { max-height: min(160px, 28dvh); }
 }
 

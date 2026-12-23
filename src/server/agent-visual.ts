@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { userInfo } from 'node:os';
 import type { Browser, Page, Route } from 'playwright-core';
-import { canvasGeometry, HTML_TYPE, type Board, type BoardObject } from '../domain/board.ts';
+import { canvasGeometry, HTML_TYPE, type Board, type BoardObject, type StrokePoint } from '../domain/board.ts';
 import { bounds, drawnGeometry, regionQuery, type Region } from '../domain/board-region.ts';
 import { htmlPreview, dataAddress } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
@@ -82,9 +82,9 @@ export async function viewObject(store: ProjectStore, board: Board, object: Boar
 
 /**
  * A board region as the canvas draws it, in the light theme so fills and strokes show the colours the board stores.
- * Fractions of the picture map to the board region.
+ * Fractions of the picture map to the board region. `loop`, the board points of a circled area, is drawn over it.
  */
-export async function viewRegion(store: ProjectStore, board: Board, id: string, region: Region) {
+export async function viewRegion(store: ProjectStore, board: Board, id: string, region: Region, loop?: StrokePoint[]) {
   const scale = Math.min(1, maxSide / region.width, maxSide / region.height);
   const width = Math.max(1, Math.round(region.width * scale)), height = Math.max(1, Math.round(region.height * scale));
   const shown = shownIn(board, region);
@@ -107,11 +107,24 @@ export async function viewRegion(store: ProjectStore, board: Board, id: string, 
       await document.fonts.ready;
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     });
+    if (loop) await drawLoop(page, loop.map(([x, y]) => [(x - region.x) * width / region.width, (y - region.y) * height / region.height]));
     return page.screenshot({ type: 'png', animations: 'disabled' });
   });
   return { revision: board.revision, id, image: { mimeType: 'image/png', data: data.toString('base64'), width, height },
     mapping: { units: 'picture fractions from 0 to 1', formula: 'board = origin + x * xAxis + y * yAxis',
       origin: { x: region.x, y: region.y }, xAxis: { x: region.width, y: 0 }, yAxis: { x: 0, y: region.height } } };
+}
+
+/** Draws a circled area's loop over a captured page, in the colour it has on the board. */
+async function drawLoop(page: Page, points: number[][]) {
+  await page.evaluate(path => {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(namespace, 'svg'), line = document.createElementNS(namespace, 'path');
+    Object.assign(svg.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', zIndex: '2147483647', overflow: 'visible' });
+    line.setAttribute('d', path);
+    Object.assign(line.style, { fill: 'none', stroke: 'var(--focus)', strokeWidth: '2', strokeDasharray: '7 6', strokeLinejoin: 'round' });
+    svg.append(line); document.body.append(svg);
+  }, 'M' + points.map(point => point.join(' ')).join('L') + 'Z');
 }
 
 /** The objects and connectors that can show in `region`, with every container and connector end they need. */

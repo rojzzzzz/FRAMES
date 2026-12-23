@@ -1,5 +1,5 @@
 import { mentionAt, namesOf } from '../domain/participants';
-import { PENDING_AUTHOR, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Folder, type Message } from '../domain/board';
+import { objectName, PENDING_AUTHOR, referencedObject, type Actor, type Area, type Board, type BoardObject, type Discussion, type Folder, type Message } from '../domain/board';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task';
 import { agentChain } from '../domain/agent-mentions';
 import { pendingReviews } from './agent-conflicts';
@@ -11,6 +11,13 @@ export function agentResultText(text: string, locale?: string, timeZone?: string
     return Number.isFinite(date.getTime()) ? prefix + date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }) : whole;
   });
 }
+/** What people call a circled area: the object in it when there is one, or how many there are. */
+export function areaLabel(board: Board, { objectIds }: Area): string {
+  if (objectIds.length !== 1) return `${objectIds.length} objects`;
+  const object = referencedObject(board, objectIds[0]!);
+  return object ? objectName(board, object) : '1 object';
+}
+
 export type MessagePart = { text: string; mention?: string };
 /** A message split into plain text and the mentions it saved, each shown with the person's current name. */
 export function messageParts(message: Message, board: Pick<Board, 'participants' | 'history'>): MessagePart[] {

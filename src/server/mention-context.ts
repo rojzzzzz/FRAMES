@@ -1,7 +1,7 @@
-import { isAssetObjectType, type BoardObject } from '../domain/board.ts';
+import { isAssetObjectType, type BoardObject, type Message } from '../domain/board.ts';
 import { agentTasks } from '../domain/agent-task.ts';
 import { agentChain } from '../domain/agent-mentions.ts';
-import { agentBoardView, capText, storeSources, type AgentBoardView, type ContextPart } from './agent-board-view.ts';
+import { agentBoardView, capText, storeSources, type AgentBoardView, type ContextPart, type OutlineEntry } from './agent-board-view.ts';
 import type { ProjectStore } from './store.ts';
 
 /** Payload limits for a mention, measured in tests/mentions.test.ts against a large board. */
@@ -14,6 +14,8 @@ export const MENTION_LIMITS = {
   attachments: 4,
   /** Source characters per attached document. */
   attachmentChars: 20_000,
+  /** Objects of a circled area listed by name; the picture shows them all. */
+  areaObjects: 100,
   /** A whole payload as the prompt carries it (`contextJson`): request, origin, selection, attachments and hint. */
   payloadChars: 120_000,
 };
@@ -25,6 +27,11 @@ export type MentionPayload = {
     handoffs?: number; replyTo?: { id: string; text: string; from: string } };
   origin: unknown;
   selection: ContextPart;
+  /**
+   * What the person circled, as names only: the agent sees the picture and reads the objects when it needs them.
+   * `message` is set when the area came with an earlier message of the reply chain rather than with this request.
+   */
+  area?: { message?: string; objects: OutlineEntry[]; more?: number };
   priorObjects: ContextPart;
   attachments: ContextPart;
   board: { title: string; revision: number; hint: string };
@@ -43,6 +50,14 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
   const selected = (message.selection ?? []).filter(id => id !== origin?.id).flatMap(id => view.object(id) ?? []);
   // Selected artifacts are the explicit attachments: board files only, never a host path.
   const artifacts = selected.filter(item => isAssetObjectType(item.type));
+  // A reply about a circled message, or an agent handing it on, is still about that area.
+  let source: Message | undefined = message;
+  for (const seen = new Set<string>(); source && !source.area && !seen.has(source.id);) {
+    seen.add(source.id);
+    const parent: string | undefined = source.replyTo;
+    source = discussion.messages.find(item => item.id === parent);
+  }
+  const circled = source?.area?.objectIds.flatMap(id => view.object(id) ?? []);
   const before = new Set(discussion.messages.slice(0, discussion.messages.indexOf(message)).map(item => item.id));
   const included = new Set([origin?.id, ...selected.map(item => item.id)]);
   const prior = [...new Set([...agentTasks(board).values()]
@@ -59,6 +74,8 @@ export async function mentionPayload(store: ProjectStore, input: { discussionId:
     origin: origin ? await capped(origin) : originId === null ? null
       : { id: originId, type: discussion.origin.type, removed: true },
     selection: await view.bodies(selected.filter(item => !artifacts.includes(item)), { chars: MENTION_LIMITS.selectionChars, sharedChars: MENTION_LIMITS.sharedChars }),
+    ...(source && circled && { area: { ...(source.id !== message.id && { message: source.id }), objects: circled.slice(0, MENTION_LIMITS.areaObjects).map(view.entry),
+      ...(circled.length > MENTION_LIMITS.areaObjects && { more: circled.length - MENTION_LIMITS.areaObjects }) } }),
     priorObjects: await view.bodies(prior, { chars: MENTION_LIMITS.selectionChars, sharedChars: MENTION_LIMITS.sharedChars }),
     attachments: {
       items: await Promise.all(artifacts.slice(0, MENTION_LIMITS.attachments).map(capped)),

@@ -1,6 +1,6 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
-import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Area, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import type { LinkPreview, LinkPreviewResult } from '../domain/link';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from '../domain/board-region';
@@ -279,36 +279,36 @@ export class Editor {
     return { roots, missing };
   }
   /** Adds the first message in a discussion, or appends it if the board discussion already exists. */
-  discuss(objectId: string | null, text: string, selection: string[] = []): string {
+  discuss(objectId: string | null, text: string, selection: string[] = [], area?: Area): string {
     const board = this.state.board, origin = board.objects.find(o => o.id === objectId), id = crypto.randomUUID();
     if (objectId !== null && !origin) return id;
     const existing = objectId === null && board.discussions.find(d => d.origin.objectId === null);
     if (existing) {
-      this.reply(existing.id, text, selection);
+      this.reply(existing.id, text, selection, undefined, area);
       return existing.id;
     }
-    const message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection });
+    const message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection, area });
     const source = origin ? { objectId: origin.id, incarnation: origin.incarnation, type: origin.type }
       : BOARD_DISCUSSION_ORIGIN;
     this.changed({ ...board, discussions: [...board.discussions, { id, origin: source, createdBy: PENDING_AUTHOR, createdAt: message.createdAt, messages: [message] }] });
     return id;
   }
   /** Adds a message to a discussion. */
-  reply(discussionId: string, text: string, selection: string[] = [], replyTo?: string) {
-    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection, replyTo });
+  reply(discussionId: string, text: string, selection: string[] = [], replyTo?: string, area?: Area) {
+    const board = this.state.board, message = pendingMessage({ id: crypto.randomUUID(), text, mentions: mentionsIn(text, board.participants), selection, replyTo, area });
     this.changed({ ...board, discussions: board.discussions.map(d => d.id === discussionId ? { ...d, messages: [...d.messages, message] } : d) });
   }
   /** Posts to the board discussion or the latest discussion of an object. */
-  post(objectId: string | null, text: string, selection: string[] = [], replyTo?: string) {
+  post(objectId: string | null, text: string, selection: string[] = [], replyTo?: string, area?: Area) {
     if (replyTo !== undefined) {
       const discussion = this.state.board.discussions.find(d => d.origin.objectId === objectId && d.messages.some(m => m.id === replyTo));
-      if (discussion) this.reply(discussion.id, text, selection, replyTo);
+      if (discussion) this.reply(discussion.id, text, selection, replyTo, area);
       return;
     }
     // Writing in an archived conversation brings it back.
     if (objectId !== null) this.archive(objectId, false);
     const latest = this.state.board.discussions.findLast(d => d.origin.objectId === objectId);
-    if (latest) this.reply(latest.id, text, selection); else this.discuss(objectId, text, selection);
+    if (latest) this.reply(latest.id, text, selection, undefined, area); else this.discuss(objectId, text, selection, area);
   }
   /** Archives or restores every discussion started from `objectId`. */
   archive(objectId: string, archived: boolean) {

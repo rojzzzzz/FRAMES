@@ -66,6 +66,10 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
     `${request.from} mentioned @${request.agent} on FRAMES board "${board.title}".`,
     origin === null ? 'Board discussion: use the board as context.'
       : 'origin is the discussed object.',
+    // Only a request with an area says so, so every other prompt stays as it was.
+    ...(payload.area ? [payload.area.message
+      ? `Earlier in this reply chain, someone circled part of the board: area.objects lists what is inside, and view_object with id "${payload.area.message}" shows it.`
+      : `The person circled part of the board: area.objects lists what is inside. Before answering, look at it with view_object and id "${request.id}".`] : []),
   ];
   const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];

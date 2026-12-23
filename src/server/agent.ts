@@ -13,6 +13,7 @@ import { WriteError, writeLimit } from './agent-write-common.ts';
 import { listGuides, readGuide } from './guides.ts';
 import { viewObject, viewRegion } from './agent-visual.ts';
 import { regionAround } from '../domain/board-region.ts';
+import { areaRegion } from '../domain/board-area.ts';
 import { readArguments } from './agent-read-arguments.ts';
 
 /** A tool result or an error, as the agent endpoint sends it. See docs/agent-tools.md. */
@@ -25,6 +26,9 @@ const effectTools = {
   celebrate: { description: 'Celebrate good news with confetti for everyone on the board. Nothing is saved. One effect per board every 10 seconds.', inputSchema: object({}) },
   commiserate: { description: 'Send a hug with brief rain for everyone. Use for sad news; never rain on someone’s work unprompted. Nothing is saved. Shares the 10-second limit with celebrate.', inputSchema: object({}) },
 };
+
+/** The area circled for the message `id`, which `view_object` shows like an object. */
+const circledArea = (board: Board, id: string) => board.discussions.flatMap(d => d.messages).find(message => message.id === id)?.area;
 
 /** Tool definitions for `GET /api/agent/tools`, in the shape MCP lists them. */
 export const AGENT_TOOLS: { name: string; description: string; inputSchema: Schema }[] =
@@ -100,9 +104,10 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
     const problem = readArguments('view_object', call['arguments']);
     if (problem) return reply(problem);
     const id = (call['arguments'] as { id: string }).id;
-    const object = board.objects.find(item => item.id === id), region = regionAround(board, id);
+    const object = board.objects.find(item => item.id === id), area = circledArea(board, id);
+    const region = area ? areaRegion(board, area) : regionAround(board, id);
     if (!region) return failure(404, 'not_found', 'No board object or connector named ' + id + '.');
-    try { return success(object?.type === 'image' || object?.type === 'document' ? await viewObject(store, board, object) : await viewRegion(store, board, id, region)); }
+    try { return success(object?.type === 'image' || object?.type === 'document' ? await viewObject(store, board, object) : await viewRegion(store, board, id, region, area?.points)); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return failure(404, 'file_not_found', 'The card file is missing on the host.');
       return failure(503, 'render_unavailable', 'Could not render this view. Ensure Microsoft Edge is installed on the host and try again.');
