@@ -695,7 +695,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         onDelete={() => { circle.remove(); editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
         onCreateFolder={name => editor.createFolder(name)} onRenameFolder={(id, name) => editor.renameFolder(id, name)}
         onDeleteFolder={id => editor.deleteFolder(id)} onMove={(objectId, folderId) => editor.moveToFolder(objectId, folderId)}
-        circle={{ circling: circle.circling, onToggle: toggleCircle, area: circle.area, label: circle.area && areaLabel(board, circle.area), onRemove: circle.remove, onShow: showArea, showing: !!circle.shown }}
+        circle={{ circling: circle.circling, onToggle: toggleCircle, onShow: showArea, showing: !!circle.shown,
+          area: circle.area, label: circle.area && areaLabel(board, circle.area), onRemove: circle.remove }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}

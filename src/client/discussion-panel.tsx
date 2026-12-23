@@ -431,7 +431,11 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
     <textarea ref={field} aria-label="Message" placeholder="Write a message…" rows={1} maxLength={10_000} value={value}
       role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
       aria-describedby={circle.label === undefined ? undefined : areaId}
-      onChange={e => { setValue(e.target.value); setCaret(e.target.selectionStart); setActive(0); if (!mentionQuery(e.target.value, e.target.selectionStart)) setDismissed(undefined); }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
+      onChange={e => {
+        const { value: next, selectionStart } = e.target;
+        setValue(next); setCaret(selectionStart); setActive(0);
+        if (!mentionQuery(next, selectionStart)) setDismissed(undefined);
+      }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
     <div className="composer-tools">
       <button type="button" className="icon-button circle-button" aria-label="Circle part of the board" title="Circle part of the board" aria-pressed={circle.circling} onClick={circle.onToggle}>{circleIcon}</button>
       <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>

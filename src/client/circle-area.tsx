@@ -27,7 +27,7 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
     // Before any other Escape handler: ending the circling leaves the discussion open.
     const cancel = (e: KeyboardEvent) => {
       // An open dialog or menu closes first.
-      if (!pressed(SHORTCUTS.cancelCircle, e) || (e.target as Element).closest?.('dialog, [role="dialog"], [role="menu"]')) return;
+      if (!pressed(SHORTCUTS.cancelCircle, e) || (e.target as Element).closest('dialog, [role="dialog"], [role="menu"]')) return;
       e.preventDefault(); e.stopPropagation();
       setCircling(false);
     };
