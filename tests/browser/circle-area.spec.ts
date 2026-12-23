@@ -43,6 +43,34 @@ async function discuss(page: Page, url: string) {
   await expect(messageField(page)).toBeFocused();
 }
 
+const chipOf = (page: Page) => panelOf(page).locator('.composer-area');
+const removeArea = (page: Page) => panelOf(page).getByRole('button', { name: 'Remove circled area', exact: true });
+const loops = (page: Page) => page.locator('.area-loop path');
+/** Where a loop drawn around these objects goes: a box `margin` pixels outside all of them, on screen. */
+async function around(page: Page, ids: string[], margin = 24) {
+  const boxes = await Promise.all(ids.map(async id => (await node(page, id).boundingBox())!));
+  const left = Math.min(...boxes.map(b => b.x)) - margin, top = Math.min(...boxes.map(b => b.y)) - margin;
+  const right = Math.max(...boxes.map(b => b.x + b.width)) + margin, bottom = Math.max(...boxes.map(b => b.y + b.height)) + margin;
+  return [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }, { x: left, y: top + 8 }];
+}
+async function draw(page: Page, points: { x: number; y: number }[]) {
+  const [first, ...rest] = points;
+  await page.mouse.move(first!.x, first!.y); await page.mouse.down();
+  for (const point of rest) await page.mouse.move(point.x, point.y, { steps: 8 });
+  await page.mouse.up();
+}
+async function circle(page: Page, ids: string[], margin?: number) {
+  await circleButton(page).click();
+  await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await draw(page, await around(page, ids, margin));
+}
+async function expectOutlined(page: Page, ids: string[]) {
+  for (const { id } of seed) {
+    if (ids.includes(id)) await expect(node(page, id)).toHaveClass(/\bcircled\b/);
+    else await expect(node(page, id)).not.toHaveClass(/\bcircled\b/);
+  }
+}
+
 test('the circle button turns circling on, stays pressed, and a second press or Escape cancels', async ({ page }) => {
   const host = await open();
   try {
@@ -58,5 +86,86 @@ test('the circle button turns circling on, stays pressed, and a second press or 
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     // Escape ended circling only: the discussion stays open.
     await expect(panelOf(page)).toBeVisible();
+  } finally { await host.stop(); }
+});
+
+test('a loop catches the objects mostly inside it, pen drawings too, and attaches them as a chip', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, CLUSTER);
+    // Circling ends on its own, and the message box takes the focus back.
+    await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(chipOf(page)).toHaveText('4 objects');
+    await expect(messageField(page)).toBeFocused();
+    await expectOutlined(page, CLUSTER);
+    await expect(loops(page)).toHaveCount(1);
+    // The loop is no drawing: the board holds what it held.
+    await saved(page);
+    expect((await board(page, host.url)).objects).toHaveLength(seed.length);
+
+    await removeArea(page).click();
+    await expect(chipOf(page)).toHaveCount(0);
+    await expect(loops(page)).toHaveCount(0);
+    await expectOutlined(page, []);
+    await expect(messageField(page)).toBeFocused();
+  } finally { await host.stop(); }
+});
+
+test('one object gives the chip its name, and Escape in the message box removes it', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, ['price'], 12);
+    await expect(chipOf(page)).toHaveText('Price list');
+    await expectOutlined(page, ['price']);
+    await page.keyboard.press('Escape');
+    await expect(chipOf(page)).toHaveCount(0);
+    await expect(panelOf(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panelOf(page)).toHaveCount(0);
+  } finally { await host.stop(); }
+});
+
+test('a loop that catches nothing disappears and circling goes on; Escape in mid-drag cancels', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circleButton(page).click();
+    await draw(page, [{ x: 40, y: 120 }, { x: 140, y: 120 }, { x: 140, y: 180 }, { x: 40, y: 180 }]);
+    await expect(page.locator('.area-loop.missed')).toHaveCount(1);
+    await expect(loops(page)).toHaveCount(0);
+    await expect(chipOf(page)).toHaveCount(0);
+    await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'true');
+
+    const [first, second, third] = await around(page, CLUSTER);
+    await page.mouse.move(first!.x, first!.y); await page.mouse.down();
+    await page.mouse.move(second!.x, second!.y, { steps: 8 }); await page.mouse.move(third!.x, third!.y, { steps: 8 });
+    await expect(loops(page)).toHaveCount(1);
+    await page.keyboard.press('Escape'); await page.mouse.up();
+    await expect(loops(page)).toHaveCount(0);
+    await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(chipOf(page)).toHaveCount(0);
+  } finally { await host.stop(); }
+});
+
+test('circling again starts over, and dragging over objects neither moves nor selects them', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, ['price'], 12);
+    await expect(chipOf(page)).toHaveText('Price list');
+    const before = (await board(page, host.url)).objects.map(o => o.geometry);
+    await circleButton(page).click();
+    await expect(chipOf(page)).toHaveCount(0);
+    await expectOutlined(page, []);
+    // The drag starts on a note, not on empty canvas.
+    const price = (await node(page, 'price').boundingBox())!;
+    const points = await around(page, CLUSTER);
+    await draw(page, [{ x: price.x + price.width / 2, y: price.y + price.height / 2 }, ...points.slice(0, 4), points[0]!]);
+    await expect(chipOf(page)).toHaveText('4 objects');
+    await saved(page);
+    expect((await board(page, host.url)).objects.map(o => o.geometry)).toEqual(before);
+    await expect(page.locator('.react-flow__node.selected')).toHaveCount(0);
   } finally { await host.stop(); }
 });

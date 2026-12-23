@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { useViewport, type ReactFlowInstance } from '@xyflow/react';
 import { isStrokePattern, isStrokeWidth, MAX_STROKE_POINTS, OBJECT_SIZE_LIMITS, STROKE_PATTERNS,
   type BoardObject, type Geometry, type ObjectStyle, type StrokePattern, type StrokePoint } from '../domain/board';
@@ -97,14 +97,13 @@ export function StrokeBody({ object, overImage }: { object: BoardObject; overIma
   </svg>;
 }
 
-/** The in-progress path lives in the viewport only. Releasing the pointer commits one board object. */
-export function PenDrawing({ surface, flow, appearance, onDraw }: {
-  surface: RefObject<HTMLDivElement | null>;
-  flow: RefObject<Pick<ReactFlowInstance, 'screenToFlowPosition' | 'getZoom'> | null>;
-  appearance: StrokeAppearance;
-  onDraw: (geometry: Geometry, points: StrokePoint[], appearance: StrokeAppearance) => void;
-}) {
-  const { x, y, zoom } = useViewport(), [path, setPath] = useState('');
+/**
+ * One pointer drag on the canvas as board points: returned while it lasts, handed to `onDraw` on release.
+ * Buttons and links on the canvas keep their own clicks.
+ */
+export function usePointerPath(surface: RefObject<HTMLDivElement | null>,
+  flow: RefObject<Pick<ReactFlowInstance, 'screenToFlowPosition' | 'getZoom'> | null>, onDraw: (points: StrokePoint[]) => void): StrokePoint[] {
+  const [drawn, setDrawn] = useState<StrokePoint[]>([]);
   useEffect(() => {
     if (!surface.current) return;
     const canvas = surface.current;
@@ -140,7 +139,7 @@ export function PenDrawing({ surface, flow, appearance, onDraw }: {
       append(gesture, e);
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
-        if (gesture) setPath(strokePath(gesture.points));
+        if (gesture) setDrawn([...gesture.points]);
       });
     }
     function clear() {
@@ -151,16 +150,14 @@ export function PenDrawing({ surface, flow, appearance, onDraw }: {
     }
     function cancel(e?: PointerEvent) {
       if (!gesture || (e && gesture.pointer !== e.pointerId)) return;
-      clear(); setPath('');
+      clear(); setDrawn([]);
     }
     function up(e: PointerEvent) {
       if (gesture?.pointer !== e.pointerId) return;
       append(gesture, e, true);
       const { points } = gesture;
       cancel(e);
-      if (points.length < 2) return;
-      const stroke = fitStroke(points, appearance.strokeWidth);
-      if (stroke) onDraw(stroke.geometry, stroke.points, appearance);
+      onDraw(points);
     }
     const blur = () => cancel();
     canvas.addEventListener('pointerdown', down, true);
@@ -178,7 +175,24 @@ export function PenDrawing({ surface, flow, appearance, onDraw }: {
       window.removeEventListener('blur', blur);
       clear();
     };
-  }, [flow, surface, appearance, onDraw]);
+  }, [flow, surface, onDraw]);
+  return drawn;
+}
+
+/** The in-progress path lives in the viewport only. Releasing the pointer commits one board object. */
+export function PenDrawing({ surface, flow, appearance, onDraw }: {
+  surface: RefObject<HTMLDivElement | null>;
+  flow: RefObject<Pick<ReactFlowInstance, 'screenToFlowPosition' | 'getZoom'> | null>;
+  appearance: StrokeAppearance;
+  onDraw: (geometry: Geometry, points: StrokePoint[], appearance: StrokeAppearance) => void;
+}) {
+  const { x, y, zoom } = useViewport();
+  const points = usePointerPath(surface, flow, useCallback((drawn: StrokePoint[]) => {
+    if (drawn.length < 2) return;
+    const stroke = fitStroke(drawn, appearance.strokeWidth);
+    if (stroke) onDraw(stroke.geometry, stroke.points, appearance);
+  }, [appearance, onDraw]));
+  const path = strokePath(points);
 
   return path && <svg className="pen-preview" width="1" height="1" aria-hidden="true" style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}>
     <StrokePath path={path} appearance={appearance}/>

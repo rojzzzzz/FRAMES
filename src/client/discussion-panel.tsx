@@ -21,6 +21,8 @@ const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="t
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
 const circleIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4.5c5 0 8.5 2.6 8.5 6.4S17 17.5 12 17.5 3.5 15 3.5 11 7 4.5 12 4.5z" strokeDasharray="3.6 3"/><path d="M15 17.2l2.2 3.3"/></svg>;
+const areaIcon = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4c5 0 9 2.7 9 6.6S17 17 12 17s-9-2.6-9-6.4S7 4 12 4z" strokeDasharray="3.5 3.2"/></svg>;
+const removeAreaIcon = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 const archiveIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg>;
 const restoreIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M12 17v-5M9.5 14.5 12 12l2.5 2.5"/></svg>;
 const deleteIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>;
@@ -67,7 +69,11 @@ type DiscussionProps = {
   circle: ComposerCircle;
 };
 /** Circling part of the board for the message being written. */
-export type ComposerCircle = { circling: boolean; onToggle: () => void };
+export type ComposerCircle = {
+  circling: boolean; onToggle: () => void;
+  /** What to call the area attached to the message being written. */
+  label: string | undefined; onRemove: () => void;
+};
 type Draft = { text: string; replyId: string | undefined };
 
 /** Keep unsent messages local to this panel, separate from the board and each other. */
@@ -208,6 +214,7 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (browsing) browse(false);
+    else if (circle.label !== undefined && e.target === field.current) circle.onRemove();
     else if (replyTarget) selectReply();
     else onClose();
   }}>
@@ -366,6 +373,8 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
+  // An area just circled, on the canvas, hands the person back to their message.
+  useEffect(() => { if (circle.label !== undefined) field.current?.focus(); }, [circle.label, field]);
   // Place the caret with the inserted value, before another keystroke can arrive.
   const pickedCaret = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -403,6 +412,8 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
   }
   return <form className="discussion-composer" onSubmit={e => { e.preventDefault(); send(); }}>
     {reply && <div className="composer-reply">{reply}</div>}
+    {circle.label !== undefined && <div className="composer-area"><span className="area-chip">{areaIcon}<span>{circle.label}</span>
+      <button type="button" aria-label="Remove circled area" title="Remove circled area" onClick={() => { circle.onRemove(); field.current?.focus(); }}>{removeAreaIcon}</button></span></div>}
     {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
       {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}><ParticipantIcon actor={actor}/>{actor.name}</li>)}
     </ul>}
