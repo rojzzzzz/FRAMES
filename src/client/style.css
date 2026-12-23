@@ -13,9 +13,9 @@
   --xy-controls-box-shadow: var(--shadow-dock);
   --xy-attribution-background-color: var(--surface);
 }
-/* The dotted background (LK-19): one box a cell wider than the canvas on each side, its dots drawn once per zoom, moved by a transform while the board pans. */
+/* The dotted background (LK-19): one box 100 px wider than the canvas on each side (GRID_MARGIN), its dots drawn once per zoom, moved by a transform while the board pans. */
 .board-grid { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.board-grid-dots { position: absolute; left: calc(-1 * var(--grid-tile)); top: calc(-1 * var(--grid-tile)); width: calc(100% + 2 * var(--grid-tile)); height: calc(100% + 2 * var(--grid-tile)); will-change: transform;
+.board-grid-dots { position: absolute; left: -100px; top: -100px; width: calc(100% + 200px); height: calc(100% + 200px);
   background: radial-gradient(circle at var(--grid-radius) var(--grid-radius), var(--grid) max(0px, calc(var(--grid-radius) - .5px)), transparent calc(var(--grid-radius) + .5px)) 0 0 / var(--grid-tile) var(--grid-tile); }
 * { box-sizing: border-box; }
 body { margin: 0; -webkit-tap-highlight-color: color-mix(in srgb, var(--focus) 20%, transparent); }

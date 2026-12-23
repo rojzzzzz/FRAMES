@@ -1,7 +1,7 @@
 // Run from the checkout after npm run build. See lk-19.md. The LK-08 board: 120 video links, previews only, wheel pan. Per-frame cost of a pan by trace category.
 // The board is 120 Vimeo links on clouds, the cards the LK-08 board had before YouTube links became chips; --youtube makes it 120 YouTube chips, which have no cloud.
 // node docs/measurements/lk-19.mjs --states before,after [--before .scratch/before/dist] [--rounds 4] [--zoom 1] [--channel msedge] [--headed] [--out file.json]
-// A state is a build and, after a plus sign, a stylesheet applied in place: `before+no cloud`. `before` is the build in --before (the build without the change), `after` is dist.
+// --grid is a build with only the dotted background changed. A state is a build and, after a plus sign, a stylesheet applied in place: `before+no cloud`. `before` is the build in --before (the build without the change), `after` is dist.
 // The states alternate every round in one browser, so they see the same machine load.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { median, pan, zoom } from './lk-bench.mjs';
 
 const argument = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined;
 const rounds = Number(argument('--rounds') ?? 4), level = Number(argument('--zoom') ?? 0), moving = argument('--gesture') ?? 'pan';
-const builds = { before: resolve(argument('--before') ?? '.scratch/before/dist'), after: resolve(argument('--after') ?? 'dist') };
+const builds = { before: resolve(argument('--before') ?? '.scratch/before/dist'), after: resolve(argument('--after') ?? 'dist'), ...argument('--grid') ? { grid: resolve(argument('--grid')) } : {} };
 // Candidate costs, removed in place from a build: what a pan costs without a part shows what the part adds.
 const CANDIDATES = {
   'no cloud': '.link-cloud, .link-ground { display: none !important }',
@@ -23,6 +23,9 @@ const CANDIDATES = {
   'no cloud gradient': '.link-cloud g { fill: #fff !important }',
   'no cloud shapes': '.link-cloud g { display: none !important }',
   'handles hidden': '.react-flow__handle.connector-handle { visibility: hidden !important }',
+  'dots as image': ".board-grid-dots { background: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='.625' cy='.625' r='.625' fill='%23b5bcb2'/%3E%3C/svg%3E\") 0 0 / var(--grid-tile) var(--grid-tile) !important }",
+  'dots as mask': ".board-grid-dots { background: #b5bcb2 !important; mask: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='.625' cy='.625' r='.625'/%3E%3C/svg%3E\") 0 0 / var(--grid-tile) var(--grid-tile) !important }",
+  'dots no will-change': '.board-grid-dots { will-change: auto !important }',
   'no handles': '.react-flow__handle { display: none !important }',
   'no lift stacking': '.link-lift { z-index: auto !important }',
   'no face clip': '.link-face { overflow: visible !important; border-radius: 0 !important }',

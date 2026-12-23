@@ -6,6 +6,7 @@ import { saved } from './canvas';
 const dots = (page: Page) => page.locator('.board-grid-dots');
 const viewport = async (page: Page) => { const [, x, y, zoom] = /translate\(([-\d.e]+)px,\s*([-\d.e]+)px\) scale\(([\d.e]+)\)/.exec((await page.locator('.react-flow__viewport').getAttribute('style'))!)!; return { x: Number(x), y: Number(y), zoom: Number(zoom) }; };
 const wheel = (page: Page, init: { deltaX?: number; deltaY?: number; ctrlKey?: boolean }) => page.evaluate(init => document.querySelector('.react-flow__pane')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 400, clientY: 400, ...init })), init);
+const willChange = (page: Page) => dots(page).evaluate(box => getComputedStyle(box).willChange);
 /** Everything about the dots box that is not its transform: what a pan must leave alone. */
 const drawing = (page: Page) => dots(page).evaluate(box => ({ tile: box.style.getPropertyValue('--grid-tile'), radius: box.style.getPropertyValue('--grid-radius'), image: getComputedStyle(box).backgroundImage, size: getComputedStyle(box).backgroundSize, width: box.style.width, height: box.style.height }));
 
@@ -24,9 +25,13 @@ test('panning moves the dots with a transform and does not redraw them; zooming 
     await expect.poll(async () => (await viewport(page)).x).not.toBe(view.x);
     expect(await dots(page).evaluate(box => box.style.transform)).not.toBe(before);
     expect(await drawing(page)).toEqual(rest);
+    // A pan gets the box its own layer, so moving it costs the compositor a transform and nothing is drawn again.
+    expect(await willChange(page)).toBe('transform');
     await wheel(page, { ctrlKey: true, deltaY: -40 });
     await expect.poll(async () => (await viewport(page)).zoom).toBeGreaterThan(view.zoom);
     const zoomed = await viewport(page);
+    // A zoom draws the dots at a new size every frame, which a layer of its own made slower (LK-19): it gives the layer up while the zoom changes.
+    expect(await willChange(page)).toBe('auto');
     expect(Number.parseFloat((await drawing(page)).tile)).toBeCloseTo(20 * zoomed.zoom, 3);
     expect(zoomed.zoom).not.toBe(view.zoom);
   } finally { await host.stop(); await cleanup(folder); }

@@ -5,18 +5,22 @@ import { GRID_SIZE } from './geometry';
 /** How wide a dot is on the board, in board pixels. */
 const DOT_SIZE = 1.25;
 
+/** How far the dots box reaches past the canvas on every side: more than the largest cell (20 px at the highest zoom, 2.5), so a shift of less than a cell never shows its edge. */
+export const GRID_MARGIN = 100;
+
 /**
  * Where the board's dots lie for a viewport: the cell and dot size on screen, and how far the first cell starts into the screen. Dots sit half a cell
- * from the board origin. The shift is only the part of the pan that is not a whole cell, so a pan changes just the shift (see docs/measurements/lk-19.md).
+ * from the board origin. `x` and `y` are where the first dot of a cell lies on screen; `boxX` and `boxY` move a box whose edge is GRID_MARGIN before the canvas there. The shift is only the part of the pan that is not a whole cell, so a pan changes just the shift (see docs/measurements/lk-19.md).
  */
 export function gridPlacement([tx, ty, zoom]: readonly [number, number, number], gap: number, size: number) {
   const tile = gap * zoom, wrap = (offset: number) => ((offset % tile) + tile) % tile;
-  return { tile, radius: size * zoom / 2, x: wrap(tx - tile / 2), y: wrap(ty - tile / 2) };
+  const x = wrap(tx - tile / 2), y = wrap(ty - tile / 2);
+  return { tile, radius: size * zoom / 2, x, y, boxX: wrap(x + GRID_MARGIN), boxY: wrap(y + GRID_MARGIN) };
 }
 
 /**
  * The dotted background. The browser used to paint it again every frame of a pan (an SVG pattern whose attributes move with the board, 58 ms of raster work
- * a frame in the LK-19 trace). Here it is one box a cell larger than the board on each side whose dots are drawn once per zoom: a pan only moves the box with a
+ * a frame in the LK-19 trace). Here it is one box 100 px larger than the canvas on each side whose dots are drawn once per zoom: a pan only moves the box with a
  * compositor transform, and a zoom redraws it.
  */
 export function BoardGrid() {
@@ -26,9 +30,12 @@ export function BoardGrid() {
     if (!box) return;
     let zoom = NaN;
     const place = () => {
-      const transform = viewportStore.getState().transform, { tile, radius, x, y } = gridPlacement(transform, GRID_SIZE, DOT_SIZE);
-      if (transform[2] !== zoom) { zoom = transform[2]; box.style.setProperty('--grid-tile', `${tile}px`); box.style.setProperty('--grid-radius', `${radius}px`); }
-      box.style.transform = `translate(${x}px,${y}px)`;
+      const transform = viewportStore.getState().transform, { tile, radius, boxX, boxY } = gridPlacement(transform, GRID_SIZE, DOT_SIZE);
+      // A pan keeps the box on a layer of its own and only moves it. A zoom draws the dots at a new size every frame, and on a layer of its own that cost more than drawing them in the canvas (LK-19).
+      const zoomed = transform[2] !== zoom;
+      if (zoomed) { zoom = transform[2]; box.style.setProperty('--grid-tile', `${tile}px`); box.style.setProperty('--grid-radius', `${radius}px`); }
+      box.style.willChange = zoomed ? 'auto' : 'transform';
+      box.style.transform = `translate(${boxX}px,${boxY}px)`;
     };
     place();
     return viewportStore.subscribe(place);
