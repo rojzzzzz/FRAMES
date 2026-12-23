@@ -661,6 +661,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
+        onCreateFolder={name => editor.createFolder(name)} onRenameFolder={(id, name) => editor.renameFolder(id, name)}
+        onDeleteFolder={id => editor.deleteFolder(id)} onMove={(objectId, folderId) => editor.moveToFolder(objectId, folderId)}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}

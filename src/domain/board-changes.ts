@@ -6,7 +6,7 @@ import {
   matchingAsset, messageContext, messageTarget, nextObjectNumber, setConnectionLocal, setLocal, setReaction, titleVersion,
   valueAt, versionOf,
   type AgentChange, type Asset, type Board, type BoardObject, type ChangeRequest, type Connection, type Discussion,
-  type HistoryEntry, type Message, type NewMessage,
+  type Folder, type HistoryEntry, type Message, type NewMessage,
 } from './board-model.ts';
 import { aboutCommand, checkCommands, record } from './board-validation.ts';
 import { checkChangedBoard, parseBoard, portableName, serializeBoard } from './board-file.ts';
@@ -58,6 +58,12 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message),
     ...(message.suggestions ? { suggestions: [...message.suggestions] } : {}), authorId: actorId, createdAt: now,
   });
+  /** Takes a conversation out of its folder and records the move. */
+  function leaveFolder(discussion: Discussion) {
+    const before = summary(discussion);
+    delete discussion.folderId;
+    entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: before }, after: { exists: true, value: summary(discussion) }, beforeVersion: 0 });
+  }
   let current: unknown;
   try {
     for (const command of request.commands) {
@@ -125,6 +131,29 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         next.discussions.splice(index, 1);
         // Its identities stay taken, as for removed objects.
         for (const key of [discussion.id, ...discussion.messages.map(m => m.id)]) next.tombstones[key] = revision;
+      } else if (command.type === 'create-folder') {
+        const folder: Folder = { id: command.folder.id, name: command.folder.name, createdBy: actorId, createdAt: now };
+        entry.effects.push({ target: 'folder', folderId: folder.id, before: { exists: false }, after: { exists: true, value: clone(folder) }, beforeVersion: 0 });
+        next.folders.push(folder);
+      } else if (command.type === 'rename-folder') {
+        // Validation requires this folder. The last name saved wins; a name has no clock, as no one edits it for long.
+        const folder = next.folders.find(f => f.id === command.folderId)!;
+        entry.effects.push({ target: 'folder', folderId: folder.id, before: { exists: true, value: clone(folder) }, after: { exists: true, value: { ...clone(folder), name: command.name } }, beforeVersion: 0 });
+        folder.name = command.name;
+      } else if (command.type === 'delete-folder') {
+        // The conversations come out of the folder first, so no one is left pointing at a folder that is gone.
+        for (const discussion of next.discussions) if (discussion.folderId === command.folderId) leaveFolder(discussion);
+        const index = next.folders.findIndex(f => f.id === command.folderId), folder = next.folders[index]!;
+        entry.effects.push({ target: 'folder', folderId: folder.id, before: { exists: true, value: clone(folder) }, after: { exists: false }, beforeVersion: 0 });
+        next.folders.splice(index, 1); next.tombstones[folder.id] = revision;
+      } else if (command.type === 'move-discussion') {
+        // Validation requires an object conversation and, to go in, an existing folder.
+        const discussion = next.discussions.find(d => d.id === command.discussionId)!;
+        if ((discussion.folderId ?? null) === command.folderId) continue;
+        if (command.folderId === null) { leaveFolder(discussion); continue; }
+        const before = summary(discussion);
+        discussion.folderId = command.folderId;
+        entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: before }, after: { exists: true, value: summary(discussion) }, beforeVersion: 0 });
       } else if (command.type === 'set-title') {
         entry.effects.push({ target: 'title', before: { exists: true, value: next.title }, after: { exists: true, value: command.title }, beforeVersion: titleVersion(board) });
         next.title = command.title;

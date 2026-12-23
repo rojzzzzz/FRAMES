@@ -1,6 +1,6 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
-import { OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import type { LinkPreview, LinkPreviewResult } from '../domain/link';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from '../domain/board-region';
@@ -51,9 +51,10 @@ function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
     (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
   if (effect.target === 'object' && !effect.after.exists && references(command).includes(effect.objectId)) return true;
-  // Posts append, reactions and names change only the saving participant's state, and the last archive or delete of a conversation wins.
+  // Posts append, reactions and names change only the saving participant's state, and the last archive, delete, folder name or move of a conversation wins.
   if (command.type === 'discuss' || command.type === 'reply' || command.type === 'react' || command.type === 'rename' || command.type === 'icon' ||
-    command.type === 'archive' || command.type === 'delete-discussion') return false;
+    command.type === 'archive' || command.type === 'delete-discussion' || command.type === 'create-folder' || command.type === 'rename-folder' ||
+    command.type === 'delete-folder' || command.type === 'move-discussion') return false;
   if (command.type === 'connect' || command.type === 'set-connection' || command.type === 'disconnect') {
     const id = command.type === 'connect' ? command.connection.id : command.connectionId;
     if ((effect.target !== 'connection' && effect.target !== 'connection-field') || effect.connectionId !== id) return false;
@@ -324,6 +325,29 @@ export class Editor {
     const board = this.state.board;
     this.changed({ ...board, discussions: board.discussions.filter(d => d.origin.objectId !== objectId) });
   }
+  /** Adds a folder to the Discussions list and returns its identity. */
+  createFolder(name: string = DEFAULT_FOLDER_NAME): string {
+    const id = crypto.randomUUID();
+    this.changed(overlay(this.state.board, [{ type: 'create-folder', folder: { id, name } }]));
+    return id;
+  }
+  renameFolder(folderId: string, name: string) {
+    const board = this.state.board;
+    if (board.folders.some(f => f.id === folderId && f.name !== name)) this.changed(overlay(board, [{ type: 'rename-folder', folderId, name }]));
+  }
+  /** Deletes a folder for everyone; its conversations return to the list. */
+  deleteFolder(folderId: string) {
+    const board = this.state.board;
+    if (board.folders.some(f => f.id === folderId)) this.changed(overlay(board, [{ type: 'delete-folder', folderId }]));
+  }
+  /** Puts every discussion started from `objectId` in a folder, or back in the list when `folderId` is null. The board discussion stays where it is. */
+  moveToFolder(objectId: string | null, folderId: string | null) {
+    const board = this.state.board;
+    if (objectId === null || (folderId !== null && !board.folders.some(f => f.id === folderId))) return;
+    const moves = board.discussions.filter(d => d.origin.objectId === objectId && (d.folderId ?? null) !== folderId)
+      .map((d): Command => ({ type: 'move-discussion', discussionId: d.id, folderId }));
+    if (moves.length) this.changed(overlay(board, moves));
+  }
   react(messageId: string, emoji: ReactionEmoji, participantId: string, active: boolean) {
     this.changed(overlay(this.state.board, [{ type: 'react', messageId, emoji, participantId, active }]));
   }
@@ -446,8 +470,12 @@ export class Editor {
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name or icon someone else saved first can never be saved, so the draft lets it go instead of failing every later save.
     // Likewise, archiving or deleting a conversation someone else deleted first has nothing left to do.
-    const draft = diff(this.base, this.state.board).filter(c => c.type === 'rename' ? !nameProblem(board, c.participantId, c.name)
+    // And a folder someone else deleted first can no longer be renamed, deleted or filled.
+    const unsaved = diff(this.base, this.state.board), folders = new Set([...board.folders.map(f => f.id), ...unsaved.flatMap(c => c.type === 'create-folder' ? [c.folder.id] : [])]);
+    const draft = unsaved.filter(c => c.type === 'rename' ? !nameProblem(board, c.participantId, c.name)
       : c.type === 'icon' ? !iconProblem(board.participants, c.participantId, c.icon)
+      : c.type === 'rename-folder' || c.type === 'delete-folder' ? folders.has(c.folderId)
+      : c.type === 'move-discussion' ? (c.folderId === null || folders.has(c.folderId)) && (board.discussions.some(d => d.id === c.discussionId) || unsaved.some(u => u.type === 'discuss' && u.discussion.id === c.discussionId))
       : c.type !== 'archive' && c.type !== 'delete-discussion' || board.discussions.some(d => d.id === c.discussionId));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
     this.undoRevisions = []; this.redoRevisions = [];

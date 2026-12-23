@@ -49,10 +49,10 @@ export function isTextSize(value: unknown): value is number {
 }
 
 /** Every command a change can carry. `Command` below must name exactly these. */
-export const COMMAND_TYPES = ['set-title', 'create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'rename', 'icon'] as const;
+export const COMMAND_TYPES = ['set-title', 'create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'create-folder', 'rename-folder', 'delete-folder', 'move-discussion', 'rename', 'icon'] as const;
 export type CommandType = (typeof COMMAND_TYPES)[number];
 /** Every kind of thing a history effect can change. */
-export const EFFECT_TARGETS = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'participant'] as const;
+export const EFFECT_TARGETS = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'folder', 'participant'] as const;
 export type EffectTarget = (typeof EFFECT_TARGETS)[number];
 export const GEOMETRY_KEYS = ['x', 'y', 'width', 'height', 'rotation'] as const;
 /** Assets are named by the SHA-256 of their bytes. */
@@ -183,7 +183,15 @@ export type Discussion = {
   createdBy: string; createdAt: string; messages: Message[];
   /** Who archived an object discussion and when; absent while it is active. */
   archived?: { by: string; at: string };
+  /** The folder this conversation sits in; absent for one in the list. The board discussion never has one. */
+  folderId?: string;
 };
+/** A shared group of conversations in the Discussions list. Which folders one person has open is theirs alone, never saved here. */
+export type Folder = { id: string; name: string; createdBy: string; createdAt: string };
+export const MAX_FOLDER_NAME_LENGTH = 60;
+export const DEFAULT_FOLDER_NAME = 'New folder';
+export const MAX_FOLDERS = 100;
+type NewFolder = Pick<Folder, 'id' | 'name'>;
 type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };
 export const MAX_MESSAGE_LENGTH = 10_000;
 export const MAX_SUGGESTIONS = 3, MAX_SUGGESTION_LENGTH = 40;
@@ -203,6 +211,7 @@ export type Effect = EffectValues & (
   | { target: 'discussion'; discussionId: string }
   | { target: 'message'; discussionId: string; messageId: string }
   | { target: 'reaction'; discussionId: string; messageId: string; participantId: string; emoji: ReactionEmoji }
+  | { target: 'folder'; folderId: string }
   | { target: 'participant'; participantId: string; field?: 'icon' }
 );
 // A new tag must be added to both the runtime vocabulary and the discriminated union.
@@ -228,7 +237,7 @@ export type Board = {
   format: 'frames-board'; version: 1; id: string; title: string;
   revision: number; orderRevision: number; createdAt: string; updatedAt: string; ownerId: string;
   participants: Record<string, Actor>; objects: BoardObject[]; order: string[];
-  connections: Connection[]; assets: Record<string, Asset>; discussions: Discussion[]; tombstones: Record<string, number>;
+  connections: Connection[]; assets: Record<string, Asset>; discussions: Discussion[]; folders: Folder[]; tombstones: Record<string, number>;
   history: HistoryEntry[]; extensions: Record<string, unknown>;
 };
 
@@ -248,6 +257,10 @@ export type Command =
   | { type: 'react'; messageId: string; emoji: ReactionEmoji; participantId: string; active: boolean }
   | { type: 'archive'; discussionId: string; archived: boolean }
   | { type: 'delete-discussion'; discussionId: string }
+  | { type: 'create-folder'; folder: NewFolder }
+  | { type: 'rename-folder'; folderId: string; name: string }
+  | { type: 'delete-folder'; folderId: string }
+  | { type: 'move-discussion'; discussionId: string; folderId: string | null }
   | { type: 'rename'; participantId: string; name: string }
   | { type: 'icon'; participantId: string; icon: string; ifFree?: true };
 type CommandListsAgree = AssertEmpty<Difference<CommandType, Command['type']>>;

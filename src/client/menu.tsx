@@ -46,6 +46,10 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
 export function MenuItem({ children, onSelect, disabled, danger }: { children: ReactNode; onSelect: () => void; disabled?: boolean; danger?: boolean }) {
   return <button role="menuitem" tabIndex={-1} disabled={disabled} className={danger ? 'danger' : undefined} onClick={onSelect}>{children}</button>;
 }
+/** One of several places to put something; the current one is checked. */
+export function MenuChoice({ children, checked, onSelect }: { children: ReactNode; checked: boolean; onSelect: () => void }) {
+  return <button role="menuitemradio" aria-checked={checked} tabIndex={-1} className="menu-choice" onClick={onSelect}>{children}{checked && <Icon name="check"/>}</button>;
+}
 export function QuickAction({ label, icon, disabled, onSelect }: { label: string; icon: IconName; disabled?: boolean; onSelect: () => void }) {
   return <button role="menuitem" tabIndex={-1} title={label} aria-label={label} disabled={disabled} onClick={onSelect}><Icon name={icon}/></button>;
 }
