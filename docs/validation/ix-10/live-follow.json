@@ -1,0 +1,90 @@
+{
+ "log": [
+  [
+   {
+    "at": "7.3",
+    "badges": [
+     {
+      "on": "Alpha",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "10.4",
+    "badges": [
+     {
+      "on": "Bravo",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "12.7",
+    "badges": [
+     {
+      "on": "Charlie",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "15.7",
+    "badges": [
+     {
+      "on": "Delta",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "19.6",
+    "badges": []
+   }
+  ],
+  [
+   {
+    "at": "7.8",
+    "badges": [
+     {
+      "on": "Alpha",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "9.9",
+    "badges": [
+     {
+      "on": "Bravo",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "13.1",
+    "badges": [
+     {
+      "on": "Charlie",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "16.2",
+    "badges": [
+     {
+      "on": "Delta",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "19.9",
+    "badges": []
+   }
+  ]
+ ],
+ "answer": "All four are ticked off with \" (checked)\", one at a time and in order: [Alpha](frames:69b3698f-d084-4fc3-ac54-0e52942cd99f), [Bravo](frames:99219bf6-0442-43f3-87ef-cff880887793), [Charlie](frames:bc59f8e7-30fe-45c5-a828-ab3c0d4a8552) and [Delta](frames:f4e65d8c-7d8a-43cd-86fb-2861dbd62652). ✅\n\nReasoning: not reported.",
+ "errors": []
+}

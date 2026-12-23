@@ -1,0 +1,54 @@
+{
+ "log": [
+  [
+   {
+    "at": "4.5",
+    "badges": [
+     {
+      "on": "Bravo",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "6.6",
+    "badges": [
+     {
+      "on": "Charlie",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "9.9",
+    "badges": []
+   }
+  ],
+  [
+   {
+    "at": "5.0",
+    "badges": [
+     {
+      "on": "Bravo",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "7.0",
+    "badges": [
+     {
+      "on": "Delta",
+      "label": "Claude Code is working on this"
+     }
+    ]
+   },
+   {
+    "at": "9.9",
+    "badges": []
+   }
+  ]
+ ],
+ "answer": "Claude Code could not resume the board session. The next request starts a new one.\n\nReasoning: not reported.",
+ "errors": []
+}

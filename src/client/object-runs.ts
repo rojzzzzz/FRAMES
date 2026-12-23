@@ -5,19 +5,23 @@ import { ACTION_PROGRESS, actionRequest, requestText, type ObjectAction } from '
 
 /** One agent task the host reports on the board poll. */
 export type AgentRun = { id: string; agent: string; status: 'queued' | 'active' | 'failed' | 'interrupted'; activity?: string };
-/** The agents people can mention and the runs everyone may see, as the host sends them on each board poll. */
-export type AgentsInfo = { agents: string[]; runs: AgentRun[] };
+/** An agent's participant ID and the object its badge sits on. */
+export type AgentBadgePlace = { agent: string; object: string };
+/** The agents people can mention, the runs everyone may see and where each working agent is, as the host sends them on each board poll. */
+export type AgentsInfo = { agents: string[]; runs: AgentRun[]; badges: AgentBadgePlace[] };
+const NOBODY: readonly string[] = [];
 const STATUSES: readonly string[] = ['queued', 'active', 'failed', 'interrupted'];
 
 /** Reads the host's `X-Frames-Agents` header; a missing or unreadable one means no agents and no runs. */
 export function parseAgentsHeader(value: string | null): AgentsInfo {
-  const none: AgentsInfo = { agents: [], runs: [] };
+  const none: AgentsInfo = { agents: [], runs: [], badges: [] };
   if (!value) return none;
   try {
-    const parsed = JSON.parse(decodeURIComponent(value)) as { agents?: unknown; runs?: unknown };
+    const parsed = JSON.parse(decodeURIComponent(value)) as { agents?: unknown; runs?: unknown; badges?: unknown };
     const agents = Array.isArray(parsed.agents) ? parsed.agents.filter((name): name is string => typeof name === 'string') : [];
     const runs = Array.isArray(parsed.runs) ? parsed.runs.filter((run): run is AgentRun => !!run && typeof run === 'object' && typeof run.id === 'string' && typeof run.agent === 'string' && STATUSES.includes(run.status)) : [];
-    return { agents, runs };
+    const badges = Array.isArray(parsed.badges) ? parsed.badges.filter((badge): badge is AgentBadgePlace => !!badge && typeof badge === 'object' && typeof badge.agent === 'string' && typeof badge.object === 'string') : [];
+    return { agents, runs, badges };
   } catch { return none; }
 }
 
@@ -99,6 +103,8 @@ export class CornerStore {
   private expiry: ReturnType<typeof setTimeout> | undefined;
   private current: ActionSession = NO_SESSION;
   private names: readonly string[] = [];
+  /** The agents whose badge is on each object. */
+  private badges = new Map<string, readonly string[]>();
   /** The element the bar is drawn into, so it keeps its size and place whatever the board's zoom. */
   stage: HTMLElement | null = null;
 
@@ -157,9 +163,22 @@ export class CornerStore {
   /** The agents the host says people can mention, in its order. */
   get agentNames() { return this.names; }
   /** What the host's board poll says; each part is acted on only when it changed. */
-  setAgentInfo({ agents, runs }: AgentsInfo) {
+  setAgentInfo({ agents, runs, badges }: AgentsInfo) {
     if (agents.length !== this.names.length || agents.some((name, i) => name !== this.names[i])) { this.names = agents; this.listeners.get('agents')?.forEach(listener => listener()); }
     this.setRuns(runs);
+    this.setBadges(badges);
+  }
+  /** The participant IDs of the agents working on the object. */
+  badgesOn = (id: string): readonly string[] => this.badges.get(id) ?? NOBODY;
+  private setBadges(badges: readonly AgentBadgePlace[]) {
+    const next = new Map<string, string[]>();
+    for (const { agent, object } of badges) next.set(object, [...next.get(object) ?? [], agent]);
+    for (const id of new Set([...this.badges.keys(), ...next.keys()])) {
+      const before = this.badgesOn(id), after = next.get(id) ?? NOBODY;
+      if (before.length === after.length && before.every((agent, i) => agent === after[i])) continue;
+      if (after.length) this.badges.set(id, after); else this.badges.delete(id);
+      this.listeners.get(`badge:${id}`)?.forEach(listener => listener());
+    }
   }
   /** What the host says is running; changes only when the list does. */
   setRuns(runs: readonly AgentRun[]) {

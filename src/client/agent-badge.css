@@ -1,0 +1,13 @@
+/*
+ * The agents working on an object, on its bottom right corner: the top two hold the ⚡ button and the discussion counter.
+ * It is only a mark, so every click goes through to the object and its resize handle. The first badge is centred on the
+ * corner and stays there at any zoom; more line up beside it.
+ */
+.agent-badges { position: absolute; z-index: 4; right: -12px; bottom: -12px; display: flex; flex-direction: row-reverse; pointer-events: none;
+  transform-origin: calc(100% - 12px) 50%; transform: scale(var(--inverse, 1)) translate(var(--out, 0px), var(--out, 0px)); }
+.agent-badge { display: flex; border-radius: 50%; box-shadow: var(--shadow-dock); animation: agent-badge-hop 260ms cubic-bezier(.3, 1.5, .5, 1); }
+.agent-badge + .agent-badge { margin-right: -6px; }
+.agent-badge .participant-icon { --icon-size: 24px; }
+/* Arriving on an object: it drops in and settles. */
+@keyframes agent-badge-hop { from { opacity: 0; translate: 0 -14px; scale: .6; } }
+@media (prefers-reduced-motion: reduce) { .agent-badge { animation: none; } }
