@@ -1,0 +1,192 @@
+{
+ "claude": "2.1.354 (Claude Code)",
+ "note": "Launches run in parallel on a scratch board, prompt \"reply with just: ok\", total = input + cacheRead + cacheWrite. \"before\" denies the 11 tools of the launch before this change.",
+ "whole": {
+  "after-windows-git-bash": {
+   "totals": [
+    19382,
+    19387,
+    19387
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "NotebookEdit",
+    "Read",
+    "SavePlugin",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "after-keep-powershell": {
+   "totals": [
+    23369,
+    23373,
+    23377
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "NotebookEdit",
+    "PowerShell",
+    "Read",
+    "SavePlugin",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "before": {
+   "totals": [
+    27101,
+    27103,
+    27103
+   ],
+   "tools": [
+    "Task",
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "ListAgents",
+    "Monitor",
+    "NotebookEdit",
+    "PowerShell",
+    "Read",
+    "SavePlugin",
+    "SendMessage",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  }
+ },
+ "single": {
+  "sub-tools-webfetch": {
+   "totals": [
+    23372,
+    23371
+   ],
+   "alsoDenied": [
+    "Task",
+    "ListAgents",
+    "SendMessage",
+    "WebFetch"
+   ]
+  },
+  "base": {
+   "totals": [
+    27098,
+    27104
+   ],
+   "alsoDenied": []
+  },
+  "sub-tools": {
+   "totals": [
+    23376,
+    23378
+   ],
+   "alsoDenied": [
+    "Task",
+    "ListAgents",
+    "SendMessage"
+   ]
+  },
+  "taskstop": {
+   "totals": [
+    27098,
+    27093
+   ],
+   "alsoDenied": [
+    "TaskStop"
+   ]
+  },
+  "nb-wt": {
+   "totals": [
+    27074,
+    27073
+   ],
+   "alsoDenied": [
+    "NotebookEdit",
+    "EnterWorktree",
+    "ExitWorktree"
+   ]
+  },
+  "monitor": {
+   "totals": [
+    27091,
+    27095
+   ],
+   "alsoDenied": [
+    "Monitor"
+   ]
+  },
+  "saveplugin": {
+   "totals": [
+    27094,
+    27090
+   ],
+   "alsoDenied": [
+    "SavePlugin"
+   ]
+  },
+  "powershell": {
+   "totals": [
+    23112,
+    23115
+   ],
+   "alsoDenied": [
+    "PowerShell"
+   ]
+  }
+ }
+}

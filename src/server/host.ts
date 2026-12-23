@@ -14,6 +14,7 @@ import { codexAgent } from './codex.ts';
 import { codexInstalledApps, codexModels, codexSandboxProblem } from './codex-app-server.ts';
 import { claudeConnectors, parseCodexConnectors } from './connector-discovery.ts';
 import { CLAUDE_MODELS, claudeCodeAgent, findClaude } from './claude-code.ts';
+import { windowsHasGitBash } from './git-bash.ts';
 import { openAgentSettings, type ModelChoice } from './agent-settings.ts';
 import { startFunnel } from './funnel.ts';
 import { fileSink, HostLog } from './host-log.ts';
@@ -73,7 +74,7 @@ export async function launch(projectPath: string, options: {
     };
     // The host enables agents in the browser.
     const adapter = await openAgentSettings(store.project, {
-      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides, log),
+      'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => CLAUDE_MODELS, adapter: settings => claudeCodeAgent(store.project, undefined, [], boardTools, settings, guides, log, undefined, windowsHasGitBash()),
         connectors: claudeConnectors(tmpdir(), () => findClaude(log)) },
       codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings, guides),
         // Run outside the project, so the check never holds the folder open.
