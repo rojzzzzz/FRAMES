@@ -40,12 +40,13 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           // Load project guidance on demand so board requests do not inherit repository workflows.
           const { model, effort, fast } = settings();
           // Mention runs use Codex's own image generation, billed to the host's Codex sign-in, so it is switched on explicitly.
+          // Web search is set for the same reason, so the host's own Codex config cannot leave a board task without it: `live` reads the current web.
           // With an app (connector) allowed, every app Codex has is set explicitly, so none inherits an enable (LK-01). With none, the config is the lean one.
           const apps = boardTools && connectors?.allowed.length ? connectors : undefined;
           const policy = apps ? apps.allowed.map(connector => connector.id).sort().join(' ') : '';
           if (policy !== loaded) { threadId = undefined; tokens = undefined; }
           loaded = policy;
-          const tools = boardTools && { project_doc_max_bytes: 0, features: { image_generation: true, ...(apps ? { apps: true } : {}) }, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } },
+          const tools = boardTools && { project_doc_max_bytes: 0, web_search: 'live', features: { image_generation: true, ...(apps ? { apps: true } : {}) }, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } },
             ...(apps ? { apps: appSettings(apps.allowed, apps.denied) } : {}) };
           const options = { ...(model ? { model } : {}), ...(effort ? { model_reasoning_effort: effort } : {}), ...(fast ? { service_tier: 'priority' } : {}) };
           const config = tools || Object.keys(options).length ? { ...tools, ...options } : undefined;

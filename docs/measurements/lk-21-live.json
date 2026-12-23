@@ -1,0 +1,78 @@
+{
+ "date": "2026-12-23",
+ "claude": "2.1.354 (Claude Code)",
+ "host": "frames --local --no-open on port 48723, scratch board in %TEMP%, deleted afterwards",
+ "results": [
+  {
+   "scenario": "mention",
+   "request": "@Claude Code search the web for the newest stable Python release, open the python.org page you find, and tell me its version and release date with the link.",
+   "reply": "The newest stable Python is **3.15.3**, released on **December 8, 2026**. 🐍\n\nLink: https://www.python.org/downloads/release/python-3153/\n\n- The [python.org downloads page](https://www.python.org/downloads/) lists 3.15.3 first, and its \"Download the latest version\" button points to it.\n- The release page calls it \"the third maintenance release of Python 3.15.\" It doesn't use the word \"stable,\" but maintenance releases are stable releases.\n- The web search summary got this wrong: it pointed to 3.15.0 or 3.14.11. The [3.15.0 page](https://www.python.org/downloads/release/python-3150/) says 3.15.3 has replaced it.\n- 3.14.11 also came out on December 8, 2026, as a patch for the older 3.14 line.\n\nSources:\n- [Python 3.15.3 release page](https://www.python.org/downloads/release/python-3153/)\n- [python.org Downloads](https://www.python.org/downloads/)\n- [Python 3.15.0 release page](https://python.org/downloads/release/python-3150/)",
+   "notes": [],
+   "run": {
+    "model": "claude-opus-5-5",
+    "status": "completed",
+    "durationMs": 27913,
+    "usage": {
+     "inputTokens": 12,
+     "cacheReadTokens": 88922,
+     "cacheWriteTokens": 23681,
+     "outputTokens": 923,
+     "costUsd": 0.24359750000000002,
+     "turns": 6,
+     "agentDurationMs": 21534,
+     "apiDurationMs": 24198
+    },
+    "nativeTools": [
+     {
+      "name": "WebSearch",
+      "detail": "latest stable Python release python.org December 2026"
+     },
+     {
+      "name": "WebFetch",
+      "detail": "https://www.python.org/downloads/"
+     },
+     {
+      "name": "WebFetch",
+      "detail": "https://www.python.org/downloads/release/python-3150/"
+     },
+     {
+      "name": "WebFetch",
+      "detail": "https://www.python.org/downloads/release/python-3153/"
+     }
+    ],
+    "toolSearches": 1,
+    "boardTools": [],
+    "approvals": []
+   }
+  },
+  {
+   "scenario": "research-button",
+   "request": "@Claude Code Research this and add a note with what you find, in free space beside it",
+   "reply": "I added a [note](frames:1f257559-df3a-46c3-a7e2-b5d74812c693) to the right of [the topic](frames:topic). 🐍 The newest stable Python is **3.15.3**, released on **December 8, 2026**. I checked it on [python.org](https://www.python.org/downloads/release/python-3153/) earlier today. The note also says that 3.14.11 came out the same day and that 3.15.0 first came out on October 9, 2026.",
+   "notes": [
+    "🐍 Newest stable Python: 3.15.3\nReleased: Dec 8, 2026 (third maintenance release of 3.15)\nhttps://www.python.org/downloads/release/python-3153/\n\nAlso: 3.14.11 came out the same day for the older 3.14 line. 3.15.0 first shipped Oct 9, 2026.\n(Checked on python.org, Dec 23, 2026)"
+   ],
+   "run": {
+    "model": "claude-opus-5-5",
+    "status": "completed",
+    "durationMs": 12658,
+    "usage": {
+     "inputTokens": 6,
+     "cacheReadTokens": 49145,
+     "cacheWriteTokens": 2201,
+     "outputTokens": 511,
+     "costUsd": 0.28127850000000004,
+     "turns": 2,
+     "agentDurationMs": 6427,
+     "apiDurationMs": 29860
+    },
+    "nativeTools": [],
+    "toolSearches": 0,
+    "boardTools": [
+     "add_objects"
+    ],
+    "approvals": []
+   }
+  }
+ ]
+}

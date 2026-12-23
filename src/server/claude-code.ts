@@ -36,14 +36,20 @@ const connectorTools = (connector: Connector) => {
  * its claude.ai publishing tools (about 13k tokens a turn, and an account feature a board agent should reach only as an allowed
  * connector), the tools that schedule or push work outside the session (cron, wake-ups, remote triggers, notifications, design sync
  * and code-review findings, about 2.6k), and the subagent tools: `Task` with the agent list it carries, and `ListAgents` and `SendMessage`
- * (about 3.7k). `WebFetch` is denied with them: Claude Code offers it only once `Task` is gone, and a board launch refuses it either way.
- * No run record shows any of these called. `TaskStop` stays, because it stops a background `Bash`. Read, Write, Edit, Glob, Grep, Bash,
- * WebSearch, Skill, ToolSearch and the rest stay: the file and search tools a board task may need, and the ones agents called.
+ * (about 3.7k). No run record shows any of these called. `TaskStop` stays, because it stops a background `Bash`. Read, Write, Edit,
+ * Glob, Grep, Bash, Skill, ToolSearch and the rest stay: the file and search tools a board task may need, and the ones agents called.
  */
 const UNUSED_TOOLS = [
   'Artifact', 'ArtifactComments', 'ArtifactData', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'RemoteTrigger', 'PushNotification',
-  'DesignSync', 'ReportFindings', 'Task', 'ListAgents', 'SendMessage', 'WebFetch',
+  'DesignSync', 'ReportFindings', 'Task', 'ListAgents', 'SendMessage',
 ];
+
+/**
+ * The web tools a board task uses without asking: `WebSearch` to search, `WebFetch` to read a page. `--permission-prompts none` refuses
+ * every tool that is not approved here (docs/measurements/lk-21.md). `WebFetch` refuses `localhost` and upgrades `http` to `https`, so it
+ * does not reach the host's own API.
+ */
+const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -106,7 +112,7 @@ export function claudeCodeAgent(
             // `.claude/settings.local.json`, `--settings` and `--plugin-dir` still apply.
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
-            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
+            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...WEB_TOOLS, ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
             ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...UNUSED_TOOLS, ...(denyPowerShell ? ['PowerShell'] : [])].join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
