@@ -316,3 +316,23 @@ test(`on a narrow touch screen in ${colorScheme}, one finger draws the loop and 
   } finally { await context.close(); await host.stop(); }
 });
 }
+
+test('while circling, neither a double-click nor a drag with Space held moves the view', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circleButton(page).click();
+    // Focus leaves the button, where Space would press it.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    const view = () => page.locator('.react-flow__viewport').getAttribute('style'), before = await view();
+    await page.mouse.dblclick(100, 700);
+    // Long enough for a zoom to start, were there one.
+    await page.waitForTimeout(400);
+    expect(await view()).toBe(before);
+    await page.keyboard.down('Space');
+    await draw(page, await around(page, CLUSTER));
+    await page.keyboard.up('Space');
+    await expect(chipOf(page)).toHaveText('4 objects');
+    expect(await view()).toBe(before);
+  } finally { await host.stop(); }
+});
