@@ -20,6 +20,7 @@ export function MessageText({ parts }: { parts: MessagePart[] }) {
 const closeIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 const replyIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>;
 const reactionIcon = <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01"/></svg>;
+const circleIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4.5c5 0 8.5 2.6 8.5 6.4S17 17.5 12 17.5 3.5 15 3.5 11 7 4.5 12 4.5z" strokeDasharray="3.6 3"/><path d="M15 17.2l2.2 3.3"/></svg>;
 const archiveIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg>;
 const restoreIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M12 17v-5M9.5 14.5 12 12l2.5 2.5"/></svg>;
 const deleteIcon = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>;
@@ -63,7 +64,10 @@ type DiscussionProps = {
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
+  circle: ComposerCircle;
 };
+/** Circling part of the board for the message being written. */
+export type ComposerCircle = { circling: boolean; onToggle: () => void };
 type Draft = { text: string; replyId: string | undefined };
 
 /** Keep unsent messages local to this panel, separate from the board and each other. */
@@ -83,7 +87,7 @@ export function DiscussionPanel(props: DiscussionProps) {
 }
 
 function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, draft, remember }: DiscussionProps & {
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, circle, draft, remember }: DiscussionProps & {
   draft: Draft | undefined; remember: (draft?: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
@@ -241,7 +245,7 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); remember(); }}
-      onClear={() => { if (clearable.length) setClearing(clearable); }}/>
+      onClear={() => { if (clearable.length) setClearing(clearable); }} circle={circle}/>
     {moving && objectId !== null && <ContextMenu at={moving} label="Move to folder" onClose={closeMove}>
       {board.folders.map(folder => <MenuChoice key={folder.id} checked={folder.id === folderId} onSelect={() => { closeMove(); onMove(objectId, folder.id); setOpen(folder.id, true); }}><Icon name="folder"/><span>{folder.name}</span></MenuChoice>)}
       {folderId !== undefined && <MenuItem onSelect={() => { closeMove(); onMove(objectId, null); }}><Icon name="undo"/>Take out of folder</MenuItem>}
@@ -352,9 +356,9 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return query !== undefined ? { start: caret - query.length - 1, query } : undefined;
 }
 
-function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply }: {
+function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply, circle }: {
   value: string; setValue: (text: string) => void;
-  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode;
+  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode; circle: ComposerCircle;
 }) {
   const [caret, setCaret] = useState(value.length), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
@@ -405,7 +409,10 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
     <textarea ref={field} aria-label="Message" placeholder="Write a message…" rows={1} maxLength={10_000} value={value}
       role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
       onChange={e => { setValue(e.target.value); setCaret(e.target.selectionStart); setActive(0); }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
-    <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>
+    <div className="composer-tools">
+      <button type="button" className="icon-button circle-button" aria-label="Circle part of the board" title="Circle part of the board" aria-pressed={circle.circling} onClick={circle.onToggle}>{circleIcon}</button>
+      <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>
+    </div>
     <button type="submit" className="primary" disabled={!value.trim()}>Send
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
     </button>

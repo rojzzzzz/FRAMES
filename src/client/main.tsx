@@ -37,6 +37,7 @@ import { ToolColorSwatches } from './tool-color-swatches';
 import { TextBoxFormatting, TextFormatting, hasEditableText } from './text-formatting';
 import { TextBoxDrawing } from './text-box-drawing';
 import { DiscussionPanel } from './discussion-panel';
+import { useCircleArea } from './circle-area';
 import { mentionList, type MentionedMessage } from './discussion';
 import { useMessageMarks } from './message-marks';
 import { useNotificationsMenu } from './notifications';
@@ -124,6 +125,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
   const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | null>(null);
   const [compactDiscussions, setCompactDiscussions] = useState(false);
+  const circle = useCircleArea(discussionView?.objectId);
   // A conversation someone else deleted while it was open leads back to the list.
   const openGone = discussionView !== null && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
@@ -223,8 +225,14 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       select([]); selectEdge(null); startTyping(null);
     }
   }
+  /** Circling takes the canvas over, so whatever was being done there ends first. */
+  function toggleCircle() {
+    if (!circle.circling) { setBoardMode('select'); choose([]); selectEdge(null); startTyping(null); setMenu(null); closePicker(); }
+    circle.setCircling(!circle.circling);
+  }
   function runTool(id: BoardTool) {
     setMenu(null);
+    circle.setCircling(false);
     if (id === 'shape' || id === 'stickers' || id === 'link') {
       setOpenPicker(open => open === id ? null : id);
       return;
@@ -663,6 +671,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
         onCreateFolder={name => editor.createFolder(name)} onRenameFolder={(id, name) => editor.renameFolder(id, name)}
         onDeleteFolder={id => editor.deleteFolder(id)} onMove={(objectId, folderId) => editor.moveToFolder(objectId, folderId)}
+        circle={{ circling: circle.circling, onToggle: toggleCircle }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}

@@ -672,7 +672,10 @@ input, textarea { caret-color: currentColor; }
   line-height: 1.4;
 }
 .discussion-composer textarea::placeholder { color: var(--muted); }
-.discussion-composer .mention-button { justify-self: start; font-size: 18px; color: var(--muted); }
+.composer-tools { display: flex; gap: 2px; justify-self: start; }
+.discussion-composer .mention-button { font-size: 18px; color: var(--muted); }
+.discussion-composer .circle-button { color: var(--muted); }
+.discussion-composer .circle-button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .discussion-composer .primary { min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 9px; }
 .discussion-composer .primary:disabled { background: var(--canvas); color: var(--muted); border-color: transparent; opacity: 1; }
 .mention-options { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 5px); max-height: min(36dvh, 290px); overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-float); }
