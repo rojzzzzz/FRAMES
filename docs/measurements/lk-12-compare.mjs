@@ -1,14 +1,15 @@
-// Usage: node docs/measurements/lk-12-compare.mjs <output directory>   (after npm run build)
+// Usage: node docs/measurements/lk-12-compare.mjs [output directory, by default in %TEMP%]   (after npm run build)
 // Draws the original cover beside what FRAMES now saves and two smaller candidates, as a link card's picture shows them at the board's largest zoom (2.5)
 // on a 2x and a 1x screen. Each cell is the middle of the card's 240 x 189 picture at that zoom; the screenshots are 1:1 with the screen's pixels.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { shrinkCover } from '../../dist/server/cover-image.js';
 
-const out = resolve(process.argv[2] ?? 'lk-12-compare');
+const out = resolve(process.argv[2] ?? join(tmpdir(), 'lk-12-compare'));
 await mkdir(out, { recursive: true });
 const seeded = start => { let seed = start; return () => { seed = Math.imul(seed, 1664525) + 1013904223 | 0; return (seed >>> 8) / 16777216; }; };
 

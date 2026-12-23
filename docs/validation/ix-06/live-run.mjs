@@ -2,7 +2,7 @@
 // and the third mention is posted with a notice and starts nothing.
 // Usage (from the repository root, after `npm run build`): node docs/validation/ix-06/live-run.mjs
 // Needs both CLIs signed in and Playwright's Chromium (set PLAYWRIGHT_BROWSERS_PATH if it is not in the default cache).
-// Writes live-result.json, both agents' run records and screenshots next to this file.
+// Writes live-result.json and both agents' run records next to this file, and screenshots to a %TEMP% folder it prints.
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -14,6 +14,8 @@ const { ProjectStore } = await import(pathToFileURL(join(root, 'dist', 'server',
 const { launch } = await import(pathToFileURL(join(root, 'dist', 'server', 'host.js')).href);
 
 const folder = await mkdtemp(join(tmpdir(), 'frames-ix06-'));
+const shots = await mkdtemp(join(tmpdir(), 'frames-ix06-shots-'));
+console.log('Screenshots:', shots);
 await mkdir(join(folder, '.frames'), { recursive: true });
 await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: { 'claude-code': { enabled: true }, codex: { enabled: true } } }));
 const store = await ProjectStore.open(folder);
@@ -48,7 +50,7 @@ try {
   const notice = panel.getByRole('note');
   result.noticeShown = await notice.first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   result.noticeText = result.noticeShown ? await notice.first().innerText() : undefined;
-  await page.screenshot({ path: join(here, 'live-discussion.png') });
+  await page.screenshot({ path: join(shots, 'live-discussion.png') });
   const board = await (await fetch(`${host.url}api/board`)).json();
   const names = Object.fromEntries(Object.values(board.participants).map(participant => [participant.id, participant.name]));
   const messages = board.discussions.flatMap(discussion => discussion.messages);

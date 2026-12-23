@@ -33,7 +33,7 @@ Environment: Windows, Node.js 24.20.0, npm 11.19.0, Microsoft Edge 158.0.4370.45
 | Rejected import | Unsupported future version displays an error and leaves current board unchanged; unit checks also cover duplicate identity, broken binding/group/asset and invalid viewport |
 | License notices | Build collects original notices for every runtime dependency and packages them with the static output |
 
-Automated commands: `npm test` (three document tests), `npm run test:browser` (TypeScript, production build and two browser tests). Browser errors are asserted absent. [Initial screenshot](../../../proofs/canvas/evidence/canvas-initial.png), [edited/reopened screenshot](../../../proofs/canvas/evidence/canvas-edited.png), [downloaded document](../../../proofs/canvas/evidence/edited-board.json), and executable tests are retained for the next session.
+Automated commands: `npm test` (three document tests), `npm run test:browser` (TypeScript, production build and two browser tests). Browser errors are asserted absent. [Downloaded document](../../../proofs/canvas/evidence/edited-board.json) and executable tests are retained for the next session. The screenshots of the initial and the edited/reopened canvas are not kept in the repository (commit `53cbbca` has them); the browser tests now save them under `proofs/canvas/test-results/`.
 
 Two integration details matter for follow-up work: React Flow 13 emits `NodeChangeset`/`EdgeChangeset` with `applyTo`, replacing older array utility examples; numeric fit-view padding means pixels, so use explicit percentage padding. ResizeObserver measurements are deferred to the next animation frame to avoid a second layout during observer delivery; user geometry edits apply immediately.
 

@@ -4,11 +4,10 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
-import { must, cleanup, object, project, repository, startHost  } from '../helpers';
+import { must, cleanup, object, project, startHost  } from '../helpers';
 import { menuItem, moveTo, resizeTo, rotateTo, zoomIn, zoomOut } from './canvas';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-const evidence = join(repository, 'docs', 'evidence', 'F05');
 // CRLF line endings: a text conversion anywhere on the way would change these bytes.
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">\r\n<rect width="320" height="200" fill="#dce8f5"/>\r\n<path d="M40 100h240" stroke="#26382f" stroke-width="8"/>\r\n</svg>\r\n');
 const sha = createHash('sha256').update(svg).digest('hex');
@@ -77,8 +76,8 @@ test('an image, nested groups and bound connectors survive edits and a host rest
     await expect(page.locator('.react-flow__edge')).toHaveCount(1);
     const view = () => page.locator('.react-flow__viewport').getAttribute('style');
     await expect.poll(async () => { const first = await view(); await page.waitForTimeout(250); return first === await view() && !first?.includes('scale(1)'); }).toBe(true);
-    await mkdir(evidence, { recursive: true }); await page.screenshot({ path: join(evidence, 'diagram-desktop.png') });
-    await writeFile(join(evidence, 'board-after-restart.json'), serializeBoard(confirmed));
+    await page.screenshot({ path: test.info().outputPath('diagram-desktop.png') });
+    await writeFile(test.info().outputPath('board-after-restart.json'), serializeBoard(confirmed));
     expect(errors).toEqual([]);
   } finally { await host.stop(); await cleanup(folder); }
 });

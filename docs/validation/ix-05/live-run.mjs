@@ -1,7 +1,7 @@
 // Live check for IX-05: a real agent asks a question with a few clear answers, a person answers with one click, and the agent carries on.
 // Usage (from the repository root, after `npm run build`): node docs/validation/ix-05/live-run.mjs [claude|codex]
 // Needs the agent's CLI signed in and Playwright's Chromium (set PLAYWRIGHT_BROWSERS_PATH if it is not in the default cache).
-// Writes live-result.json, the agent's run records and screenshots next to this file.
+// Writes live-result.json and the agent's run records next to this file, and screenshots to a %TEMP% folder it prints.
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -16,6 +16,8 @@ const key = process.argv[2] ?? 'claude', agent = agents[key];
 if (!agent) { console.error('Choose claude or codex.'); process.exit(2); }
 
 const folder = await mkdtemp(join(tmpdir(), `frames-ix05-${key}-`));
+const shots = await mkdtemp(join(tmpdir(), 'frames-ix05-shots-'));
+console.log('Screenshots:', shots);
 await mkdir(join(folder, '.frames'), { recursive: true });
 await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: { [agent.id]: { enabled: true } } }));
 const store = await ProjectStore.open(folder);
@@ -38,7 +40,7 @@ try {
   const group = panel.getByRole('group', { name: 'Quick replies' });
   await group.waitFor({ timeout: 8 * 60_000 }).catch(() => {});
   result.offered = await group.getByRole('button').allTextContents();
-  await page.screenshot({ path: join(here, 'live-before-click.png') });
+  await page.screenshot({ path: join(shots, 'live-before-click.png') });
   if (result.offered.length) {
     result.clicked = result.offered.length > 1 ? result.offered[1] : result.offered[0];
     await group.getByRole('button', { name: result.clicked, exact: true }).click();
@@ -52,7 +54,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
     await page.waitForTimeout(1000);
-    await page.screenshot({ path: join(here, 'live-after-click.png') });
+    await page.screenshot({ path: join(shots, 'live-after-click.png') });
   }
   const board = await (await fetch(`${host.url}api/board`)).json();
   const names = Object.fromEntries(Object.values(board.participants).map(participant => [participant.id, participant.name]));

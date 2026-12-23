@@ -1,8 +1,9 @@
-import { chromium } from 'file:///C:/Users/jerez/Downloads/FRAMES-lk04/node_modules/playwright-core/index.mjs';
+import { chromium } from 'playwright-core';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const out = 'C:/Users/jerez/Downloads/FRAMES-lk04/docs/validation/lk-04';
+const out = mkdtempSync(join(tmpdir(), 'lk04-shots-'));
+console.log('Screenshots:', out);
 const url = 'http://127.0.0.1:5311/';
 const open = async name => {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), `lk04-${name}-`)), { viewport: { width: 1440, height: 900 }, args: ['--autoplay-policy=no-user-gesture-required'] });

@@ -9,6 +9,8 @@ import { launch } from '../../../dist/server/host.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const folder = await mkdtemp(join(tmpdir(), 'frames-lk06-'));
+const shots = await mkdtemp(join(tmpdir(), 'frames-lk06-shots-'));
+console.log('Screenshots:', shots);
 const port = 49993;
 const result = { task: 'LK-06', date: new Date().toISOString(), port, folder };
 const start = () => launch(folder, { port, noOpen: true });
@@ -39,9 +41,9 @@ try {
   const guestList = tile.getByRole('group', { name: 'Choose guest connectors' });
   await guestList.getByRole('checkbox', { name: 'Google Docs' }).check();
   result.guestOffered = await guestList.locator('label').allInnerTexts();
-  await tile.screenshot({ path: join(here, 'choose-light.png') });
+  await tile.screenshot({ path: join(shots, 'choose-light.png') });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await tile.screenshot({ path: join(here, 'choose-dark.png') });
+  await tile.screenshot({ path: join(shots, 'choose-dark.png') });
   await page.emulateMedia({ colorScheme: 'light' });
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await dialog(page).waitFor({ state: 'hidden' });
@@ -56,8 +58,8 @@ try {
   result.afterRestart = await settings(again);
   await reopened.getByRole('group', { name: 'Choose connectors' }).getByRole('checkbox', { name: 'Google Docs' }).waitFor({ timeout: 90_000 });
   result.afterRestartChecked = await reopened.getByRole('group', { name: 'Choose connectors' }).getByRole('checkbox', { name: 'Google Docs' }).isChecked();
-  await reopened.screenshot({ path: join(here, 'after-restart.png') }).catch(() => {});
-  await reopened.getByRole('group', { name: 'Choose connectors' }).screenshot({ path: join(here, 'after-restart-list.png') });
+  await reopened.screenshot({ path: join(shots, 'after-restart.png') }).catch(() => {});
+  await reopened.getByRole('group', { name: 'Choose connectors' }).screenshot({ path: join(shots, 'after-restart-list.png') });
 } finally {
   await browser.close();
   await host.stop();

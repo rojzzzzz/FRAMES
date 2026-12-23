@@ -9,6 +9,8 @@ import { chromium } from '@playwright/test';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, '..', '..', '..');
 const folder = await mkdtemp(join(tmpdir(), 'frames-lk-03-live-')), port = 4803;
+const shots = await mkdtemp(join(tmpdir(), 'frames-lk03-shots-'));
+console.log('Screenshots:', shots);
 const host = spawn(process.execPath, [join(root, 'bin', 'frames.mjs'), folder, '--no-open', '--local', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((resolve, reject) => { host.stdout.on('data', chunk => { if (String(chunk).includes('FRAMES http:')) resolve(); }); host.once('exit', code => reject(new Error(`Host exited ${code}`))); });
 const url = `http://127.0.0.1:${port}/`, result = { url, runs: [] };
@@ -33,16 +35,16 @@ try {
     }
     const link = note.getByRole('link');
     await link.waitFor();
-    await page.screenshot({ path: join(here, `${colorScheme}-typed.png`) });
+    await page.screenshot({ path: join(shots, `${colorScheme}-typed.png`) });
     const run = { colorScheme, href: await link.getAttribute('href'), rel: await link.getAttribute('rel'), linkText: await link.textContent() };
     await link.click(); await page.waitForTimeout(900);
     run.openedOnClick = tabs.length === 1 ? tabs[0].url() : `${tabs.length} tabs`;
-    await tabs[0]?.screenshot({ path: join(here, `${colorScheme}-opened-tab.png`) }); await tabs[0]?.close(); tabs.length = 0;
+    await tabs[0]?.screenshot({ path: join(shots, `${colorScheme}-opened-tab.png`) }); await tabs[0]?.close(); tabs.length = 0;
     await link.dblclick(); await page.waitForTimeout(900);
     const field = note.getByRole('textbox', { name: 'Note text' });
     run.doubleClickEdits = await field.evaluate(element => !element.readOnly && document.activeElement === element);
     run.tabsOpenedByDoubleClick = tabs.length;
-    await page.screenshot({ path: join(here, `${colorScheme}-editing.png`) });
+    await page.screenshot({ path: join(shots, `${colorScheme}-editing.png`) });
     await page.keyboard.press('Escape');
     result.runs.push(run); await context.close();
   }

@@ -5,7 +5,8 @@
 // and the agent has to find the card and read it with its tools.
 // Needs the agent's CLI signed in and Playwright's Chromium (set PLAYWRIGHT_BROWSERS_PATH if it is not in the default cache). Uses a
 // scratch project folder and port 38418, never the port of a host in use; a Share link is stood in for by `localhost` with the
-// forwarding headers the Funnel proxy adds, as in the IX-07 run. Writes live-result-<agent>.json, run records and screenshots here.
+// forwarding headers the Funnel proxy adds, as in the IX-07 run. Writes live-result-<agent>.json and run records here,
+// and screenshots to a %TEMP% folder it prints.
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -19,6 +20,8 @@ const key = process.argv[2] ?? 'claude', agent = agents[key], fresh = process.ar
 if (!agent) { console.error('Choose claude or codex.'); process.exit(2); }
 
 const folder = await mkdtemp(join(tmpdir(), `frames-ix08-${key}-`));
+const shots = await mkdtemp(join(tmpdir(), 'frames-ix08-shots-'));
+console.log('Screenshots:', shots);
 await mkdir(join(folder, '.frames'), { recursive: true });
 await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: { [agent.id]: { enabled: true } } }));
 const host = await launch(folder, { port: 38418, noOpen: true, share: true, funnel: async (local, sharing) => {
@@ -73,7 +76,7 @@ try {
   const card = board.objects.find(object => object.type === 'document');
   result.card = card?.id;
   if (!card) throw new Error('The agent did not build a card.');
-  await page.screenshot({ path: join(here, `${key}${suffix}-poll-preview.png`) });
+  await page.screenshot({ path: join(shots, `${key}${suffix}-poll-preview.png`) });
   const run = async target => {
     const frame = target.locator(`[data-id="${card.id}"]`);
     await frame.getByRole('button', { name: 'Run', exact: true }).click();
@@ -85,8 +88,8 @@ try {
   await vote(hers, 'Atlas'); result.votes['Grace'] = 'Atlas';
   await vote(his, 'Beacon'); result.votes['Linus'] = 'Beacon';
   await page.waitForTimeout(2000);
-  await page.screenshot({ path: join(here, `${key}${suffix}-poll-running.png`) });
-  await grace.screenshot({ path: join(here, `${key}${suffix}-poll-guest.png`) });
+  await page.screenshot({ path: join(shots, `${key}${suffix}-poll-running.png`) });
+  await grace.screenshot({ path: join(shots, `${key}${suffix}-poll-guest.png`) });
   result.sharedOnDisk = true;
   const question = 'Who won the poll? Say the winner, the counts and who voted for what.';
   if (!fresh) await ask(' ' + question);
@@ -113,7 +116,7 @@ try {
     result.secondTask = [{ status: 'completed' }];
   } else result.secondTask = await settled(2);
   await page.waitForTimeout(1000);
-  await page.screenshot({ path: join(here, `${key}${suffix}-answer.png`) });
+  await page.screenshot({ path: join(shots, `${key}${suffix}-answer.png`) });
   board = await (await fetch(host.url + 'api/board')).json();
   const names = Object.fromEntries(Object.values(board.participants).map(participant => [participant.id, participant.name]));
   result.messages = board.discussions.flatMap(discussion => discussion.messages).map(message => ({ author: names[message.authorId], text: message.text }));

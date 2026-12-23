@@ -1,7 +1,7 @@
 // Live check for LK-05: a real Claude Code reads a link card's URL, title and kind from a mention and adds a new link card.
 // Usage (from the repository root, after `npm run build`): node docs/validation/lk-05/live-run.mjs
 // Needs Claude Code signed in and Playwright's Chromium. The host runs on a free port against a scratch folder, without sharing.
-// Writes live-result.json, the run records and a screenshot next to this file.
+// Writes live-result.json and the run records next to this file, and a screenshot to a %TEMP% folder it prints.
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,6 +13,8 @@ const { ProjectStore } = await import(pathToFileURL(join(root, 'dist', 'server',
 const { launch } = await import(pathToFileURL(join(root, 'dist', 'server', 'host.js')).href);
 
 const folder = await mkdtemp(join(tmpdir(), 'frames-lk05-'));
+const shots = await mkdtemp(join(tmpdir(), 'frames-lk05-shots-'));
+console.log('Screenshots:', shots);
 await mkdir(join(folder, '.frames'), { recursive: true });
 await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: { 'claude-code': { enabled: true } } }));
 const store = await ProjectStore.open(folder);
@@ -41,7 +43,7 @@ try {
   const answered = async () => (await (await fetch(`${host.url}api/board`)).json()).discussions.some(discussion => discussion.messages.some(message => message.authorId !== discussion.messages[0].authorId));
   for (const started = Date.now(); Date.now() - started < 5 * 60_000 && !(await answered());) await new Promise(resolve => setTimeout(resolve, 3000));
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: join(here, 'live-board.png') });
+  await page.screenshot({ path: join(shots, 'live-board.png') });
   const board = await (await fetch(`${host.url}api/board`)).json();
   const names = Object.fromEntries(Object.values(board.participants).map(participant => [participant.id, participant.name]));
   result.messages = board.discussions.flatMap(discussion => discussion.messages).map(message => ({ author: names[message.authorId], text: message.text }));
