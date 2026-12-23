@@ -62,7 +62,7 @@ test('the dots lie half a cell from the board origin at any pan, and only there'
         let darkest = Infinity; for (let py = 0; py < 7; py++) for (let px = 0; px < 7; px++) darkest = Math.min(darkest, pixel(px, py));
         return [darkest, pixel(size, size)];
       }, [shot, 13] as const);
-      // Light theme: the canvas is rgb(245, 246, 243) and a dot rgb(204, 209, 201), so a dot is a few tens of units darker than the empty canvas.
+      // Light theme: the canvas is rgb(245, 246, 243) and a dot rgb(181, 188, 178), so a dot is a few tens of units darker than the empty canvas.
       expect(gap, `empty point at ${empty.x},${empty.y}`).toBe(245 + 246 + 243);
       expect(ink, `dot at ${dot.x},${dot.y}`).toBeLessThan(245 + 246 + 243 - 40);
     }

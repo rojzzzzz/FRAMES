@@ -35,7 +35,8 @@ export function BoardGrid() {
     let zoom = NaN, settle: ReturnType<typeof setTimeout> | undefined, exact = '';
     const place = () => {
       const transform = viewportStore.getState().transform, { tile, radius, boxX, boxY } = gridPlacement(transform, GRID_SIZE, DOT_SIZE);
-      // A pan keeps the box on a layer of its own and only moves it. A zoom draws the dots at a new size every frame, and on a layer of its own that cost more than drawing them in the canvas (LK-19).
+      // A pan keeps the box on a layer of its own, until the next zoom, and only moves it. A zoom draws the dots at a new size every frame, and on a
+      // layer of its own that cost more than drawing them in the canvas (LK-19).
       const zoomed = transform[2] !== zoom;
       if (zoomed) { zoom = transform[2]; box.style.setProperty('--grid-tile', `${tile}px`); box.style.setProperty('--grid-radius', `${radius}px`); }
       box.style.willChange = zoomed ? 'auto' : 'transform';

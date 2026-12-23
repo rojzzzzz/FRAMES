@@ -993,7 +993,7 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .link-fav.is-letter { background: var(--brand-ink); color: var(--brand-mint); font-size: 10px; font-weight: 800; outline: 1px solid light-dark(transparent, #3b3e48); }
 .link-cloud { position: absolute; z-index: 1; left: -22.4%; width: 144.7%; bottom: -33px; height: 113px; transition: transform 220ms; }
 /* The picture reaches 60 and 40 units past the cloud's 380 by 130 box on each side, so its shadow is not cut off. */
-.link-cloud::before { content: ""; position: absolute; left: -15.79%; top: -30.77%; width: 131.58%; height: 169.23%; background: var(--cloud-art) 0 0 / 100% 100% no-repeat; }
+.link-cloud::before { content: ""; pointer-events: none; position: absolute; left: -15.79%; top: -30.77%; width: 131.58%; height: 169.23%; background: var(--cloud-art) 0 0 / 100% 100% no-repeat; }
 .link-ground { position: absolute; left: 0; width: 100%; top: calc(100% + 39px); height: 16px; border-radius: 50%; background: radial-gradient(var(--ground), transparent 70%); transition: transform 220ms, opacity 220ms; }
 /* At rest it stays still. On hover or keyboard focus, unless the card is selected, it rises and then bobs gently. */
 .react-flow__node:is(:hover, :focus-visible) .canvas-object.link:not(.is-selected) .link-card:not(.is-live) .link-lift { transform: translateY(-10px); animation: link-bob 3.2s ease-in-out 220ms infinite; }
