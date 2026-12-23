@@ -117,11 +117,12 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
       {body}
       {data.pulseKey !== undefined && <span key={data.pulseKey} className="object-link-target" aria-hidden="true"/>}
       {corner.shown && !editing && !cropping && <ObjectCorner object={object} mediaType={data.mediaType} box={box} selected={selected} run={corner.run}/>}
+      {selected && !cropping && <>{!isContainer(object) && <Rotate object={object} box={box}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} box={box} rule={rule} sx={sx} sy={sy}/>))}</>}
+      {/* After the handles: at a live card's one level the later one is on top. */}
       {(messages > 0 || review) && <button className={`discussion-badge nodrag nopan${commentCounts ? '' : ' no-count'}`}
         aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
         <Icon name="discussion"/>{messages > 0 && commentCounts && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
-      {selected && !cropping && <>{!isContainer(object) && <Rotate object={object} box={box}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} box={box} rule={rule} sx={sx} sy={sy}/>))}</>}
     </div>
     {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
   </>;

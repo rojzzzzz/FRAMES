@@ -27,13 +27,16 @@ test('a live card inside a section keeps its video, border, connector handles an
   try { await open(page, 'film'); await selected(page); expect(await topmost(page)).toEqual({ video: 'film', mat: 'film', handle: 'film', badge: 'absent', rotate: 'film' }); } finally { await board.finish(); }
 });
 
-test('the discussion badge of a live card inside a section stays visible and in front of the section', async ({ page }) => {
+test('the discussion badge of a live card inside a section stays in front of the section and of its own handles', async ({ page }) => {
   const board = await boardWithProviders(page, [...spare, section, film(0, 'plan', 60)]);
   try {
     await open(page, 'film');
     expect((await post(page, 'talk', { type: 'discuss', discussion: { id: 'd1', objectId: 'film', message: { id: 'm1', text: 'hello', mentions: [] } } })).ok()).toBe(true);
     await expect(node(page, 'film').locator('.discussion-badge')).toBeVisible();
-    await selected(page); expect((await topmost(page)).badge).toBe('film');
+    expect((await topmost(page)).badge).toBe('film');
+    // Selecting the card shows its handles; the top right one must not cover the badge.
+    await selected(page);
+    expect(await page.evaluate(() => { const badge = document.querySelector('.react-flow__node[data-id="film"] .discussion-badge')!.getBoundingClientRect(); return !!document.elementFromPoint(badge.left + badge.width / 2, badge.top + badge.height / 2)?.closest('.discussion-badge'); })).toBe(true);
   } finally { await board.finish(); }
 });
 
