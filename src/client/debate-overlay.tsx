@@ -17,7 +17,7 @@ export function debateNodes(board: Board, debates: readonly DebateView[] | undef
     if (!section) return [];
     const box = canvasGeometry(board, section.id);
     return [{ id: `debate:${debate.id}`, type: 'debate' as const, data: { debate, board, me, onReveal }, position: { x: box.x, y: box.y }, width: box.width, height: box.height,
-      draggable: false, selectable: false, connectable: false, focusable: false, deletable: false, zIndex: board.order.length + 10 }];
+      draggable: false, selectable: false, connectable: false, focusable: false, deletable: false, zIndex: board.order.length * 2 + 10 }];
   });
 }
 

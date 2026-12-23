@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BoardObject, Geometry } from '../src/domain/board';
 import { linkBox, resizeRule } from '../src/client/link-box';
 import { keyDrag, resizeGeometry } from '../src/client/geometry';
-import { nodesFor } from '../src/client/canvas-adapter';
+import { edgesFor, nodesFor } from '../src/client/canvas-adapter';
 import { createBoard } from '../src/domain/board';
 import { applyRequest } from '../src/domain/board';
 import { object } from './helpers';
@@ -110,4 +110,36 @@ it('lays a live link out at the box it shows, so its frame and connectors match'
   expect(shown(['video'])).toMatchObject({ position: { x: 100, y: 80 }, width: 500, height: 348 });
   expect(shown(['video']).data.live).toBe(true);
   expect(board.objects[0]!.geometry).toMatchObject({ width: 240, height: 264 });
+});
+
+describe('the node a live link sits in', () => {
+  const room = () => createBoard('Room', { id: 'host', kind: 'human', name: 'Host' }, '2026-01-01T00:00:00.000Z', 'room');
+  const card = (id: string, parent?: string) => ({ ...object(id, 'link'), ...(parent ? { parent } : {}), content: { url: VIMEO, text: 'Film', preview: { status: 'unavailable', site: 'vimeo.com' } }, geometry: geometry(332, 254) });
+  const nodeOf = (board: ReturnType<typeof room>, id: string, live: boolean) => nodesFor(board, [], null, 'host', new Set(), new Map(), new Set(live ? [id] : [])).find(node => node.id === id)!;
+
+  it('is placed by its left and top, with no transform and no z-index of its own but its board order as the layer its card draws at (docs/validation/lk-18.md)', () => {
+    const board = applyRequest(room(), { id: 's', commands: [{ type: 'create', object: card('film') }] }, 'host');
+    expect(nodeOf(board, 'film', true).style).toEqual({ transform: 'none', left: 100, top: 80, zIndex: 'auto', '--layer': 0 });
+  });
+  it('is placed at its position on the board, not inside its section, when it is in one', () => {
+    let board = applyRequest(room(), { id: 's', commands: [{ type: 'create', object: { ...object('plan', 'section'), geometry: { x: 1000, y: 500, width: 900, height: 700, rotation: 0 } } }] }, 'host');
+    board = applyRequest(board, { id: 't', commands: [{ type: 'create', object: card('film', 'plan') }] }, 'host');
+    expect(nodeOf(board, 'film', true).style).toMatchObject({ left: 1100, top: 580 });
+  });
+  it('layers every card at twice its board order, so the page of a live card, one level above, lies under the next card and a connector to it lies over the page', () => {
+    const board = applyRequest(room(), { id: 's', commands: [{ type: 'create', object: card('film') }, { type: 'create', object: card('next') }] }, 'host');
+    expect(nodeOf(board, 'film', true).style).toMatchObject({ '--layer': 0 });
+    expect(nodeOf(board, 'next', true).style).toMatchObject({ '--layer': 2 });
+    expect(nodeOf(board, 'next', false).zIndex).toBe(2);
+    expect(edgesFor(applyRequest(board, { id: 'c', commands: [{ type: 'connect', connection: { id: 'c1', ends: { source: { objectId: 'film', handle: 'right' }, target: { objectId: 'next', handle: 'left' } }, label: '', style: { stroke: '#000000', arrow: 'end' } } }] }, 'host'), null)[0]!.zIndex).toBe(2);
+  });
+  it('keeps its transform and its own layer when it is rotated, so it stays above the cards behind it', () => {
+    const board = applyRequest(room(), { id: 's', commands: [{ type: 'create', object: card('behind') }, { type: 'create', object: { ...card('film'), geometry: geometry(332, 254, 10) } }] }, 'host');
+    expect(nodeOf(board, 'film', true).style).toEqual({ '--layer': 2 });
+    expect(nodeOf(board, 'film', true).zIndex).toBe(2);
+  });
+  it('is an ordinary node while the link is not live', () => {
+    const board = applyRequest(room(), { id: 's', commands: [{ type: 'create', object: card('film') }] }, 'host');
+    expect(nodeOf(board, 'film', false).style).toBeUndefined();
+  });
 });

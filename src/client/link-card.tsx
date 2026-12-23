@@ -7,6 +7,7 @@ import { resizeGeometry } from './geometry';
 import { Icon } from './icon';
 import { CHROME_HEIGHTS, compactYouTube } from './link-box';
 import { setLinkLive, useLiveLinks } from './link-live-state';
+import { renewLiveHitTest } from './link-live-navigation';
 
 /** Asks the host to fetch a link's preview. It answers a card even when the page could not be read. */
 export async function requestLinkPreview(address: string, boardId: string): Promise<LinkPreviewResult> {
@@ -134,11 +135,17 @@ function LiveView({ embed, title, favicon, still, onClose, youtube }: {
     document.addEventListener('pointerdown', outside, true); window.addEventListener('blur', elsewhere);
     return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('blur', elsewhere); };
   }, [inUse]);
+  useEffect(() => { if (card.current) renewLiveHitTest(card.current); }, [inUse]);
   const close = <button type="button" className={`${youtube ? 'youtube-action' : 'link-live-close'} nodrag nopan`} aria-label="Close live view" title="Close live view" autoFocus
     onPointerDown={e => e.stopPropagation()} onClick={onClose}><Icon name="close"/></button>;
   return <div ref={card} className={`link-card is-live${youtube ? ' youtube-card' : ''}`} style={CHROME_HEIGHTS}>
-    <div className="link-lift"><div className="link-face link-live">
-      {!youtube && <div className="link-live-bar"><span className="link-live-dot" aria-hidden="true"/>{favicon}<strong>{title}</strong>{close}</div>}
+    {!youtube && <Cloud/>}
+    <div className="link-lift">
+      <div className="link-face link-live">
+        {!youtube && <div className="link-live-bar"><span className="link-live-dot" aria-hidden="true"/>{favicon}<strong>{title}</strong>{close}</div>}
+        <div className="link-live-slot"/>
+        {youtube && <YouTubeInfo title={title} channel={youtube.channel} address={youtube.watch} actions={close}/>}
+      </div>
       <div className={`link-live-embed${inUse ? ' nodrag nopan nowheel' : ''}`} onFocus={() => setInUse(true)}>
         {still && <SavedImage className="link-live-still" assetId={still}/>}
         <iframe src={embed} title={`${title}, live`} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
@@ -146,9 +153,8 @@ function LiveView({ embed, title, favicon, still, onClose, youtube }: {
         {!inUse && <div className="link-live-cover" onPointerDown={e => { pressed.current = { x: e.clientX, y: e.clientY }; }}
           onClick={e => { const from = pressed.current; pressed.current = null; if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) < 4) setInUse(true); }}/>}
       </div>
-      {youtube && <YouTubeInfo title={title} channel={youtube.channel} address={youtube.watch} actions={close}/>}
-    </div></div>
-    {!youtube && <><Cloud/><div className="link-ground"/></>}
+    </div>
+    {!youtube && <div className="link-ground"/>}
   </div>;
 }
 

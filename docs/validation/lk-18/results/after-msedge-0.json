@@ -1,0 +1,24 @@
+{
+ "browser": "159.0.4402.78",
+ "channel": "msedge",
+ "how": "cdp",
+ "report": [
+  {
+   "name": "board as it is",
+   "zoom": 2.5,
+   "reached": true,
+   "frameSaw": [
+    "pointerdown",
+    "mousedown",
+    "mouseup",
+    "click"
+   ],
+   "parentSaw": [
+    "mousedown:BUTTON.",
+    "mouseup:BUTTON.",
+    "click:BUTTON."
+   ],
+   "under": "IFRAME"
+  }
+ ]
+}
