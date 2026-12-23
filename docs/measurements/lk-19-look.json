@@ -1,0 +1,167 @@
+{
+ "browser": "159.0.4402.78",
+ "results": [
+  {
+   "name": "light-fit-rest",
+   "sameView": true,
+   "differing": 65230,
+   "over8": 21415,
+   "over40": 248,
+   "largestChannelDifference": 49,
+   "of": 1296000
+  },
+  {
+   "name": "light-fit-hovered",
+   "sameView": true,
+   "differing": 65719,
+   "over8": 21384,
+   "over40": 248,
+   "largestChannelDifference": 49,
+   "of": 1296000
+  },
+  {
+   "name": "light-fit-selected",
+   "sameView": true,
+   "differing": 65217,
+   "over8": 21410,
+   "over40": 248,
+   "largestChannelDifference": 49,
+   "of": 1296000
+  },
+  {
+   "name": "light-middle-rest",
+   "sameView": true,
+   "differing": 50206,
+   "over8": 329,
+   "over40": 0,
+   "largestChannelDifference": 13,
+   "of": 1296000
+  },
+  {
+   "name": "light-middle-hovered",
+   "sameView": true,
+   "differing": 50202,
+   "over8": 354,
+   "over40": 0,
+   "largestChannelDifference": 24,
+   "of": 1296000
+  },
+  {
+   "name": "light-middle-selected",
+   "sameView": true,
+   "differing": 50184,
+   "over8": 329,
+   "over40": 0,
+   "largestChannelDifference": 13,
+   "of": 1296000
+  },
+  {
+   "name": "light-close-rest",
+   "sameView": true,
+   "differing": 53314,
+   "over8": 2676,
+   "over40": 0,
+   "largestChannelDifference": 26,
+   "of": 1296000
+  },
+  {
+   "name": "light-close-hovered",
+   "sameView": true,
+   "differing": 55592,
+   "over8": 2636,
+   "over40": 2,
+   "largestChannelDifference": 48,
+   "of": 1296000
+  },
+  {
+   "name": "light-close-selected",
+   "sameView": true,
+   "differing": 53259,
+   "over8": 2674,
+   "over40": 0,
+   "largestChannelDifference": 26,
+   "of": 1296000
+  },
+  {
+   "name": "dark-fit-rest",
+   "sameView": true,
+   "differing": 63231,
+   "over8": 21610,
+   "over40": 108,
+   "largestChannelDifference": 46,
+   "of": 1296000
+  },
+  {
+   "name": "dark-fit-hovered",
+   "sameView": true,
+   "differing": 64145,
+   "over8": 21487,
+   "over40": 106,
+   "largestChannelDifference": 46,
+   "of": 1296000
+  },
+  {
+   "name": "dark-fit-selected",
+   "sameView": true,
+   "differing": 63222,
+   "over8": 21605,
+   "over40": 108,
+   "largestChannelDifference": 46,
+   "of": 1296000
+  },
+  {
+   "name": "dark-middle-rest",
+   "sameView": true,
+   "differing": 50411,
+   "over8": 1852,
+   "over40": 0,
+   "largestChannelDifference": 24,
+   "of": 1296000
+  },
+  {
+   "name": "dark-middle-hovered",
+   "sameView": true,
+   "differing": 51296,
+   "over8": 1841,
+   "over40": 0,
+   "largestChannelDifference": 28,
+   "of": 1296000
+  },
+  {
+   "name": "dark-middle-selected",
+   "sameView": true,
+   "differing": 50390,
+   "over8": 1852,
+   "over40": 0,
+   "largestChannelDifference": 24,
+   "of": 1296000
+  },
+  {
+   "name": "dark-close-rest",
+   "sameView": true,
+   "differing": 53177,
+   "over8": 3679,
+   "over40": 3,
+   "largestChannelDifference": 43,
+   "of": 1296000
+  },
+  {
+   "name": "dark-close-hovered",
+   "sameView": true,
+   "differing": 53885,
+   "over8": 3670,
+   "over40": 2,
+   "largestChannelDifference": 42,
+   "of": 1296000
+  },
+  {
+   "name": "dark-close-selected",
+   "sameView": true,
+   "differing": 53123,
+   "over8": 3672,
+   "over40": 3,
+   "largestChannelDifference": 43,
+   "of": 1296000
+  }
+ ]
+}

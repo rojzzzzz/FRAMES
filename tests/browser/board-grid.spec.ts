@@ -46,8 +46,8 @@ test('the dots lie half a cell from the board origin at any pan, and only there'
   const folder = await project('Grid place '), host = await startHost(folder);
   try {
     await board(page, host.url, 'pan');
-    for (const [dx, dy] of [[0, 0], [13, 6], [-37, 21]] as const) {
-      if (dx || dy) await wheel(page, { deltaX: dx, deltaY: dy });
+    for (const [dx, dy] of [[0, 0], [13, 6], [-37, 21]] satisfies [number, number][] as [number, number][]) {
+      if (dx !== 0 || dy !== 0) await wheel(page, { deltaX: dx, deltaY: dy });
       await page.waitForTimeout(400);
       const { x, y, zoom } = await viewport(page), surface = (await page.locator('.react-flow').boundingBox())!;
       // A dot at the middle of the board's cell 6 and 8 (board 10.625 + 20 k), and the empty point halfway to the next dot.

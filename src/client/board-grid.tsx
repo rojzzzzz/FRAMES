@@ -13,7 +13,8 @@ export const GRID_MARGIN = 100;
 
 /**
  * Where the board's dots lie for a viewport: the cell and dot size on screen, and how far the first cell starts into the screen. Dots sit half a cell
- * from the board origin. `x` and `y` are where the first dot of a cell lies on screen; `boxX` and `boxY` move a box whose edge is GRID_MARGIN before the canvas there. The shift is only the part of the pan that is not a whole cell, so a pan changes just the shift (see docs/measurements/lk-19.md).
+ * from the board origin. `x` and `y` are where the first dot of a cell lies on screen; `boxX` and `boxY` move a box whose edge is GRID_MARGIN before the
+ * canvas there. The shift is only the part of the pan that is not a whole cell, so a pan changes just the shift (see docs/measurements/lk-19.md).
  */
 export function gridPlacement([tx, ty, zoom]: readonly [number, number, number], gap: number, size: number) {
   const tile = gap * zoom, wrap = (offset: number) => ((offset % tile) + tile) % tile;
@@ -38,7 +39,8 @@ export function BoardGrid() {
       const zoomed = transform[2] !== zoom;
       if (zoomed) { zoom = transform[2]; box.style.setProperty('--grid-tile', `${tile}px`); box.style.setProperty('--grid-radius', `${radius}px`); }
       box.style.willChange = zoomed ? 'auto' : 'transform';
-      // Moving, the box sits on whole pixels: a compositor that has to blend a screen-sized layer between pixels drew it slower than the browser's own SVG pattern (LK-19). A moment after the board stops, the box takes its exact place.
+      // Moving, the box sits on whole pixels: a compositor that has to blend a screen-sized layer between pixels drew it slower than the browser's own
+      // SVG pattern (LK-19). A moment after the board stops, the box takes its exact place.
       exact = `translate(${boxX}px,${boxY}px)`;
       box.style.transform = `translate(${Math.round(boxX)}px,${Math.round(boxY)}px)`;
       clearTimeout(settle); settle = setTimeout(() => { box.style.transform = exact; }, SETTLE_MS);
