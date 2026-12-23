@@ -6,11 +6,12 @@ import {
   ASSET_ID_PATTERN, ASSET_TYPES, ASSET_TYPES_MESSAGE, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError,
   COMMAND_TYPES, CONNECTION_FIELDS, CONNECTOR_PAINT_PATTERN, DOCUMENT_CONFLICT, fieldsOf, GEOMETRY_KEYS,
   isDocumentType, isFillTransparency, isStrokePattern, isStrokeWidth, isTextAlignment, isTextOpacity, isTextSize,
-  isTextStyle, objectTypeName, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE,
+  isTextStyle, objectTypeName, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_FOLDER_NAME_LENGTH,
+  MAX_FOLDERS, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE,
   OBJECT_FIELDS, OBJECT_SIZE_LIMITS, OPTIONAL_STYLE_FIELDS, PAINT_FIELDS, PAINT_PATTERN, REACTION_EMOJIS, setConnectionLocal, SHAPE_KINDS,
   titleVersion, versionOf,
   type Asset, type Board, type BoardObject, type Command, type Connection, type ConnectionEnds, type ConnectionField,
-  type ConnectionStyle, type Discussion, type Endpoint, type Field, type Geometry, type ImageCrop, type Message,
+  type ConnectionStyle, type Discussion, type Endpoint, type Field, type Folder, type Geometry, type ImageCrop, type Message,
   type NewAsset, type NewConnection, type NewMessage, type NewObject, type ObjectStyle, type ReactionEmoji,
   type StrokePoint,
 } from './board-model.ts';
@@ -153,12 +154,21 @@ export function fullDiscussion(v: unknown, b: Board): v is Discussion {
     (v['origin']['objectId'] === null ? v['origin']['incarnation'] === BOARD_DISCUSSION_ORIGIN.incarnation && v['origin']['type'] === BOARD_DISCUSSION_ORIGIN.type
       : id(v['origin']['objectId']) && revision(v['origin']['incarnation']) && typeof v['origin']['type'] === 'string') &&
     id(v['createdBy']) && Object.hasOwn(b.participants, v['createdBy']) && date(v['createdAt']) &&
+    (v['folderId'] === undefined || (v['origin']['objectId'] !== null && id(v['folderId']))) &&
     (v['archived'] === undefined || (v['origin']['objectId'] !== null && record(v['archived']) && id(v['archived']['by']) && Object.hasOwn(b.participants, v['archived']['by']) && date(v['archived']['at']))) &&
     Array.isArray(v['messages']) && v['messages'].length > 0 && v['messages'].every(m => {
       if (!fullMessage(m, b) || (m.replyTo !== undefined && !earlier.has(m.replyTo))) return false;
       earlier.add(m.id);
       return true;
     });
+}
+
+/** A folder name is one trimmed line of up to `MAX_FOLDER_NAME_LENGTH` characters. */
+const folderNameMessage = `Name the folder in up to ${MAX_FOLDER_NAME_LENGTH} characters on one line.`;
+const validFolderName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_FOLDER_NAME_LENGTH && v === v.trim() && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v);
+const folderMissing = 'This folder is not on this board.';
+export function fullFolder(v: unknown, b: Board): v is Folder {
+  return record(v) && id(v['id']) && validFolderName(v['name']) && id(v['createdBy']) && Object.hasOwn(b.participants, v['createdBy']) && date(v['createdAt']);
 }
 
 function provenance(v: unknown, b: Board): boolean {
@@ -182,8 +192,8 @@ export const parentMessage = 'Objects can only be placed in an existing group or
 /** The board item a command changes or creates. */
 function commandTarget(command: unknown): string | undefined {
   if (!record(command)) return;
-  for (const key of ['objectId', 'connectionId', 'discussionId']) if (typeof command[key] === 'string') return command[key];
-  for (const key of ['object', 'connection', 'discussion', 'asset']) {
+  for (const key of ['objectId', 'connectionId', 'discussionId', 'folderId']) if (typeof command[key] === 'string') return command[key];
+  for (const key of ['object', 'connection', 'discussion', 'asset', 'folder']) {
     const item = command[key];
     if (record(item) && typeof item['id'] === 'string') return item['id'];
   }
@@ -202,8 +212,11 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
     keys.add(key);
   }
   const used = (v: string) => board.objects.some(o => o.id === v) || board.connections.some(c => c.id === v) || Object.hasOwn(board.tombstones, v) || creates.has(v) ||
-    board.discussions.some(d => d.id === v || d.messages.some(m => m.id === v));
+    board.discussions.some(d => d.id === v || d.messages.some(m => m.id === v)) || board.folders.some(f => f.id === v);
   let hasBoardDiscussion = board.discussions.some(d => d.origin.objectId === null);
+  // Folders and conversations as this change leaves them so far, so its commands read in order.
+  const folders = new Set(board.folders.map(f => f.id)), conversations = new Set(board.discussions.map(d => d.id)), moved = new Set<string>();
+  const boardDiscussions = new Set(board.discussions.filter(d => d.origin.objectId === null).map(d => d.id));
   let current: unknown;
   try {
     for (const command of commands) {
@@ -236,7 +249,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
           if (!id(command.discussion.id) || (createsDiscussion && (used(command.discussion.id) || command.discussion.id === message.id))) {
             throw new BoardError(discussionIdentity);
           }
-          if (createsDiscussion) creates.add(command.discussion.id);
+          if (createsDiscussion) { creates.add(command.discussion.id); conversations.add(command.discussion.id); if (global) boardDiscussions.add(command.discussion.id); }
           if (global) hasBoardDiscussion = true;
         }
         creates.add(message.id); continue;
@@ -278,6 +291,24 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (discussion.origin.objectId === null) throw new BoardError('The board discussion stays open.');
         if (command.type === 'archive' && typeof command.archived !== 'boolean') throw new BoardError('Invalid discussion archive.');
         once(discussionChanges, discussion.id, 'A change contains duplicate discussion operations.');
+        continue;
+      }
+      if (command.type === 'create-folder') {
+        if (!record(command.folder) || !id(command.folder.id) || used(command.folder.id) || folders.has(command.folder.id)) throw new BoardError('Invalid or reused folder identity.');
+        if (!validFolderName(command.folder.name)) throw new BoardError(folderNameMessage);
+        if (folders.size >= MAX_FOLDERS) throw new BoardError(`A board holds up to ${MAX_FOLDERS} folders.`);
+        creates.add(command.folder.id); folders.add(command.folder.id); continue;
+      }
+      if (command.type === 'rename-folder' || command.type === 'delete-folder') {
+        if (!folders.has(command.folderId)) throw new BoardError(folderMissing, 409);
+        if (command.type === 'rename-folder') { if (!validFolderName(command.name)) throw new BoardError(folderNameMessage); } else folders.delete(command.folderId);
+        continue;
+      }
+      if (command.type === 'move-discussion') {
+        if (!conversations.has(command.discussionId)) throw new BoardError('This discussion is not on this board.', 409);
+        if (boardDiscussions.has(command.discussionId)) throw new BoardError('The board discussion stays at the top.');
+        if (command.folderId !== null && (typeof command.folderId !== 'string' || !folders.has(command.folderId))) throw new BoardError(folderMissing, 409);
+        once(moved, command.discussionId, 'A change contains duplicate discussion operations.');
         continue;
       }
       if (command.type === 'react') {

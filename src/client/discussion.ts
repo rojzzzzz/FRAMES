@@ -1,5 +1,5 @@
 import { mentionAt, namesOf } from '../domain/participants';
-import { PENDING_AUTHOR, type Actor, type Board, type Discussion, type Message } from '../domain/board';
+import { PENDING_AUTHOR, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Folder, type Message } from '../domain/board';
 import { agentTasks, type AgentTaskProgress } from '../domain/agent-task';
 import { agentChain } from '../domain/agent-mentions';
 import { pendingReviews } from './agent-conflicts';
@@ -34,6 +34,21 @@ export function messageParts(message: Message, board: Pick<Board, 'participants'
 
 /** Discussions started from an object, oldest first. */
 export const discussionsOf = (board: Board, objectId: string | null): Discussion[] => board.discussions.filter(d => d.origin.objectId === objectId);
+/** The origin objects of the conversations in the Discussions list, in the order they began; the board conversation is not among them. */
+const originsOf = (board: Board): string[] => [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
+/** Where the Discussions list shows each conversation: inside its folder, loose below the folders, or under Archived. */
+export type DiscussionIndex = { folders: { folder: Folder; conversations: string[] }[]; loose: string[]; archived: string[] };
+export function discussionIndex(board: Board): DiscussionIndex {
+  // Conversations about removed objects and archived ones wait in one collapsed group, wherever they were filed.
+  const settled = (objectId: string) => !board.objects.some(o => o.id === objectId) || discussionsOf(board, objectId).every(d => d.archived);
+  const folderOf = (objectId: string) => discussionsOf(board, objectId).findLast(d => d.folderId !== undefined)?.folderId;
+  const index: DiscussionIndex = { folders: board.folders.map(folder => ({ folder, conversations: [] })), loose: [], archived: [] };
+  for (const objectId of originsOf(board)) {
+    const folder = index.folders.find(group => group.folder.id === folderOf(objectId));
+    (settled(objectId) ? index.archived : (folder?.conversations ?? index.loose)).push(objectId);
+  }
+  return index;
+}
 const nothing: ReadonlySet<string> = new Set();
 /** The cleared messages to leave out of view: not a request whose agent change is undecided, nor the request someone opened and its answer. */
 export function hiddenMessages(board: Board, cleared: ReadonlySet<string>, requested?: string): ReadonlySet<string> {
@@ -155,4 +170,13 @@ export function originRemoval(board: Board, discussion: Discussion | undefined):
     }
   }
   return { by: '', at: '', text: '' };
+}
+
+/** What people call a discussion's origin, whether it is on the board or was removed. */
+export type OriginName = (type: string, object?: BoardObject) => string;
+/** The title of a conversation, and who removed its object when it is gone. */
+export function originOf(board: Board, objectId: string | null, discussions: Discussion[], name: OriginName) {
+  if (objectId === null) return { title: 'Board discussion', removal: undefined };
+  const object = board.objects.find(o => o.id === objectId), removal = object ? undefined : originRemoval(board, discussions[0]);
+  return { removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)) };
 }

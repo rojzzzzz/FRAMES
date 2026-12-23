@@ -26,6 +26,7 @@ Git preserves the original bytes on staging and checkout, including text-based a
 | `connections` | Connectors between objects, back to front |
 | `assets` | Original image, Markdown, and HTML files the board references, keyed by content hash |
 | `discussions` | The board discussion and conversations started from board objects. Absent in boards saved before discussions existed. |
+| `folders` | Shared folders of the Discussions list, in the order they were made. Absent in boards saved before folders existed. |
 | `tombstones` | Removed object identities and their removal revisions; normal creation cannot reuse them |
 | `history` | Ordered, attributed semantic changes |
 | `extensions` | Integration metadata |
@@ -142,6 +143,16 @@ The board discussion has origin `{ "objectId": null, "incarnation": 0, "type": "
 
 Collaborators can archive, restore and delete object discussions; the board discussion always stays. `archived`, present only on an archived object discussion, records who archived it and when as `{ "by": "<participant ID>", "at": "<time>" }`. A new message does not change it; the browser restores the discussion when someone writes in it. Deleting a discussion removes it and its messages from the board for everyone, and their IDs join the tombstones so they are never reused. History entries keep what was posted; the deletion's own entry records the discussion without its messages.
 
+### Folders
+
+```json
+{ "id": "folder-example", "name": "Website", "createdBy": "actor-example", "createdAt": "2026-12-22T00:00:00.000Z" }
+```
+
+`folders` groups conversations in the Discussions list, the same for everyone on the board. A folder holds a name of 1 to 60 characters on one line, trimmed. A board holds up to 100 folders, and a folder's ID joins the tombstones when it is deleted, so it is never reused; folders, discussions, messages, objects and connectors share one identity space. An object discussion sits in a folder when its `folderId` names one; without `folderId` it is loose in the list. The board discussion never has one, and an archived conversation or one about a removed object shows under Archived whatever its `folderId`, going back to its folder when restored. A conversation moves as a whole: the browser sends one `move-discussion` for each discussion started from the same object.
+
+Anyone who may discuss may make, rename and delete folders and file conversations; a guest who has not joined may do none of it. Deleting a folder deletes no discussion, message or archive state: each of its discussions loses `folderId` in the same change. Folder changes are not reversible through Undo and Redo, like other discussion changes. Which folders a person has open is theirs alone and lives in that browser, never in the board. Concurrent edits settle without a clock: the last folder name saved wins, and a rename, delete or move aimed at a folder someone just deleted is refused with HTTP 409 and "This folder is not on this board.", leaving the conversation where it was. Agents neither read nor change folders; they see each discussion as before.
+
 ## Images, documents and assets
 
 An `image` object names its file in `content.assetId`. The file lives at `.frames/assets/<sha256>.<ext>` with its original bytes:
@@ -213,12 +224,16 @@ Everyone running a card also shares one live store, `shared` in the app, with th
 | `react` | `messageId`, `emoji`, the saving `participantId`, and `active` to add or remove that participant's reaction |
 | `archive` | `discussionId` of an object discussion, and `archived` to archive or restore it |
 | `delete-discussion` | `discussionId` of an object discussion to delete for everyone |
+| `create-folder` | New `folder` (`id`, `name`) |
+| `rename-folder` | `folderId`, new `name` |
+| `delete-folder` | `folderId`; its discussions leave it and stay |
+| `move-discussion` | `discussionId` of an object discussion, and `folderId` of the folder to put it in or `null` to take it out |
 | `rename` | `participantId` of the participant saving, new `name` |
 | `icon` | `participantId` of the participant saving, new `icon` ID, and optionally `ifFree: true` |
 
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.
 
-Each committed request records one history entry: request identity, revision, actor ID, timestamp, the agent's `taskId` when it gave one, and canonical `effects`. Agent writes also carry the request fingerprint and original tool result for retries. Effects identify object, field, order, connector, connector-field, asset, discussion, message, reaction and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+Each committed request records one history entry: request identity, revision, actor ID, timestamp, the agent's `taskId` when it gave one, and canonical `effects`. Agent writes also carry the request fingerprint and original tool result for retries. Effects identify object, field, order, connector, connector-field, asset, discussion, message, reaction, folder and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
 
 New agent entries also record the read revision, `basedOn`. When a stale proposal is blocked, the entry records unresolved `conflicts` with the target ID and field, the revision that blocked the proposal, and the retained and proposed values. A removed target has a null retained value and `reason: "removed"`. When a proposal references a removed object, the conflict records the proposal’s own target and its retained value. A fully conflicted request has an empty `effects` array. Older history entries can omit these fields.
 
@@ -226,7 +241,7 @@ A collaborator decides each unresolved conflict once, from the agent task. The r
 
 An applied agent edit to the `text` field of a human-created or human-edited object marks its history effect with `reviewText: true`. The effect holds the before and after text. The same `resolve` request accepts `keep` or `restore` for this review. Use the agent entry ID as `taskId` when the write has no task ID. A restore carries one `set` with the effect's previous text and succeeds only while the object's incarnation and text revision match the agent edit.
 
-Human undo and redo submit a `revert` revision with the current `expectedRevision` and an empty command list. The authority reverses a participant's own compatible history entry and records the result as a new attributed entry with `reverts` naming the reversed revision. Later entries must be paired reversals by that participant; a concurrent board change rejects the request rather than replacing newer work. Restored objects and connectors retain their identity and receive fresh field revisions; immutable assets stay registered. The browser keeps its undo and redo stacks for the current session. Discussion, message and participant changes are not reversible through these controls.
+Human undo and redo submit a `revert` revision with the current `expectedRevision` and an empty command list. The authority reverses a participant's own compatible history entry and records the result as a new attributed entry with `reverts` naming the reversed revision. Later entries must be paired reversals by that participant; a concurrent board change rejects the request rather than replacing newer work. Restored objects and connectors retain their identity and receive fresh field revisions; immutable assets stay registered. The browser keeps its undo and redo stacks for the current session. Discussion, message, folder and participant changes are not reversible through these controls.
 
 Batch atomicity keeps each human save together. The proof's selective conflict and undo behavior remains the basis for later agent-specific operations.
 

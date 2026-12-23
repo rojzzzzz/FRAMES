@@ -14,10 +14,11 @@ async function place(text: string) {
   await writeFile(file, text);
   return { folder, file };
 }
-const without = (json: any) => { // what an upgrade may add: participant icons, an empty discussions list
+const without = (json: any) => { // what an upgrade may add: participant icons, an empty discussions list, an empty folders list
   const copy = structuredClone(json);
   for (const actor of Object.values<any>(copy.participants)) delete actor.icon;
   if (Array.isArray(copy.discussions) && copy.discussions.length === 0) delete copy.discussions;
+  if (Array.isArray(copy.folders) && copy.folders.length === 0) delete copy.folders;
   return copy;
 };
 
@@ -36,6 +37,7 @@ describe('opening an older board', () => {
         expect(without(saved)).toEqual(without(original));
         expect(Object.values<any>(saved.participants).map(actor => actor.icon)).toEqual(['stamps/star', 'stamps/bolt']);
         expect(saved.discussions).toEqual(original.discussions ?? []);
+        expect(saved.folders).toEqual([]);
       } finally { await cleanup(folder); }
     });
 

@@ -4,17 +4,17 @@ import { iconAssetId, iconAssetProblem } from './participant-icons.ts';
 import { checkSavedResolution } from './agent-review.ts';
 import {
   ASSET_ID_PATTERN, BoardError, clone, CONNECTION_FIELDS, CONTAINER_TYPES, EFFECT_TARGETS, HTML_TYPE, isImageType,
-  MARKDOWN_TYPE, OBJECT_FIELDS,
+  MARKDOWN_TYPE, MAX_FOLDERS, OBJECT_FIELDS,
   type Actor, type Board, type BoardObject, type EffectTarget,
 } from './board-model.ts';
 import {
-  date, documentMessage, fullAsset, fullConnection, fullDiscussion, fullObject, parentMessage, reactionEmoji, record,
+  date, documentMessage, fullAsset, fullConnection, fullDiscussion, fullFolder, fullObject, parentMessage, reactionEmoji, record,
   revision,
 } from './board-validation.ts';
 
 export function createBoard(title: string, actor: Actor, now = new Date().toISOString(), boardId: string = crypto.randomUUID()): Board {
   return { format: 'frames-board', version: 1, id: boardId, title, revision: 0, orderRevision: 0, createdAt: now, updatedAt: now,
-    ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, discussions: [], tombstones: {}, history: [], extensions: {} };
+    ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, discussions: [], folders: [], tombstones: {}, history: [], extensions: {} };
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
 
@@ -71,9 +71,9 @@ export function checkChangedBoard(next: Board): void {
 }
 
 /** The identities each kind of history effect must carry. */
-const EFFECT_IDS: Record<EffectTarget, readonly ('objectId' | 'connectionId' | 'discussionId' | 'messageId' | 'participantId')[]> = {
+const EFFECT_IDS: Record<EffectTarget, readonly ('objectId' | 'connectionId' | 'discussionId' | 'folderId' | 'messageId' | 'participantId')[]> = {
   title: [], order: [], asset: [], object: ['objectId'], field: ['objectId'], connection: ['connectionId'], 'connection-field': ['connectionId'],
-  discussion: ['discussionId'], message: ['discussionId', 'messageId'], reaction: ['discussionId', 'messageId', 'participantId'], participant: ['participantId'],
+  folder: ['folderId'], discussion: ['discussionId'], message: ['discussionId', 'messageId'], reaction: ['discussionId', 'messageId', 'participantId'], participant: ['participantId'],
 };
 function isEffectTarget(value: unknown): value is EffectTarget {
   return EFFECT_TARGETS.some(target => target === value);
@@ -109,7 +109,9 @@ export function parseBoard(source: string): Board {
   if (!id(b['id']) || typeof b['title'] !== 'string' || !revision(b['revision']) || !revision(b['orderRevision']) || b['orderRevision'] > b['revision'] || !date(b['createdAt']) || !date(b['updatedAt']) || !id(b['ownerId']) || !record(b['participants']) || !record(b['assets']) || !record(b['extensions']) || !record(b['tombstones']) || !Array.isArray(b['connections']) || !Array.isArray(b['objects']) || !Array.isArray(b['order']) || !Array.isArray(b['history'])) throw new BoardError('The saved board has an invalid document structure.');
   // Boards saved before discussions existed have none.
   if (b['discussions'] === undefined) b['discussions'] = [];
-  if (!Array.isArray(b['discussions'])) throw new BoardError('The saved board has an invalid document structure.');
+  // Likewise for folders.
+  if (b['folders'] === undefined) b['folders'] = [];
+  if (!Array.isArray(b['discussions']) || !Array.isArray(b['folders'])) throw new BoardError('The saved board has an invalid document structure.');
   const board = b as Board;
   for (const [actorId, actor] of Object.entries(board.participants)) {
     if (!id(actorId) || !record(actor) || actor.id !== actorId || typeof actor.name !== 'string' || !actor.name || !['human', 'agent'].includes(actor.kind) || (actor.icon !== undefined && typeof actor.icon !== 'string')) throw new BoardError('Invalid participant attribution.');
@@ -125,12 +127,17 @@ export function parseBoard(source: string): Board {
     ids.add(connection.id);
   }
   if (danglingConnection(board)) throw new BoardError('A connector must join two objects on this board.');
+  for (const folder of board.folders) {
+    if (!fullFolder(folder, board) || ids.has(folder.id) || board.folders.length > MAX_FOLDERS) throw new BoardError('Invalid or duplicate folder.');
+    ids.add(folder.id);
+  }
   let hasBoardDiscussion = false;
   for (const discussion of board.discussions) {
     if (!fullDiscussion(discussion, board) || ids.has(discussion.id) || (discussion.origin.objectId === null && hasBoardDiscussion)) {
       throw new BoardError('Invalid or duplicate discussion.');
     }
     if (discussion.origin.objectId === null) hasBoardDiscussion = true;
+    if (discussion.folderId !== undefined && !board.folders.some(f => f.id === discussion.folderId)) throw new BoardError('A conversation sits in a folder that is not on this board.');
     ids.add(discussion.id);
     for (const message of discussion.messages) { if (ids.has(message.id)) throw new BoardError('Invalid or duplicate discussion.'); ids.add(message.id); }
   }

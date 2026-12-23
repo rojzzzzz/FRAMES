@@ -24,7 +24,7 @@ function reactors(message: Message | undefined, emoji: ReactionEmoji): ReadonlyS
 /** Every command type, and whether `diff` can emit it; a new type must be placed here deliberately. */
 export const DIFF_EMITS = {
   'set-title': true, create: true, set: true, delete: true, order: true, asset: true, connect: true, 'set-connection': true, disconnect: true,
-  discuss: true, reply: true, react: true, archive: true, 'delete-discussion': true, rename: true, icon: true,
+  discuss: true, reply: true, react: true, archive: true, 'delete-discussion': true, 'create-folder': true, 'rename-folder': true, 'delete-folder': true, 'move-discussion': true, rename: true, icon: true,
 } as const satisfies Record<CommandType, boolean>;
 export function diff(base: Board, local: Board): Command[] {
   const commands: Command[] = [], ids = new Set(local.objects.map(o => o.id)), links = new Set(local.connections.map(c => c.id));
@@ -75,7 +75,8 @@ export function diff(base: Board, local: Board): Command[] {
   if (!equal(natural, local.order)) commands.push({ type: 'order', order: clone(local.order), expected: base.orderRevision });
   // Start discussions while their objects still exist, before removal or after creation in the same draft.
   const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions), ...messageContext(m) });
-  const early: Command[] = [], reactions: Command[] = [], saved = new Set(base.objects.map(o => o.id));
+  const early: Command[] = [], reactions: Command[] = [], moves: Command[] = [], saved = new Set(base.objects.map(o => o.id));
+  const folders = new Set(local.folders.map(f => f.id));
   for (const discussion of local.discussions) {
     const objectId = discussion.origin.objectId;
     const previous = base.discussions.find(d => objectId === null ? d.origin.objectId === null : d.id === discussion.id);
@@ -98,6 +99,11 @@ export function diff(base: Board, local: Board): Command[] {
       for (const message of added) early.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(message) } });
       continue;
     }
+    // A folder deleted in this draft frees its conversations when it is saved, so they need no move of their own.
+    const placed = previous?.folderId !== undefined && !folders.has(previous.folderId) && discussion.folderId === undefined ? previous.folderId : undefined;
+    if (placed === undefined && (previous?.folderId ?? undefined) !== discussion.folderId && (discussion.folderId === undefined || folders.has(discussion.folderId))) {
+      moves.push({ type: 'move-discussion', discussionId: discussion.id, folderId: discussion.folderId ?? null });
+    }
     if (previous && !previous.archived !== !discussion.archived) reactions.push({ type: 'archive', discussionId: discussion.id, archived: !!discussion.archived });
     const target = previous || saved.has(objectId) ? early : commands;
     if (!previous && added.length) target.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(added.shift()!) } });
@@ -107,13 +113,19 @@ export function diff(base: Board, local: Board): Command[] {
   commands.splice(firstChange < 0 ? commands.length : firstChange, 0, ...early);
   const kept = new Set(local.discussions.map(d => d.id));
   const deleted: Command[] = base.discussions.filter(d => d.origin.objectId !== null && !kept.has(d.id)).map(d => ({ type: 'delete-discussion', discussionId: d.id }));
-  return [...commands, ...reactions, ...deleted];
+  const baseFolders = new Map(base.folders.map(f => [f.id, f]));
+  const made: Command[] = local.folders.filter(f => !baseFolders.has(f.id)).map(f => ({ type: 'create-folder', folder: { id: f.id, name: f.name } }));
+  const renamed: Command[] = local.folders.filter(f => baseFolders.has(f.id) && baseFolders.get(f.id)!.name !== f.name).map(f => ({ type: 'rename-folder', folderId: f.id, name: f.name }));
+  const removed: Command[] = base.folders.filter(f => !folders.has(f.id)).map(f => ({ type: 'delete-folder', folderId: f.id }));
+  return [...commands, ...made, ...renamed, ...reactions, ...moves, ...deleted, ...removed];
 }
 
 /** The author of a message this browser has not saved yet: the host stamps the real one on save. */
 export const PENDING_AUTHOR = '';
 export const pendingMessage = (message: NewMessage, now = new Date().toISOString()): Message =>
   ({ id: message.id, text: message.text, mentions: clone(message.mentions), ...messageContext(message), authorId: PENDING_AUTHOR, createdAt: now });
+
+const withoutFolder = ({ folderId: _, ...discussion }: Discussion): Discussion => discussion;
 
 export function overlay(board: Board, commands: Command[]): Board {
   const local = clone(board);
@@ -156,6 +168,12 @@ export function overlay(board: Board, commands: Command[]): Board {
       const { archived: _, ...rest } = d;
       return c.archived ? { ...rest, archived: d.archived ?? { by: PENDING_AUTHOR, at: new Date().toISOString() } } : rest;
     });
+    else if (c.type === 'create-folder') local.folders.push({ id: c.folder.id, name: c.folder.name, createdBy: PENDING_AUTHOR, createdAt: new Date().toISOString() });
+    else if (c.type === 'rename-folder') local.folders = local.folders.map(f => f.id === c.folderId ? { ...f, name: c.name } : f);
+    else if (c.type === 'delete-folder') {
+      local.folders = local.folders.filter(f => f.id !== c.folderId);
+      local.discussions = local.discussions.map(d => d.folderId === c.folderId ? withoutFolder(d) : d);
+    } else if (c.type === 'move-discussion') local.discussions = local.discussions.map(d => d.id !== c.discussionId ? d : c.folderId === null ? withoutFolder(d) : { ...d, folderId: c.folderId });
     else if (c.type === 'delete-discussion') local.discussions = local.discussions.filter(d => d.id !== c.discussionId);
     else if (c.type === 'reply') local.discussions = local.discussions.map(d => d.id === c.discussionId ? { ...d, messages: [...d.messages, pendingMessage(c.message)] } : d);
     else if (c.type === 'set') local.objects = local.objects.map(o => o.id === c.objectId ? setLocal(o, c.field, c.value) : o);

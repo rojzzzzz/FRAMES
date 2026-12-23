@@ -1,17 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { nameKey } from '../domain/participants';
-import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, referencedObject, type Actor, type Board, type BoardObject, type Discussion, type Message, type ReactionEmoji } from '../domain/board';
+import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
-import { agentResultText, discussionsOf, discussionThread, hasReply, hiddenMessages, messageCount, messageParts, originRemoval, type MessagePart, type ThreadMessage } from './discussion';
+import { agentResultText, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
+import { DiscussionList, DEFAULT_FOLDER_NAME, type Naming } from './discussion-list';
+import { useClosedFolders } from './folder-state';
+import { ContextMenu, MenuChoice, MenuItem, Separator } from './menu';
 import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
 import { Icon } from './icon';
-import { boardPaint } from './theme';
 import { ObjectLinks } from './object-links';
 
-/** What people call a discussion's origin, whether it is on the board or was removed. */
-type OriginName = (type: string, object?: BoardObject) => string;
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Message text with each mention highlighted. */
 export function MessageText({ parts }: { parts: MessagePart[] }) {
@@ -51,15 +51,12 @@ function useAgentProgress(boardId: string, objectId: string | null) {
   return new Map(progress.map(task => [task.requestId, task]));
 }
 
-function originOf(board: Board, objectId: string | null, discussions: Discussion[], name: OriginName) {
-  if (objectId === null) return { title: 'Board discussion', removal: undefined };
-  const object = board.objects.find(o => o.id === objectId), removal = object ? undefined : originRemoval(board, discussions[0]);
-  return { removal, title: name(object?.type ?? discussions[0]?.origin.type ?? 'object', object ?? referencedObject(board, objectId)) };
-}
-
 type DiscussionProps = {
   onPreviewObject: (id: string) => void; onFollowObject: (id: string) => void;
   onArchive: (archived: boolean) => void; onDelete: () => void;
+  /** Adds a folder and returns its identity. */
+  onCreateFolder: (name: string) => string; onRenameFolder: (folderId: string, name: string) => void; onDeleteFolder: (folderId: string) => void;
+  onMove: (objectId: string, folderId: string | null) => void;
   compact: boolean; onCompact: (compact: boolean) => void;
   onRename: () => void; onOpen: (id: string | null) => void; board: Board; me: string; objectId: string | null;
   joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
@@ -86,7 +83,7 @@ export function DiscussionPanel(props: DiscussionProps) {
 }
 
 function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, draft, remember }: DiscussionProps & {
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, draft, remember }: DiscussionProps & {
   draft: Draft | undefined; remember: (draft?: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
@@ -99,12 +96,33 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
   const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   const replyTarget = replyId ? messages.find(message => message.id === replyId) : undefined;
-  const [browsing, setBrowsing] = useState(false);
-  const listTrigger = useRef<HTMLButtonElement>(null);
+  const [browsing, setBrowsing] = useState(false), [naming, setNaming] = useState<Naming | null>(null), [moving, setMoving] = useState<{ x: number; y: number }>();
+  const listTrigger = useRef<HTMLButtonElement>(null), addFolder = useRef<HTMLButtonElement>(null), moveTrigger = useRef<HTMLButtonElement>(null);
+  const { isOpen, setOpen } = useClosedFolders(board.id, board.folders.map(f => f.id));
+  const folderId = objectId === null ? undefined : discussions.findLast(d => d.folderId !== undefined)?.folderId;
+  const movable = objectId !== null && discussions.length > 0 && !removal && !archived;
   const toggle = compact ? 'Expand discussions' : 'Collapse discussions';
   function browse(show: boolean) {
     setBrowsing(show);
     if (!show) listTrigger.current?.focus();
+  }
+  /** Brings the folder list into view, which the narrow layout and a collapsed panel keep out of sight. */
+  function showList() {
+    if (compact) onCompact(false);
+    if (matchMedia('(max-width: 840px)').matches) setBrowsing(true);
+  }
+  /** Closes the Move to folder menu, handing focus back to its button unless something else takes it. */
+  function closeMove(refocus = true) {
+    setMoving(undefined);
+    if (refocus) requestAnimationFrame(() => moveTrigger.current?.focus());
+  }
+  function chooseName(choice: Naming, name: string | null) {
+    setNaming(null);
+    if (name === null) { addFolder.current?.focus(); return; }
+    if (choice.folderId !== null) { if (name) onRenameFolder(choice.folderId, name); return; }
+    const id = onCreateFolder(name || DEFAULT_FOLDER_NAME);
+    if (choice.moveObjectId !== undefined) onMove(choice.moveObjectId, id);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-folder="${CSS.escape(id)}"] .folder-main`)?.focus());
   }
   function setReplyId(id?: string) {
     remember({ text: draft?.text ?? '', replyId: id });
@@ -180,8 +198,10 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     else onClose();
   }}>
     {edge}
-    <DiscussionList board={board} cleared={cleared} name={name} current={objectId} onBack={() => browse(false)}
-      onOpen={id => { browse(false); if (id !== objectId) onOpen(id); }}/>
+    <DiscussionList board={board} cleared={cleared} name={name} current={objectId} joined={joined} onBack={() => browse(false)}
+      onOpen={id => { browse(false); if (id !== objectId) onOpen(id); }} naming={naming} onNaming={setNaming} onName={chooseName} addButton={addFolder}
+      onDeleteFolder={onDeleteFolder} isOpen={isOpen} setOpen={setOpen}
+      onMove={(id, folder) => { onMove(id, folder); if (folder !== null) setOpen(folder, true); }}/>
     <div className="discussion-chat">
     <header className="discussion-header">
       <button className="icon-button discussion-toggle" aria-label={toggle} aria-expanded={!compact} title={toggle} onClick={() => onCompact(!compact)}>
@@ -191,6 +211,8 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
       </button>
       <button className="icon-button discussion-browse" ref={listTrigger} aria-label="Object discussions" onClick={() => browse(true)}>{listIcon}</button>
       <h2>{objectId === null || removal ? title : <button className="object-name" aria-label={`Rename ${title}`} onClick={onRename}>{title}</button>}</h2>
+      {movable && <button className="icon-button" ref={moveTrigger} aria-label="Move to folder" title="Move to folder" aria-haspopup="menu" aria-expanded={!!moving} disabled={!joined}
+        onClick={e => { const box = e.currentTarget.getBoundingClientRect(); setMoving(moving ? undefined : { x: box.right - 208, y: box.bottom + 4 }); }}><Icon name="folder-move"/></button>}
       {objectId !== null && discussions.length > 0 && <>
         {!removal && (archived
           ? <button className="icon-button" aria-label="Restore discussion" title="Restore discussion" onClick={() => onArchive(false)}>{restoreIcon}</button>
@@ -210,6 +232,12 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); remember(); }}
       onClear={() => { if (clearable.length) setClearing(clearable); }}/>
+    {moving && objectId !== null && <ContextMenu at={moving} label="Move to folder" onClose={closeMove}>
+      {board.folders.map(folder => <MenuChoice key={folder.id} checked={folder.id === folderId} onSelect={() => { closeMove(); onMove(objectId, folder.id); setOpen(folder.id, true); }}><Icon name="folder"/><span>{folder.name}</span></MenuChoice>)}
+      {folderId !== undefined && <MenuItem onSelect={() => { closeMove(); onMove(objectId, null); }}><Icon name="undo"/>Take out of folder</MenuItem>}
+      {board.folders.length > 0 && <Separator/>}
+      <MenuItem onSelect={() => { closeMove(false); showList(); setNaming({ folderId: null, moveObjectId: objectId }); }}><Icon name="folder-plus"/>New folder</MenuItem>
+    </ContextMenu>}
     {deleting && <Confirm question={`Delete ${title} discussion for everyone?`} action="Delete" onConfirm={async () => onDelete()} onClose={() => setDeleting(false)}/>}
     {clearing && <Confirm question={`Clear ${title} for you?`} action="Clear" onConfirm={async () => { await onClear(clearing); remember(); }}
       onClose={() => {
@@ -372,39 +400,4 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
     </button>
   </form>;
-}
-
-/** Every discussion on the board, including those whose object was removed. */
-function DiscussionList({ board, cleared, name, current, onOpen, onBack }: {
-  board: Board; cleared: ReadonlySet<string>; name: OriginName; current: string | null; onOpen: (objectId: string | null) => void; onBack: () => void;
-}) {
-  const origins = [...new Set(board.discussions.map(d => d.origin.objectId).filter(objectId => objectId !== null))];
-  const hidden = hiddenMessages(board, cleared);
-  // Conversations about removed objects and archived ones wait in one collapsed group.
-  const settled = (objectId: string) => !board.objects.some(o => o.id === objectId) || discussionsOf(board, objectId).every(d => d.archived);
-  const active = origins.filter(objectId => !settled(objectId)), archived = origins.filter(settled);
-  const row = (objectId: string) => {
-    const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
-    const object = board.objects.find(o => o.id === objectId);
-    return <li key={objectId}><button aria-current={current === objectId ? 'page' : undefined} onClick={() => onOpen(objectId)}>
-      <span className="discussion-swatch" style={{ backgroundColor: object && boardPaint(object.style.fill, 'fill') }}/>
-      <span className="discussion-origin"><strong>{title}</strong></span>
-      <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
-    </button></li>;
-  };
-  return <nav className="discussion-sidebar" aria-label="Discussions">
-    <header><h2>Discussions</h2>
-      <button className="icon-button discussion-browse" aria-label="Back to discussion" onClick={onBack}>{closeIcon}</button>
-    </header>
-    <div className="discussion-lists">
-      <button className="discussion-board" aria-label="Board discussion" aria-current={current === null ? 'page' : undefined} onClick={() => onOpen(null)}>
-        <Icon name="discussion"/>Board<span className="discussion-count">{messageCount(board, null, hidden)}</span>
-      </button>
-      <ul className="discussion-index">{active.map(row)}</ul>
-      {archived.length > 0 && <details className="discussion-archive" aria-label="Archived" open={current !== null && archived.includes(current)}>
-        <summary>Archived<span className="discussion-count">{archived.length}</span></summary>
-        <ul className="discussion-index">{archived.map(row)}</ul>
-      </details>}
-    </div>
-  </nav>;
 }
