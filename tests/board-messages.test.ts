@@ -241,7 +241,7 @@ it('takes an area of 64 points and 500 objects, and refuses a larger or broken o
     null, 'area', {}, { ...good, points: loop.slice(1) }, { ...good, points: [...points, [0, 0]] }, { ...good, points: [[0, 0], [1, 1], [2]] },
     { ...good, points: [[0, 0], [1, 1], [2, '2']] }, { ...good, points: [[0, 0], [1, 1], [2, 1e7 + 1]] }, { ...good, points: [[0, 0], [1, 1], [2, null]] },
     { ...good, objectIds: [] }, { ...good, objectIds: ['b', 'b'] }, { ...good, objectIds: ['../notes'] }, { ...good, objectIds: [...objectIds, 'one-more'] },
-  ]) expect(() => save(threads(), [circled(area)]), JSON.stringify(area)?.slice(0, 80)).toThrow(areaRule);
+  ]) expect(() => save(threads(), [circled(area)]), JSON.stringify(area).slice(0, 80)).toThrow(areaRule);
   const saved = save(threads(), [circled(good)]);
   const broken = JSON.parse(serializeBoard(saved));
   broken.discussions[0].messages[1].area.points = [[0, 0]];

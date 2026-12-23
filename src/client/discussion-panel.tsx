@@ -62,7 +62,8 @@ type DiscussionProps = {
   onMove: (objectId: string, folderId: string | null) => void;
   compact: boolean; onCompact: (compact: boolean) => void;
   onRename: () => void; onOpen: (id: string | null) => void; board: Board; me: string; objectId: string | null;
-  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; /** `composed` marks the message written in the box, which takes the attached area with it; a quick reply does not. */
+  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName;
+  /** `composed` marks the message written in the box, which takes the attached area with it; a quick reply does not. */
   onSend: (text: string, replyTo?: string, composed?: boolean) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
@@ -70,7 +71,7 @@ type DiscussionProps = {
   circle: ComposerCircle;
 };
 /** Circling part of the board for the message being written. */
-export type ComposerCircle = {
+type ComposerCircle = {
   circling: boolean; onToggle: () => void;
   /** What to call the area attached to the message being written. */
   label: string | undefined; onRemove: () => void;

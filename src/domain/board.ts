@@ -5,7 +5,7 @@ export {
   containersBehind, DOCUMENT_CONFLICT, EFFECT_TARGETS, FULL_IMAGE, hasReaction, HTML_TYPE, isAssetObjectType,
   isDocumentType, isFillTransparency, isImageType, isStrokePattern, isStrokeWidth, isTextAlignment, isTextOpacity,
   isTextSize, isTextStyle, MARKDOWN_TYPE, matchingAsset, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE,
-  MAX_AREA_OBJECTS, MAX_AREA_POINTS, MAX_FOLDER_NAME_LENGTH,
+  MAX_FOLDER_NAME_LENGTH,
   DEFAULT_FOLDER_NAME, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE, OBJECT_FIELDS, OBJECT_SIZE_LIMITS, objectName, objectTypeName,
   PAINT_PATTERN, REACTION_EMOJIS, referencedObject, setConnectionLocal, setLocal, SHAPE_KINDS, shapeKind,
   STROKE_PATTERNS, subtree, TEXT_ALIGNMENTS, TEXT_SIZE_LIMITS, TEXT_STYLES, titleVersion, valueAt, versionOf,
