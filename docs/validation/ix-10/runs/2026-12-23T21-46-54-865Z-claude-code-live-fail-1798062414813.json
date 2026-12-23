@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "agent": "Claude Code",
+  "product": "Claude Code",
+  "taskId": "live-fail-1798062414813",
+  "request": {
+    "origin": "note",
+    "instructionChars": 2649,
+    "contextChars": 1185
+  },
+  "settings": {
+    "asked": {
+      "model": "sonnet",
+      "effort": "low"
+    },
+    "applied": {
+      "model": "claude-sonnet-5-6"
+    }
+  },
+  "times": {
+    "queued": "2026-12-23T21:46:54.865Z",
+    "started": "2026-12-23T21:46:54.867Z",
+    "process": "2026-12-23T21:46:54.907Z",
+    "firstOutput": "2026-12-23T21:46:58.622Z",
+    "ended": "2026-12-23T21:47:04.570Z"
+  },
+  "durationMs": 9703,
+  "usage": {},
+  "rateLimits": [
+    {
+      "window": "five_hour",
+      "usedPercent": 34,
+      "windowMinutes": 300,
+      "resetsAt": "2026-12-24T01:50:00.000Z"
+    },
+    {
+      "window": "seven_day",
+      "usedPercent": 79,
+      "windowMinutes": 10080,
+      "resetsAt": "2026-12-28T08:00:00.000Z"
+    }
+  ],
+  "boardCalls": [
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 634,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 2
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 632,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    },
+    {
+      "tool": "read_objects",
+      "argChars": 48,
+      "resultChars": 630,
+      "argumentShape": {
+        "ids": {
+          "type": "array",
+          "length": 1
+        }
+      },
+      "status": 200,
+      "latencyMs": 1
+    }
+  ],
+  "nativeTools": [],
+  "toolSearches": 0,
+  "guides": [],
+  "approvals": [],
+  "outcome": {
+    "status": "failed",
+    "code": "session_unavailable",
+    "explanationChars": 108,
+    "agentError": {
+      "category": "no_result"
+    }
+  }
+}

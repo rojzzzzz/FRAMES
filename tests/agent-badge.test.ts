@@ -106,3 +106,31 @@ test.each(['completed', 'failed', 'interrupted'] as const)('the badge goes when 
     expect(run.badge(1.2 * SECOND)).toEqual([]);
   } finally { await run.close(); }
 });
+
+test('when the run ends, steps still waiting are skipped to the last, so the badge is gone within two seconds', async () => {
+  const run = await working();
+  try {
+    for (const id of ['plan', 'budget', 'origin', 'budget']) await run.call('read_objects', { ids: [id] });
+    run.end({ status: 'failed', code: 'runtime_error', explanation: 'No.' });
+    await run.sessions.idle();
+    expect(run.badge()).toEqual(run.on('plan'));
+    expect(run.badge(1.2 * SECOND)).toEqual(run.on('budget'));
+    expect(run.badge(2.1 * SECOND)).toEqual([]);
+  } finally { await run.close(); }
+});
+
+test('adding several objects shows no badge, even when only one has a ref', async () => {
+  const run = await working();
+  try {
+    const note = (x: number) => ({ type: 'note', x, y: 400, text: 'New' });
+    for (const args of [
+      { objects: [{ ...note(0), ref: 'a' }, note(300), note(600)] },
+      { objects: [{ ...note(900), ref: 'b' }], arrows: [{ from: { x: 0, y: 700 }, to: { x: 200, y: 700 } }] },
+    ]) {
+      await run.call('read_objects', { ids: ['plan'] });
+      const reply = await run.call('add_objects', { basedOn: run.store.revision, ...args });
+      expect(reply.status).toBe(200);
+      expect(run.badge(20 * SECOND)).toEqual([]);
+    }
+  } finally { await run.close(); }
+});

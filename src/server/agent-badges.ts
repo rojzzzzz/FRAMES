@@ -3,8 +3,8 @@
  * already makes: a step on an object shows long enough for that poll to see it, however quickly the next one follows.
  */
 
-/** A step on an object shows at least this long: a browser asks for the board every 750 ms. */
-export const BADGE_DWELL_MS = 1_000;
+/** A step on an object shows at least this long: a browser asks for the board again 750 ms after each reply. */
+const BADGE_DWELL_MS = 1_000;
 /** How many steps may wait their turn. Past this the newest replaces the last, so the badge never trails far behind the agent. */
 const MAX_WAITING = 3;
 
@@ -17,7 +17,7 @@ type Track = { stops: Stop[]; ends?: number };
 /** When the badge may leave `stop`: a step with no badge needs no time to be seen. */
 const seen = (stop: Stop) => stop.object === null ? stop.from : stop.from + BADGE_DWELL_MS;
 
-export class AgentBadges {
+export class BadgeTracks {
   private readonly tracks = new Map<string, Track>();
 
   /** The agent's step is now on `object`, or on no one object. */
@@ -38,10 +38,14 @@ export class AgentBadges {
     stops.push({ object, from: before ? Math.max(now, seen(before)) : now });
   }
 
-  /** The agent's run is over: the badge goes once the steps already taken have been seen. */
+  /** The agent's run is over: the step showing and the last one taken are seen, those waiting between them skipped, and the badge goes. */
   end(agent: string, now = Date.now()) {
-    const track = this.tracks.get(agent), last = track?.stops.at(-1);
-    if (track && last) track.ends = Math.max(now, seen(last));
+    const track = this.tracks.get(agent), newest = track?.stops.at(-1);
+    if (!track || !newest) return;
+    const showing = track.stops.findLast(stop => stop.from <= now);
+    const last = !showing || newest === showing || newest.object === showing.object ? showing ?? newest : { object: newest.object, from: Math.max(now, seen(showing)) };
+    track.stops = showing && showing !== last ? [showing, last] : [last];
+    track.ends = Math.max(now, seen(last));
   }
 
   /** The badges to show at `now`, one an agent at most. */

@@ -6,6 +6,7 @@ import { ProjectStore } from '../../src/server/store';
 import { connectAgents, type AgentAdapter, type AgentOutcome } from '../../src/server/agent-sessions';
 import { cleanup, object, project } from '../helpers';
 import { node } from './canvas';
+import { boardWithProviders, link, open } from './live-embed';
 
 type Run = { read: (...ids: string[]) => Promise<unknown>; end: (outcome: AgentOutcome) => void };
 
@@ -28,10 +29,11 @@ async function openBoard(agents = ['Claude Code', 'Codex']) {
   await server.agentsConnected();
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
   /** Mentions the agent on the plan and waits for its run to start. */
-  async function mention(agent: string) {
+  async function mention(agent: string, words = 'check the plan') {
+    runs.delete(agent);
     const id = `ask-${store.revision}`, mentioned = Object.values(store.read().participants).find(actor => actor.name === agent)!.id;
     const response = await fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: JSON.stringify({ id: 'save-' + id, commands: [
-      { type: 'discuss', discussion: { id: 'thread-' + id, objectId: 'plan', message: { id, text: `@${agent} check the plan`, mentions: [mentioned], selection: [] } } }] }) });
+      { type: 'discuss', discussion: { id: 'thread-' + id, objectId: 'plan', message: { id, text: `@${agent} ${words}`, mentions: [mentioned], selection: [] } } }] }) });
     expect(response.status).toBe(200);
     await expect.poll(() => runs.has(agent)).toBe(true);
     return runs.get(agent)!;
@@ -83,7 +85,8 @@ test('the badge sits on the bottom right corner, clear of the other corner contr
     expect(Math.abs(at.cx - (shape.x + shape.width))).toBeLessThan(2);
     expect(Math.abs(at.cy - (shape.y + shape.height))).toBeLessThan(2);
     expect([Math.round(at.width), Math.round(at.height)]).toEqual([24, 24]);
-    // The click goes to what is under the badge, and the ⚡ button and the discussion counter stay clear of it.
+    // What the pointer meets where the badge is drawn is never the badge, and the ⚡ button stays clear of it.
+    expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.agent-badges'), { x: at.cx, y: at.cy })).toBe(false);
     await page.mouse.click(at.cx - 6, at.cy - 6);
     await expect(node(page, 'budget')).toHaveClass(/selected/);
     // The handle is drawn as an 8 px square in the middle of its 24 px box; the badge steps out past it.
@@ -107,9 +110,55 @@ test('two agents on one object show side by side, and the badge does not hop wit
     await codex.read('budget');
     await expect(badge(node(page, 'budget'))).toBeVisible();
     await expect(badge(node(page, 'budget'), 'Codex')).toBeVisible();
-    expect(apart((await badge(page).boundingBox())!, (await badge(page, 'Codex').boundingBox())!) || Math.abs((await middle(badge(page))).cx - (await middle(badge(page, 'Codex'))).cx) >= 16).toBe(true);
+    const [first, second] = [await middle(badge(page)), await middle(badge(page, 'Codex'))];
+    expect(Math.abs(first.cy - second.cy)).toBeLessThan(2);
+    expect(Math.abs(first.cx - second.cx)).toBeGreaterThanOrEqual(16);
     await expect(badge(page)).toHaveCSS('animation-name', 'none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(badge(page)).toHaveCSS('animation-name', 'agent-badge-hop');
   } finally { await host.stop(); }
+});
+
+test('the badge shows beside what a ⚡ button run says in the top corner, working or failed', async ({ page }) => {
+  const host = await openBoard(['Claude Code']);
+  try {
+    await ready(page, host.url);
+    const fromButton = await host.mention('Claude Code', 'Explain this in plain words, in a short note in free space beside it');
+    const pill = node(page, 'plan').getByRole('status');
+    await expect(pill).toBeVisible();
+    await fromButton.read('plan');
+    await expect(badge(node(page, 'plan'))).toBeVisible();
+    fromButton.end({ status: 'failed', code: 'runtime_error', explanation: 'No.' });
+    await expect(pill).toContainText('Failed');
+    await expect(badge(page)).toHaveCount(0);
+    const next = await host.mention('Claude Code');
+    await next.read('plan');
+    await expect(badge(node(page, 'plan'))).toBeVisible();
+    await expect(pill).toContainText('Failed');
+  } finally { await host.stop(); }
+});
+
+test('on a live card the badge stays outside the card, so it hides no part of the page and nothing of the card hides it', async ({ page }) => {
+  // Five cards behind it put the live card's level above the badge's own.
+  const spare = [0, 1, 2, 3, 4].map(i => ({ type: 'create', object: { ...object('spare' + i), geometry: { x: 900, y: i * 140, width: 100, height: 100, rotation: 0 } } }));
+  const board = await boardWithProviders(page, [...spare, link('film', 'https://vimeo.com/76979871', 100)]);
+  try {
+    await open(page, 'film');
+    // Deselected, the card's badge sits on its corner, half over the card's face.
+    await page.locator('.react-flow__pane').click({ position: { x: 5, y: 500 } });
+    await expect(node(page, 'film')).not.toHaveClass(/selected/);
+    const me = (await (await page.request.get(board.host.url + 'api/me')).json() as { id: string }).id;
+    // What the host's poll says while an agent works on the card.
+    await page.route('**/api/board?*', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), 'x-frames-agents': encodeURIComponent(JSON.stringify({ agents: [], badges: [{ agent: me, object: 'film' }] })) } });
+    });
+    const mark = node(page, 'film').locator('.agent-badges');
+    await expect(mark).toBeVisible();
+    await expect.poll(async () => apart((await mark.boundingBox())!, (await node(page, 'film').boundingBox())!)).toBe(true);
+    // The badge takes no pointer, so it is given one for this look at what is on top.
+    await page.addStyleTag({ content: '.agent-badges, .agent-badges * { pointer-events: auto !important; }' });
+    const { cx, cy } = await middle(mark);
+    expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.agent-badges'), { x: cx, y: cy })).toBe(true);
+  } finally { await board.finish(); }
 });

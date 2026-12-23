@@ -47,7 +47,8 @@ export function stepObject(board: Board, call: unknown): string | null | undefin
     // A new object's command holds its ID, so it is known before the board has it.
     case 'apply_changes': return only(records(args['commands']).map(command => command['objectId'] ?? (isRecord(command['object']) ? command['object']['id'] : undefined)));
     case 'attach_asset': return args['objectId'] === undefined ? undefined : onBoard([args['objectId']]);
-    case 'add_objects': return undefined;
+    // Its reply lists only the objects given a `ref`, so whether it adds exactly one is read from the call.
+    case 'add_objects': return records(args['objects']).length + records(args['arrows']).length === 1 ? undefined : null;
     default: return null;
   }
 }

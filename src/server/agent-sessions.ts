@@ -16,7 +16,7 @@ import type { ConnectorUse, Requester } from '../domain/connectors.ts';
 import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
 import { addedObject, boardActivity, stepObject } from './agent-activity.ts';
-import { AgentBadges, type Badge } from './agent-badges.ts';
+import { BadgeTracks, type Badge } from './agent-badges.ts';
 import { TaskJournal } from './task-journal.ts';
 import { Debates } from './debates.ts';
 
@@ -123,7 +123,7 @@ export class AgentSessions {
   private readonly sessions = new Map<string, { session?: Promise<AgentSession> | undefined; tail: Promise<void> }>();
   /** The run each agent is working on now: its board tool calls arrive over HTTP, tagged with the agent's name only. */
   private readonly working = new Map<string, Run>();
-  private readonly badges = new AgentBadges();
+  private readonly badges = new BadgeTracks();
   /** Run records being written, one after another. Never rejects; a task does not wait for it. */
   private writes: Promise<void> = Promise.resolve();
   /** Tasks an earlier host accepted and never saw end. They are never run again; what became of them is all this host reports. */
