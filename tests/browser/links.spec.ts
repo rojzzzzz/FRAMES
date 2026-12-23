@@ -190,11 +190,13 @@ test('the cloud and card follow the theme: a white cloud in light mode, a dark g
     await page.goto(host.url); await saved(page);
     await paste(page, site.roadmap);
     await expect(links(page).getByText('Q3 roadmap', { exact: true })).toBeVisible();
-    const colors = () => page.locator('.link-cloud stop').evaluateAll(stops => stops.map(stop => getComputedStyle(stop).stopColor));
+    // The cloud is one picture per theme, not an SVG in the card: its gradient stops are read from the picture the card shows.
+    await expect(page.locator('.link-cloud svg')).toHaveCount(0);
+    const colors = () => page.locator('.link-cloud').first().evaluate(cloud => [...decodeURIComponent(getComputedStyle(cloud, '::before').backgroundImage).matchAll(/stop-color='([^']+)'/g)].map(match => match[1]!));
     await page.emulateMedia({ colorScheme: 'light' });
-    expect(await colors()).toEqual(['rgb(255, 255, 255)', 'rgb(255, 255, 255)', 'rgb(227, 220, 255)']);
+    expect(await colors()).toEqual(['#ffffff', '#ffffff', '#e3dcff']);
     await page.emulateMedia({ colorScheme: 'dark' });
-    expect(await colors()).toEqual(['rgb(44, 46, 55)', 'rgb(44, 46, 55)', 'rgb(74, 65, 102)']);
+    expect(await colors()).toEqual(['#2c2e37', '#2c2e37', '#4a4166']);
     expect(await links(page).locator('.link-face').evaluate(face => getComputedStyle(face).backgroundColor)).toBe('rgb(34, 36, 43)');
   } finally { await host.stop(); await site.close(); await cleanup(folder); }
 });

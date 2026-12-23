@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { BoardObject, Geometry } from '../domain/board';
 import { linkEmbedUrl, linkOpenUrl, youtubeLink } from '../domain/link-embed';
 import { isLinkPreview, linkHost, linkKind, type LinkKind, type LinkPreview, type LinkPreviewResult } from '../domain/link';
@@ -60,18 +60,8 @@ function DocumentArt({ art, size = 64 }: { art: 'doc' | 'sheet' | 'slides'; size
   </svg>;
 }
 const Lock = () => <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2"/></svg>;
-const CLOUD = [[62, 80, 38], [112, 56, 46], [178, 44, 54], [248, 54, 48], [306, 76, 38], [340, 94, 24], [30, 98, 22]] as const;
-/** The cloud the card rests on: still at rest, settling as the card rises. */
-function Cloud() {
-  const id = useId();
-  return <svg className="link-cloud" viewBox="0 0 380 130" preserveAspectRatio="none" aria-hidden="true">
-    <defs>
-      <radialGradient id={`${id}g`} cx="50%" cy="35%" r="70%"><stop offset="0" style={{ stopColor: 'var(--puff)' }}/><stop offset=".75" style={{ stopColor: 'var(--puff)' }}/><stop offset="1" style={{ stopColor: 'var(--puff-edge)' }}/></radialGradient>
-      <filter id={`${id}f`} x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" style={{ floodColor: 'var(--glow)' }}/></filter>
-    </defs>
-    <g fill={`url(#${id}g)`} filter={`url(#${id}f)`}>{CLOUD.map(([cx, cy, r]) => <circle key={cx} cx={cx} cy={cy} r={r}/>)}<rect x="30" y="80" width="320" height="38" rx="19"/></g>
-  </svg>;
-}
+/** The cloud the card rests on: still at rest, settling as the card rises. Its picture is in style.css. */
+const Cloud = () => <div className="link-cloud" aria-hidden="true"/>;
 
 function Favicon({ icon, kind, site }: { icon: string | undefined; kind: LinkKind | undefined; site: string }) {
   if (icon) return <SavedImage key={icon} className="link-fav" assetId={icon}/>;

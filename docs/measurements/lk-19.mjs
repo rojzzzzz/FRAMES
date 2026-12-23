@@ -20,6 +20,9 @@ const CANDIDATES = {
   'no dotted background': '.react-flow__background, .board-grid { display: none !important }',
   'no card content': '.link-card > * { display: none !important }',
   'no nodes': '.react-flow__node { display: none !important }',
+  'no cloud gradient': '.link-cloud g { fill: #fff !important }',
+  'no cloud shapes': '.link-cloud g { display: none !important }',
+  'handles hidden': '.react-flow__handle.connector-handle { visibility: hidden !important }',
   'no handles': '.react-flow__handle { display: none !important }',
   'no lift stacking': '.link-lift { z-index: auto !important }',
   'no face clip': '.link-face { overflow: visible !important; border-radius: 0 !important }',
@@ -34,6 +37,20 @@ const CANDIDATES = {
 };
 // Variants that rewrite the page after it loads, for what a stylesheet cannot do.
 const SCRIPTS = {
+  // Each cloud as one image: its colours resolved, the canvas padded so the shadow is not clipped.
+  'cloud image': () => {
+    const colour = (el, name) => { const probe = document.createElement('i'); probe.style.color = `var(${name})`; el.append(probe); const value = getComputedStyle(probe).color; probe.remove(); return value; };
+    const shapes = [[62, 80, 38], [112, 56, 46], [178, 44, 54], [248, 54, 48], [306, 76, 38], [340, 94, 24], [30, 98, 22]];
+    for (const svg of document.querySelectorAll('svg.link-cloud')) {
+      const [puff, edge, glow] = ['--puff', '--puff-edge', '--glow'].map(name => colour(svg, name));
+      const source = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -40 500 220" preserveAspectRatio="none"><defs><radialGradient id="g" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="${puff}"/><stop offset=".75" stop-color="${puff}"/><stop offset="1" stop-color="${edge}"/></radialGradient><filter id="f" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="${glow}"/></filter></defs><g fill="url(#g)" filter="url(#f)">${shapes.map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}"/>`).join('')}<rect x="30" y="80" width="320" height="38" rx="19"/></g></svg>`;
+      const image = document.createElement('img');
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(source);
+      image.style.cssText = 'position:absolute;left:-15.79%;top:-30.77%;width:131.58%;height:169.23%;max-width:none';
+      const box = document.createElement('div'); box.className = 'link-cloud'; box.style.overflow = 'visible'; box.append(image);
+      svg.replaceWith(box);
+    }
+  },
   'node left top': () => { for (const node of document.querySelectorAll('.react-flow__node')) { const [, x, y] = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(node.style.transform) ?? []; node.style.transform = 'none'; node.style.left = x + 'px'; node.style.top = y + 'px'; } },
 };
 const wanted = (argument('--states') ?? 'before,after').split(',').map(name => { const [build, variant] = name.split('+'); return { name, build, css: variant && !SCRIPTS[variant] ? CANDIDATES[variant] ?? Error('no variant ' + variant) : '', script: variant && SCRIPTS[variant] }; });
