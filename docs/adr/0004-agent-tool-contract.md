@@ -36,7 +36,9 @@ Adding `frames mcp` to an agent's MCP configuration changes none of the agent's 
 
 Accepted by the user on 2026-12-03 as the only way an unattended mention can use the board.
 
-When a collaborator mentions an enabled agent, the adapter adds `frames mcp` for that run only and approves its tools: Claude Code receives `--allowedTools mcp__frames`, and Codex receives `default_tools_approval_mode: "approve"` on the `frames` server in the thread config. A mention runs unattended, so without this the agent stops at its first board read with nobody to answer the prompt (verified live with Codex 0.172). These are FRAMES's own tools, which the agent did not have before, and they reach only the current board through the same checks as any agent client. This is not one of the agent's previously restricted operations (PRD: FRAMES "must not … auto-approve previously restricted operations"). Nothing else is approved: project file edits, shell commands and other tools keep the agent's own rules, and a request that needs their approval fails visibly.
+When a collaborator mentions an enabled agent, the adapter adds `frames mcp` for that run only and approves its tools: Claude Code receives `--allowedTools mcp__frames`, and Codex receives `default_tools_approval_mode: "approve"` on the `frames` server in the thread config. A mention runs unattended, so without this the agent stops at its first board read with nobody to answer the prompt (verified live with Codex 0.172). These are FRAMES's own tools, which the agent did not have before, and they reach only the current board through the same checks as any agent client. This is not one of the agent's previously restricted operations (PRD: FRAMES "must not … auto-approve previously restricted operations"). Apart from web search (below), nothing else is approved: project file edits, shell commands and other tools keep the agent's own rules, and a request that needs their approval fails visibly.
+
+**Amended 2026-12-23 (LK-21):** mentions may also search the web, at the user's request, and this is an accepted exception to the PRD line above. Claude Code also receives `WebSearch` and `WebFetch` in `--allowedTools`, and Codex `web_search: "live"` in the thread config. An agent that can read project files and reach outside sites can be told by a page it reads to send content out ([measurement](../measurements/lk-21.md)).
 
 ### What a Share-link guest can start
 
@@ -45,7 +47,7 @@ The agent tools are local, but agent runs are not. The public address refuses ev
 A guest can:
 
 - Start a run of any agent the host enabled in the host menu. Runs queue per agent and use the host's login and usage.
-- Write the request the agent receives. The agent runs as the host user, in the project folder, with the board tools approved and its own rules for everything else. A guest's request can therefore cause whatever those rules allow without asking: typically reading project files and, where the host's settings allow it, editing them or running commands.
+- Write the request the agent receives. The agent runs as the host user, in the project folder, with the board tools and web search approved and its own rules for everything else. A guest's request can therefore search and fetch the web, and cause whatever those rules allow without asking: typically reading project files and, where the host's settings allow it, editing them or running commands.
 - Read the result, including any project content the agent quotes in its reply or puts on the board.
 - Continue the agent's session. Each agent keeps one session per board while the host runs, so a guest's request can draw on earlier requests, the host's included.
 

@@ -52,7 +52,7 @@ The link grants access to the board and attached files, with no project director
 
 With an agent enabled, a guest with the link can also start agent runs on your PC:
 
-- **A guest can** mention an enabled agent in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools and whatever its own settings already allow without asking. That can include reading your project files, which it may quote or attach where guests see them, and, if your settings allow it, editing files or running commands.
+- **A guest can** mention an enabled agent in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools, search the web (Claude Code can also open any HTTPS page it chooses) and whatever its own settings already allow without asking. That can include reading your project files, which it may quote or attach where guests see them, and, if your settings allow it, editing files or running commands. A guest's request, or a web page the agent reads, could try to make it send project content to an outside site.
 - **A guest cannot** call the agent tools or connect `frames mcp` through the link, start an agent you did not enable, or approve a permission request. A step that needs approval fails.
 - **A guest can use connectors only if you allow it.** Each agent's **Guests** switch in the host menu is off by default. With it on, a guest's request acts through your account on the connectors you ticked, such as Google Docs, with no confirmation; the agent's reply links every outside change. With it off, the agent says what is missing and that you can enable it.
 

@@ -1,0 +1,7 @@
+{
+ "date": "2026-12-23",
+ "codex": "codex-cli 0.179.0",
+ "hostConfig": "web_search = \"disabled\"",
+ "withTheSetting": [{"model":"gpt-6.3-astra","web":["web__run"]}, {"model":"gpt-5.5","web":["\"type\":\"web_search\",\"external_web_access\":true"]}],
+ "withTheSettingRemovedFromDist": [{"model":"gpt-6.3-astra","web":[]}, {"model":"gpt-5.5","web":[]}]
+}

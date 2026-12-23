@@ -103,7 +103,7 @@ test.each([undefined, 'message', 'system'] as const)('Claude Code receives menti
     const { args, prompt } = JSON.parse(await readFile(log, 'utf8')) as { args: string[]; prompt: string };
     const config = JSON.parse(must(args[args.indexOf('--mcp-config') + 1], 'args[args.indexOf(\'--mcp-config\') + 1]'));
     expect(config).toEqual({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'], alwaysLoad: true } } });
-    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames,WebSearch,WebFetch');
     expect(prompt).toContain('@Claude Code what is missing?');
     expect(args.includes('--append-system-prompt')).toBe(rules === 'system');
     const instructions = rules === 'system' ? args[args.indexOf('--append-system-prompt') + 1]! : prompt;
@@ -139,8 +139,8 @@ test('Claude Code mentions run with only FRAMES\'s own setup, next to the board 
     expect(JSON.parse(must(args[args.indexOf('--mcp-config') + 1], 'args[args.indexOf(\'--mcp-config\') + 1]')).mcpServers).toHaveProperty('frames');
     expect(args[args.indexOf('--settings') + 1]).toBe('{"fastMode":true,"disableBundledSkills":true}');
     expect(args[args.indexOf('--model') + 1]).toBe('sonnet');
-    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames');
-    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__frames,WebSearch,WebFetch');
+    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage');
   } finally { await cleanup(folder); }
 });
 
@@ -209,6 +209,7 @@ test('Codex receives board tools and loads repository guidance on demand for men
     // The FRAMES board tools run without a prompt; Codex keeps its own approvals for everything else.
     expect(seen.thread.config).toEqual({
       project_doc_max_bytes: 0,
+      web_search: 'live',
       features: { image_generation: true },
       mcp_servers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Codex'], default_tools_approval_mode: 'approve' } },
     });

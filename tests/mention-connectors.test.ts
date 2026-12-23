@@ -25,14 +25,14 @@ test.each(['message', 'system'] as const)('a mention with connectors off is exac
 
 test.each(['message', 'system'] as const)('a request allowed connectors names them and asks for a link to every outside change (%s)', rules => {
   expect(connectorLines(mentionPrompt(payload, [], rules, { requester: 'host', allowed: [docs, drive], denied: [] }))).toEqual([
-    'Only use these connectors for outside services: Google Docs, Google Drive. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.',
+    'Only use these connectors for outside services: Google Docs, Google Drive. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions. Web search and reading web pages are not connectors.',
     'Make outside changes without asking. Name and link each outside change in your reply, e.g. Edited [Plan](https://example.org/plan). For each item created outside the board, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ]);
 });
 
 test('a request with no connector allowed says what is missing and who can enable it, and offers no outside change', () => {
   expect(connectorLines(mentionPrompt(payload, [], 'message', { requester: 'guest', allowed: [], denied: [docs] }))).toEqual([
-    'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.',
+    'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it. Web search and reading web pages are not connectors.',
   ]);
 });
 
@@ -64,7 +64,7 @@ async function claudeRuns(folder: string, requests: { requester: 'host' | 'guest
 }
 const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
 
-test('Claude Code with connectors off starts with exactly the board tools, strict MCP loading and no connector words', async () => {
+test('Claude Code with connectors off starts with the board tools and web search approved, strict MCP loading and no connector words', async () => {
   const folder = await project('Claude lean ');
   try {
     const [run] = await claudeRuns(folder, [{ requester: 'host' }]);
@@ -74,8 +74,8 @@ test('Claude Code with connectors off starts with exactly the board tools, stric
       '--print', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none', '--session-id', id,
       '--strict-mcp-config', '--setting-sources', 'project,local',
       '--mcp-config', JSON.stringify({ mcpServers: { frames: { command: 'node', args: [...boardTools.args, '--name', 'Claude Code'], alwaysLoad: true } } }),
-      '--allowedTools', 'mcp__frames',
-      '--disallowedTools', 'Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch',
+      '--allowedTools', 'mcp__frames,WebSearch,WebFetch',
+      '--disallowedTools', 'Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage',
       '--settings', JSON.stringify({ disableBundledSkills: true }),
     ]);
     expect(connectorLines(run!.prompt)).toEqual([]);
@@ -86,9 +86,9 @@ test('Claude Code keeps PowerShell unless the host has Git Bash for Claude Code 
   const folder = await project('Claude shells ');
   try {
     const [without] = await claudeRuns(folder, [{ requester: 'host' }]);
-    expect(after(without!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
+    expect(after(without!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage');
     const [withBash] = (await claudeRuns(folder, [{ requester: 'host' }], true)).slice(-1);
-    expect(after(withBash!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch,PowerShell');
+    expect(after(withBash!.args, '--disallowedTools')).toBe('Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,PowerShell');
   } finally { await cleanup(folder); }
 });
 
@@ -106,8 +106,8 @@ test('Claude Code with a connector allowed loads only that one and approves only
       allowedMcpServers: [{ serverName: 'frames' }, { serverUrl: docs.id }],
       deniedMcpServers: [{ serverUrl: drive.id }, { serverUrl: unusable.id }],
     });
-    expect(after(args, '--allowedTools')).toBe('mcp__frames,mcp__claude_ai_Google_Docs');
-    expect(after(args, '--disallowedTools')).toBe('mcp__claude_ai_Google_Drive,mcp__claude_ai_Monid_MCP,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
+    expect(after(args, '--allowedTools')).toBe('mcp__frames,WebSearch,WebFetch,mcp__claude_ai_Google_Docs');
+    expect(after(args, '--disallowedTools')).toBe('mcp__claude_ai_Google_Drive,mcp__claude_ai_Monid_MCP,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage');
     expect(prompt).toContain('Only use these connectors for outside services: Google Docs.');
   } finally { await cleanup(folder); }
 });
@@ -117,8 +117,8 @@ test('Claude Code names a connector\u2019s tools however its name is punctuated,
   try {
     const odd: Connector = { id: 'https://odd.example/mcp', name: 'Foo (beta)', available: true };
     const [run] = await claudeRuns(folder, [{ requester: 'host', connectors: { requester: 'host', allowed: [odd], denied: [{ ...drive, name: 'Sheets & Slides' }] } }]);
-    expect(after(run!.args, '--allowedTools')).toBe('mcp__frames,mcp__claude_ai_Foo_beta');
-    expect(after(run!.args, '--disallowedTools')).toBe('mcp__claude_ai_Sheets___Slides,mcp__claude_ai_Sheets_Slides,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch');
+    expect(after(run!.args, '--allowedTools')).toBe('mcp__frames,WebSearch,WebFetch,mcp__claude_ai_Foo_beta');
+    expect(after(run!.args, '--disallowedTools')).toBe('mcp__claude_ai_Sheets___Slides,mcp__claude_ai_Sheets_Slides,Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage');
   } finally { await cleanup(folder); }
 });
 
@@ -129,7 +129,7 @@ test('Claude Code for a request with no connector allowed starts as lean as with
     const strip = (args: string[]) => args.map(arg => arg === args[Math.max(args.indexOf('--session-id'), args.indexOf('--resume')) + 1] ? 'ID' : arg).map(arg => arg === '--resume' ? '--session-id' : arg);
     expect(strip(guest!.args)).toEqual(strip(lean!.args));
     expect(connectorLines(guest!.prompt)).toEqual([
-      'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.',
+      'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it. Web search and reading web pages are not connectors.',
     ]);
   } finally { await cleanup(folder); }
 });
@@ -181,7 +181,7 @@ test('Codex with connectors off starts with exactly the board tools and no apps'
   const folder = await project('Codex lean ');
   try {
     const [thread] = await codexThreads(folder, [{ requester: 'host' }]);
-    expect(thread!.params.config).toEqual({ project_doc_max_bytes: 0, features: { image_generation: true }, mcp_servers: { frames } });
+    expect(thread!.params.config).toEqual({ project_doc_max_bytes: 0, web_search: 'live', features: { image_generation: true }, mcp_servers: { frames } });
   } finally { await cleanup(folder); }
 });
 
@@ -190,7 +190,7 @@ test('Codex with a connector allowed turns on only that app and switches every o
   try {
     const [thread] = await codexThreads(folder, [{ requester: 'host', connectors: { requester: 'host', allowed: [docs], denied: [drive, unusable] } }]);
     expect(thread!.params.config).toEqual({
-      project_doc_max_bytes: 0, features: { image_generation: true, apps: true }, mcp_servers: { frames },
+      project_doc_max_bytes: 0, web_search: 'live', features: { image_generation: true, apps: true }, mcp_servers: { frames },
       apps: { _default: { enabled: false }, [docs.id]: { enabled: true, default_tools_approval_mode: 'approve' }, [drive.id]: { enabled: false }, [unusable.id]: { enabled: false } },
     });
   } finally { await cleanup(folder); }
@@ -200,7 +200,7 @@ test('Codex for a request with no connector allowed starts as lean as with conne
   const folder = await project('Codex guest ');
   try {
     const [thread] = await codexThreads(folder, [{ requester: 'guest', connectors: { requester: 'guest', allowed: [], denied: [docs] } }]);
-    expect(thread!.params.config).toEqual({ project_doc_max_bytes: 0, features: { image_generation: true }, mcp_servers: { frames } });
+    expect(thread!.params.config).toEqual({ project_doc_max_bytes: 0, web_search: 'live', features: { image_generation: true }, mcp_servers: { frames } });
   } finally { await cleanup(folder); }
 });
 

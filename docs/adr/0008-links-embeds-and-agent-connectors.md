@@ -6,7 +6,7 @@ Status: Accepted by the user, 2026-12-14. Shipped through LK-07 (mentions load t
 
 People keep work outside the board: Google Docs, Figma files, videos, issues. The board has no way to hold a link, and a URL in a note is plain text. People also want to ask an agent to act on what a link points to, such as "@Claude Code tighten the intro of this doc".
 
-Claude Code mentions run with `--strict-mcp-config --setting-sources project,local`, so they load only the board tools and the project's settings, never the host's personal MCP servers, plugins or skills, and approve only the board tools ([ADR 0004](0004-agent-tool-contract.md)). That saves about 25k tokens per turn (RS-01), but it also means a mention cannot use the host's Google Drive connector. Agents use the host's login, and anyone with the Share link can mention them ([README](../../README.md#share-the-board)).
+Claude Code mentions run with `--strict-mcp-config --setting-sources project,local`, so they load only the board tools and the project's settings, never the host's personal MCP servers, plugins or skills, and approve only the board tools ([ADR 0004](0004-agent-tool-contract.md); web search was added later, in LK-21). That saves about 25k tokens per turn (RS-01), but it also means a mention cannot use the host's Google Drive connector. Agents use the host's login, and anyone with the Share link can mention them ([README](../../README.md#share-the-board)).
 
 ## Decision
 

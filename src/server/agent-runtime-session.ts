@@ -15,7 +15,7 @@ export type TurnResult = { reply: string; denied: boolean } | AgentOutcome;
 
 /**
  * One turn in the agent's board session. `boardTools` starts `frames mcp` for this turn only and
- * the adapter approves only those tools (ADR 0004). A session the adapter cannot resume fails with
+ * the adapter approves those tools and web search, and nothing else (ADR 0004). A session the adapter cannot resume fails with
  * `session_unavailable`, and the adapter starts a new one on the next turn.
  */
 export type AgentTurn = (prompt: string, boardTools: FramesMcpCommand | undefined, timeoutMs: number | undefined, run: RunLog, instructions?: string, connectors?: ConnectorUse) => Promise<TurnResult>;

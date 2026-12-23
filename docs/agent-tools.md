@@ -596,12 +596,13 @@ is the host's own participant, and a guest otherwise.
   `--disallowedTools`. Every board launch also denies Claude Code's
   `Artifact*` tools (about 13k tokens a turn, [measurement](measurements/lk-claude-off-tokens.md)) and its cron, wake-up, remote-trigger,
   notification, design-sync and review-findings tools, and sets `disableBundledSkills` in the `--settings` overlay so only the guides and three built-in plugin skills are listed
-  (about 5.6k, [measurement](measurements/lk-claude-launch-breakdown.md)); it denies the subagent tools `Task`, `ListAgents` and `SendMessage` (about 3.7k) and `WebFetch`, which Claude Code offers only
-  without `Task` and a board launch refuses; it also denies `PowerShell` (about 4.0k) on a Windows host where Claude Code finds Git Bash and so has `Bash`
-  ([measurement](measurements/lk-14.md)).
+  (about 5.6k, [measurement](measurements/lk-claude-launch-breakdown.md)); it denies the subagent tools `Task`, `ListAgents` and `SendMessage` (about 3.7k); it also denies `PowerShell` (about 4.0k) on a Windows host where Claude Code finds Git Bash and so has `Bash`
+  ([measurement](measurements/lk-14.md)). It approves `WebSearch` and `WebFetch` next to `mcp__frames`, so an agent can search the web and
+  read a page; `Bash` is offered but not approved ([measurement](measurements/lk-21.md)).
 - **Codex** adds `features.apps` and an `apps` table to the thread config: each
   allowed app is on with its tools approved, `_default` and every other
-  app it has are off.
+  app it has are off. Every board thread, with or without a connector, also sets
+  `web_search` to `live`, over the host's own Codex setting.
 
 A request with no connector allowed, for example from a guest while guests are off,
 starts exactly as it does with connectors off. A session that used other connectors is
@@ -695,7 +696,7 @@ sent. The agent reads more with `board_outline`, `search_board` and
 
 The adapter starts each run with `frames mcp --name <agent>` added for that
 run only: Claude Code receives `--mcp-config` and permission to use the
-`mcp__frames` board tools, and Codex receives a thread `config` with an
+`mcp__frames` board tools, `WebSearch` and `WebFetch`, and Codex receives `web_search: "live"` and a thread `config` with an
 `mcp_servers.frames` entry whose tools are approved
 (`default_tools_approval_mode: "approve"`). Both also get FRAMES's [guides](adr/0006-agent-guides.md): Claude Code receives `--plugin-dir .frames/guides`,
 and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills` before its thread starts,

@@ -1,0 +1,88 @@
+{
+ "claude": "2.1.354 (Claude Code)",
+ "prompt": "reply with just: ok",
+ "total": "input + cache read + cache write",
+ "whole": {
+  "after": {
+   "allowed": "mcp__frames,WebSearch,WebFetch",
+   "denied": "Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,PowerShell",
+   "totals": [
+    19822,
+    19820,
+    19822
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "NotebookEdit",
+    "Read",
+    "SavePlugin",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebFetch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "before": {
+   "allowed": "mcp__frames",
+   "denied": "Artifact,ArtifactComments,ArtifactData,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,PushNotification,DesignSync,ReportFindings,Task,ListAgents,SendMessage,WebFetch,PowerShell",
+   "totals": [
+    19818,
+    19818,
+    19819
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "NotebookEdit",
+    "Read",
+    "SavePlugin",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "Write"
+   ],
+   "boardTools": 19,
+   "skills": [
+    "frames-guides:diagrams",
+    "frames-guides:html-apps",
+    "frames-guides:images",
+    "frames-guides:large-documents",
+    "frames-guides:voice",
+    "doctor",
+    "plugin-authoring"
+   ]
+  },
+  "lk14-merge-a916052-same-day": {
+   "script": "lk-14.mjs as committed there",
+   "totals": [
+    19801,
+    19798,
+    19799
+   ]
+  }
+ }
+}

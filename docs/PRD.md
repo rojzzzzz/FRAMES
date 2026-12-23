@@ -124,7 +124,7 @@ The board and its generated assets live in the project's `.frames` folder. A doc
 - Attribution uses persistent participant identities and display names without implying verified real-world identity. Joining must not require a naming step before editing.
 - The host PC and server must remain running and connected. There is no always-on cloud replica in v1.
 - A board is associated with one project folder. This is the assigned working context, not a claim of enforced filesystem confinement.
-- FRAMES preserves existing agent tools, configuration, accounts, and permissions. It must not silently change permission modes, auto-approve previously restricted operations, or introduce a separate filesystem sandbox.
+- FRAMES preserves existing agent tools, configuration, accounts, and permissions. It must not silently change permission modes, auto-approve previously restricted operations, or introduce a separate filesystem sandbox. Web search in mentions is the accepted exception ([ADR 0004](adr/0004-agent-tool-contract.md)).
 - Agents may modify actual project files when explicitly requested. Board discussion alone does not constitute a request for project changes.
 
 ### Logical modules and contracts
