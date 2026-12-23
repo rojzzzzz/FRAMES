@@ -11,7 +11,7 @@
    },
    "after": {
     "paused": false,
-    "seconds": 4,
+    "seconds": 3.7,
     "text": "Playing in picture-in-picture Big Buck Bunny Blend"
    },
    "changed": true
@@ -20,12 +20,12 @@
    "id": "youtube",
    "before": {
     "paused": false,
-    "seconds": 16.1,
+    "seconds": 16.2,
     "text": ""
    },
    "after": {
     "paused": true,
-    "seconds": 16.6,
+    "seconds": 16.8,
     "text": "Big Buck Bunny 60fps 4K - Official Blender Foundat"
    },
    "changed": true

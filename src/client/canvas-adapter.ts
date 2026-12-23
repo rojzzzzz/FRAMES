@@ -12,11 +12,19 @@ import { overlaps } from './geometry';
 import { linkBox } from './link-box';
 
 /**
- * Headed Chrome and Edge hand a mouse press to a page from another site only when nothing between the board and its frame transforms it or makes a stacking
- * context (docs/validation/lk-18.md). The canvas places a node by transform and layers it by z-index, so a live link is placed by left and top instead, at its position on the board.
- * Its card layers itself at the same height by `--layer`, the board order the z-index would have had, so other cards still stack over and under it as they do around any card.
+ * A card's layer on the board: its place in the board order, doubled so that the page of a live card, one level above the card, lies under the card in front of it
+ * and a connector to that card is drawn over the page.
  */
-const liveNodeStyle = ({ x, y }: Geometry, layer: number): CSSProperties => ({ transform: 'none', left: x, top: y, zIndex: 'auto', '--layer': layer } as CSSProperties);
+const layerOf = (board: Board, id: string) => board.order.indexOf(id) * 2;
+
+/**
+ * Headed Chrome and Edge hand a mouse press to a page from another site only when nothing between the board and its frame transforms it or makes a stacking
+ * context (docs/validation/lk-18.md). The canvas places a node by transform and layers it by z-index, so an unrotated live link is placed by left and top instead, at its position
+ * on the board. Its parts layer themselves at the same height by `--layer`, so other cards still stack over and under it as they do around any card. A rotated card
+ * keeps its transform and its layer, which puts it in the right place but loses the press: its keyboard works.
+ */
+const liveNodeStyle = ({ x, y }: Geometry, layer: number, rotated: boolean): CSSProperties =>
+  ({ '--layer': layer, ...rotated ? {} : { transform: 'none', left: x, top: y, zIndex: 'auto' } } as CSSProperties);
 
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
 export function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>,
@@ -43,8 +51,8 @@ export function nodesFor(board: Board, selected: string[], editing: string | nul
     const messages = messageCount(board, o.id, hidden), isLive = o.type === 'link' && live.has(o.id), box = isLive ? linkBox(o, true) : o.geometry;
     const data = { object: o, live: isLive, overImage: overlays.has(o.id), editing: o.id === editing, messages, me, review: reviews.get(o.id), mediaType: objectMediaType(board, o) };
     nodes.push({ id: o.id, type: 'boardObject', data, position: { x: o.geometry.x, y: o.geometry.y }, width: box.width, height: box.height, ...(o.parent === null || o.parent === undefined ? {} : { parentId: o.parent }),
-      ...(isLive ? { style: liveNodeStyle(canvasGeometry(board, o.id), board.order.indexOf(o.id)) } : {}),
-      selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
+      ...(isLive ? { style: liveNodeStyle(canvasGeometry(board, o.id), layerOf(board, o.id), o.geometry.rotation !== 0) } : {}),
+      selected: selected.includes(o.id), zIndex: layerOf(board, o.id), ariaLabel: objectName(board, o) });
   };
   board.order.forEach(visit);
   return nodes;
@@ -56,6 +64,6 @@ export function edgesFor(board: Board, selected: string | null): Edge[] {
     return { id: c.id, source: c.ends.source.objectId, sourceHandle: c.ends.source.handle, target: c.ends.target.objectId, targetHandle: c.ends.target.handle, label: c.label || undefined,
       style: { stroke, strokeWidth: 2 }, ...(c.style.arrow !== 'none' ? { markerEnd: marker } : {}), ...(c.style.arrow === 'both' ? { markerStart: marker } : {}),
       selected: c.id === selected, // A connector shares the layer of its topmost end: above that end's containers, under objects stacked in front of it.
-      zIndex: Math.max(board.order.indexOf(c.ends.source.objectId), board.order.indexOf(c.ends.target.objectId)) };
+      zIndex: Math.max(layerOf(board, c.ends.source.objectId), layerOf(board, c.ends.target.objectId)) };
   });
 }

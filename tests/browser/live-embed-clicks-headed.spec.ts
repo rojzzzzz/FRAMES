@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 import { center, node, saved } from './canvas';
-import { boardWithProviders, open, press } from './live-embed';
+import { boardWithProviders, link, open, press } from './live-embed';
 
 // A window opens: headless browsers deliver these presses even when headed ones lose them.
 test.use({ headless: false });
@@ -24,6 +24,19 @@ test('a press still reaches the page after the zoom buttons move the board', asy
     const zoomIn = page.locator('.react-flow__controls-zoomin'), zoomOut = page.locator('.react-flow__controls-zoomout');
     for (let step = 0; step < 4; step++) { await zoomOut.click(); await press(page, 'film'); await zoomIn.click(); await press(page, 'film'); }
     while (await zoomIn.isEnabled()) { await zoomIn.click(); await page.waitForTimeout(400); }
+    await press(page, 'film');
+  } finally { await board.finish(); }
+});
+
+test('a press reaches the page of a live card inside a section, selected and with a discussion badge', async ({ page }) => {
+  const plan = { type: 'create', object: { id: 'plan', type: 'section', content: { text: 'plan' }, geometry: { x: 50, y: 0, width: 700, height: 600, rotation: 0 }, style: { fill: '#fff3a3', stroke: '#888888', color: '#16171a' } } };
+  const made = link('film', 'https://vimeo.com/76979871', 60) as { object: object };
+  const board = await boardWithProviders(page, [plan, { ...made, object: { ...made.object, parent: 'plan' } }]);
+  try {
+    await open(page, 'film');
+    expect((await page.request.post(new URL(page.url()).origin + '/api/commands', { data: { id: 'talk', commands: [{ type: 'discuss', discussion: { id: 'd1', objectId: 'film', message: { id: 'm1', text: 'hello', mentions: [] } } }] } })).ok()).toBe(true);
+    await expect(node(page, 'film').locator('.discussion-badge')).toBeVisible();
+    await node(page, 'film').locator('.link-live-bar strong').click();
     await press(page, 'film');
   } finally { await board.finish(); }
 });

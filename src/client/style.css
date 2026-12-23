@@ -1028,8 +1028,12 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .youtube-card.is-live { --mat: 5px; }
 .link-card.is-live .link-lift { z-index: auto; }
 .link-card.is-live .link-cloud { z-index: var(--layer); }
-.link-face.link-live { z-index: var(--layer); overflow: visible; }
-.canvas-object.link:has(.is-live) :is(.resize, .rotate) { z-index: var(--layer); }
+.link-face.link-live { z-index: var(--layer); overflow: visible; pointer-events: auto; }
+/* Everything else of a live card sits at the same level as its face, so a section or a card of a higher board order covers all of it alike, and none of it paints over the page. */
+.react-flow__node:has(.is-live) :is(.react-flow__handle, .link-ground, .resize, .rotate, .discussion-badge, .object-corner, .object-run-slot, .object-link-target) { z-index: var(--layer); }
+/* The node's own focus outline would sit at the lowest level, so the face carries it. */
+.react-flow__node:has(.is-live):focus-visible { outline: none; }
+.react-flow__node:has(.is-live):focus-visible .link-face { outline: 2px solid var(--focus); }
 .youtube-card { --youtube-red: #ff0033; --youtube-poster: #341e46; }
 .canvas-object.link:has(.youtube-card) { border-radius: 17px; }
 .youtube-card .link-face {

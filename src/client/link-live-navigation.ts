@@ -36,7 +36,7 @@ export function wakeLiveViews(surface: Element) {
  * hand presses on the page to the board until the layer changes again (docs/validation/lk-18.md). One layer change over two frames renews it.
  */
 export function renewLiveHitTest(from: Element) {
-  const viewport = from.closest('.react-flow')?.querySelector<HTMLElement>('.react-flow__viewport') ?? from.querySelector<HTMLElement>('.react-flow__viewport');
+  const viewport = from.closest('.react-flow')?.querySelector<HTMLElement>('.react-flow__viewport');
   if (!viewport) return;
   viewport.style.willChange = 'transform';
   requestAnimationFrame(() => requestAnimationFrame(() => { viewport.style.willChange = ''; }));
