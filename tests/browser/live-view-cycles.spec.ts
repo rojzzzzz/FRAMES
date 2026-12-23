@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { cleanup, project } from '../helpers';
 import { saved } from './canvas';
 import { startSharedHost } from './shared-host';
@@ -10,7 +10,7 @@ const livePage = '<input aria-label="Note"><canvas width="80" height="45"></canv
 const app = Buffer.from(`<!doctype html><title>Clock</title>${livePage}`);
 
 /** What the page still holds once it has collected garbage: closed frames, listeners and nodes that were never let go show up here. */
-async function holdings(page: Page, cdp: Awaited<ReturnType<ReturnType<Page['context']>['newCDPSession']>>) {
+async function holdings(page: Page, cdp: CDPSession) {
   for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage');
   await page.waitForTimeout(300);
   await cdp.send('HeapProfiler.collectGarbage');
@@ -54,6 +54,9 @@ test('opening and closing live views and running and stopping an HTML card again
     for (let i = 0; i < 2; i++) await cycle();
     const settled = await holdings(page, cdp);
     for (let i = 0; i < 8; i++) await cycle();
-    expect(await holdings(page, cdp)).toEqual(settled);
+    const after = await holdings(page, cdp);
+    expect({ documents: after.documents, jsEventListeners: after.jsEventListeners }).toEqual({ documents: settled.documents, jsEventListeners: settled.jsEventListeners });
+    // A toast or tooltip may be on screen at the moment of reading; a closed view that stays would add dozens.
+    expect(after.nodes - settled.nodes).toBeLessThan(10);
   } finally { await host.stop(); await cleanup(folder); }
 });

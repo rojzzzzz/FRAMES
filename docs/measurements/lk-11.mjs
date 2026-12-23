@@ -12,10 +12,12 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { launch } from '../../dist/server/host.js';
 
-const argument = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined;
+assert.equal(process.platform, 'win32', 'lk-11.mjs reads each process\'s private bytes with PowerShell, so it runs on Windows only');
+const argument = name => { const value = process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined; assert(value === undefined || !value.startsWith('--'), `${name} needs a value`); return value; };
 const scenario = argument('--scenario') ?? 'links', cycles = Number(argument('--cycles') ?? 20);
 const embeds = Number(argument('--embeds') ?? 8), blank = process.argv.includes('--blank'), real = process.argv.includes('--real'), lk08 = process.argv.includes('--lk08'), buffer = Number(argument('--buffer') ?? 4), settle = Number(argument('--settle') ?? 0);
 assert(['links', 'html', 'churn', 'control'].includes(scenario), 'Unknown scenario');
+assert([cycles, embeds, buffer, settle].every(Number.isFinite) && cycles >= 1 && (!process.argv.includes('--check') || cycles >= 3), 'Numbers must be numbers, and --check needs 3 cycles or more');
 
 // A stand-in for a provider page: an animated canvas, a typed field, a few megabytes of its own data, a timer, and a listener on its window.
 const fixture = '<input aria-label="Note"><canvas width="320" height="180"></canvas><script>' +
@@ -127,7 +129,7 @@ try {
     const sizes = Object.fromEntries(execFileSync('powershell.exe', ['-NoProfile', '-Command', `Get-Process -Id ${processInfo.map(p => p.id).join(',')} | ForEach-Object { $_.Id.ToString() + ' ' + $_.PrivateMemorySize64 }`],
       { windowsHide: true }).toString().trim().split(/\r?\n/).map(line => line.split(' ')));
     const byType = {};
-    for (const p of processInfo) byType[p.type] = (byType[p.type] ?? 0) + Number(sizes[p.id]) / 1048576;
+    for (const p of processInfo) { assert(Number.isFinite(Number(sizes[p.id])), `Process ${p.id} ended before it was read`); byType[p.type] = (byType[p.type] ?? 0) + Number(sizes[p.id]) / 1048576; }
     return { label, heapMB: (await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576, documents: counters.documents, nodes: counters.nodes, listeners: counters.jsEventListeners,
       frames: framesOpen(), iframeElements: await instances('HTMLIFrameElement.prototype'), processes: processInfo.length, privateMB: Object.values(byType).reduce((a, b) => a + b, 0), byType };
   }
