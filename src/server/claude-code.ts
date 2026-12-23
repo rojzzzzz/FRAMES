@@ -47,7 +47,7 @@ const UNUSED_TOOLS = [
 /**
  * The web tools a board task uses without asking: `WebSearch` to search, `WebFetch` to read a page. `--permission-prompts none` refuses
  * every tool that is not approved here (docs/measurements/lk-21.md). `WebFetch` refuses `localhost` and upgrades `http` to `https`, so it
- * does not reach the host's own API.
+ * does not reach the host's local API.
  */
 const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 

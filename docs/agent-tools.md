@@ -696,7 +696,7 @@ sent. The agent reads more with `board_outline`, `search_board` and
 
 The adapter starts each run with `frames mcp --name <agent>` added for that
 run only: Claude Code receives `--mcp-config` and permission to use the
-`mcp__frames` board tools, and Codex receives a thread `config` with an
+`mcp__frames` board tools, `WebSearch` and `WebFetch`, and Codex receives `web_search: "live"` and a thread `config` with an
 `mcp_servers.frames` entry whose tools are approved
 (`default_tools_approval_mode: "approve"`). Both also get FRAMES's [guides](adr/0006-agent-guides.md): Claude Code receives `--plugin-dir .frames/guides`,
 and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills` before its thread starts,

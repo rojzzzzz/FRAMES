@@ -75,6 +75,14 @@
     "doctor",
     "plugin-authoring"
    ]
+  },
+  "lk14-merge-a916052-same-day": {
+   "script": "lk-14.mjs as committed there",
+   "totals": [
+    19801,
+    19798,
+    19799
+   ]
   }
  }
 }

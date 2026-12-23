@@ -1,0 +1,20 @@
+{
+ "calls": [
+  {
+   "url": "http://localhost:48722/a",
+   "isError": true,
+   "result": "WebFetch cannot fetch localhost or other hostnames without a dot. To reach a local server, use Bash with curl instead."
+  },
+  {
+   "url": "http://127.0.0.1:48722/b",
+   "isError": true,
+   "result": "error:100000f7:SSL routines:OPENSSL_internal:WRONG_VERSION_NUMBER"
+  },
+  {
+   "url": "http://<lan-address>:48722/c",
+   "isError": true,
+   "result": "error:100000f7:SSL routines:OPENSSL_internal:WRONG_VERSION_NUMBER"
+  }
+ ],
+ "requestsTheServerGot": []
+}

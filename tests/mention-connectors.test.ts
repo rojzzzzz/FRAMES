@@ -25,14 +25,14 @@ test.each(['message', 'system'] as const)('a mention with connectors off is exac
 
 test.each(['message', 'system'] as const)('a request allowed connectors names them and asks for a link to every outside change (%s)', rules => {
   expect(connectorLines(mentionPrompt(payload, [], rules, { requester: 'host', allowed: [docs, drive], denied: [] }))).toEqual([
-    'Only use these connectors for outside services: Google Docs, Google Drive. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.',
+    'Only use these connectors for outside services: Google Docs, Google Drive. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions. Web search and reading web pages are not connectors.',
     'Make outside changes without asking. Name and link each outside change in your reply, e.g. Edited [Plan](https://example.org/plan). For each item created outside the board, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ]);
 });
 
 test('a request with no connector allowed says what is missing and who can enable it, and offers no outside change', () => {
   expect(connectorLines(mentionPrompt(payload, [], 'message', { requester: 'guest', allowed: [], denied: [docs] }))).toEqual([
-    'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.',
+    'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it. Web search and reading web pages are not connectors.',
   ]);
 });
 
@@ -129,7 +129,7 @@ test('Claude Code for a request with no connector allowed starts as lean as with
     const strip = (args: string[]) => args.map(arg => arg === args[Math.max(args.indexOf('--session-id'), args.indexOf('--resume')) + 1] ? 'ID' : arg).map(arg => arg === '--resume' ? '--session-id' : arg);
     expect(strip(guest!.args)).toEqual(strip(lean!.args));
     expect(connectorLines(guest!.prompt)).toEqual([
-      'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.',
+      'No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it. Web search and reading web pages are not connectors.',
     ]);
   } finally { await cleanup(folder); }
 });
