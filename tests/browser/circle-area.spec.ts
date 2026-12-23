@@ -169,3 +169,97 @@ test('circling again starts over, and dragging over objects neither moves nor se
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(0);
   } finally { await host.stop(); }
 });
+
+const sentChip = (page: Page, label: string) => panelOf(page).getByRole('button', { name: `Circled area: ${label}`, exact: true });
+/** Writes a message that mentions the agent through the `@` list, and sends it. */
+async function ask(page: Page, question: string) {
+  await messageField(page).pressSequentially('@Cod');
+  await panelOf(page).getByRole('option', { name: 'Codex' }).click();
+  await messageField(page).pressSequentially(question);
+  await messageField(page).press('Enter');
+}
+async function send(page: Page, text: string) { await messageField(page).fill(text); await messageField(page).press('Enter'); }
+
+test('sending posts the area in the open conversation, and the agent gets what is in it', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, CLUSTER);
+    await ask(page, 'which of these fit together?');
+    await expect(sentChip(page, '4 objects')).toHaveText('4 objects');
+    // The loop leaves the board with the message, and is never saved as a drawing.
+    await expect(chipOf(page)).toHaveCount(0);
+    await expect(loops(page)).toHaveCount(0);
+    await expectOutlined(page, []);
+    await saved(page);
+    const after = await board(page, host.url);
+    expect(after.objects).toHaveLength(seed.length);
+    expect(after.discussions.map(d => d.origin.objectId)).toEqual([null]);
+    const [message] = after.discussions[0]!.messages;
+    expect(message!.area!.objectIds).toEqual(CLUSTER);
+    expect(message!.area!.points.length).toBeGreaterThanOrEqual(3);
+    expect(message!.area!.points.length).toBeLessThanOrEqual(64);
+    await expect.poll(() => host.payloads.length).toBe(1);
+    expect(host.payloads[0]).toMatchObject({ area: { objects: [
+      { id: 'price', title: 'Price list' }, { id: 'a', title: 'Customer A' }, { id: 'b', title: 'Customer B' }, { id: 'pen', type: 'stroke' },
+    ] } });
+
+    // Without a mention it is an ordinary message with the area attached.
+    await circle(page, ['price'], 12);
+    await send(page, 'Is this still right?');
+    await expect(sentChip(page, 'Price list')).toHaveText('Price list');
+    await saved(page);
+    expect((await board(page, host.url)).discussions[0]!.messages.at(-1)!.area!.objectIds).toEqual(['price']);
+    expect(host.payloads).toHaveLength(1);
+  } finally { await host.stop(); }
+});
+
+test('the chip on a sent message shows the area again, moving the view to it when it is off screen, even after a reload', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, CLUSTER);
+    await send(page, 'Keep an eye on these');
+    await saved(page);
+    await page.reload(); await saved(page); await viewSettled(page);
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
+    const view = () => page.locator('.react-flow__viewport').getAttribute('style');
+
+    // On screen already: the view stays where it is.
+    await viewSettled(page);
+    const before = await view();
+    await sentChip(page, '4 objects').click();
+    await expect(loops(page)).toHaveCount(1);
+    await expectOutlined(page, CLUSTER);
+    expect(await view()).toBe(before);
+    await expect(loops(page)).toHaveCount(0, { timeout: 4000 });
+    await expectOutlined(page, []);
+
+    // Dragged out of sight with the Hand tool, it is brought back beside the discussion.
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Hand', exact: true }).click();
+    await draw(page, [{ x: 40, y: 500 }, { x: 740, y: 500 }]);
+    await draw(page, [{ x: 40, y: 500 }, { x: 740, y: 500 }]);
+    await expect(node(page, 'price')).not.toBeInViewport();
+    await sentChip(page, '4 objects').click();
+    const panel = panelOf(page);
+    for (const id of CLUSTER) await expect.poll(async () => {
+      const box = await node(page, id).boundingBox(), discussion = await panel.boundingBox();
+      return !!box && box.x >= 0 && box.x + box.width <= discussion!.x && box.y >= 0;
+    }).toBe(true);
+    await expect(loops(page)).toHaveCount(1);
+  } finally { await host.stop(); }
+});
+
+test('closing the panel drops the attached area, as it drops the unsent text', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await send(page, 'First thought');
+    await circle(page, ['price'], 12);
+    await panelOf(page).getByRole('button', { name: 'Close discussion', exact: true }).click();
+    await expect(loops(page)).toHaveCount(0);
+    await expectOutlined(page, []);
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
+    await expect(chipOf(page)).toHaveCount(0);
+  } finally { await host.stop(); }
+});

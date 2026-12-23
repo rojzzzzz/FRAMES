@@ -5,8 +5,8 @@ import { circledObjects, simplifyLoop } from '../domain/board-area';
 import { usePointerPath } from './pen';
 import { pressed, SHORTCUTS } from './shortcuts';
 
-/** How long a loop that caught nothing takes to shake and fade. */
-const MISS_MS = 800;
+/** How long a loop that caught nothing takes to shake and fade, and how long a sent area stays when shown again. */
+const MISS_MS = 800, SHOW_MS = 2000;
 type Flow = RefObject<Pick<ReactFlowInstance, 'screenToFlowPosition' | 'getZoom'> | null>;
 
 /**
@@ -17,8 +17,9 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
   const [circling, setCircling] = useState(false);
   const [areas, setAreas] = useState<ReadonlyMap<string | null, Area>>(() => new Map());
   const [missed, setMissed] = useState<{ points: StrokePoint[]; key: string }>();
+  const [shown, setShown] = useState<{ area: Area; key: string }>();
   useEffect(() => {
-    setCircling(false); setMissed(undefined);
+    setCircling(false); setMissed(undefined); setShown(undefined);
     if (conversation === undefined) setAreas(new Map());
   }, [conversation]);
   useEffect(() => {
@@ -38,6 +39,12 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
     return () => clearTimeout(timer);
   }, [missed]);
 
+  useEffect(() => {
+    if (!shown) return;
+    const timer = setTimeout(() => setShown(undefined), SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+
   function attach(area: Area | undefined) {
     if (conversation === undefined) return;
     setAreas(previous => {
@@ -46,12 +53,15 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
       return next;
     });
   }
+  const area = conversation === undefined ? undefined : areas.get(conversation);
   return {
-    circling, missed,
-    area: conversation === undefined ? undefined : areas.get(conversation),
+    circling, missed, area, shown,
+    /** The objects to outline: those of the area shown again, or of the one attached. */
+    outlined: (shown?.area ?? area)?.objectIds,
+    show(sent: Area) { setCircling(false); setShown({ area: sent, key: crypto.randomUUID() }); },
     cancel: () => setCircling(false),
     /** Circling again starts over. */
-    toggle() { if (!circling) attach(undefined); setMissed(undefined); setCircling(!circling); },
+    toggle() { if (!circling) attach(undefined); setMissed(undefined); setShown(undefined); setCircling(!circling); },
     remove: () => attach(undefined),
     /** A released loop: attaches what it caught and ends the circling, or says it caught nothing. */
     draw(loop: StrokePoint[]) {
@@ -65,10 +75,10 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
 }
 
 /** A loop over the board, in board coordinates. */
-function Loop({ points, closed, missed }: { points: StrokePoint[]; closed: boolean; missed?: boolean }) {
+function Loop({ points, closed, className }: { points: StrokePoint[]; closed: boolean; className?: 'missed' | 'shown' }) {
   const { x, y, zoom } = useViewport();
   if (points.length < 2) return null;
-  return <div className={missed ? 'area-loop missed' : 'area-loop'} aria-hidden="true">
+  return <div className={className ? `area-loop ${className}` : 'area-loop'} aria-hidden="true">
     <svg width="1" height="1" style={{ transform: `translate(${x}px, ${y}px) scale(${zoom})` }}>
       <path className={closed ? 'closed' : undefined} d={`M${points.map(point => point.join(',')).join('L')}${closed ? 'Z' : ''}`}/>
     </svg>
@@ -83,11 +93,12 @@ function CircleDrawing({ surface, flow, onDraw }: { surface: RefObject<HTMLDivEl
   return <Loop points={usePointerPath(surface, flow, draw)} closed={false}/>;
 }
 
-/** The loop being drawn, the one attached to the message, and one that caught nothing. */
+/** The loop being drawn, the one shown again or attached to the message, and one that caught nothing. */
 export function CircleOverlay({ circle, surface, flow }: { circle: ReturnType<typeof useCircleArea>; surface: RefObject<HTMLDivElement | null>; flow: Flow }) {
   return <>
     {circle.circling && <CircleDrawing surface={surface} flow={flow} onDraw={circle.draw}/>}
-    {circle.area && <Loop points={circle.area.points} closed/>}
-    {circle.missed && <Loop key={circle.missed.key} points={circle.missed.points} closed missed/>}
+    {circle.shown ? <Loop key={circle.shown.key} points={circle.shown.area.points} closed className="shown"/>
+      : circle.area && <Loop points={circle.area.points} closed/>}
+    {circle.missed && <Loop key={circle.missed.key} points={circle.missed.points} closed className="missed"/>}
   </>;
 }

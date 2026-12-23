@@ -11,13 +11,14 @@ import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMedi
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, ControlButton, Controls, ConnectionMode, getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
-import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
+import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, MARKDOWN_TYPE, parseBoard, shapeKind, type Area, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
 import { snapPosition } from './geometry';
 import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
+import { areaRegion } from '../domain/board-area';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
@@ -214,6 +215,24 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       setObjectPulse(undefined);
       arrivalTimer.current = setTimeout(() => pulseObject(id), 380);
     }
+  }
+  /** Shows the area sent with a message again, moving the view only when the loop is out of sight. */
+  function showArea(area: Area) {
+    circle.show(area);
+    // Measured once the discussion has made way, which it does on a narrow screen.
+    requestAnimationFrame(() => {
+      const instance = flow.current, canvas = surface.current?.getBoundingClientRect(), panel = surface.current?.querySelector('.discussion-panel')?.getBoundingClientRect();
+      if (!instance || !canvas) return;
+      // The room beside a side panel, or above a panel along the bottom.
+      const beside = panel && panel.left > canvas.left + canvas.width / 4;
+      const width = panel && beside ? panel.left - canvas.left : canvas.width, height = panel && !beside ? panel.top - canvas.top : canvas.height;
+      const corners = area.points.map(([x, y]) => instance.flowToScreenPosition({ x, y }));
+      if (corners.every(({ x, y }) => x >= canvas.left && x <= canvas.left + width && y >= canvas.top && y <= canvas.top + height)) return;
+      const zoom = Math.max(MIN_BOARD_ZOOM, instance.getZoom());
+      const target = getViewportForBounds(areaRegion(editor.getSnapshot().board, area), width, height, MIN_BOARD_ZOOM, zoom,
+        { left: '24px', right: '24px', top: '80px', bottom: '24px' });
+      void instance.setViewport(target, { duration: viewportTransition(500), ease: t => 1 - (1 - t) ** 3 });
+    });
   }
   const notifications = useNotificationsMenu({ board, me, mentions, onOpen: openMention });
   function openMention({ message, objectId }: MentionedMessage) {
@@ -574,7 +593,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node).map(node => circle.area?.objectIds.includes(node.id) ? { ...node, className: 'circled' } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node).map(node => circle.outlined?.includes(node.id) ? { ...node, className: 'circled' } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
         className={`${mode}-tool${circle.circling ? ' circling' : ''}`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={canSelect} selectionKeyCode={canSelect ? 'Shift' : null}
         onMoveStart={() => {
           const surface = drawingSurface.current;
@@ -664,17 +683,19 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         }}
         onRename={() => setRenaming(discussionView.objectId)} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
-        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo) => {
+        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo, composed) => {
           const command = text.trim().toLowerCase();
           if (command === '/celebrate' || command === '/rain') { void triggerEffect(board.id, command === '/rain' ? 'rain' : 'confetti'); return; }
-          editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo);
+          const area = composed ? circle.area : undefined;
+          editor.post(discussionView.objectId, text, discussionView.selection ?? [], replyTo, area);
+          if (area) circle.remove();
         }}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
         onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
-        onDelete={() => { editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
+        onDelete={() => { circle.remove(); editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
         onCreateFolder={name => editor.createFolder(name)} onRenameFolder={(id, name) => editor.renameFolder(id, name)}
         onDeleteFolder={id => editor.deleteFolder(id)} onMove={(objectId, folderId) => editor.moveToFolder(objectId, folderId)}
-        circle={{ circling: circle.circling, onToggle: toggleCircle, label: circle.area && areaLabel(board, circle.area), onRemove: circle.remove }}
+        circle={{ circling: circle.circling, onToggle: toggleCircle, label: circle.area && areaLabel(board, circle.area), onRemove: circle.remove, onShow: showArea, showing: !!circle.shown }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
         onReveal={reveal}/>}

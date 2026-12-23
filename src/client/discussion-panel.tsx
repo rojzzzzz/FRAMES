@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { nameKey } from '../domain/participants';
-import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Board, type Message, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
-import { agentResultText, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
+import { agentResultText, areaLabel, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
 import { DiscussionList, type Naming } from './discussion-list';
 import { useClosedFolders } from './folder-state';
 import { ContextMenu, MenuChoice, MenuItem, Separator } from './menu';
@@ -62,7 +62,8 @@ type DiscussionProps = {
   onMove: (objectId: string, folderId: string | null) => void;
   compact: boolean; onCompact: (compact: boolean) => void;
   onRename: () => void; onOpen: (id: string | null) => void; board: Board; me: string; objectId: string | null;
-  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; onSend: (text: string, replyTo?: string) => void; onClose: () => void;
+  joined: boolean; requestId?: string | undefined; revealKey?: string | undefined; name: OriginName; /** `composed` marks the message written in the box, which takes the attached area with it; a quick reply does not. */
+  onSend: (text: string, replyTo?: string, composed?: boolean) => void; onClose: () => void;
   onReact: (messageId: string, emoji: ReactionEmoji, active: boolean) => void;
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
@@ -73,6 +74,8 @@ export type ComposerCircle = {
   circling: boolean; onToggle: () => void;
   /** What to call the area attached to the message being written. */
   label: string | undefined; onRemove: () => void;
+  /** Shows the area sent with a message on the board again; `showing` while it does. */
+  onShow: (area: Area) => void; showing: boolean;
 };
 type Draft = { text: string; replyId: string | undefined };
 
@@ -206,11 +209,13 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
         <time dateTime={message.createdAt}>{when(message.createdAt)}</time>{controls(message)}</header>
       {answered && quote(answered)}
       <p><MessageText parts={messageParts(message, board)}/></p>
+      {message.area && <button type="button" className="area-chip message-area" aria-label={`Circled area: ${areaLabel(board, message.area)}`} onClick={() => circle.onShow(message.area!)}>
+        {areaIcon}<span>{areaLabel(board, message.area)}</span></button>}
       {reactions(message)}
       {renderTask(thread)}
     </article>{renderBranch(thread)}</li>;
   }
-  return <aside className={`discussion-panel${compact ? ' compact' : ''}${browsing ? ' browsing' : ''}`} aria-label="Discussion" style={style} onKeyDown={e => {
+  return <aside className={`discussion-panel${compact ? ' compact' : ''}${browsing ? ' browsing' : ''}${circle.circling || circle.showing ? ' yield' : ''}`} aria-label="Discussion" style={style} onKeyDown={e => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (browsing) browse(false);
@@ -251,7 +256,7 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     </ol>
     <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
-      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id); remember(); }}
+      onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id, true); remember(); }}
       onClear={() => { if (clearable.length) setClearing(clearable); }} circle={circle}/>
     {moving && objectId !== null && <ContextMenu at={moving} label="Move to folder" onClose={closeMove}>
       {board.folders.map(folder => <MenuChoice key={folder.id} checked={folder.id === folderId} onSelect={() => { closeMove(); onMove(objectId, folder.id); setOpen(folder.id, true); }}><Icon name="folder"/><span>{folder.name}</span></MenuChoice>)}
