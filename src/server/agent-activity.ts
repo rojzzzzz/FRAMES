@@ -13,7 +13,8 @@ export function boardActivity(board: Board, call: unknown): string {
     case 'board_info': case 'board_outline': case 'read_objects': case 'read_document':
       return `Reading ${title}…`;
     case 'search_board': case 'search_document': return `Searching ${title}…`;
-    case 'view_object': return `Looking at ${title}…`;
+    case 'view_object':
+      return board.discussions.some(d => d.messages.some(message => message.id === id && message.area)) ? 'Looking at the circled area…' : `Looking at ${title}…`;
     case 'read_guide': return 'Reading a guide…';
     case 'start_debate': return 'Starting a debate…';
     case 'create_diagram': return 'Drawing a diagram…';

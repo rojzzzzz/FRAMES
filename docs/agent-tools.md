@@ -75,11 +75,11 @@ Unknown fields already on the board are kept when an agent updates an object.
 
 ### `view_object`
 
-See part of the board as a picture. An image card or the visible part of a rendered Markdown/HTML card shows on its own. Any other object or a connector shows the board region around it as the canvas draws it: a section or group with what it holds; anything else with every object its connectors join, directly or through others, and the sections and groups holding them, plus 40 units of margin. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. A region renders in the light theme, so fills and strokes show the colours stored on the board, without the grid, selection or discussion marks. No object is changed. Requires Microsoft Edge on the host. Each render uses a temporary browser profile; no Playwright browser download is needed.
+See part of the board as a picture. An image card or the visible part of a rendered Markdown/HTML card shows on its own. Any other object or a connector shows the board region around it as the canvas draws it: a section or group with what it holds; anything else with every object its connectors join, directly or through others, and the sections and groups holding them, plus 40 units of margin. The host uses the board's renderer with a frozen snapshot, including its crop, attached images and document styles. HTML uses the static card preview; scripts do not run. A region renders in the light theme, so fills and strokes show the colours stored on the board, without the grid, selection or discussion marks. A message ID shows the area a person circled for that message: the board around its loop, with the loop drawn over it, at the objects' places now. No object is changed. Requires Microsoft Edge on the host. Each render uses a temporary browser profile; no Playwright browser download is needed.
 
 | Argument | Meaning |
 | --- | --- |
-| `id` | Object or connector ID |
+| `id` | Object or connector ID, or the ID of a message with a circled area |
 
 The picture is at most 1,024 pixels per side and is never enlarged. Over HTTP, `image` contains `mimeType`, base64 `data`, `width` and `height`. Over MCP, the bytes arrive once as an image block; dimensions remain in the JSON. `revision` identifies the snapshot.
 

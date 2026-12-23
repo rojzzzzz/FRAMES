@@ -6,11 +6,11 @@ import {
   ASSET_ID_PATTERN, ASSET_TYPES, ASSET_TYPES_MESSAGE, assetPath, BOARD_DISCUSSION_ORIGIN, BoardError,
   COMMAND_TYPES, CONNECTION_FIELDS, CONNECTOR_PAINT_PATTERN, DOCUMENT_CONFLICT, fieldsOf, GEOMETRY_KEYS,
   isDocumentType, isFillTransparency, isStrokePattern, isStrokeWidth, isTextAlignment, isTextOpacity, isTextSize,
-  isTextStyle, objectTypeName, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_FOLDER_NAME_LENGTH,
+  isTextStyle, objectTypeName, MAX_AREA_OBJECTS, MAX_AREA_POINTS, MAX_ASSET_BYTES, MAX_BOARD_TITLE_LENGTH, MAX_COORDINATE, MAX_FOLDER_NAME_LENGTH,
   MAX_FOLDERS, MAX_MESSAGE_LENGTH, MAX_STROKE_POINTS, MAX_SUGGESTION_LENGTH, MAX_SUGGESTIONS, SUGGESTIONS_RULE,
   OBJECT_FIELDS, OBJECT_SIZE_LIMITS, OPTIONAL_STYLE_FIELDS, PAINT_FIELDS, PAINT_PATTERN, REACTION_EMOJIS, setConnectionLocal, SHAPE_KINDS,
   titleVersion, versionOf,
-  type Asset, type Board, type BoardObject, type Command, type Connection, type ConnectionEnds, type ConnectionField,
+  type Area, type Asset, type Board, type BoardObject, type Command, type Connection, type ConnectionEnds, type ConnectionField,
   type ConnectionStyle, type Discussion, type Endpoint, type Field, type Folder, type Geometry, type ImageCrop, type Message,
   type NewAsset, type NewConnection, type NewMessage, type NewObject, type ObjectStyle, type ReactionEmoji,
   type StrokePoint,
@@ -110,6 +110,16 @@ function mentions(v: unknown, b: Board): v is string[] {
 function selection(v: unknown): v is string[] | undefined {
   return v === undefined || (Array.isArray(v) && v.length <= MAX_MESSAGE_SELECTION && new Set(v).size === v.length && v.every(id));
 }
+const areaRule = `A circled area is 3 to ${MAX_AREA_POINTS} points on the board with up to ${MAX_AREA_OBJECTS} object IDs.`;
+/** The loop and the objects of a circled area. Like a selection, it names board objects only, which may since have been removed. */
+function area(v: unknown): v is Area | undefined {
+  if (v === undefined) return true;
+  if (!record(v)) return false;
+  const points = v['points'], objectIds = v['objectIds'];
+  return Array.isArray(points) && points.length >= 3 && points.length <= MAX_AREA_POINTS && points.every(point =>
+    Array.isArray(point) && point.length === 2 && point.every(value => Number.isFinite(value) && Math.abs(value as number) <= MAX_COORDINATE)) &&
+    Array.isArray(objectIds) && objectIds.length >= 1 && objectIds.length <= MAX_AREA_OBJECTS && new Set(objectIds).size === objectIds.length && objectIds.every(id);
+}
 /** One to three distinct short options an agent offers as replies: trimmed, on one line, with no `@` that could mention someone. */
 export function validSuggestions(v: unknown): v is string[] {
   return Array.isArray(v) && v.length >= 1 && v.length <= MAX_SUGGESTIONS &&
@@ -122,6 +132,7 @@ function checkNewMessage(v: unknown, b: Board, actorId?: string): asserts v is N
   if (!mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
   if (v['replyTo'] !== undefined && !id(v['replyTo'])) throw new BoardError('Invalid reply message ID.');
   if (!selection(v['selection'])) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
+  if (!area(v['area'])) throw new BoardError(areaRule);
   if (v['suggestions'] !== undefined) {
     if (actorId === undefined || b.participants[actorId]?.kind !== 'agent') throw new BoardError('Only an agent can offer quick replies.', 403);
     if (!validSuggestions(v['suggestions'])) throw new BoardError(SUGGESTIONS_RULE);
@@ -146,7 +157,7 @@ function validReactions(value: unknown, board: Board): boolean {
   return true;
 }
 function fullMessage(v: unknown, b: Board): v is Message {
-  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && (v['suggestions'] === undefined || (validSuggestions(v['suggestions']) && b.participants[v['authorId'] as string]?.kind === 'agent')) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
+  return record(v) && id(v['id']) && messageText(v['text']) && mentions(v['mentions'], b) && selection(v['selection']) && area(v['area']) && (v['suggestions'] === undefined || (validSuggestions(v['suggestions']) && b.participants[v['authorId'] as string]?.kind === 'agent')) && validReactions(v['reactions'], b) && id(v['authorId']) && Object.hasOwn(b.participants, v['authorId']) && date(v['createdAt']);
 }
 export function fullDiscussion(v: unknown, b: Board): v is Discussion {
   const earlier = new Set<string>();

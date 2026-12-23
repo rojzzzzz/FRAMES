@@ -51,7 +51,8 @@ async function richBoard(folder: string) {
   ]);
   const report = must(store.read().objects.find(o => o.id === 'report'), 'report');
   await save('revise', [{ type: 'set', objectId: 'report', field: 'assetId', value: revised.id, expected: must(report.versions['assetId'], 'assetId version'), incarnation: report.incarnation }]);
-  await save('talk', [{ type: 'discuss', discussion: { id: 'talk', objectId: 'note', message: { id: 'hello', text: 'Can @Collaborator 2 check this?', mentions: [collaborator] } } }], collaborator, { name: 'Collaborator 2', kind: 'human' });
+  await save('talk', [{ type: 'discuss', discussion: { id: 'talk', objectId: 'note', message: { id: 'hello', text: 'Can @Collaborator 2 check this?', mentions: [collaborator],
+    area: { points: [[80, 80], [400, 80], [400, 320]], objectIds: ['note', 'pen'] } } } }], collaborator, { name: 'Collaborator 2', kind: 'human' });
   await save('react', [{ type: 'react', messageId: 'hello', emoji: '👍', participantId: collaborator, active: true }], collaborator);
   await store.changeAgent(agent, async () => ({ result: undefined, profile: { name: 'Codex', kind: 'agent' as const },
     request: { id: 'agent-edit', taskId: 'task-7', commands: [{ type: 'reply' as const, discussionId: 'talk', message: { id: 'answer', text: 'Checked.', mentions: [host] } }] } }));
@@ -82,6 +83,7 @@ describe('a board exported to a .frames archive and imported in another project'
     expect(board).toEqual(saved);
     expect(board['futureRoot' as keyof Board]).toEqual({ nested: [1, { two: 2 }] });
     expect(board.extensions).toEqual({ 'acme.sync': { cursor: 'abc', tags: ['x', 'y'] } });
+    expect(board.discussions[0]?.messages[0]?.area).toEqual({ points: [[80, 80], [400, 80], [400, 320]], objectIds: ['note', 'pen'] });
     expect(board.history.map(entry => entry.actorId)).toContain('agent-1');
     expect(board.history.find(entry => entry.taskId === 'task-7')).toBeDefined();
     // Both Markdown revisions stay: history names the old file, and nothing is dropped silently.

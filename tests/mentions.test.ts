@@ -4,6 +4,7 @@ import { ProjectStore } from '../src/server/store';
 import { agentId, callAgentTool } from '../src/server/agent';
 import { listGuides, readGuide } from '../src/server/guides';
 import { mentionPrompt, standingMentionRules } from '../src/server/mention-prompt';
+import { boardActivity } from '../src/server/agent-activity';
 import { must, cleanup, object, project  } from './helpers';
 
 async function withBoard(run: (store: ProjectStore) => Promise<void>) {
@@ -276,4 +277,44 @@ test('a mention on a link card carries its address, title and kind of page', asy
   const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Claude Code' });
 
   expect(payload.origin).toMatchObject({ id: 'origin', type: 'link', url: 'https://docs.google.com/spreadsheets/d/abc/edit', title: 'Q3 plan', kind: 'Google Sheet' });
+}));
+
+const loop: [number, number][] = [[0, 0], [1000, 0], [1000, 600], [0, 600]];
+const ask = (store: ProjectStore, objectIds: string[]) => store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null,
+  message: { id: 'ask', text: '@Codex what fits together?', mentions: [], area: { points: loop, objectIds } } } }] });
+
+test('a mention with a circled area names what was inside and says how to see it, and nothing more about it', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: note('price', 'Price list') }, { type: 'create', object: note('wish', 'Monthly, please\nfrom a customer', 400) }] });
+  await ask(store, ['price', 'wish', 'since-removed']);
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  expect(payload.area).toEqual({ objects: [
+    { id: 'price', type: 'note', title: 'Price list', parent: null }, { id: 'wish', type: 'note', title: 'Monthly, please', parent: null },
+  ] });
+  expect(payload.selection.items).toEqual([]);
+  for (const instructions of [mentionPrompt(payload), standingMentionRules + '\n' + mentionPrompt(payload, [], 'system')]) {
+    expect(instructions).toContain('The person circled part of the board: area.objects lists what is inside. Before answering, look at it with view_object and id "ask".');
+  }
+}));
+
+test('a mention without a circled area says nothing about one', async () => withBoard(async store => {
+  await store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Codex hello', mentions: [] } } }] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  expect(payload).not.toHaveProperty('area');
+  expect(mentionPrompt(payload)).not.toContain('circled');
+}));
+
+test('a circled area of hundreds of objects lists the first 100 and counts the rest', async () => withBoard(async store => {
+  const ids = Array.from({ length: 103 }, (_, i) => `n${i}`);
+  await store.change({ id: 'seed', commands: ids.map((id, i) => ({ type: 'create' as const, object: note(id, `Idea ${i}`) })) });
+  await ask(store, ids);
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+  expect(payload.area?.objects).toHaveLength(100);
+  expect(payload.area?.more).toBe(3);
+}));
+
+test('an agent looking at a circled area says so on its request', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: note('price', 'Price list') }] });
+  await ask(store, ['price']);
+  expect(boardActivity(store.read(), { tool: 'view_object', arguments: { id: 'ask' } })).toBe('Looking at the circled area…');
+  expect(boardActivity(store.read(), { tool: 'view_object', arguments: { id: 'price' } })).toBe('Looking at Price list…');
 }));

@@ -24,7 +24,7 @@ const readObject = (properties: Record<string, Schema>, required?: string[]): Sc
 /** What each read tool takes, with what to tell an agent that gets an argument wrong. */
 export const readTools = {
   view_object: {
-    description: 'See part of the board as a picture (at most 1024 pixels per side). An image or Markdown/HTML card shows as an upright thumbnail; a section or group shows with what it holds; any other object or a connector shows with everything its connectors join, as the canvas draws it in the light theme. Returns pixels and a transform from picture fractions to board coordinates, including crop, scale, parent placement and rotation. Use this to locate things in pictures and to check how a diagram looks; no annotation is created.',
+    description: 'See part of the board as a picture (at most 1024 pixels per side). An image or Markdown/HTML card shows as an upright thumbnail; a section or group shows with what it holds; any other object or a connector shows with everything its connectors join, as the canvas draws it in the light theme; a message ID shows the area circled for it, with its loop. Returns pixels and a transform from picture fractions to board coordinates, including crop, scale, parent placement and rotation. Use this to locate things in pictures and to check how a diagram looks; no annotation is created.',
     inputSchema: readObject({ id: say('Send an object or connector ID.', id) }, ['id']),
   },
   board_info: {

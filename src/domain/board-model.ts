@@ -167,14 +167,19 @@ export const REACTION_EMOJIS = ['👍', '❤️', '🙌', '😂', '👀', '🎉'
 export type ReactionEmoji = typeof REACTION_EMOJIS[number];
 type Reaction = { emoji: ReactionEmoji; participantIds: string[] };
 
+/** How many points a circled area's loop keeps, and how many objects it lists. */
+export const MAX_AREA_POINTS = 64, MAX_AREA_OBJECTS = 500;
+/** Part of the board a person circled: the loop in board coordinates, and the objects that were inside it. */
+export type Area = { points: StrokePoint[]; objectIds: string[] };
+
 /** A message in a discussion. The authority stamps its author and time. `selection` lists the board objects selected when it was sent. */
 export type Message = {
-  id: string; text: string; mentions: string[]; selection?: string[]; replyTo?: string | undefined; reactions?: Reaction[];
+  id: string; text: string; mentions: string[]; selection?: string[]; area?: Area | undefined; replyTo?: string | undefined; reactions?: Reaction[];
   /** Up to `MAX_SUGGESTIONS` replies an agent offers with its answer, shown as buttons until someone replies. */
   suggestions?: string[];
   authorId: string; createdAt: string;
 };
-export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'replyTo' | 'suggestions'>;
+export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'area' | 'replyTo' | 'suggestions'>;
 
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */
@@ -359,9 +364,11 @@ export function setReaction(message: Message, { emoji, participantId, active }: 
   if (reactions.length) message.reactions = reactions; else delete message.reactions;
 }
 
-export function messageContext(message: Pick<Message, 'selection' | 'replyTo'>): Pick<Message, 'selection' | 'replyTo'> {
+/** What a message says about the board and its thread, copied field by field so nothing else travels with it. */
+export function messageContext(message: Pick<Message, 'selection' | 'area' | 'replyTo'>): Pick<Message, 'selection' | 'area' | 'replyTo'> {
   return {
     ...(message.selection?.length ? { selection: [...message.selection] } : {}),
+    ...(message.area ? { area: { points: message.area.points.map(([x, y]): StrokePoint => [x, y]), objectIds: [...message.area.objectIds] } } : {}),
     ...(message.replyTo !== undefined ? { replyTo: message.replyTo } : {}),
   };
 }

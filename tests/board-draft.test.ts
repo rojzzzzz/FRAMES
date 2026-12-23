@@ -208,3 +208,11 @@ it('edits only the addressed connector and starts a separate object thread besid
   expect(local.discussions.map(d => d.origin.objectId)).toEqual([null, 'b']);
   expect(diff(base, local)).toEqual([discuss('b', 'other'), change]);
 });
+
+it('carries a circled area from an unsaved message to the command that saves it', () => {
+  const area = { points: [[0, 0], [300, 0], [300, 200]] as [number, number][], objectIds: ['a'] };
+  const input = { ...message('m'), area };
+  const pending = pendingMessage(input, time);
+  area.objectIds.push('b');
+  expect(pending.area).toEqual({ points: [[0, 0], [300, 0], [300, 200]], objectIds: ['a'] });
+});

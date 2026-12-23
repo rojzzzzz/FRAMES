@@ -11,6 +11,7 @@ export default defineConfig({
       'tests/board-inputs.test.ts',
       'tests/board-assets.test.ts',
       'tests/board-messages.test.ts',
+      'tests/board-area.test.ts',
       'tests/board-commands.test.ts',
       'tests/board-file.test.ts',
       'tests/board-history.test.ts',
