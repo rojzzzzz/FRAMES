@@ -26,6 +26,7 @@ const CANDIDATES = {
   'dots as image': ".board-grid-dots { background: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='.625' cy='.625' r='.625' fill='%23b5bcb2'/%3E%3C/svg%3E\") 0 0 / var(--grid-tile) var(--grid-tile) !important }",
   'dots as mask': ".board-grid-dots { background: #b5bcb2 !important; mask: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='.625' cy='.625' r='.625'/%3E%3C/svg%3E\") 0 0 / var(--grid-tile) var(--grid-tile) !important }",
   'dots no will-change': '.board-grid-dots { will-change: auto !important }',
+  'dots opaque': '.board-grid-dots { background-color: var(--canvas) !important }',
   'no handles': '.react-flow__handle { display: none !important }',
   'no lift stacking': '.link-lift { z-index: auto !important }',
   'no face clip': '.link-face { overflow: visible !important; border-radius: 0 !important }',
