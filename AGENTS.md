@@ -14,7 +14,7 @@ In `finish` summaries on the board and in PR bodies, mark every claim as one of:
 - **live**: a real agent run or the running app, with the run record or log linked; `.agents/skills/verify/SKILL.md` runs the app;
 - **not verified**: why not, and how to check it.
 
-Never commit screenshots. Keep them in `%TEMP%`, attach them to the Kanvas task with `kanvas.py attach` (its `kanvas-files/` stays untracked), and describe in the pull request what they show.
+Never commit screenshots. Keep them in `%TEMP%` and describe in the pull request what they show. To show one on the board, run `kanvas.py attach` against the main checkout's board (`-b`), so removing the worktree does not lose it; `kanvas-files/` stays untracked.
 
 When a task's done criterion needs a live agent and it has only been tested, say so in its summary and ask for it to stay in review until it has run live. Under YOLO, where `finish` would send such a task straight to done, `pause` it instead and ask the human.
 

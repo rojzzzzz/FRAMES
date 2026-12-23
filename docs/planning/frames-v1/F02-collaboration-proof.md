@@ -54,7 +54,7 @@ npm run test:browser
 - 17 document, collaboration/history and HTTP tests: original fidelity; disjoint and same-field changes; selective/early/nonlatest-task undo; later edits/references on created objects; ABA writes; repeated task writes and human interleaving; identity reuse; history replay/tamper rejection; restart/open then undo; duplicate delivery; racing/invalid Open; chunked Unicode.
 - Four production browser tests: the two existing FN-01 checks, two-participant agent/delay/undo/reopen convergence and concurrent human-draft conflict handling. The main shared scenario asserts no browser page errors and compares full exported snapshots from both clients.
 - TypeScript and Vite production build; original runtime notices remain packaged for all 126 runtime dependencies. No new npm dependencies or paid/cloud collaboration component was added. Existing upstream bundle-size/module-directive warnings remain.
-- [Browser result](../../../proofs/canvas/evidence/collaboration/browser-result.json), [before undo](../../../proofs/canvas/evidence/collaboration/before-undo.json), [after undo](../../../proofs/canvas/evidence/collaboration/after-undo.json).
+- [Browser result](../../../proofs/canvas/evidence/collaboration/browser-result.json), [before undo](../../../proofs/canvas/evidence/collaboration/before-undo.json), [after undo](../../../proofs/canvas/evidence/collaboration/after-undo.json). The screenshots of Alice's and Bob's views are not kept in the repository; commit `53cbbca` has them.
 
 ## Boundaries for production implementation
 

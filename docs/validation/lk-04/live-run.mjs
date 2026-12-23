@@ -1,4 +1,4 @@
-import { chromium } from 'file:///C:/Users/jerez/Downloads/FRAMES-lk04/node_modules/playwright-core/index.mjs';
+import { chromium } from 'playwright-core';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
