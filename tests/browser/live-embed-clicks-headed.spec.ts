@@ -17,6 +17,17 @@ test('a mouse press reaches the page inside a live card, at the fit zoom and zoo
   } finally { await board.finish(); }
 });
 
+test('a press still reaches the page after the zoom buttons move the board', async ({ page }) => {
+  const board = await boardWithProviders(page);
+  try {
+    await open(page, 'film');
+    const zoomIn = page.locator('.react-flow__controls-zoomin'), zoomOut = page.locator('.react-flow__controls-zoomout');
+    for (let step = 0; step < 4; step++) { await zoomOut.click(); await press(page, 'film'); await zoomIn.click(); await press(page, 'film'); }
+    while (await zoomIn.isEnabled()) { await zoomIn.click(); await page.waitForTimeout(400); }
+    await press(page, 'film');
+  } finally { await board.finish(); }
+});
+
 test('a live card still moves by its title bar, selects by its border and resizes by its corner', async ({ page }) => {
   const board = await boardWithProviders(page);
   try {

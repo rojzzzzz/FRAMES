@@ -7,6 +7,7 @@ import { resizeGeometry } from './geometry';
 import { Icon } from './icon';
 import { CHROME_HEIGHTS, compactYouTube } from './link-box';
 import { setLinkLive, useLiveLinks } from './link-live-state';
+import { renewLiveHitTest } from './link-live-navigation';
 
 /** Asks the host to fetch a link's preview. It answers a card even when the page could not be read. */
 export async function requestLinkPreview(address: string, boardId: string): Promise<LinkPreviewResult> {
@@ -134,6 +135,7 @@ function LiveView({ embed, title, favicon, still, onClose, youtube }: {
     document.addEventListener('pointerdown', outside, true); window.addEventListener('blur', elsewhere);
     return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('blur', elsewhere); };
   }, [inUse]);
+  useEffect(() => { if (card.current) renewLiveHitTest(card.current); }, [inUse]);
   const close = <button type="button" className={`${youtube ? 'youtube-action' : 'link-live-close'} nodrag nopan`} aria-label="Close live view" title="Close live view" autoFocus
     onPointerDown={e => e.stopPropagation()} onClick={onClose}><Icon name="close"/></button>;
   return <div ref={card} className={`link-card is-live${youtube ? ' youtube-card' : ''}`} style={CHROME_HEIGHTS}>

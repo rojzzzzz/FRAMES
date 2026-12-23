@@ -1,0 +1,34 @@
+{
+ "browser": "159.0.8154.113",
+ "channel": "chrome",
+ "report": [
+  {
+   "id": "vimeo",
+   "before": {
+    "paused": true,
+    "seconds": 0,
+    "text": "Playing in picture-in-picture Big Buck Bunny Blend"
+   },
+   "after": {
+    "paused": false,
+    "seconds": 4.3,
+    "text": "Playing in picture-in-picture Big Buck Bunny Blend"
+   },
+   "changed": true
+  },
+  {
+   "id": "youtube",
+   "before": {
+    "paused": false,
+    "seconds": 16.5,
+    "text": ""
+   },
+   "after": {
+    "paused": true,
+    "seconds": 17.1,
+    "text": "Big Buck Bunny 60fps 4K - Official Blender Foundat"
+   },
+   "changed": true
+  }
+ ]
+}

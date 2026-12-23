@@ -43,8 +43,13 @@ try {
     // A real press on Open live, as a person does. The card rises when the pointer comes over it, so the button is found again once it has settled.
     const open = page.locator('.link-open-live').first(); let o = await open.boundingBox();
     await send('mouseMoved', o.x + 10, o.y + 10); await page.waitForTimeout(600); o = await open.boundingBox(); await click(o.x + o.width / 2, o.y + o.height / 2);
+    // The card rises under the pointer, so a press that began while it moved may need one more try.
+    for (let tries = 0; tries < 3 && !(await page.locator('.link-live-embed iframe').count()); tries++) { await page.waitForTimeout(800); o = await open.boundingBox(); await click(o.x + o.width / 2, o.y + o.height / 2); await page.waitForTimeout(800); }
     await page.waitForSelector('.link-live-embed iframe', { timeout: 8000 }); await page.waitForTimeout(1500);
     for (let i = 0; i < Number(argument('--zoom-out', 0)); i++) { await page.locator('.react-flow__controls-zoomout').click(); await page.waitForTimeout(400); }
+    // Pressing the zoom control puts the page out of use; one press on the card's cover puts it back, as for a person.
+    const cover = page.locator('.link-live-cover');
+    if (await cover.count()) { const c = await cover.boundingBox(); await click(c.x + c.width / 2, c.y + c.height / 2); await page.waitForTimeout(600); }
     if (css) await page.addStyleTag({ content: css });
     if (script) await page.evaluate(script);
     await page.waitForTimeout(script ? 1500 : 500);
