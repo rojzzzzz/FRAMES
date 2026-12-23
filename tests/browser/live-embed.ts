@@ -26,7 +26,7 @@ export async function boardWithProviders(page: Page, commands: unknown[] = [link
   await page.getByRole('button', { name: 'Fit board' }).click();
   return { host, folder, finish: async () => { await host.stop(); await cleanup(folder); } };
 }
-export const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: string[] }).heard.slice());
+const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: string[] }).heard.slice());
 export async function open(page: Page, id: string) {
   await node(page, id).getByRole('button', { name: /Open live|Play on the board/ }).click();
   await expect(node(page, id).locator('.link-live-embed iframe')).toBeVisible();
