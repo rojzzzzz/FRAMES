@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { type Locator, type Page } from '@playwright/test';
 import { cleanup, object, project, startHost } from '../helpers';
-import { board, saved } from './canvas';
+import { board, node, saved } from './canvas';
 import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
 const titles = ['Homepage copy', 'Logo sketch', 'Pricing ideas'];
@@ -91,7 +91,7 @@ test('dragging a conversation onto a folder files it, and dragging it back to th
     await expect(page.locator('.discussion-ghost')).toHaveCount(0);
     expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
     await expect(panel(page)).toHaveCount(1);
-    await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
+    await expect(list(page).getByRole('button', { name: 'Board discussion' })).toHaveAttribute('aria-current', 'page');
 
     const inside = folderRow(page, 'Website').getByRole('button', { name: /Logo sketch/ });
     await dragTo(page, inside, conversation(page, 'Pricing ideas'));
@@ -231,3 +231,69 @@ for (const [name, size] of [['narrow', { width: 520, height: 820 }], ['phone', {
     } finally { await host.stop(); await cleanup(folder); }
   });
 }
+
+test('renaming keeps focus on the folder, a pasted tab becomes a space, and leaving the name field keeps what was typed', async ({ page }) => {
+  const folder = await project('Folder naming '), host = await startHost(folder);
+  try {
+    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
+    await openDiscussions(page).click();
+    const rename = async (finish: 'Enter' | 'Escape', name: string) => {
+      await list(page).getByRole('button', { name: /options$/ }).click();
+      await page.getByRole('menuitem', { name: 'Rename' }).click();
+      const input = list(page).getByRole('textbox', { name: 'Folder name' });
+      await input.fill(name); await input.press(finish);
+    };
+    await rename('Enter', 'Launch'); await saved(page);
+    await expect(toggleOf(page, 'Launch')).toBeFocused();
+    await rename('Escape', 'Ignored');
+    await expect(toggleOf(page, 'Launch')).toBeFocused();
+    expect(await savedFolders(page, host.url)).toEqual(['Launch']);
+
+    await rename('Enter', 'Two\twords'); await saved(page);
+    expect(await savedFolders(page, host.url)).toEqual(['Two words']);
+
+    await list(page).getByRole('button', { name: 'New folder' }).click();
+    await list(page).getByRole('textbox', { name: 'Folder name' }).fill('Ideas');
+    await list(page).getByRole('heading', { name: 'Discussions' }).click(); await saved(page);
+    expect(await savedFolders(page, host.url)).toEqual(['Two words', 'Ideas']);
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('a conversation in a closed folder shows when it is opened from the board', async ({ page }) => {
+  const folder = await project('Folder current '), host = await startHost(folder);
+  try {
+    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
+    await openDiscussions(page).click();
+    await toggleOf(page, 'Website').click();
+    await expect(conversation(page, 'Logo sketch')).toHaveCount(0);
+    await node(page, 'note1').getByRole('button', { name: 'Discussion, 1 message' }).click();
+    await expect(toggleOf(page, 'Website')).toHaveAttribute('aria-expanded', 'true');
+    await expect(conversation(page, 'Logo sketch')).toHaveAttribute('aria-current', 'page');
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
+test('a drop on the Board row, a cancelled drag, and a stray release take nothing out of a folder or open nothing', async ({ page }) => {
+  const folder = await project('Folder drops '), host = await startHost(folder);
+  try {
+    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
+    await openDiscussions(page).click();
+    const inside = folderRow(page, 'Website').getByRole('button', { name: /Logo sketch/ });
+    await dragTo(page, inside, list(page).getByRole('button', { name: 'Board discussion' }));
+    await page.mouse.up();
+    await expect(page.locator('.discussion-ghost')).toHaveCount(0);
+    expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
+
+    await dragTo(page, inside, inside);
+    await page.keyboard.press('Escape'); await page.mouse.up();
+    await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
+    await expect(inside).not.toHaveAttribute('aria-current', 'page');
+
+    // A button released outside the page mid-drag ends the drag at the next move.
+    await dragTo(page, inside, list(page).getByRole('button', { name: /Pricing ideas/ }));
+    await expect(page.locator('.discussion-ghost')).toHaveCount(1);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(page.locator('.discussion-ghost')).toHaveCount(0);
+    await page.mouse.up();
+    expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
+  } finally { await host.stop(); await cleanup(folder); }
+});

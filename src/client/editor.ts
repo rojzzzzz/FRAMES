@@ -1,6 +1,6 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
-import { OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import type { LinkPreview, LinkPreviewResult } from '../domain/link';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from '../domain/board-region';
@@ -326,7 +326,7 @@ export class Editor {
     this.changed({ ...board, discussions: board.discussions.filter(d => d.origin.objectId !== objectId) });
   }
   /** Adds a folder to the Discussions list and returns its identity. */
-  createFolder(name = 'New folder'): string {
+  createFolder(name: string = DEFAULT_FOLDER_NAME): string {
     const id = crypto.randomUUID();
     this.changed(overlay(this.state.board, [{ type: 'create-folder', folder: { id, name } }]));
     return id;

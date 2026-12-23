@@ -291,6 +291,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
         if (discussion.origin.objectId === null) throw new BoardError('The board discussion stays open.');
         if (command.type === 'archive' && typeof command.archived !== 'boolean') throw new BoardError('Invalid discussion archive.');
         once(discussionChanges, discussion.id, 'A change contains duplicate discussion operations.');
+        if (command.type === 'delete-discussion') conversations.delete(discussion.id);
         continue;
       }
       if (command.type === 'create-folder') {

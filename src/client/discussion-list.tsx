@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { MAX_FOLDER_NAME_LENGTH, type Board, type Folder } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, MAX_FOLDER_NAME_LENGTH, type Board, type Folder } from '../domain/board';
 import { discussionIndex, discussionsOf, hiddenMessages, messageCount, originOf, type OriginName } from './discussion';
 import { ContextMenu, MenuItem } from './menu';
 import { Icon } from './icon';
@@ -8,7 +8,6 @@ import { boardPaint } from './theme';
 
 /** A folder being named: a new one, which may take a conversation in once it exists, or one that is being renamed. */
 export type Naming = { folderId: null; moveObjectId?: string | undefined } | { folderId: string };
-export const DEFAULT_FOLDER_NAME = 'New folder';
 
 type ListProps = {
   board: Board; cleared: ReadonlySet<string>; name: OriginName; current: string | null; joined: boolean;
@@ -22,14 +21,14 @@ type Dragging = { objectId: string; title: string; swatch: string | undefined; x
 /** Pointer distance before a press on a conversation becomes a drag, so a click still opens it. */
 const DRAG_DISTANCE = 6;
 
-/** The name of a folder as it is typed: Enter keeps it, Escape or a blank new name drops it. */
+/** The name of a folder as it is typed: Enter or leaving the field keeps it, Escape drops it. Line breaks and tabs become spaces. */
 function NameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
   const input = useRef<HTMLInputElement>(null), done = useRef(false);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   function end(save: boolean) {
     if (done.current) return;
     done.current = true;
-    onDone(save ? input.current?.value.trim() ?? '' : null);
+    onDone(save ? (input.current?.value ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').trim() : null);
   }
   return <input ref={input} aria-label="Folder name" maxLength={MAX_FOLDER_NAME_LENGTH} defaultValue={initial}
     onKeyDown={e => {
@@ -54,12 +53,19 @@ export function DiscussionList(props: ListProps) {
     function targetAt(x: number, y: number): string | null {
       const element = document.elementFromPoint(x, y);
       if (!element || !list.current?.contains(element)) return null;
+      if (element.closest('.discussion-board, .discussion-archive')) return null;
       return element.closest<HTMLElement>('[data-folder]')?.dataset['folder'] ?? 'list';
     }
     function cancel() { press.current = null; setDrag(undefined); setOver(null); }
+    /** Ends a drag without moving anything; the release that follows must not open the conversation. */
+    function abandon() {
+      if (press.current?.started) { settle.current = true; setTimeout(() => { settle.current = false; }, 0); }
+      cancel();
+    }
     function move(e: PointerEvent) {
       const gesture = press.current;
       if (!gesture) return;
+      if (e.buttons === 0) { abandon(); return; }
       if (!gesture.started) {
         if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < DRAG_DISTANCE) return;
         gesture.started = true;
@@ -78,16 +84,17 @@ export function DiscussionList(props: ListProps) {
       settle.current = true; setTimeout(() => { settle.current = false; }, 0);
       if (target === null) return;
       latest.current.onMove(gesture.objectId, target === 'list' ? null : target);
-      if (target !== 'list') latest.current.setOpen(target, true);
     }
-    function escape(e: KeyboardEvent) { if (e.key === 'Escape' && press.current?.started) { e.stopPropagation(); cancel(); } }
+    function escape(e: KeyboardEvent) { if (e.key === 'Escape' && press.current?.started) { e.stopPropagation(); abandon(); } }
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', abandon);
     window.addEventListener('keydown', escape, true);
     return () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', escape, true);
+      window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', abandon);
+      window.removeEventListener('keydown', escape, true);
     };
   }, []);
 

@@ -189,6 +189,7 @@ export type Discussion = {
 /** A shared group of conversations in the Discussions list. Which folders one person has open is theirs alone, never saved here. */
 export type Folder = { id: string; name: string; createdBy: string; createdAt: string };
 export const MAX_FOLDER_NAME_LENGTH = 60;
+export const DEFAULT_FOLDER_NAME = 'New folder';
 export const MAX_FOLDERS = 100;
 type NewFolder = Pick<Folder, 'id' | 'name'>;
 type NewDiscussion = { id: string; objectId: string | null; message: NewMessage };

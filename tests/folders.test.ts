@@ -147,4 +147,9 @@ describe('folders for conversations', () => {
     expect(folderOf(board, 'ask')).toBe('work');
     expect(board.discussions[0]!.messages.map(m => m.text)).toEqual(['Which of these fit together?']);
   });
+
+  it('refuses to file a conversation deleted earlier in the same change, with a conflict and not a crash', () => {
+    const board = send(conversations(), 'f1', host.id, create('work', 'Website'));
+    expect(() => send(board, 'bad', host.id, { type: 'delete-discussion', discussionId: 't1' }, move('t1', 'work'))).toThrowError(expect.objectContaining({ status: 409, message: 'This discussion is not on this board.' }));
+  });
 });

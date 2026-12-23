@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { nameKey } from '../domain/participants';
-import { hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Board, type Message, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { agentResultText, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
-import { DiscussionList, DEFAULT_FOLDER_NAME, type Naming } from './discussion-list';
+import { DiscussionList, type Naming } from './discussion-list';
 import { useClosedFolders } from './folder-state';
 import { ContextMenu, MenuChoice, MenuItem, Separator } from './menu';
 import { ConflictReview, type Resolve } from './conflict-review';
@@ -100,6 +100,8 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
   const listTrigger = useRef<HTMLButtonElement>(null), addFolder = useRef<HTMLButtonElement>(null), moveTrigger = useRef<HTMLButtonElement>(null);
   const { isOpen, setOpen } = useClosedFolders(board.id, board.folders.map(f => f.id));
   const folderId = objectId === null ? undefined : discussions.findLast(d => d.folderId !== undefined)?.folderId;
+  // A conversation that becomes the current one is never left inside a folder this browser keeps closed.
+  useEffect(() => { if (folderId !== undefined) setOpen(folderId, true); }, [objectId]);
   const movable = objectId !== null && discussions.length > 0 && !removal && !archived;
   const toggle = compact ? 'Expand discussions' : 'Collapse discussions';
   function browse(show: boolean) {
@@ -116,13 +118,21 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     setMoving(undefined);
     if (refocus) requestAnimationFrame(() => moveTrigger.current?.focus());
   }
+  /** Puts focus on a folder's own button once it is back on screen, after naming it. */
+  function focusFolder(id: string) {
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-folder="${CSS.escape(id)}"] .folder-main`)?.focus());
+  }
   function chooseName(choice: Naming, name: string | null) {
     setNaming(null);
+    if (choice.folderId !== null) {
+      if (name) onRenameFolder(choice.folderId, name);
+      focusFolder(choice.folderId);
+      return;
+    }
     if (name === null) { addFolder.current?.focus(); return; }
-    if (choice.folderId !== null) { if (name) onRenameFolder(choice.folderId, name); return; }
     const id = onCreateFolder(name || DEFAULT_FOLDER_NAME);
     if (choice.moveObjectId !== undefined) onMove(choice.moveObjectId, id);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-folder="${CSS.escape(id)}"] .folder-main`)?.focus());
+    focusFolder(id);
   }
   function setReplyId(id?: string) {
     remember({ text: draft?.text ?? '', replyId: id });
