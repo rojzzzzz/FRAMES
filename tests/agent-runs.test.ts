@@ -38,7 +38,8 @@ async function open(agents: Record<string, AgentAdapter>) {
 async function agentsHeader(url: string, boardId: string, after: number) {
   const response = await fetch(`${url}api/board?board=${boardId}&after=${after}`);
   const header = response.headers.get('X-Frames-Agents');
-  return header === null ? null : JSON.parse(decodeURIComponent(header)) as { agents: string[]; runs?: { id: string; agent: string; status: string; activity?: string }[] };
+  return header === null ? null : JSON.parse(decodeURIComponent(header)) as
+    { agents: string[]; runs?: { id: string; agent: string; status: string; activity?: string }[]; badges?: { agent: string; object: string }[] };
 }
 async function ask(url: string, agent: string, messageId = 'ask-1') {
   const { participants } = await (await fetch(url + 'api/board')).json() as { participants: Record<string, { id: string; name: string }> };
@@ -98,4 +99,20 @@ test('sessions list failures only while they are recent', async () => {
   await sessions.idle();
   expect(sessions.visibleRuns(Date.now())).toEqual([{ id: 'ask-1', agent: 'Codex', status: 'failed' }]);
   expect(sessions.visibleRuns(Date.now() + 61 * 60_000)).toEqual([]);
+});
+
+test('the board poll tells every browser which object each working agent is on, changed or not', async () => {
+  let release!: (outcome: AgentOutcome) => void;
+  const reading: AgentAdapter = { async open() { return { async run(_payload, { call }) {
+    await call('read_objects', { ids: ['origin'] });
+    return new Promise<AgentOutcome>(resolve => { release = resolve; });
+  } }; } };
+  const { store, url } = await open({ 'Claude Code': reading });
+  await ask(url, 'Claude Code');
+  const participants = store.read().participants;
+  const claude = Object.values(participants).find(actor => actor.name === 'Claude Code')!.id;
+  await expect.poll(async () => (await agentsHeader(url, store.boardId, -1))?.badges).toEqual([{ agent: claude, object: 'origin' }]);
+  expect((await agentsHeader(url, store.boardId, store.revision))?.badges).toEqual([{ agent: claude, object: 'origin' }]);
+  release({ status: 'completed', explanation: 'Done.' });
+  await expect.poll(async () => (await agentsHeader(url, store.boardId, -1))?.badges, { timeout: 5_000 }).toBeUndefined();
 });

@@ -44,6 +44,10 @@ export function useObjectActions({ board, joined, connected, selected, stage, po
 export function useCorner(id: string): CornerView {
   return useSyncExternalStore(useCallback(listener => corners.subscribe(id, listener), [id]), () => corners.view(id));
 }
+/** The participant IDs of the agents working on an object now. */
+export function useAgentsOn(id: string): readonly string[] {
+  return useSyncExternalStore(useCallback(listener => corners.subscribe(`badge:${id}`, listener), [id]), () => corners.badgesOn(id));
+}
 const useBoardState = <T,>(read: () => T) => useSyncExternalStore(useCallback(listener => corners.subscribe('*', listener), []), read);
 
 /** The mini button on an object's top left corner, or the agent's icon and what it is doing while a run started from it works. */

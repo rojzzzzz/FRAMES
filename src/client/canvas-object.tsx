@@ -18,7 +18,9 @@ import { LinkBody } from './link-card';
 import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
-import { ObjectCorner, useCorner } from './object-actions';
+import { ObjectCorner, useAgentsOn, useCorner } from './object-actions';
+import { AgentBadges } from './agent-badge';
+import { sameName } from '../domain/participants';
 
 export type ObjectNode = Node<{ object: BoardObject; overImage?: boolean; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined; live?: boolean }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
@@ -81,7 +83,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const [cropping, setCropping] = useState(false);
   const closeCrop = useCallback(() => setCropping(false), []), { commentCounts } = usePreferences();
   const editor = useContext(EditorContext), startTyping = useContext(TypingContext), openDiscussion = useContext(DiscussionContext), { object, editing, messages, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
-  const corner = useCorner(object.id);
+  const corner = useCorner(object.id), working = useAgentsOn(object.id);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
   const name = objectTypeName(object.type), kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
@@ -111,18 +113,25 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   // A link shows one box, saved or live, for its frame, handles and connectors alike.
   const box = object.type === 'link' ? linkBox(object, !!data.live) : object.geometry, rule = object.type === 'link' ? resizeRule(object, !!data.live) : undefined;
   const hasBackground = !outlined && object.type !== 'stroke';
+  const cornerShown = corner.shown && !editing && !cropping;
+  // An agent whose icon the top corner already shows, with what it is doing, needs no second one.
+  const badged = working.flatMap(id => {
+    const actor = editor.getSnapshot().board.participants[id];
+    return actor && !(cornerShown && corner.run && sameName(corner.run.agent, actor.name)) ? [actor] : [];
+  });
   return <>
     <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} data-run={corner.run?.state} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ ...!data.live || object.geometry.rotation ? { transform: `rotate(${object.geometry.rotation}deg)` } : {}, color: boardPaint(object.style.color, 'ink', data.overImage), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style, data.overImage), borderColor: boardPaint(object.style.stroke, 'outline', data.overImage) } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style, data.overImage)} stroke={boardPaint(object.style.stroke, 'outline', data.overImage)} strokeWidth={1.5}/>}
       {body}
       {data.pulseKey !== undefined && <span key={data.pulseKey} className="object-link-target" aria-hidden="true"/>}
-      {corner.shown && !editing && !cropping && <ObjectCorner object={object} mediaType={data.mediaType} box={box} selected={selected} run={corner.run}/>}
+      {cornerShown && <ObjectCorner object={object} mediaType={data.mediaType} box={box} selected={selected} run={corner.run}/>}
       {selected && !cropping && <>{!isContainer(object) && <Rotate object={object} box={box}/>}{([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sy => <Resize key={`${sx}:${sy}`} object={object} box={box} rule={rule} sx={sx} sy={sy}/>))}</>}
       {/* After the handles: at a live card's one level the later one is on top. */}
       {(messages > 0 || review) && <button className={`discussion-badge nodrag nopan${commentCounts ? '' : ' no-count'}`}
         aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
         <Icon name="discussion"/>{messages > 0 && commentCounts && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
+      {badged.length > 0 && !cropping && <AgentBadges actors={badged} selected={selected} size={Math.min(box.width, box.height)}/>}
     </div>
     {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
   </>;

@@ -15,7 +15,8 @@ import type { AgentSettingsControl } from './agent-settings.ts';
 import type { ConnectorUse, Requester } from '../domain/connectors.ts';
 import { HostLog } from './host-log.ts';
 import { RunRecords, type Run, type RunLog } from './run-records.ts';
-import { boardActivity } from './agent-activity.ts';
+import { addedObject, boardActivity, stepObject } from './agent-activity.ts';
+import { AgentBadges, type Badge } from './agent-badges.ts';
 import { TaskJournal } from './task-journal.ts';
 import { Debates } from './debates.ts';
 
@@ -122,6 +123,7 @@ export class AgentSessions {
   private readonly sessions = new Map<string, { session?: Promise<AgentSession> | undefined; tail: Promise<void> }>();
   /** The run each agent is working on now: its board tool calls arrive over HTTP, tagged with the agent's name only. */
   private readonly working = new Map<string, Run>();
+  private readonly badges = new AgentBadges();
   /** Run records being written, one after another. Never rejects; a task does not wait for it. */
   private writes: Promise<void> = Promise.resolve();
   /** Tasks an earlier host accepted and never saw end. They are never run again; what became of them is all this host reports. */
@@ -164,9 +166,16 @@ export class AgentSessions {
     const taskId = record(call) ? call['taskId'] ?? (record(call['arguments']) ? call['arguments']['taskId'] : undefined) : undefined;
     // An agent process an earlier host started may still be running; it cannot add to a task that host's restart ended.
     if (typeof taskId === 'string' && this.recovered.has(taskId)) return fault(409, 'task_finished', 'This agent task has ended.');
-    const progress = current && this.requests.get(current.taskId)?.progress;
-    if (progress?.status === 'active' && (taskId === undefined || taskId === progress.taskId)) {
-      progress.activity = boardActivity(this.store.read(), call);
+    const running = current && this.requests.get(current.taskId);
+    const progress = running?.progress;
+    // What this call changes about the agent's current run, unless it is a late call from an earlier one.
+    const step = progress?.status === 'active' && (taskId === undefined || taskId === progress.taskId) ? { progress, ended: running!.ended } : undefined;
+    let target: string | null | undefined;
+    if (step) {
+      const board = this.store.read();
+      step.progress.activity = boardActivity(board, call);
+      target = stepObject(board, call);
+      if (!step.ended && target !== undefined) this.badges.move(step.progress.agentId, target);
     }
     const offer: OfferReplies = (offered, options) => {
       const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
@@ -188,6 +197,8 @@ export class AgentSessions {
       return { started: started.started, debate: { id: debate.id, agents: debate.agents.map(participant => board.participants[participant]?.name ?? 'An agent'), tone: debate.tone ?? null } };
     };
     const reply = await callAgentTool(this.store, name, call, offer, startDebate);
+    // A new object takes the badge once it is on the board and the reply says which it is.
+    if (step && target === undefined && !running!.ended && reply.status === 200) this.badges.move(step.progress.agentId, addedObject(reply.body));
     const run = current;
     // A write names its task: a late call from an earlier task's process is not this task's.
     if (run && (taskId === undefined || taskId === run.taskId)) {
@@ -280,6 +291,16 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       .map(({ progress: { requestId, agentName, status, activity } }) => ({ id: requestId, agent: agentName, status, ...activity ? { activity } : {} }));
   }
 
+  /** Where each working agent's badge is: the same for every browser on the board. */
+  visibleBadges(now = Date.now()): Badge[] { return this.badges.visible(now); }
+
+  /** A step the agent takes itself: it is working, but on no board object. */
+  private native(progress: AgentTaskProgress, kind: 'project' | 'image') {
+    if (progress.status !== 'active') return;
+    progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
+    this.badges.move(progress.agentId, null);
+  }
+
   /** Starts a task from a request sent over HTTP. */
   dispatch(name: string, input: unknown): AgentReply {
     if (!record(input) || typeof input['requestId'] !== 'string' || !idPattern.test(input['requestId'])
@@ -326,9 +347,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
     };
     const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature,
-      requester, acceptedAt: new Date().toISOString(), record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => {
-      if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
-    }) };
+      requester, acceptedAt: new Date().toISOString(), record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => this.native(progress, kind)) };
     this.requests.set(requestId, task);
     void this.journal.save(this.recordOf(task));
     // Capture the saved board now, without waiting for its document reads.
@@ -355,9 +374,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const { participantId, profile } = identity;
     const progress: AgentTaskProgress = { requestId: id, taskId: id, agentId: participantId, agentName: profile.name, status: 'queued' };
     const task: Dispatch = { progress, discussionId: '', objectId, fingerprint: '', requester, acceptedAt: new Date().toISOString(), turn: true,
-      record: this.runs.begin({ agent: profile.name, taskId: id }, kind => {
-        if (progress.status === 'active') progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
-      }) };
+      record: this.runs.begin({ agent: profile.name, taskId: id }, kind => this.native(progress, kind)) };
     this.requests.set(id, task);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
@@ -413,6 +430,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     } finally {
       running = false;
       task.ended = true;
+      this.badges.end(progress.agentId);
     }
     return outcome;
   }

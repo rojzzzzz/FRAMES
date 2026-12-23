@@ -205,8 +205,8 @@ export function createBoardServer(
         }
         case 'board': {
           // The agents people can mention and the runs everyone may see, on the poll every browser already makes: an idle board adds no request.
-          const agents = adapter?.agents ?? [], runs = tasks?.visibleRuns() ?? [];
-          if (agents.length || runs.length) response.setHeader('X-Frames-Agents', encodeURIComponent(JSON.stringify({ agents, ...runs.length ? { runs } : {} })));
+          const agents = adapter?.agents ?? [], runs = tasks?.visibleRuns() ?? [], badges = tasks?.visibleBadges() ?? [];
+          if (agents.length || runs.length || badges.length) response.setHeader('X-Frames-Agents', encodeURIComponent(JSON.stringify({ agents, ...runs.length ? { runs } : {}, ...badges.length ? { badges } : {} })));
           const effect = store.effects.current();
           if (effect) response.setHeader('X-Frames-Effect', encodeURIComponent(JSON.stringify(effect)));
           // Any board change may rename or admit someone a running card shows, so the version moves with the board too.

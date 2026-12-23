@@ -21,10 +21,10 @@ const run = (patch: Partial<AgentRun> = {}): AgentRun => ({ id: 'ask', agent: 'C
 
 test('the header lists the agents and runs, and a damaged one lists nothing', () => {
   const value = encodeURIComponent(JSON.stringify({ agents: ['Claude Code', 'Codex'], runs: [{ id: 'ask', agent: 'Codex', status: 'active', activity: 'Reading Plan…' }, { id: 'x', agent: 'Codex', status: 'bogus' }] }));
-  expect(parseAgentsHeader(value)).toEqual({ agents: ['Claude Code', 'Codex'], runs: [{ id: 'ask', agent: 'Codex', status: 'active', activity: 'Reading Plan…' }] });
-  expect(parseAgentsHeader(null)).toEqual({ agents: [], runs: [] });
-  expect(parseAgentsHeader('%E0%A4%A')).toEqual({ agents: [], runs: [] });
-  expect(parseAgentsHeader(encodeURIComponent('[1]'))).toEqual({ agents: [], runs: [] });
+  expect(parseAgentsHeader(value)).toEqual({ agents: ['Claude Code', 'Codex'], runs: [{ id: 'ask', agent: 'Codex', status: 'active', activity: 'Reading Plan…' }], badges: [] });
+  expect(parseAgentsHeader(null)).toEqual({ agents: [], runs: [], badges: [] });
+  expect(parseAgentsHeader('%E0%A4%A')).toEqual({ agents: [], runs: [], badges: [] });
+  expect(parseAgentsHeader(encodeURIComponent('[1]'))).toEqual({ agents: [], runs: [], badges: [] });
 });
 
 test('only agents that are on the board can be picked, in the order the host names them', () => {
@@ -155,4 +155,29 @@ test('the last language is remembered in this browser, and forgotten if it is no
   store.rememberLanguage('French');
   expect(new CornerStore(kept).lastLanguage(['Spanish', 'French'])).toBe('French');
   expect(new CornerStore(kept).lastLanguage(['Spanish'])).toBeUndefined();
+});
+
+test('the header names the object each agent’s badge is on, and drops what it cannot read', () => {
+  const value = encodeURIComponent(JSON.stringify({ agents: [], badges: [{ agent: 'claude', object: 'note' }, { agent: 'claude' }, null, 'x'] }));
+  expect(parseAgentsHeader(value).badges).toEqual([{ agent: 'claude', object: 'note' }]);
+  expect(parseAgentsHeader(encodeURIComponent('{"agents":[]}')).badges).toEqual([]);
+});
+
+test('only the object a badge leaves and the one it reaches are redrawn', () => {
+  const store = new CornerStore(memory()), heard: string[] = [];
+  for (const id of ['note', 'plan', 'other']) store.subscribe(`badge:${id}`, () => heard.push(id));
+  const tell = (badges: { agent: string; object: string }[]) => store.setAgentInfo({ agents: ['Claude Code', 'Codex'], runs: [], badges });
+  tell([{ agent: 'claude', object: 'note' }]);
+  expect([store.badgesOn('note'), store.badgesOn('plan'), heard]).toEqual([['claude'], [], ['note']]);
+  tell([{ agent: 'claude', object: 'note' }]);
+  expect(heard).toEqual(['note']);
+  const kept = store.badgesOn('note');
+  tell([{ agent: 'claude', object: 'note' }, { agent: 'codex', object: 'plan' }]);
+  expect(store.badgesOn('note')).toBe(kept);
+  expect(heard).toEqual(['note', 'plan']);
+  tell([{ agent: 'claude', object: 'plan' }, { agent: 'codex', object: 'plan' }]);
+  expect(store.badgesOn('plan')).toEqual(['claude', 'codex']);
+  expect(heard).toEqual(['note', 'plan', 'note', 'plan']);
+  tell([]);
+  expect([store.badgesOn('note'), store.badgesOn('plan'), heard.slice(4)]).toEqual([[], [], ['plan']]);
 });
