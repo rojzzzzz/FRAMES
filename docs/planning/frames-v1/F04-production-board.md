@@ -30,7 +30,7 @@ See [startup and use](../../../README.md), [working document format](../../board
 | Required notices/source distribution | Production build collects/copies original notices; package whitelist excludes boards, host locks, proofs and tests |
 | Useful controls without helper copy | Direct canvas, three creation tools, exact properties and save state; desktop/mobile captures retained |
 
-Evidence is retained under [docs/evidence/F04](../../evidence/F04): empty/edited desktop, mobile layout, a complete board after restart and browser result metadata. The production build has the upstream module-directive warnings already observed in the proofs; no build failure is hidden by them.
+Evidence is retained under [docs/evidence/F04](../../evidence/F04): a complete board after restart and browser result metadata. The screenshots of the empty and edited desktop and of the mobile layout are not kept in the repository; commit `53cbbca` has them. The production build has the upstream module-directive warnings already observed in the proofs; no build failure is hidden by them.
 
 ## Boundaries
 

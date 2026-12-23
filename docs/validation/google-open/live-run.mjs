@@ -1,10 +1,11 @@
 // Live check: a scratch host on port 49991 (not the user's host), a made-up Google Doc, a YouTube link and an unlisted site.
-// It imports playwright-core and writes cards.png beside itself: copy it to the repository root, run it there, and keep the png.
+// It imports playwright-core and writes cards.png to a %TEMP% folder it prints: copy it to the repository root and run it there.
 import { chromium } from 'playwright-core';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const out = new URL('.', import.meta.url).pathname.slice(1);
+const out = mkdtempSync(join(tmpdir(), 'gopen-shots-')) + '/';
+console.log('Screenshots:', out);
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'gopen-')), { viewport: { width: 1440, height: 900 } });
 const page = ctx.pages()[0] ?? await ctx.newPage();
 await page.goto('http://127.0.0.1:49991/');

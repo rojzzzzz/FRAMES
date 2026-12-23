@@ -9,7 +9,7 @@ SCREENSHOT mobile.png
 PASS
 ```
 
-[Desktop](discussion.png) · [Mobile](mobile.png)
+The desktop and mobile screenshots are not kept in the repository; commit `53cbbca` has them.
 
 **tested** The Chromium suite covered collaborators, archive and restore, confirmed deletion, replies, reactions, mentions, width changes, both themes and switching between chats.
 

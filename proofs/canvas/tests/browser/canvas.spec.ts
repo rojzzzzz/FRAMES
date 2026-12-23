@@ -24,7 +24,7 @@ test('canvas edits, group transforms, bindings, Markdown and originals survive d
   const before = await save(page);
   const connectorPath = await page.locator('.react-flow__edge-path').getAttribute('d');
   await mkdir('evidence', { recursive: true });
-  await page.screenshot({ path: 'evidence/canvas-initial.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('canvas-initial.png'), fullPage: true });
   // Move and resize every object through its visible handles, not a test-only API.
   for (const id of ['note-question', 'shape-answer', 'image-architecture', 'document-findings', 'section-research']) {
     const header = node(page, id).locator('.object-header');
@@ -73,7 +73,7 @@ test('canvas edits, group transforms, bindings, Markdown and originals survive d
   // Selection/measurement flags are view state; all durable fields must be identical.
   const durable = (board: Board) => ({ ...board, nodes: board.nodes.map(({ selected, dragging, resizing, measured, ...n }) => n) });
   expect(durable(reopened)).toEqual(durable(edited));
-  await page.screenshot({ path: 'evidence/canvas-edited.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('canvas-edited.png'), fullPage: true });
   expect(errors).toEqual([]);
 });
 test('a rejected import leaves the current board intact', async ({ page }) => {

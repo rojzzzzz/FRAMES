@@ -1,5 +1,6 @@
 ﻿// Run after npm run build: node docs/validation/ix-09/live-run.mjs
-// Uses a scratch board, its own port, and real Claude Code. Evidence stays beside this script.
+// Uses a scratch board, its own port, and real Claude Code. The result and run records stay beside this script;
+// screenshots go to a %TEMP% folder it prints.
 import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -8,6 +9,8 @@ import { chromium } from '@playwright/test';
 import { launch } from '../../../dist/server/host.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const folder = await mkdtemp(join(tmpdir(), 'frames-ix09-'));
+const shots = await mkdtemp(join(tmpdir(), 'frames-ix09-shots-'));
+console.log('Screenshots:', shots);
 await mkdir(join(folder, '.frames'), {recursive:true});
 await writeFile(join(folder, '.frames/agents.json'), JSON.stringify({version:1, agents:{'claude-code':{enabled:true}}}));
 const host = await launch(folder, {port:38419,noOpen:true,share:true,funnel:async (local,sharing) => {
@@ -25,7 +28,7 @@ for (const [who,target] of [['host',page],['guest',peer]]) target.on('response',
   if (result.events.some(e=>e.who===who&&e.id===effect.id)) return;
   result.events.push({who,...effect});
   await target.waitForTimeout(450);
-  await target.screenshot({path:join(here,`live-${who}-${effect.kind}-${effect.card?'card':'agent'}.png`)}).catch(()=>{});
+  await target.screenshot({path:join(shots,`live-${who}-${effect.kind}-${effect.card?'card':'agent'}.png`)}).catch(()=>{});
 });
 const wait = async (predicate, timeout=180000) => {
   for (const start=Date.now(); Date.now()-start<timeout;) {if(await predicate()) return; await new Promise(r=>setTimeout(r,500));}

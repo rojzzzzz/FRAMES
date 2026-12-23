@@ -3,7 +3,7 @@
 // Usage (from the repository root, after `npm run build`): node docs/validation/ix-07/live-run.mjs
 // Needs Playwright's Chromium (set PLAYWRIGHT_BROWSERS_PATH if it is not in the default cache). Uses a scratch project folder and
 // port 38417; a Share link is stood in for by `localhost` with the forwarding headers the Funnel proxy adds.
-// Writes live-result.json and screenshots next to this file.
+// Writes live-result.json next to this file, and screenshots to a %TEMP% folder it prints.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -46,6 +46,8 @@ const poll = `<!doctype html><meta charset="utf-8"><title>Poll</title>
 </script>`;
 
 const folder = await mkdtemp(join(tmpdir(), 'frames-ix07-'));
+const shots = await mkdtemp(join(tmpdir(), 'frames-ix07-shots-'));
+console.log('Screenshots:', shots);
 await writeFile(join(folder, 'README.txt'), 'scratch project for the IX-07 live run');
 const host = await launch(folder, { port: 38417, noOpen: true, share: true, funnel: async (local, sharing) => {
   sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
@@ -100,9 +102,9 @@ try {
   check('the unjoined guest\'s vote is refused with a reason', await until(guest, '#problem', 'Join the board before making changes.'));
   await new Promise(resolve => setTimeout(resolve, 1500));
   check('the refused vote changed nothing for anyone', await text(mine, '#Beacon') === 'Beacon: 1' && await text(theirs, '#Atlas') === 'Atlas: 1');
-  await page.screenshot({ path: join(here, 'host.png') });
-  await peer.screenshot({ path: join(here, 'joined-guest.png') });
-  await visitor.screenshot({ path: join(here, 'unjoined-guest.png') });
+  await page.screenshot({ path: join(shots, 'host.png') });
+  await peer.screenshot({ path: join(shots, 'joined-guest.png') });
+  await visitor.screenshot({ path: join(shots, 'unjoined-guest.png') });
   const board2 = await (await fetch(host.url + 'api/board')).json();
   check('votes added no board history', board2.revision === board.revision);
 } finally {

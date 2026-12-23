@@ -1,7 +1,7 @@
 // Live check for IX-14: each of the five object actions is started from the mini button with a real agent.
 // Usage (from the repository root, after `npm run build`): node docs/validation/ix-14/live-run.mjs
 // Needs Claude Code and Codex signed in, and Microsoft Edge (or set BROWSER_CHANNEL). Spends usage: five runs.
-// Writes live-result.json, the run records and screenshots next to this file.
+// Writes live-result.json and the run records next to this file, and screenshots to a %TEMP% folder it prints.
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -21,6 +21,8 @@ const plan = [
   { id: 'jargon', action: 'Explain', agent: 'Claude Code', text: 'Our sync merges concurrent edits with a CRDT, so nobody needs a lock.', at: [520, 520] },
 ];
 const folder = await mkdtemp(join(tmpdir(), 'frames-ix14-live-'));
+const shots = await mkdtemp(join(tmpdir(), 'frames-ix14-shots-'));
+console.log('Screenshots:', shots);
 await mkdir(join(folder, '.frames'), { recursive: true });
 await writeFile(join(folder, '.frames', 'agents.json'), JSON.stringify({ version: 1, agents: { 'claude-code': { enabled: true }, codex: { enabled: true } } }));
 const store = await ProjectStore.open(folder);
@@ -47,16 +49,16 @@ try {
     const recordsBefore = (await records()).length;
     await node(step.id).hover({ position: { x: 40, y: 40 } });
     await page.waitForTimeout(500);
-    await page.screenshot({ path: join(here, `live-${step.action.toLowerCase()}-1-button.png`) });
+    await page.screenshot({ path: join(shots, `live-${step.action.toLowerCase()}-1-button.png`) });
     await node(step.id).getByRole('button', { name: 'Ask an agent', exact: true }).click();
     const bar = page.getByRole('dialog');
     await bar.getByRole('button', { name: step.action, exact: true }).click();
     await page.waitForTimeout(500);
     if (step.language) { await bar.getByRole('combobox').selectOption(step.language); await page.waitForTimeout(300); }
-    await page.screenshot({ path: join(here, `live-${step.action.toLowerCase()}-2-agents.png`) });
+    await page.screenshot({ path: join(shots, `live-${step.action.toLowerCase()}-2-agents.png`) });
     await bar.getByRole('button', { name: step.agent, exact: true }).click();
     await page.waitForTimeout(2500);
-    await page.screenshot({ path: join(here, `live-${step.action.toLowerCase()}-3-running.png`) });
+    await page.screenshot({ path: join(shots, `live-${step.action.toLowerCase()}-3-running.png`) });
     entry.pillWhileRunning = await node(step.id).getByRole('status').first().innerText().catch(() => null);
     for (const started = Date.now(); Date.now() - started < 8 * 60_000;) {
       const finished = (await records()).filter(record => record.outcome);
@@ -65,7 +67,7 @@ try {
     }
     await page.waitForTimeout(1500);
     await node(step.id).hover({ position: { x: 40, y: 40 } }).catch(() => {});
-    await page.screenshot({ path: join(here, `live-${step.action.toLowerCase()}-4-done.png`) });
+    await page.screenshot({ path: join(shots, `live-${step.action.toLowerCase()}-4-done.png`) });
     const after = await readBoard();
     const messages = after.discussions.flatMap(d => d.messages);
     const asked = messages.filter(m => !before.discussions.flatMap(d => d.messages).some(b => b.id === m.id));

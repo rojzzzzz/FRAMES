@@ -4,10 +4,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyRequest, createBoard, serializeBoard, type Board } from '../../src/domain/board';
 import { menuItem, moveTo, resizeTo } from './canvas';
-import { must, cleanup, object, project, repository, startHost  } from '../helpers';
+import { must, cleanup, object, project, startHost  } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-const evidence = join(repository, 'docs', 'evidence', 'F04');
 async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
 async function board(page: Page, url: string): Promise<Board> { return (await page.request.get(url + 'api/board')).json(); }
 async function drag(page: Page, x: number, y: number, dx: number, dy: number) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 12 }); await page.mouse.up(); }
@@ -21,7 +20,7 @@ async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
 test('create, edit, move, resize, rotate and layer survive a full Windows host restart', async ({ page, browser }) => {
   const folder = await project('Product café '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(host.url); await saved(page); await mkdir(evidence, { recursive: true }); await page.screenshot({ path: join(evidence, 'empty-desktop.png') });
+    await page.goto(host.url); await saved(page); await page.screenshot({ path: test.info().outputPath('empty-desktop.png') });
     const note = await add(page, 'Note', 'Decisions stay with the project.\nCafé · 日本語'); await moveTo(page, host.url, note, { x: 100, y: 100 });
     const text = await add(page, 'Text', 'A shared place to think'); await moveTo(page, host.url, text, { x: 470, y: 110 }); await resizeTo(page, host.url, text, 410, 130);
     const shape = await add(page, 'Shape', 'Preserve content, layout and history'); await moveTo(page, host.url, shape, { x: 360, y: 390 }); await resizeTo(page, host.url, shape, 280, 180);
@@ -48,7 +47,7 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
     expect(await board(page, host.url)).toEqual(confirmed);
     await expect(node(page, note).getByRole('textbox')).toHaveValue('Decisions stay with the project.\nCafé · 日本語');
     for (const id of confirmed.order) expect(await node(page, id).evaluate(el => Number(getComputedStyle(el).zIndex))).toBe(confirmed.order.indexOf(id));
-    await node(page, shape).click(); await page.screenshot({ path: join(evidence, 'board-desktop.png') });
+    await node(page, shape).click(); await page.screenshot({ path: test.info().outputPath('board-desktop.png') });
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
       await mobile.goto(host.url); await saved(mobile); await node(mobile, note).click();
@@ -57,11 +56,11 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
       await node(mobile, note).click({ button: 'right' });
       const menu = (await mobile.getByRole('menu').boundingBox())!;
       expect(menu.x).toBeGreaterThanOrEqual(0); expect(menu.x + menu.width).toBeLessThanOrEqual(390); expect(menu.y + menu.height).toBeLessThanOrEqual(844);
-      await mobile.screenshot({ path: join(evidence, 'board-mobile.png') });
+      await mobile.screenshot({ path: test.info().outputPath('board-mobile.png') });
     } finally { await mobile.close(); }
     expect(errors).toEqual([]);
-    await writeFile(join(evidence, 'board-after-restart.json'), serializeBoard(confirmed));
-    await writeFile(join(evidence, 'browser-result.json'), JSON.stringify({ verifiedAt: new Date().toISOString(), browser: browser.version(), platform: process.platform, restarted: true, stableIdentities: confirmed.objects.map(o => o.id), pageErrors: errors }, null, 2) + '\n');
+    await writeFile(test.info().outputPath('board-after-restart.json'), serializeBoard(confirmed));
+    await writeFile(test.info().outputPath('browser-result.json'), JSON.stringify({ verifiedAt: new Date().toISOString(), browser: browser.version(), platform: process.platform, restarted: true, stableIdentities: confirmed.objects.map(o => o.id), pageErrors: errors }, null, 2) + '\n');
   } finally { await host.stop(); await cleanup(folder); }
 });
 test('distinguishes unsaved, saving and confirmed state and retains local work through a failed save', async ({ page }) => {

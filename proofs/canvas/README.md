@@ -35,7 +35,7 @@ Save/Open in shared mode includes the complete structured history, task state, r
 The synthetic agent uses no inference, external tools, accounts or context-selection policy. The delayed phase is released by a button, not a timer, so the same conflict case is repeatable.
 
 - [FN-02 findings, behavior and limits](../../docs/planning/frames-v1/F02-collaboration-proof.md)
-- [Alice screenshot](evidence/collaboration/alice.png), [Bob screenshot](evidence/collaboration/bob.png), [browser verification](evidence/collaboration/browser-result.json)
+- [Browser verification](evidence/collaboration/browser-result.json)
 - [Before undo](evidence/collaboration/before-undo.json) and [after undo](evidence/collaboration/after-undo.json) snapshots
 
 ## Verify
@@ -49,7 +49,7 @@ The 17 document/history/HTTP tests cover field conflicts, ABA writes, identity r
 
 - [FN-01 findings and limitations](../../docs/planning/frames-v1/F01-canvas-proof.md)
 - [Original fixture](public/fixtures/board.json) and [original image](public/fixtures/architecture.svg)
-- [Initial canvas](evidence/canvas-initial.png), [edited/reopened canvas](evidence/canvas-edited.png), and [downloaded edited board](evidence/edited-board.json)
+- [Downloaded edited board](evidence/edited-board.json)
 - [Runtime license inventory](evidence/runtime-licenses.json) and [full upstream notices](THIRD_PARTY_NOTICES.txt)
 
 ## Document boundary

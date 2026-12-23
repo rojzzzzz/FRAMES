@@ -1,12 +1,10 @@
 import { test, expect } from './fixtures';
 import { type Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { Board } from '../../src/domain/board';
 import { SHAPE_PICKER as SHAPE_KINDS } from '../../src/client/shapes';
 import { moveTo, resizeTo } from './canvas';
 import { writeTable } from '../../src/client/table';
-import { must, cleanup, project, repository, startHost  } from '../helpers';
+import { must, cleanup, project, startHost  } from '../helpers';
 
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 async function saved(page: Page) { await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved'); }
@@ -19,10 +17,10 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
   const folder = await project('Shape library '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
     await page.goto(host.url); await saved(page);
-    const ids: string[] = []; await mkdir(join(repository, 'docs', 'evidence', 'WB-10'), { recursive: true });
+    const ids: string[] = [];
     for (const [i, kind] of SHAPE_KINDS.entries()) {
       await page.getByRole('button', { name: 'Shape', exact: true }).click();
-      if (i === 0) await page.getByRole('menu', { name: 'Shapes' }).screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-menu.png') });
+      if (i === 0) await page.getByRole('menu', { name: 'Shapes' }).screenshot({ path: test.info().outputPath('shape-menu.png') });
       await page.getByRole('menuitem', { name: kind.name, exact: true }).click();
       await expect(page.getByRole('menu')).toHaveCount(0);
       const selected = page.locator('.react-flow__node.selected'), id = (await selected.getAttribute('data-id'))!; ids.push(id);
@@ -48,7 +46,7 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
       await expect(node(page, must(ids[i], 'ids[i]')).getByRole('textbox', { name: kind.id === 'table' ? 'Row 1, column 1' : 'Shape text', exact: true })).toHaveValue(kind.name);
     }
     await expect(page.locator('.react-flow__edge')).toHaveCount(12);
-    await page.screenshot({ path: join(repository, 'docs', 'evidence', 'WB-10', 'shape-library.png') });
+    await page.screenshot({ path: test.info().outputPath('shape-library.png') });
     expect(errors).toEqual([]);
   } finally { await host.stop(); await cleanup(folder); }
 });

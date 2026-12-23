@@ -102,7 +102,7 @@ test('two browsers converge through agent work, stale delivery, selective undo a
     expect(await download(bob)).toEqual(after);
     for (const [name, page] of [['alice', alice], ['bob', bob]] as const) {
       await page.getByRole('button', { name: 'Fit', exact: true }).click();
-      await page.screenshot({ path: `evidence/collaboration/${name}.png`, fullPage: true });
+      await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
     }
     expect(errors).toEqual([]);
     await writeFile('evidence/collaboration/browser-result.json', JSON.stringify({
