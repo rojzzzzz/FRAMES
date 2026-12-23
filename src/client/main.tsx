@@ -10,11 +10,12 @@ import { ImageSizeContext, type ImageSize } from './image-crop';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReactFlow, Background, ControlButton, Controls, ConnectionMode, getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
+import { ReactFlow, ControlButton, Controls, ConnectionMode, getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
 import { titleVersion, type Board, ASSET_TYPES, isAssetObjectType, objectName, objectTypeName, versionOf, isFillTransparency, isDocumentType, isImageType, MARKDOWN_TYPE, parseBoard, shapeKind, type BoardObject, type Geometry, type Handle, type ShapeKind, type StrokePoint } from '../domain/board';
 import { Editor, newObject } from './editor';
 import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-defaults';
-import { GRID_SIZE, snapPosition } from './geometry';
+import { snapPosition } from './geometry';
+import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
@@ -601,7 +602,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           }
           if (next.length !== live.length || next.some((id, i) => id !== live[i])) choose(next);
         }}>
-        {showGrid && <Background gap={GRID_SIZE} size={1.25}/>}
+        {showGrid && <BoardGrid/>}
         {mode === 'pen' && <PenDrawing surface={drawingSurface} flow={flow} appearance={pen} onDraw={drawStroke}/>}
         {mode === 'text' && <TextBoxDrawing flow={flow} onDraw={addTextBox} onCancel={() => setBoardMode('select')}/>}
         <Controls position="bottom-right" showInteractive={false} showFitView={false}>
