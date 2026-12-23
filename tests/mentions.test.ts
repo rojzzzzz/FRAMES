@@ -318,3 +318,18 @@ test('an agent looking at a circled area says so on its request', async () => wi
   expect(boardActivity(store.read(), { tool: 'view_object', arguments: { id: 'ask' } })).toBe('Looking at the circled area…');
   expect(boardActivity(store.read(), { tool: 'view_object', arguments: { id: 'price' } })).toBe('Looking at Price list…');
 }));
+
+test('a reply about a circled message carries its area, so the agent can still look', async () => withBoard(async store => {
+  await store.change({ id: 'seed', commands: [{ type: 'create', object: note('price', 'Price list') }] });
+  await ask(store, ['price']);
+  await store.change({ id: 'replies', commands: [
+    { type: 'reply', discussionId: 'thread', message: { id: 'first', text: 'Good question', mentions: [], replyTo: 'ask' } },
+    { type: 'reply', discussionId: 'thread', message: { id: 'follow', text: '@Codex and now?', mentions: [], replyTo: 'first' } },
+  ] });
+  const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'follow', agentName: 'Codex' });
+  expect(payload.area).toEqual({ message: 'ask', objects: [{ id: 'price', type: 'note', title: 'Price list', parent: null }] });
+  for (const instructions of [mentionPrompt(payload), standingMentionRules + '\n' + mentionPrompt(payload, [], 'system')]) {
+    expect(instructions).toContain('Earlier in this reply chain, someone circled part of the board: area.objects lists what is inside, and view_object with id "ask" shows it.');
+    expect(instructions).not.toContain('The person circled part of the board');
+  }
+}));

@@ -5,6 +5,7 @@ import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { connectAgents, type AgentAdapter } from '../../src/server/agent-sessions';
 import { cleanup, object, project } from '../helpers';
+import { agentId } from '../../src/server/agent';
 import { board, node, saved } from './canvas';
 
 const at = (id: string, x: number, y: number, text: string) =>
@@ -334,5 +335,91 @@ test('while circling, neither a double-click nor a drag with Space held moves th
     await page.keyboard.up('Space');
     await expect(chipOf(page)).toHaveText('4 objects');
     expect(await view()).toBe(before);
+  } finally { await host.stop(); }
+});
+
+test('typing in a circled object keeps the keys there, though the chip is named after it', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, ['price'], 12);
+    await node(page, 'price').dblclick();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' 2027', { delay: 30 });
+    await expect(chipOf(page)).toHaveText('Price list 2027');
+    await expect(messageField(page)).toHaveValue('');
+  } finally { await host.stop(); }
+});
+
+test('Escape closes the mention list first, and leaves a dialog to close itself while circling', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, CLUSTER);
+    await messageField(page).pressSequentially('@Cod');
+    const option = panelOf(page).getByRole('option', { name: 'Codex' });
+    await expect(option).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(option).toHaveCount(0);
+    await expect(chipOf(page)).toHaveText('4 objects');
+    await expect(panelOf(page)).toBeVisible();
+
+    await circleButton(page).click();
+    await page.keyboard.press('?');
+    const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(list).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'true');
+    await circleButton(page).focus();
+    await page.keyboard.press('Escape');
+    await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'false');
+  } finally { await host.stop(); }
+});
+
+test('a quick reply leaves the area with the message being written, and a reply takes it along', async ({ page }) => {
+  const host = await open();
+  try {
+    await host.store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'request', text: 'Improve the hero copy', mentions: [] } } }] });
+    await host.store.changeAgent(agentId(host.store.boardId, 'Codex'), async () => ({ result: undefined, profile: { name: 'Codex', kind: 'agent' }, request: {
+      id: 'answer', taskId: 'request', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'answer', text: 'Which direction?', mentions: [], suggestions: ['Punchier', 'Shorter'], replyTo: 'request' } }],
+    } }));
+    await discuss(page, host.url);
+    await circle(page, ['price'], 12);
+    await panelOf(page).getByRole('group', { name: 'Quick replies' }).getByRole('button', { name: 'Punchier' }).click();
+    await saved(page);
+    const messages = async () => (await board(page, host.url)).discussions[0]!.messages;
+    expect((await messages()).find(m => m.text === 'Punchier @Codex')).not.toHaveProperty('area');
+    await expect(chipOf(page)).toHaveText('Price list');
+
+    const question = panelOf(page).locator('article[data-message-id="request"]');
+    // By keyboard: the list has scrolled the message under the panel header.
+    await question.getByRole('button', { name: 'Reply', exact: true }).first().press('Enter');
+    await send(page, 'About this one');
+    await saved(page);
+    expect((await messages()).find(m => m.text === 'About this one')).toMatchObject({ replyTo: 'request', area: { objectIds: ['price'] } });
+    await expect(chipOf(page)).toHaveCount(0);
+  } finally { await host.stop(); }
+});
+
+test('each conversation keeps the area of its own unsent message', async ({ page }) => {
+  const host = await open();
+  try {
+    await discuss(page, host.url);
+    await circle(page, CLUSTER);
+    // The speech bubble on an object opens its own conversation.
+    await node(page, 'a').click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Discuss', exact: true }).click();
+    await expect(chipOf(page)).toHaveCount(0);
+    await expectOutlined(page, []);
+    await circle(page, ['price'], 12);
+    await send(page, 'On this object');
+    await saved(page);
+    const [about] = (await board(page, host.url)).discussions;
+    expect(about).toMatchObject({ origin: { objectId: 'a' }, messages: [{ text: 'On this object', area: { objectIds: ['price'] } }] });
+
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
+    await expect(chipOf(page)).toHaveText('4 objects');
+    await expectOutlined(page, CLUSTER);
   } finally { await host.stop(); }
 });

@@ -63,6 +63,18 @@ export function circledObjects(board: Board, loop: StrokePoint[]): string[] {
   }).slice(0, MAX_AREA_OBJECTS);
 }
 
+/**
+ * The area a released loop attaches to a message, or undefined when it attaches none. The loop is thinned first, so what is
+ * caught is judged against the shape that gets saved and shown, and a long drag costs no more to judge than a short one.
+ */
+export function areaOf(board: Board, loop: StrokePoint[]): Area | undefined {
+  const points = simplifyLoop(loop);
+  // Fewer than three points enclose nothing, and no message may hold them.
+  if (points.length < 3) return;
+  const objectIds = circledObjects(board, points);
+  return objectIds.length ? { points, objectIds } : undefined;
+}
+
 /** How far a point is from the straight line between two others, or from their spot when they meet. */
 function distance([x, y]: StrokePoint, [fromX, fromY]: StrokePoint, [toX, toY]: StrokePoint) {
   const dx = toX - fromX, dy = toY - fromY, length = dx * dx + dy * dy;

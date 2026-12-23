@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyRequest, createBoard, type NewObject, type StrokePoint } from '../src/domain/board';
-import { areaRegion, circledObjects, simplifyLoop } from '../src/domain/board-area';
+import { areaOf, areaRegion, circledObjects, simplifyLoop } from '../src/domain/board-area';
 import { object } from './helpers';
 
 const actor = { id: 'owner', name: 'Owner', kind: 'human' as const };
@@ -66,4 +66,22 @@ it('frames the loop and the whole of each listed object that reaches into it', (
   // 40 units around a box from the object's left edge to the loop's far corner; the object that moved away is left out.
   expect(areaRegion(board, { points, objectIds: ['edge', 'far', 'removed'] })).toEqual({ x: 40, y: 50, width: 400, height: 290 });
   expect(areaRegion(board, { points, objectIds: [] })).toEqual({ x: 60, y: 50, width: 380, height: 290 });
+});
+
+it('makes the area a released loop attaches: the loop as it is saved, and what that caught', () => {
+  const board = boardOf(at('inside', 100, 100), at('outside', 900, 100));
+  // A loop as a pointer draws it, a point for every unit along its way.
+  const drawn: StrokePoint[] = [...Array.from({ length: 500 }, (_, i): StrokePoint => [i, 0]), ...Array.from({ length: 400 }, (_, i): StrokePoint => [500, i]),
+    ...Array.from({ length: 500 }, (_, i): StrokePoint => [500 - i, 400]), ...Array.from({ length: 400 }, (_, i): StrokePoint => [0, 400 - i])];
+  const area = areaOf(board, drawn);
+  expect(area?.objectIds).toEqual(['inside']);
+  expect(area?.points.length).toBeLessThanOrEqual(8);
+  expect(areaOf(board, rectangle(600, 600, 700, 700))).toBeUndefined();
+});
+
+it('attaches nothing for a loop too small to keep its shape once saved', () => {
+  const dot = at('dot', 0, 0, 80, 80, { type: 'stroke', content: { text: '', points: [[0.5, 0.5], [0.5, 0.5]] } });
+  // It holds the dot, but simplified it would be a line, which no message may carry.
+  expect(circledObjects(boardOf(dot), rectangle(39.6, 39.6, 40.4, 40.4))).toEqual(['dot']);
+  expect(areaOf(boardOf(dot), rectangle(39.6, 39.6, 40.4, 40.4))).toBeUndefined();
 });

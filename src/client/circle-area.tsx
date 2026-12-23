@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useViewport, type ReactFlowInstance } from '@xyflow/react';
 import type { Area, Board, StrokePoint } from '../domain/board';
-import { circledObjects, simplifyLoop } from '../domain/board-area';
+import { areaOf } from '../domain/board-area';
 import { usePointerPath } from './pen';
 import { pressed, SHORTCUTS } from './shortcuts';
 
@@ -26,7 +26,8 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
     if (!circling) return;
     // Before any other Escape handler: ending the circling leaves the discussion open.
     const cancel = (e: KeyboardEvent) => {
-      if (!pressed(SHORTCUTS.cancelCircle, e)) return;
+      // An open dialog or menu closes first.
+      if (!pressed(SHORTCUTS.cancelCircle, e) || (e.target as Element).closest?.('dialog, [role="dialog"], [role="menu"]')) return;
       e.preventDefault(); e.stopPropagation();
       setCircling(false);
     };
@@ -67,9 +68,9 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
     draw(loop: StrokePoint[]) {
       // A click draws no loop.
       if (loop.length < 3) return;
-      const objectIds = circledObjects(board, loop);
-      if (!objectIds.length) { setMissed({ points: loop, key: crypto.randomUUID() }); return; }
-      attach({ points: simplifyLoop(loop), objectIds }); setCircling(false);
+      const caught = areaOf(board, loop);
+      if (!caught) { setMissed({ points: loop, key: crypto.randomUUID() }); return; }
+      attach(caught); setCircling(false);
     },
   };
 }

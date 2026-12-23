@@ -172,6 +172,7 @@ it('shows a circled area by its message, with the loop drawn around what was cau
       { type: 'create', object: { ...object('pen', 'stroke'), content: { text: '', points: [[0, 0], [1, 1]] }, geometry: { x: 360, y: 100, width: 120, height: 120, rotation: 0 }, style: { fill: 'transparent', stroke: '#0000ff', color: '#16171a', strokeWidth: 8 } } },
       { type: 'create', object: { ...object('far'), geometry: { x: 3000, y: 3000, width: 240, height: 180, rotation: 0 } } },
       { type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: 'What is this?', mentions: [], area: { points: [[0, 0], [600, 0], [600, 400], [0, 400]], objectIds: ['price', 'pen'] } } } },
+      { type: 'reply', discussionId: 'thread', message: { id: 'wide', text: 'And all of this?', mentions: [], area: { points: [[0, 0], [1968, 0], [1968, 1200], [0, 1200]], objectIds: ['price'] } } },
     ] });
     const result = await callAgentTool(store, 'Planner', { requestId: 'look', tool: 'view_object', arguments: { id: 'ask' } });
     expect(result.status).toBe(200);
@@ -195,5 +196,16 @@ it('shows a circled area by its message, with the loop drawn around what was cau
     expect(seen.loop).toContain('82,51,170');
     expect(seen.shape).toBe('255,0,0');
     expect(seen.pen).toBe('0,0,255');
+    // An area twice the size of the largest picture is drawn at half scale, its loop with it.
+    const wide = (await callAgentTool(store, 'Planner', { requestId: 'wide', tool: 'view_object', arguments: { id: 'wide' } })).body as { image: { data: string } };
+    expect(wide).toMatchObject({ image: { width: 1024, height: 640 }, mapping: { origin: { x: -40, y: -40 }, xAxis: { x: 2048, y: 0 } } });
+    const edge = await page.evaluate(async data => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+      // The top edge lies 40 board units down, so 20 pixels.
+      return Array.from({ length: 60 }, (_, i) => [19, 20].map(y => [...context.getImageData(500 + i, y, 1, 1).data].slice(0, 3).join(','))).flat();
+    }, wide.image.data);
+    expect(edge).toContain('82,51,170');
   } finally { await browser.close(); await waitForVisualCleanup(); await cleanup(folder); }
 }, 60_000);
