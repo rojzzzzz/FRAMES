@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { MarkerType, type Edge } from '@xyflow/react';
 import { canvasGeometry, CONTAINER_TYPES, FULL_IMAGE, objectName, type Board, type Geometry, type ImageCrop } from '../domain/board';
 import { imagePlacement } from '../domain/image-placement';
@@ -9,6 +10,13 @@ import { pendingReviews } from './agent-conflicts';
 import { boardPaint } from './theme';
 import { overlaps } from './geometry';
 import { linkBox } from './link-box';
+
+/**
+ * Headed Chrome and Edge hand a mouse press to a page from another site only when nothing between the board and its frame transforms it or makes a stacking
+ * context (docs/validation/lk-18.md). The canvas places a node by transform and layers it by z-index, so a live link is placed by left and top instead, at its position on the board.
+ * Its card layers itself at the same height by `--layer`, the board order the z-index would have had, so other cards still stack over and under it as they do around any card.
+ */
+const liveNodeStyle = ({ x, y }: Geometry, layer: number): CSSProperties => ({ transform: 'none', left: x, top: y, zIndex: 'auto', '--layer': layer } as CSSProperties);
 
 /** Parents come before their contents, as the canvas requires; stacking still follows the board order. */
 export function nodesFor(board: Board, selected: string[], editing: string | null, me: string, cleared: ReadonlySet<string>,
@@ -35,6 +43,7 @@ export function nodesFor(board: Board, selected: string[], editing: string | nul
     const messages = messageCount(board, o.id, hidden), isLive = o.type === 'link' && live.has(o.id), box = isLive ? linkBox(o, true) : o.geometry;
     const data = { object: o, live: isLive, overImage: overlays.has(o.id), editing: o.id === editing, messages, me, review: reviews.get(o.id), mediaType: objectMediaType(board, o) };
     nodes.push({ id: o.id, type: 'boardObject', data, position: { x: o.geometry.x, y: o.geometry.y }, width: box.width, height: box.height, ...(o.parent === null || o.parent === undefined ? {} : { parentId: o.parent }),
+      ...(isLive ? { style: liveNodeStyle(canvasGeometry(board, o.id), board.order.indexOf(o.id)) } : {}),
       selected: selected.includes(o.id), zIndex: board.order.indexOf(o.id), ariaLabel: objectName(board, o) });
   };
   board.order.forEach(visit);

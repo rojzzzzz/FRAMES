@@ -1013,13 +1013,23 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .link-live-close:hover { background: light-dark(#f1f1f1, #2c2e37); }
 .link-live-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .link-live-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.link-live-embed { position: relative; flex: 1 1 0; min-height: 0; background: light-dark(#e5e5e5, #2c2e37); pointer-events: auto; cursor: auto; }
-.link-live-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.link-live-slot { flex: 1 1 0; min-height: 0; margin: 0 var(--mat) var(--mat); background: light-dark(#e5e5e5, #2c2e37); }
+.link-live-embed { position: absolute; left: var(--mat); right: var(--mat); top: var(--link-bar); bottom: var(--mat); pointer-events: auto; cursor: auto; }
+.link-live-embed iframe { position: absolute; inset: 0; z-index: calc(var(--layer) + 1); width: 100%; height: 100%; border: 0; background: #fff; }
 /* While the board moves with three or more live views on screen, their pages rest behind the card's saved cover (LK-10). Hidden, not removed: the page and its fields stay, and the page with keyboard focus keeps showing. */
-.link-live-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.link-live-still { position: absolute; inset: 0; z-index: var(--layer); width: 100%; height: 100%; object-fit: cover; }
 [data-moving-live] .link-live-embed iframe:not([data-in-use]) { visibility: hidden; }
 .hand-tool .link-live-embed iframe, .pen-tool .link-live-embed iframe, .react-flow__node.dragging .link-live-embed iframe, .canvas-object[data-gesture] .link-live-embed iframe { pointer-events: none; }
-.link-live-cover { position: absolute; inset: 0; z-index: 1; cursor: grab; }
+.link-live-cover { position: absolute; inset: 0; z-index: calc(var(--layer) + 1); cursor: grab; }
+/* A page from another site gets the mouse in headed Chrome and Edge only when nothing clips, transforms or stacks around its frame, and nothing that takes the mouse paints over it (docs/validation/lk-18.md).
+   So a live card draws no rounded clip: its page sits in a mat as wide as the corner needs. The card's face and the page are siblings, not parent and child, both layered at the card's board order
+   (--layer, set on the node) with no stacking context around either, so the page is above the card's handles and below the cards stacked in front of it. */
+.link-card.is-live { --mat: 4px; }
+.youtube-card.is-live { --mat: 5px; }
+.link-card.is-live .link-lift { z-index: auto; }
+.link-card.is-live .link-cloud { z-index: var(--layer); }
+.link-face.link-live { z-index: var(--layer); overflow: visible; }
+.canvas-object.link:has(.is-live) :is(.resize, .rotate) { z-index: var(--layer); }
 .youtube-card { --youtube-red: #ff0033; --youtube-poster: #341e46; }
 .canvas-object.link:has(.youtube-card) { border-radius: 17px; }
 .youtube-card .link-face {
@@ -1077,8 +1087,8 @@ dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59;
 .youtube-card[data-compact] .youtube-info { flex: 1; min-width: 0; padding: 0 0 0 11px; gap: 2px; }
 .youtube-card[data-compact] .youtube-text strong { font-size: 14px; line-height: 17px; }
 .youtube-card[data-compact] .youtube-byline { font-size: 12px; margin-top: 4px; }
-.youtube-card .link-live-embed { background: var(--youtube-poster); }
-.youtube-card .link-live-embed, .youtube-card .link-live-embed iframe, .youtube-card .link-live-still { border-radius: 17px 17px 0 0; }
+.youtube-card .link-live-slot { margin: var(--mat) var(--mat) 0; background: var(--youtube-poster); }
+.youtube-card .link-live-embed { top: var(--mat); bottom: var(--youtube-info); }
 .youtube-card.is-live .youtube-info { pointer-events: auto; cursor: grab; }
 @keyframes link-bob { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) {
