@@ -803,7 +803,8 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
   }
   /* While circling, or showing a circled area, the messages make way for the board. */
   .discussion-panel.yield { height: auto; }
-  .discussion-panel.yield .discussion-messages { display: none; }
+  /* Squeezed rather than removed, so the conversation keeps its scroll position. */
+  .discussion-panel.yield .discussion-messages { flex: none; height: 0; padding-block: 0; overflow: hidden; }
 }
 
 

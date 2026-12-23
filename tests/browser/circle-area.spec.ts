@@ -263,3 +263,56 @@ test('closing the panel drops the attached area, as it drops the unsent text', a
     await expect(chipOf(page)).toHaveCount(0);
   } finally { await host.stop(); }
 });
+
+/** Draws with one finger, as a touch screen reports it. */
+async function fingerDraw(page: Page, points: { x: number; y: number }[]) {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: { x: number; y: number }) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+  await touch('touchStart', points[0]);
+  for (let i = 1; i < points.length; i++) for (let step = 1; step <= 8; step++) {
+    const from = points[i - 1]!, to = points[i]!;
+    await page.waitForTimeout(16);
+    await touch('touchMove', { x: from.x + (to.x - from.x) * step / 8, y: from.y + (to.y - from.y) * step / 8 });
+  }
+  // The finger rests before it lifts: one still moving reads as a fling, and the next tap only stops it.
+  await page.waitForTimeout(200); await touch('touchMove', points.at(-1)); await page.waitForTimeout(100);
+  await touch('touchEnd');
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+test(`on a narrow touch screen in ${colorScheme}, one finger draws the loop and the panel makes way for it`, async ({ browser }) => {
+  const host = await open(), context = await browser.newContext({ hasTouch: true, colorScheme, viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    await discuss(page, host.url);
+    const panel = panelOf(page), height = async () => (await panel.boundingBox())!.height;
+    const open = await height();
+    await circleButton(page).tap();
+    await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(height).toBeLessThan(open / 2);
+    const view = () => page.locator('.react-flow__viewport').getAttribute('style'), before = await view();
+    await fingerDraw(page, await around(page, CLUSTER, 10));
+    await expect(chipOf(page)).toHaveText('4 objects');
+    await expect.poll(height).toBeCloseTo(open, 0);
+    // The finger drew; it did not drag the board.
+    expect(await view()).toBe(before);
+    await expect(loops(page)).toHaveCSS('stroke', colorScheme === 'light' ? 'rgb(82, 51, 170)' : 'rgb(196, 181, 255)');
+    await expect(chipOf(page).locator('.area-chip')).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(235, 228, 255)' : 'rgb(53, 44, 80)');
+
+    await messageField(page).fill('These four');
+    await panel.getByRole('button', { name: 'Send', exact: true }).tap();
+    await expect(loops(page)).toHaveCount(0);
+    await sentChip(page, '4 objects').tap();
+    await expect(loops(page)).toHaveCount(1);
+    await expect.poll(height).toBeLessThan(open / 2);
+    for (const id of CLUSTER) {
+      const box = (await node(page, id).boundingBox())!, top = (await panel.boundingBox())!.y;
+      expect(box.y + box.height).toBeLessThanOrEqual(top);
+    }
+    await expect.poll(height, { timeout: 4000 }).toBeCloseTo(open, 0);
+    // Nothing is cut off sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  } finally { await context.close(); await host.stop(); }
+});
+}
