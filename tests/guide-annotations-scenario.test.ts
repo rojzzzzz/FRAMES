@@ -8,7 +8,8 @@ import { waitForVisualCleanup } from '../src/server/agent-visual';
 import { callAgentTool } from '../src/server/agent';
 import { cleanup, project } from './helpers';
 
-afterEach(waitForVisualCleanup);
+// Waits for Edge to close and delete its profile: 0.7 s as a rule, up to 25 s on a PC out of memory (docs/measurements/wr-10.md).
+afterEach(waitForVisualCleanup, 60_000);
 
 it.each([
   { name: 'body.svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="320"><rect x="260" y="76" width="40" height="40" fill="red"/></svg>', fraction: [0.7, 0.3], region: [360, 276, 400, 316] },

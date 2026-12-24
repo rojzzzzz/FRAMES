@@ -65,7 +65,7 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     expect(created.history[0]).toMatchObject({ id: 'create-note', actorId: ownerId, timestamp: createdAt });
     expectCommitTime(createdAt, beforeCreate);
 
-    await expect.poll(() => Date.now()).toBeGreaterThan(Date.parse(createdAt));
+    await expect.poll(() => Date.now()).toBeGreaterThan(Date.parse(createdAt) + CLOCK_SKEW_MS);
     const beforeEdit = Date.now();
     await submit(host.url, { id: 'edit-note', commands: [{
       type: 'set', objectId: note.id, field: 'text', value: 'Edited after creation',
@@ -79,6 +79,8 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     } });
     expect(edited.history[1]).toMatchObject({ id: 'edit-note', actorId: ownerId, timestamp: updatedAt });
     expectCommitTime(updatedAt, beforeEdit);
+    // Both from the host's clock, so this comparison is exact.
+    expect(Date.parse(updatedAt)).toBeGreaterThan(Date.parse(createdAt));
 
     await host.stop();
     host = await startWindowsHost(folder);
@@ -103,11 +105,14 @@ async function submit(url: string, request: ChangeRequest) {
   expect(response.status, await response.text()).toBe(200);
 }
 
+// The host's Date.now() and this process's can disagree on Windows: up to 12 ms measured, either way.
+const CLOCK_SKEW_MS = 50;
+
 function expectCommitTime(timestamp: string, beforeRequest: number) {
   const recorded = Date.parse(timestamp);
   expect(new Date(recorded).toISOString()).toBe(timestamp);
-  expect(recorded).toBeGreaterThanOrEqual(beforeRequest);
-  expect(recorded).toBeLessThanOrEqual(Date.now());
+  expect(recorded).toBeGreaterThanOrEqual(beforeRequest - CLOCK_SKEW_MS);
+  expect(recorded).toBeLessThanOrEqual(Date.now() + CLOCK_SKEW_MS);
 }
 
 function windowsCommand(folder: string, startOnly = false) {
