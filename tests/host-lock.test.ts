@@ -14,6 +14,37 @@ async function holdExclusively(file: string, ms: number) {
   return { released: delay(ms).finally(() => handle.close()) };
 }
 
+// A file deleted while another program still has it open stays by name until that program lets go, and Windows answers EPERM
+// to whoever reads or recreates it meanwhile. Antivirus does this; Node's own unlink cannot, so this asks Windows directly.
+async function deleteButKeepOpen(file: string, ms: number) {
+  const { default: koffi } = await import('koffi');
+  const kernel = koffi.load('kernel32.dll');
+  const createFile = kernel.func('intptr_t __stdcall CreateFileW(str16 name, uint32_t access, uint32_t share, void *security, uint32_t creation, uint32_t flags, void *template)');
+  const setInformation = kernel.func('int32_t __stdcall SetFileInformationByHandle(intptr_t file, int32_t kind, void *information, uint32_t size)');
+  const closeHandle = kernel.func('int32_t __stdcall CloseHandle(intptr_t handle)');
+  // DELETE access, shared for reading, writing and deleting, an existing file; then FileDispositionInfo = delete on close.
+  const handle = createFile(file, 0x00010000, 7, null, 3, 0, null);
+  if (!setInformation(handle, 4, Buffer.from([1]), 1)) throw new Error('could not mark the file for deletion');
+  return { released: delay(ms).finally(() => closeHandle(handle)) };
+}
+
+it.skipIf(process.platform !== 'win32')('takes over from a dead host while its deleted lock is still held by another program', async () => {
+  const folder = await project();
+  try {
+    const file = join(folder, '.frames', 'server.lock');
+    await mkdir(join(folder, '.frames'), { recursive: true });
+    await writeFile(file, JSON.stringify({ pid: 999999, instanceId: 'dead', url: 'http://127.0.0.1:1/', guarded: true }));
+    const held = await deleteButKeepOpen(file, 800);
+    await expect(readFile(file)).rejects.toThrow(/EPERM/);
+    const owned = await acquireHostLock(folder);
+    expect(owned.reused).toBe(false);
+    if (!owned.reused) await owned.release();
+    await held.released;
+  } finally {
+    await cleanup(folder);
+  }
+});
+
 it.skipIf(process.platform !== 'win32')('publishes the ready lock while another program briefly holds it open', async () => {
   const folder = await project();
   const owned = await acquireHostLock(folder);

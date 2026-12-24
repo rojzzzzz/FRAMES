@@ -3,7 +3,7 @@ import { mkdir, open, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { replaceFile } from './replace-file.ts';
+import { heldByAnotherProgram, replaceFile } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
 import { windowsProcessStartedAt } from './windows-process.ts';
 
@@ -125,10 +125,12 @@ async function takeHostLock(project: string, { processStartedAt = windowsProcess
   const pending = join(folder, 'server.lock.pending');
   const lock: Lock = { pid: process.pid, instanceId: randomUUID(), guarded: true };
   const deadline = performance.now() + 5000;
+  let refused: unknown;
 
   do {
     const guard = tryGuard(guardFile);
     let owned = false;
+    refused = undefined;
     try {
       const existing = await readLock(file);
       if (guard && existing === undefined && await abandoned(file)) {
@@ -176,10 +178,14 @@ async function takeHostLock(project: string, { processStartedAt = windowsProcess
           },
         };
       }
+    } catch (error) {
+      // The lock of a stopped host, just deleted or about to be, can be held a moment by antivirus or another launcher.
+      if (!heldByAnotherProgram(error)) throw error;
+      refused = error;
     } finally {
       if (!owned) guard?.close();
     }
     await delay(100);
   } while (performance.now() < deadline);
-  throw new Error('This project already has a FRAMES host starting or running. Retry shortly. If no host is running, remove .frames/server.lock and start again.');
+  throw refused ?? new Error('This project already has a FRAMES host starting or running. Retry shortly. If no host is running, remove .frames/server.lock and start again.');
 }
