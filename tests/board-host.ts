@@ -36,5 +36,11 @@ export async function host(folder: string) {
       postText: (path: string, text: string) => fetch(local + path, { method: 'POST', headers, body: text }),
     };
   };
-  return { join: join_, stop };
+  /** The host's board page: it reads and removes past members with the headers a same-origin page sends. */
+  const page = { 'X-Frames-Board': store.boardId, Origin: local, 'Content-Type': 'application/json' };
+  const members = async () => (await fetch(local + '/api/members', { headers: { 'X-Frames-Board': store.boardId } })).json();
+  const remove = (ids: string[]) => fetch(local + '/api/members/remove', { method: 'POST', headers: page, body: JSON.stringify({ ids }) });
+  /** The removed members a guest's board is told of when it polls. */
+  const removedOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board')).headers.get('x-frames-past') ?? '[]')) as string[];
+  return { join: join_, stop, members, remove, removedOnPoll, local, store };
 }

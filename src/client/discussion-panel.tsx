@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { nameKey } from '../domain/participants';
 import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { agentResultText, areaLabel, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
@@ -11,6 +10,8 @@ import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
 import { Icon } from './icon';
 import { ObjectLinks } from './object-links';
+import { mentionSuggestions } from './past-members-text';
+import { usePastIds } from './past-ids';
 
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Message text with each mention highlighted. */
@@ -377,8 +378,8 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
   const typed = mentionQuery(value, caret);
   // Escape closes the mention list first; it stays closed until the query is typed anew.
   const [dismissed, setDismissed] = useState<number>();
-  const options = typed && typed.start !== dismissed
-    ? Object.values(participants).filter(p => nameKey(p.name).startsWith(nameKey(typed.query)) && p.name !== typed.query).slice(0, 8) : [];
+  const past = usePastIds();
+  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);

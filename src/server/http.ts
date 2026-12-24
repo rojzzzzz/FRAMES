@@ -203,7 +203,22 @@ export function createBoardServer(
           const messages = new Set(store.read().discussions.flatMap(d => d.messages.map(m => m.id)));
           return reply(200, await addMarks({ project: store.project, boardId: store.boardId, participantId: participantId!, mark: marks.mark }, ids.filter(id => messages.has(id))));
         }
+        case 'members': return reply(200, store.members.view(store.read()));
+        case 'members-remove': {
+          const bytes = await readRequestBody(request, route.body!);
+          if (!bytes) return reply(413, { error: 'Remove fewer members at once.' });
+          let body: unknown;
+          try { body = JSON.parse(bytes.toString('utf8')); } catch { /* Refused below. */ }
+          const ids = (body as { ids?: unknown } | null)?.ids;
+          if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) return reply(400, { error: 'List the members to remove.' });
+          const outcome = await store.members.remove(ids, store.read());
+          return reply(200, { ...outcome, ...store.members.view(store.read()) });
+        }
         case 'board': {
+          // The poll every open board already makes says who is connected. Whoever removed them, a guest whose board asks again is a member again.
+          if (remote && participantId && Object.hasOwn(store.participants, participantId)) store.members.polled(participantId);
+          const past = store.members.removedIds();
+          if (past.length) response.setHeader('X-Frames-Past', encodeURIComponent(JSON.stringify(past)));
           // The agents people can mention and the runs everyone may see, on the poll every browser already makes: an idle board adds no request.
           const agents = adapter?.agents ?? [], runs = tasks?.visibleRuns() ?? [], badges = tasks?.visibleBadges() ?? [];
           if (agents.length || runs.length || badges.length) response.setHeader('X-Frames-Agents', encodeURIComponent(JSON.stringify({ agents, ...runs.length ? { runs } : {}, ...badges.length ? { badges } : {} })));

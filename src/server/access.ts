@@ -19,7 +19,7 @@ export type RouteId =
   | 'effects' | 'html-app-effect' | 'link-preview'
   | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
   | 'export' | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other' | 'connectors' | 'connectors-other'
-  | 'debates' | 'debate-act'
+  | 'debates' | 'debate-act' | 'members' | 'members-remove'
   | 'agent-tools' | 'agent-call' | 'agent-tasks' | 'agent-other';
 
 export interface Route {
@@ -44,6 +44,8 @@ export interface Route {
    */
   fromBoard?: 'origin+header' | 'origin?+header' | 'origin?';
   refusal?: string;
+  /** What a caller who is not the host is told, on a route for the host only. */
+  notHost?: string;
   /** The most bytes of request body the handler reads; a larger one answers 413. */
   body?: number;
   /** A guest the host has not accepted yet may still call this: 'any' send, or only 'images' (the join menu's icon). */
@@ -53,6 +55,7 @@ export interface Route {
 const CHANGES = 'Changes must come from this board.';
 const CHECKS = 'Checks must come from this board.';
 const FILES = 'Files must come from this board.';
+const REMOVE_HOST = 'Only the host can remove past members.';
 const MB = 1_000_000;
 
 /** First match wins, so an exact method comes before its '*' line. A route not listed here does not exist. */
@@ -94,6 +97,9 @@ export const ROUTES: readonly Route[] = [
   { id: 'check-other',    method: '*',    path: '/api/agent-settings/check',                      who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
   { id: 'connectors',     method: 'GET',  path: '/api/agent-settings/connectors',                 who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
   { id: 'connectors-other', method: '*',   path: '/api/agent-settings/connectors',                 who: 'host', fromBoard: 'origin?+header', refusal: CHECKS },
+  // The member list with who is connected, and removing past members from it: the Host is the board's only moderator (ADR 0010).
+  { id: 'members',        method: 'GET',  path: '/api/members',                                   who: 'host', notHost: REMOVE_HOST, fromBoard: 'origin?+header', refusal: CHANGES },
+  { id: 'members-remove', method: 'POST', path: '/api/members/remove',                            who: 'host', notHost: REMOVE_HOST, fromBoard: 'origin+header', refusal: CHANGES, body: MB },
   // Agent tools: the local address and the agent secret, nothing else.
   { id: 'agent-tools',    method: 'GET',  path: '/api/agent/tools',                               who: 'agent' },
   { id: 'agent-call',     method: 'POST', path: '/api/agent/call',                                who: 'agent', body: 2 * MB },
@@ -182,7 +188,7 @@ export function decide(call: Call, caller: Caller): Refusal | Allowed {
     if (caller.remote) return refuse(403, 'Agent tools are available only on the local address.');
     if (!caller.agent) return refuse(401, { code: 'unauthorized', message: 'Use the agent secret in .frames/agent-secret.' });
   }
-  if (route?.who === 'host' && !caller.host) return refuse(403, 'Only the host can manage agents.');
+  if (route?.who === 'host' && !caller.host) return refuse(403, route.notHost ?? 'Only the host can manage agents.');
   // One rule for guests: a Share-link browser without its cookie has no identity, so it can read but never write.
   const writes = call.method !== 'GET' && call.method !== 'HEAD';
   if (caller.remote && !caller.participantId && writes) return refuse(403, 'Enable cookies in your browser to join this board.');

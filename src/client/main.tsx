@@ -45,6 +45,7 @@ import { useNotificationsMenu } from './notifications';
 import { JoinMenu } from './join-menu';
 import { ParticipantIcon } from './participant-icon';
 import { usePreferencesMenu } from './preferences-panel';
+import { announcePast } from './past-ids';
 import { preferences, usePreferences } from './preferences';
 import { hasNewMentionFor, playMentionSound, unlockMentionSound } from './mention-sound';
 import { markdownSource, matchImages, rememberSource } from './document';
@@ -91,7 +92,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [cleared, clearMessages] = useMessageMarks('/api/cleared', board.id, savedCleared);
   const [read, markRead] = useMessageMarks('/api/read-mentions', board.id, savedRead);
   const mentions = useMemo(() => mentionList(board, me, { cleared, read }), [board, me, cleared, read]);
-  const { wheel, showGrid, snapToGrid } = usePreferences(), preferencesMenu = usePreferencesMenu(host);
+  const { wheel, showGrid, snapToGrid } = usePreferences(), preferencesMenu = usePreferencesMenu(host, board.id, board.participants);
   // The board as it loaded and as it last changed, so only mentions that arrive afterwards chime.
   const heard = useRef<Board | null>(null);
   useEffect(() => {
@@ -277,7 +278,10 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
-        if (response.status === 200 || response.status === 204) announceAgents(response.headers.get('X-Frames-Agents'));
+        if (response.status === 200 || response.status === 204) {
+          announceAgents(response.headers.get('X-Frames-Agents'));
+          announcePast(response.headers.get('X-Frames-Past'));
+        }
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
         announceDebates(response.headers.get('X-Frames-Debates'));
@@ -705,7 +709,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}
       </ContextMenu>}
     </section>
-  </main>{!myself && <JoinMenu board={board} me={me} host={host} onJoin={(name, icon) => editor.join(me, name, icon)}/>}
+  </main>{preferencesMenu.overlays}{!myself && <JoinMenu board={board} me={me} host={host} onJoin={(name, icon) => editor.join(me, name, icon)}/>}
     {myself && editingMe && <JoinMenu board={board} me={me} host={host} onCancel={() => setEditingMe(false)} onJoin={async (name, icon) => {
       if (name !== myself.name || icon !== myself.icon) await editor.join(me, name, icon);
       setEditingMe(false);
@@ -716,7 +720,7 @@ const root = createRoot(document.getElementById('root')!);
 root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
-  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); return parseBoard(await response.text()); }),
+  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announcePast(response.headers.get('X-Frames-Past')); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as { id: string | null; host: boolean }; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
   fetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
