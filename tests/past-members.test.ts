@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { host as startBoard } from './board-host';
 import { agentSecret } from '../src/server/agent-secret';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { cleanup, project } from './helpers';
 
 /** The clock presence reads: each test moves it, so no test waits for someone to go offline. */
@@ -39,6 +40,17 @@ it('lists a guest whose board stopped polling as past, with when they were last 
   expect(await board.members()).toEqual({ online: [ana.id], past: [{ id: bruno.id, lastSeen: '2030-01-10T12:00:00.000Z' }] });
 });
 
+it('counts a guest as online for 15 seconds after their last poll', async () => {
+  const bruno = await guest('Bruno');
+  at(14);
+  expect((await board.members() as { online: string[] }).online).toEqual([bruno.id]);
+  // Still online at that moment, so the removal keeps them.
+  expect(await (await board.remove([bruno.id])).json()).toMatchObject({ removed: [], kept: [bruno.id] });
+
+  at(16);
+  expect((await board.members() as { online: string[] }).online).toEqual([]);
+});
+
 const past = async () => (await board.members() as { past: { id: string }[] }).past.map(member => member.id);
 /** Stops the host and starts it again on the same project, as quitting and reopening FRAMES does. */
 async function restart() {
@@ -72,6 +84,32 @@ it('keeps a removal and each last-seen time after the host restarts, with nobody
   expect(await board.members()).toEqual({ online: [], past: [{ id: diego.id, lastSeen: '2030-01-10T12:00:00.000Z' }] });
 });
 
+it('keeps the time of the last poll across a restart, not only the last one it had written', async () => {
+  const bruno = await guest('Bruno');
+  at(30);
+  await bruno.poll();
+  await restart();
+
+  expect(await board.members()).toEqual({ online: [], past: [{ id: bruno.id, lastSeen: '2030-01-10T12:00:30.000Z' }] });
+});
+
+it('leaves the member list as it was when the removal cannot be saved', async () => {
+  const bruno = await guest('Bruno');
+  at(60);
+  // A folder where the file belongs, so it cannot be replaced.
+  const file = join(folder, '.frames', 'members.json');
+  await board.store.idle();
+  await rm(file, { force: true });
+  await mkdir(file);
+
+  const response = await board.remove([bruno.id]);
+
+  expect(response.status).not.toBe(200);
+  expect(await response.json()).toEqual({ error: 'Could not save the member list. Check folder permissions and available disk space, then retry.' });
+  expect(await past()).toEqual([bruno.id]);
+  expect(await board.removedOnPoll()).toEqual([]);
+});
+
 it('brings a removed guest back as themselves when the same browser opens the board again', async () => {
   const bruno = await guest('Bruno');
   const { name, icon } = board.store.participants[bruno.id]!;
@@ -88,17 +126,20 @@ it('brings a removed guest back as themselves when the same browser opens the bo
   expect(Object.values(board.store.participants).filter(participant => participant.name === 'Bruno')).toHaveLength(1);
 });
 
-it('writes a last-seen time at most once a minute', async () => {
+it('writes a last-seen time at most once a minute while the host runs', async () => {
   const bruno = await guest('Bruno');
+  /** What a host that was killed now would find again. */
+  const written = async () => (JSON.parse(await readFile(join(folder, '.frames', 'members.json'), 'utf8')) as { lastSeen: Record<string, string> }).lastSeen[bruno.id];
+  await vi.waitFor(async () => expect(await written()).toBe('2030-01-10T12:00:00.000Z'));
   at(30);
   await bruno.poll();
-  await restart();
-  expect(await board.members()).toMatchObject({ past: [{ id: bruno.id, lastSeen: '2030-01-10T12:00:00.000Z' }] });
+  // Long enough for a write to land, had this poll started one.
+  await delay(200);
+  expect(await written()).toBe('2030-01-10T12:00:00.000Z');
 
   at(90);
-  await (await board.join(bruno.cookie)).get('/api/board');
-  await restart();
-  expect(await board.members()).toMatchObject({ past: [{ id: bruno.id, lastSeen: '2030-01-10T12:01:30.000Z' }] });
+  await bruno.poll();
+  await vi.waitFor(async () => expect(await written()).toBe('2030-01-10T12:01:30.000Z'));
 });
 
 it('lists past members by who was here most recently, and never an agent or the host', async () => {

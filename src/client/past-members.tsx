@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Actor } from '../domain/board';
+import type { MemberView, Removal } from '../domain/members';
 import { Icon } from './icon';
 import { ParticipantIcon } from './participant-icon';
 import { confirmQuestion, keptText, lastSeenText, removedText } from './past-members-text';
 
-/** What the host answers: who is connected, and everyone else on the member list with when they were last here. */
-type MemberView = { online: string[]; past: { id: string; lastSeen?: string }[] };
-type Removal = MemberView & { removed: string[]; kept: string[] };
 type Participants = Record<string, Actor>;
 
 const TOAST_MS = 2600;
@@ -70,6 +68,8 @@ function PastMembersDialog({ boardId, participants, initial, message, onView, on
   const choose = (id: string, on: boolean) => setChosen(current => { const next = new Set(current); if (on) next.add(id); else next.delete(id); return next; });
 
   async function remove() {
+    // Disabling the focused button would drop focus to the page, where keys like Delete act on the board.
+    dialog.current?.focus();
     setBusy(true); setProblem('');
     try {
       const { removed, kept: stayed, ...next } = await removeMembers(boardId, selected.map(member => member.id));
@@ -83,7 +83,7 @@ function PastMembersDialog({ boardId, participants, initial, message, onView, on
 
   const title = confirming ? confirmQuestion(selected.length) : 'Past members';
   // The board behind takes no keys, copies or pastes while the dialog is open.
-  return <dialog ref={dialog} className="past-members" aria-label={title} onCancel={event => { event.preventDefault(); close(); }}
+  return <dialog ref={dialog} tabIndex={-1} className="past-members" aria-label={title} onCancel={event => { event.preventDefault(); close(); }}
     onKeyDown={event => event.stopPropagation()} onPaste={event => event.stopPropagation()} onCopy={event => event.stopPropagation()}
     onClick={event => { if (event.target === dialog.current) close(); }}>
     <div className="past-card">

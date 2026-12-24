@@ -28,7 +28,7 @@ The member list and the @ suggestions keep everyone who ever joined. Removing th
 
 Online means the participant's board polled the Host in the last 15 seconds. It comes from open connections in the running Host, never from saved data: after a restart nobody is online until they poll. An open board polls every 750 ms, a background tab about once a second, and a Share-link request may take its full 3-second timeout, so 15 seconds rides out several missed polls while someone who closed their tab is past almost at once. A laptop asleep or a tab the browser froze counts as past; if removed, it is back on its next poll.
 
-The last-seen time is the last poll, written to `.frames/members.json` at most once a minute for each person, so it can be up to a minute early after a restart. Someone with no recorded poll, such as anyone who joined before this existed, shows the time of their last board change.
+The last-seen time is the last poll, written to `.frames/members.json` at most once a minute for each person and again when the Host stops, so only a Host that was killed comes back with a time up to a minute early. Someone with no recorded poll, such as anyone who joined before this existed, shows the time of their last board change.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { type Browser, type Page } from '@playwright/test';
+import { type Browser, type Locator, type Page } from '@playwright/test';
 import { cleanup, object, project } from '../helpers';
 import { board, node, saved } from './canvas';
 import { guestContext, joinGuest, startSharedHost } from './shared-host';
@@ -11,6 +11,7 @@ const preferences = async (page: Page) => {
 };
 const removeRow = async (page: Page) => (await preferences(page)).getByRole('button', { name: /^Remove past members/ });
 const dialog = (page: Page) => page.getByRole('dialog', { name: /past members?\??$/i });
+const holdsFocus = (dialog: Locator) => dialog.evaluate(element => element.contains(document.activeElement));
 /** The names the @ list offers in the board chat. */
 async function suggestions(page: Page) {
   const box = page.getByRole('combobox', { name: 'Message' });
@@ -59,6 +60,9 @@ test('the Host removes past members, who keep their work and come back as themse
     await bruno.page.close();
     await carla.page.close();
     await expectPast(page, 2);
+    // With the note selected, a Delete that reached the board would remove it.
+    await page.keyboard.press('Escape');
+    await node(page, note.id).click();
     await (await removeRow(page)).click();
 
     const members = dialog(page);
@@ -68,6 +72,9 @@ test('the Host removes past members, who keep their work and come back as themse
     await expect(members.getByRole('listitem').filter({ hasText: 'Host' })).toHaveCount(0);
     await expect(members.getByRole('checkbox', { name: /^Bruno (just now|1 minute ago)$/ })).not.toBeChecked();
     await expect(members.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+    await members.getByRole('heading', { name: 'Past members', exact: true }).click();
+    expect(await holdsFocus(members)).toBe(true);
+    await page.keyboard.press('Delete');
     await members.getByRole('checkbox', { name: 'Select all' }).check();
     await expect(members.getByRole('button', { name: 'Remove 2', exact: true })).toBeEnabled();
 
@@ -78,6 +85,18 @@ test('the Host removes past members, who keep their work and come back as themse
     await page.keyboard.press('n');
     await expect(page.locator('.react-flow__node')).toHaveCount(1);
     await expect(members.getByRole('button', { name: 'Remove 2', exact: true })).toBeEnabled();
+
+    // A removal that fails says so, and the dialog keeps the keys.
+    await members.getByRole('button', { name: 'Remove 2', exact: true }).click();
+    await page.route('**/api/members/remove', route => route.fulfill({ status: 500, json: { error: 'Could not save the member list. Check folder permissions and available disk space, then retry.' } }));
+    await members.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(members.getByRole('alert')).toHaveText('Could not save the member list. Check folder permissions and available disk space, then retry.');
+    // The board's keys skip events from inside a dialog, so focus must not fall out of it.
+    expect(await holdsFocus(members)).toBe(true);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('n');
+    await page.unroute('**/api/members/remove');
+    await members.getByRole('button', { name: 'Back', exact: true }).click();
 
     // Carla comes back after being chosen.
     const carlaAgain = await carla.context.newPage();
@@ -103,6 +122,9 @@ test('the Host removes past members, who keep their work and come back as themse
     await expect(members).toBeHidden();
     await expect(await removeRow(page)).toBeDisabled();
     await page.keyboard.press('Escape');
+
+    // Nothing pressed in the dialog reached the board: the note is still there, alone.
+    expect((await board(page, host.url)).objects.map(object => object.id)).toEqual([note.id]);
 
     // Gone from the @ list for the Host and for another guest; the note still says who made it.
     await expect.poll(() => suggestions(page)).toEqual(['Ana', 'Carla', 'Host']);

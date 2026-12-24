@@ -163,9 +163,10 @@ input, textarea { caret-color: currentColor; }
 .preference-danger { color: var(--danger); border-radius: var(--radius-control); }
 .preference-danger:hover:where(:not(:disabled)) { background: var(--danger-surface); }
 .preference-danger:disabled { color: var(--muted); }
-.preference-count { padding: 1px 8px; border-radius: 10px; background: var(--danger-surface); color: var(--danger); font-size: 12px; font-weight: 600; }
+.preference-count { padding: 1px 8px; border-radius: var(--radius-toolbar); background: var(--danger-surface); color: var(--danger); font-size: 12px; font-weight: 600; }
 .past-members { width: 440px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-toolbar); box-shadow: var(--shadow-float); }
 .past-members[open] { animation: panel-arrive var(--reveal); }
+.past-members:focus { outline: none; }
 .past-members::backdrop { background: color-mix(in srgb, var(--canvas) 55%, transparent); }
 .past-card { padding: 20px; }
 .past-card h2 { margin: 0 0 12px; font-size: 17px; line-height: 22px; }
@@ -186,9 +187,9 @@ input, textarea { caret-color: currentColor; }
 .past-faces li { display: flex; margin-right: -6px; }
 .past-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .past-actions button { min-height: 40px; height: 40px; padding: 0 18px; font-size: 14px; font-weight: 600; }
-.past-actions .danger-action { background: var(--danger); border-color: var(--danger); color: light-dark(#ffffff, #2a0d13); }
+.past-actions .danger-action { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 .past-actions .danger-action:hover:where(:not(:disabled)) { background: color-mix(in srgb, var(--danger) 86%, var(--ink)); }
-.toast { position: fixed; left: 50%; bottom: calc(var(--above-docks, 90px) + 12px); z-index: 70; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: var(--ink); animation: toast-arrive var(--reveal); }
+.toast { position: fixed; left: 50%; bottom: calc(var(--above-docks, 90px) + 12px); z-index: 70; transform: translateX(-50%); padding: 10px 16px; border-radius: var(--radius-control); background: var(--ink); animation: toast-arrive var(--reveal); }
 .toast[role="status"] { color: var(--surface); font-size: 14px; font-weight: 600; }
 .toast:empty { display: none; }
 @keyframes toast-arrive { from { opacity: 0; translate: 0 6px; } }

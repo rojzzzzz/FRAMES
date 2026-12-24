@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeFileAtomic } from './replace-file.ts';
 import type { HostLog } from './host-log.ts';
 import type { Board } from '../domain/board.ts';
+import type { MemberView, Removal } from '../domain/members.ts';
 import { isRecord } from '../domain/validation.ts';
 
 /**
@@ -13,9 +14,6 @@ import { isRecord } from '../domain/validation.ts';
 const ONLINE_MS = 15_000;
 /** A last-seen time is written at most this often for each person, so polling does not keep the disk busy. */
 const SAVE_MS = 60_000;
-
-interface PastMember { id: string; lastSeen?: string }
-interface MemberView { online: string[]; past: PastMember[] }
 
 /**
  * Who on the board is connected, when each person was last here and who the Host removed from the member list (ADR 0010).
@@ -71,14 +69,14 @@ export class Members {
 
   /** The guests on the member list: those connected now, and the rest with when they were last here, most recent first. */
   view(board: Pick<Board, 'participants' | 'ownerId' | 'history'>): MemberView {
-    const members = this.members(board);
+    const members = this.removableIds(board);
     const changed = new Map<string, number>();
     for (const entry of board.history) changed.set(entry.actorId, Date.parse(entry.timestamp));
     // Someone who has not polled since this was first recorded was at least here for their last change.
     const lastSeen = (id: string) => this.polls.get(id) ?? this.saved.get(id) ?? changed.get(id);
     const past = members.filter(id => !this.online(id))
       .sort((a, b) => (lastSeen(b) ?? 0) - (lastSeen(a) ?? 0))
-      .map((id): PastMember => { const time = lastSeen(id); return time === undefined ? { id } : { id, lastSeen: new Date(time).toISOString() }; });
+      .map((id): MemberView['past'][number] => { const time = lastSeen(id); return time === undefined ? { id } : { id, lastSeen: new Date(time).toISOString() }; });
     return { online: members.filter(id => this.online(id)), past };
   }
 
@@ -86,8 +84,8 @@ export class Members {
    * Takes `ids` off the member list, except those connected at this moment, who are `kept`. The check and the removal happen
    * together, so nobody can reconnect between them. The Host, agents and unknown IDs are never removed.
    */
-  async remove(ids: readonly string[], board: Pick<Board, 'participants' | 'ownerId'>): Promise<{ removed: string[]; kept: string[] }> {
-    const members = new Set(this.members(board)), asked = [...new Set(ids)].filter(id => members.has(id));
+  async remove(ids: readonly string[], board: Pick<Board, 'participants' | 'ownerId'>): Promise<Pick<Removal, 'removed' | 'kept'>> {
+    const members = new Set(this.removableIds(board)), asked = [...new Set(ids)].filter(id => members.has(id));
     const kept = asked.filter(id => this.online(id)), removed = asked.filter(id => !this.online(id));
     for (const id of removed) this.removed.add(id);
     if (removed.length) {
@@ -101,10 +99,16 @@ export class Members {
     return { removed, kept };
   }
 
-  idle(): Promise<unknown> { return this.writing; }
+  /** Resolves once everything is on disk, including the polls since the last write, so a quit keeps the latest last-seen times. */
+  async idle(): Promise<void> {
+    if ([...this.polls].some(([id, time]) => this.saved.get(id) !== time)) {
+      await this.save().catch((error: unknown) => { this.log.error('saving who was last on the board', error); });
+    }
+    await this.writing;
+  }
 
   /** The people who can be removed: guests who are on the member list. */
-  private members(board: Pick<Board, 'participants' | 'ownerId'>): string[] {
+  private removableIds(board: Pick<Board, 'participants' | 'ownerId'>): string[] {
     return Object.values(board.participants).filter(actor => actor.kind === 'human' && actor.id !== board.ownerId && !this.removed.has(actor.id)).map(actor => actor.id);
   }
 
