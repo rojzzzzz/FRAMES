@@ -1,7 +1,10 @@
 import { it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import { launch } from '../src/server/host';
 import { must, cleanup, object, project, startHost  } from './helpers';
@@ -29,6 +32,25 @@ it('passes the real board URL to browser opening on both initial and repeated la
     expect((await (await fetch(first.url + 'api/board')).json()).id).not.toBe((await (await fetch(second.url + 'api/board')).json()).id);
     expect(first.url).not.toBe(second.url);
   } finally { await first?.stop(); await second?.stop(); await cleanup(a); await cleanup(b); }
+});
+
+// A launch asks the running host who it is, then for its Share link; a busy PC can be seconds behind with both.
+it('reuses a running host that takes 3 s to answer', async () => {
+  const folder = await project('Slow host ');
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- test server; a throwing handler fails the test by timing out.
+  const server = createServer(async (_request, response) => {
+    await delay(3_000);
+    response.end(JSON.stringify({ app: 'frames', instanceId: 'slow', publicUrl: 'https://share.example/' }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  try {
+    await mkdir(join(folder, '.frames'), { recursive: true });
+    // A lock without `guarded`, as an older host writes it, is checked by asking the host.
+    await writeFile(join(folder, '.frames', 'server.lock'), JSON.stringify({ pid: process.pid, instanceId: 'slow', url }));
+    expect(await launch(folder, { noOpen: true })).toMatchObject({ reused: true, url, publicUrl: 'https://share.example/' });
+  } finally { server.closeAllConnections(); server.close(); await cleanup(folder); }
 });
 
 it('reopens saved work when a legacy host PID was reused', async () => {

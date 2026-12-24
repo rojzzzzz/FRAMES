@@ -14,7 +14,7 @@ type HostLock =
 
 // A busy PC can leave a running host seconds behind; giving up sooner reports no host, or waits out the launcher for nothing.
 // A closed port refuses the connection well inside this.
-const ANSWER_WITHIN_MS = 5_000;
+export const ANSWER_WITHIN_MS = 5_000;
 // Launchers write the lock in one call, so one left unreadable this long was cut short by a crash.
 const ABANDONED_AFTER_MS = 2000;
 

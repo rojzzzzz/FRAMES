@@ -156,8 +156,9 @@ describe('Editor against a connection that drops, delays and refuses', () => {
       const saving = editor.save(); await settle(); connection.settleOldest('deliver'); await saving;
       // The join reaches the host but its answer is lost, so the editor's board is now behind.
       const joining = editor.join(ME, 'Ada').catch(() => undefined); await settle(); connection.settleOldest('lose-response'); await joining;
-      const undo = editor.reverse('undo');
-      await recover({ editor, connection, joins: [] }); await undo;
+      const undo = editor.reverse('undo'); await settle(); connection.settleOldest('deliver'); await undo;
+      expect(editor.getSnapshot()).toMatchObject({ status: 'error', error: 'The board changed since this action. Undo is unavailable.' });
+      editor.receive(clone(connection.host));
       expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
       expect(text(connection.host, 'n0')).toBe('Saved before the join');
     } finally { editor.dispose(); vi.useRealTimers(); }
@@ -170,8 +171,10 @@ describe('Editor against a connection that drops, delays and refuses', () => {
       editor.update('n0', 'text', 'Undone');
       const saving = editor.save(); await settle(); connection.settleOldest('deliver'); await saving;
       const undo = editor.reverse('undo'); await settle(); connection.settleOldest('lose-response'); await undo;
-      const joining = editor.join(ME, 'Ada'); await settle();
-      await recover({ editor, connection, joins: [] }); await joining;
+      const joining = editor.join(ME, 'Ada'); await settle(); connection.settleOldest('deliver'); await joining;
+      const retry = editor.save(); await settle(); connection.settleOldest('deliver'); await retry;
+      // The retried undo leaves the status behind; the save the Editor schedules itself brings it up to date.
+      await vi.advanceTimersByTimeAsync(500);
       expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
       expect(text(connection.host, 'n0')).toBe('Original · 日本語');
     } finally { editor.dispose(); vi.useRealTimers(); }

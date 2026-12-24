@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { ProjectStore } from './store.ts';
 import { removeInterruptedWrites } from './recovery.ts';
 import { clientDirectory, createBoardServer } from './http.ts';
-import { acquireHostLock } from './host-lock.ts';
+import { acquireHostLock, ANSWER_WITHIN_MS } from './host-lock.ts';
 import { agentSecret } from './agent-secret.ts';
 import { guideLocations, installGuides } from './guides.ts';
 import { codexAgent } from './codex.ts';
@@ -51,7 +51,7 @@ export async function launch(projectPath: string, options: {
     catch (error) { log.error('opening the browser', error); (options.warn ?? console.error)(`Could not open your browser. Open ${url}`); }
   };
   if (owned.reused) {
-    const info = await (await fetch(owned.url + 'api/host', { signal: AbortSignal.timeout(2000) })).json() as { publicUrl?: string };
+    const info = await (await fetch(owned.url + 'api/host', { signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })).json() as { publicUrl?: string };
     await browser(owned.url); return { url: owned.url, publicUrl: info.publicUrl, reused: true, stop: async () => {} };
   }
   let drain: (() => Promise<void>) | undefined;
