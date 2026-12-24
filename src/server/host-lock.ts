@@ -3,7 +3,7 @@ import { mkdir, open, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { replaceFile } from './replace-file.ts';
+import { heldByAnotherProgram, replaceFile } from './replace-file.ts';
 import { HostLog } from './host-log.ts';
 import { windowsProcessStartedAt } from './windows-process.ts';
 
@@ -12,6 +12,9 @@ type HostLock =
   | { reused: true; url: string }
   | { reused: false; instanceId: string; ready: (url: string) => Promise<void>; release: () => Promise<void> };
 
+// A busy PC can leave a running host seconds behind; giving up sooner reports no host, or waits out the launcher for nothing.
+// A closed port refuses the connection well inside this.
+export const ANSWER_WITHIN_MS = 5_000;
 // Launchers write the lock in one call, so one left unreadable this long was cut short by a crash.
 const ABANDONED_AFTER_MS = 2000;
 
@@ -49,7 +52,7 @@ async function liveHost(lock: Lock) {
   try {
     const url = new URL(lock.url);
     if (url.origin !== `http://127.0.0.1:${url.port}` || !url.port || url.href !== url.origin + '/') return;
-    const response = await fetch(new URL('api/host', url), { signal: AbortSignal.timeout(400), redirect: 'error' });
+    const response = await fetch(new URL('api/host', url), { signal: AbortSignal.timeout(ANSWER_WITHIN_MS), redirect: 'error' });
     const host = await response.json() as { app?: unknown; instanceId?: unknown; boardId?: unknown } | null;
     if (response.ok && host?.app === 'frames' && host.instanceId === lock.instanceId) {
       return { url: url.href, instanceId: lock.instanceId, boardId: host.boardId };
@@ -122,10 +125,12 @@ async function takeHostLock(project: string, { processStartedAt = windowsProcess
   const pending = join(folder, 'server.lock.pending');
   const lock: Lock = { pid: process.pid, instanceId: randomUUID(), guarded: true };
   const deadline = performance.now() + 5000;
+  let refused: unknown;
 
   do {
     const guard = tryGuard(guardFile);
     let owned = false;
+    refused = undefined;
     try {
       const existing = await readLock(file);
       if (guard && existing === undefined && await abandoned(file)) {
@@ -173,10 +178,14 @@ async function takeHostLock(project: string, { processStartedAt = windowsProcess
           },
         };
       }
+    } catch (error) {
+      // The lock of a stopped host, just deleted or about to be, can be held a moment by antivirus or another launcher.
+      if (!heldByAnotherProgram(error)) throw error;
+      refused = error;
     } finally {
       if (!owned) guard?.close();
     }
     await delay(100);
   } while (performance.now() < deadline);
-  throw new Error('This project already has a FRAMES host starting or running. Retry shortly. If no host is running, remove .frames/server.lock and start again.');
+  throw refused ?? new Error('This project already has a FRAMES host starting or running. Retry shortly. If no host is running, remove .frames/server.lock and start again.');
 }

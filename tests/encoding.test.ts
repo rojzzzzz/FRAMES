@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 import { findEncodingDamage, isCheckedForEncoding } from './encoding';
 
@@ -25,8 +25,9 @@ test('checks source, test and doc files, not images or kept-as-is fixtures', () 
   expect(['public/logo.png', 'tests/fixtures/latin1.html', 'proofs/evidence/x.md', 'board.frames'].some(isCheckedForEncoding)).toBe(false);
 });
 
-test('every source, test and doc file in the repository is UTF-8 without U+FFFD', () => {
+test('every source, test and doc file in the repository is UTF-8 without U+FFFD', async () => {
   const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\0').filter(isCheckedForEncoding);
   expect(tracked.length).toBeGreaterThan(100);
-  expect(findEncodingDamage(tracked.map(path => ({ path, bytes: readFileSync(path) })))).toEqual([]);
+  // Together, not one by one: the antivirus scans a file it has not seen as it opens, which took 19 s in turn and 3 s at once.
+  expect(findEncodingDamage(await Promise.all(tracked.map(async path => ({ path, bytes: await readFile(path) }))))).toEqual([]);
 });

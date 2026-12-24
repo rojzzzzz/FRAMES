@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createServer, type IncomingMessage } from 'node:http';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -15,11 +16,12 @@ const body = async (request: IncomingMessage) => {
 };
 
 /** A host that drops the connection on chosen agent calls, as a lost response would. */
-async function flakyHost(folder: string, dropCalls: number, result: object = { revision: 1, created: {} }) {
+async function flakyHost(folder: string, dropCalls: number, result: object = { revision: 1, created: {} }, hostDelayMs = 0) {
   const requestIds: string[] = [];
   // eslint-disable-next-line @typescript-eslint/no-misused-promises -- test server; a throwing handler fails the test by timing out.
   const server = createServer(async (request, response) => {
     if (request.url === '/api/host') {
+      await delay(hostDelayMs);
       response.end(JSON.stringify({ app: 'frames', instanceId: 'host-1', boardId: 'board-1' }));
     } else if (request.url === '/api/agent/call') {
       const { requestId } = await body(request);
@@ -74,6 +76,20 @@ it('retries a lost reply from the running board with the same request ID, so the
     expect(result.isError).toBeFalsy();
     expect(host.requestIds).toHaveLength(2);
     expect(host.requestIds[1]).toBe(host.requestIds[0]);
+  } finally {
+    await host.close();
+    await cleanup(folder);
+  }
+});
+
+// A PC busy building or testing can leave the board a second behind; calling that "no board is open" sends the agent off.
+it('reaches a running board that is slow to say who it is, as on a busy PC', async () => {
+  const folder = await project('MCP slow host ');
+  const host = await flakyHost(folder, 0, undefined, 1_000);
+  try {
+    const result = await callThroughMcp(folder);
+    expect(result.structuredContent).toEqual({ revision: 1, created: {} });
+    expect(host.requestIds).toHaveLength(1);
   } finally {
     await host.close();
     await cleanup(folder);

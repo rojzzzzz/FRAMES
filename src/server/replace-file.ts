@@ -6,6 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Antivirus scans and file indexers can keep a fresh file open for a second or more.
 const replaceTimeoutMs = 3000;
 
+/** Whether Windows refused a file because another program has it open, which passes once that program lets go. */
+export const heldByAnotherProgram = (error: unknown) =>
+  process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '');
+
 /** Renames `source` over `target`, waiting while another Windows program briefly holds `target` open. */
 export async function replaceFile(source: string, target: string): Promise<void> {
   const deadline = performance.now() + replaceTimeoutMs;
@@ -14,9 +18,7 @@ export async function replaceFile(source: string, target: string): Promise<void>
       await rename(source, target);
       return;
     } catch (error) {
-      // Windows refuses to replace a file another program has open.
-      const code = (error as NodeJS.ErrnoException).code;
-      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
+      if (!heldByAnotherProgram(error)) throw error;
       if (performance.now() >= deadline) {
         throw new Error(`Could not update ${target} because another program kept it open.`, { cause: error });
       }

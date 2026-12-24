@@ -40,7 +40,9 @@ class Connection {
   settleOldest(fate: Fate, index = 0) {
     const [call] = this.inflight.splice(index % this.inflight.length, 1);
     const lost = new Error('Connection lost');
-    if (fate === 'refuse') { this.refused.add(must(call, 'call').request.id); must(call, 'call').reject(new BoardError('The host rejected this change. Correct it and save again.', 400)); return; }
+    // The real host answers a request it already applied from its receipt, before validating anything, so it cannot refuse one.
+    const applied = this.host.history.some(entry => entry.id === must(call, 'call').request.id);
+    if (fate === 'refuse' && !applied) { this.refused.add(must(call, 'call').request.id); must(call, 'call').reject(new BoardError('The host rejected this change. Correct it and save again.', 400)); return; }
     if (fate === 'lose-request') { this.late.push(must(call, 'call').request); must(call, 'call').reject(lost); return; }
     try { this.apply(must(call, 'call').request); } catch (cause) { must(call, 'call').reject(cause); return; }
     if (fate === 'lose-response') must(call, 'call').reject(lost); else must(call, 'call').resolve(clone(this.host));
@@ -48,6 +50,8 @@ class Connection {
   /** A request the editor gave up on arrives at the host after all. */
   arriveLate() {
     const request = this.late.shift()!;
+    // The host refuses a change for what is in it, so it refuses every copy.
+    if (this.refused.has(request.id)) return;
     try { this.apply(request); } catch { /* the host refuses a request that no longer fits */ }
   }
 }
@@ -104,7 +108,8 @@ async function recover(r: Real) {
     const state = { done: false }; void saving.then(() => { state.done = true; });
     for (let i = 0; i < 40 && !state.done; i++) { await settle(); while (connection.inflight.length) connection.settleOldest('deliver'); await settle(); }
     await saving;
-    if (!editor.hasUnsaved() && !connection.inflight.length) break;
+    // Nothing left to send is not yet settled: a refused undo clears with the next poll's board, and a retried one with the next save.
+    if (!editor.hasUnsaved() && !connection.inflight.length && editor.getSnapshot().status === 'saved') break;
   }
 }
 
@@ -127,6 +132,63 @@ describe('Editor against a connection that drops, delays and refuses', () => {
       expect(connection.sent.filter(id => id === undoId)).toHaveLength(2);
       expect(connection.host.history.filter(entry => entry.id === undoId)).toHaveLength(1);
       expect(connection.resentRefused).toEqual([]);
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('ends saved when the retry of an applied but unanswered save meets a refusing host', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Saved once');
+      const saving = editor.save(); await settle(); connection.settleOldest('lose-response'); await saving;
+      // The host already holds this request, so it answers from its receipt; only new content can be refused.
+      const retry = editor.save(); await settle(); connection.settleOldest('refuse'); await retry;
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
+      expect(text(connection.host, 'n0')).toBe('Saved once');
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('clears a refused undo once the board that made it stale arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Saved before the join');
+      const saving = editor.save(); await settle(); connection.settleOldest('deliver'); await saving;
+      // The join reaches the host but its answer is lost, so the editor's board is now behind.
+      const joining = editor.join(ME, 'Ada').catch(() => undefined); await settle(); connection.settleOldest('lose-response'); await joining;
+      const undo = editor.reverse('undo'); await settle(); connection.settleOldest('deliver'); await undo;
+      expect(editor.getSnapshot()).toMatchObject({ status: 'error', error: 'The board changed since this action. Undo is unavailable.' });
+      editor.receive(clone(connection.host));
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
+      expect(text(connection.host, 'n0')).toBe('Saved before the join');
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('ends saved after an undo whose answer was lost is retried behind a join', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Undone');
+      const saving = editor.save(); await settle(); connection.settleOldest('deliver'); await saving;
+      const undo = editor.reverse('undo'); await settle(); connection.settleOldest('lose-response'); await undo;
+      const joining = editor.join(ME, 'Ada'); await settle(); connection.settleOldest('deliver'); await joining;
+      const retry = editor.save(); await settle(); connection.settleOldest('deliver'); await retry;
+      // The retried undo leaves the status behind; the save the Editor schedules itself brings it up to date.
+      await vi.advanceTimersByTimeAsync(500);
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
+      expect(text(connection.host, 'n0')).toBe('Original · 日本語');
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('keeps a refused change out of the history when its first copy arrives late', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Refused');
+      const saving = editor.save(); await settle(); connection.settleOldest('lose-request'); await saving;
+      const retry = editor.save(); await settle(); connection.settleOldest('refuse'); await retry;
+      connection.arriveLate();
+      expect(text(connection.host, 'n0')).toBe('Original · 日本語');
     } finally { editor.dispose(); vi.useRealTimers(); }
   });
 
