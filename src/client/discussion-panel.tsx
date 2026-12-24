@@ -292,13 +292,21 @@ function Confirm({ question, action, onConfirm, onClose }: { question: string; a
   useEffect(() => { dialog.current?.showModal(); }, []);
   // Close the modal before it unmounts, so focus can return to the message box.
   const close = () => { dialog.current?.close(); onClose(); };
-  return <dialog ref={dialog} aria-label={question} onCancel={e => { e.preventDefault(); close(); }}
-    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
+  function confirm() {
+    // Disabling the focused button would drop focus to the page, where keys like Delete act on the board.
+    dialog.current?.focus();
+    setState('saving');
+    onConfirm().then(close, () => setState('failed'));
+  }
+  // The board behind takes no keys, copies or pastes while the dialog is open.
+  return <dialog ref={dialog} tabIndex={-1} aria-label={question} onCancel={e => { e.preventDefault(); close(); }}
+    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }}
+    onPaste={e => e.stopPropagation()} onCopy={e => e.stopPropagation()}>
     <div className="clear-discussion">
       <p>{question}</p>
       {state === 'failed' && <p role="alert">That did not work. Try again.</p>}
       <button type="button" autoFocus onClick={close}>Cancel</button>
-      <button type="button" className="primary" disabled={state === 'saving'} onClick={() => { setState('saving'); onConfirm().then(close, () => setState('failed')); }}>{action}</button>
+      <button type="button" className="primary" disabled={state === 'saving'} onClick={confirm}>{action}</button>
     </div>
   </dialog>;
 }
