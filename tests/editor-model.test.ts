@@ -50,6 +50,8 @@ class Connection {
   /** A request the editor gave up on arrives at the host after all. */
   arriveLate() {
     const request = this.late.shift()!;
+    // The host refuses a change for what is in it, so it refuses every copy.
+    if (this.refused.has(request.id)) return;
     try { this.apply(request); } catch { /* the host refuses a request that no longer fits */ }
   }
 }
@@ -106,7 +108,8 @@ async function recover(r: Real) {
     const state = { done: false }; void saving.then(() => { state.done = true; });
     for (let i = 0; i < 40 && !state.done; i++) { await settle(); while (connection.inflight.length) connection.settleOldest('deliver'); await settle(); }
     await saving;
-    if (!editor.hasUnsaved() && !connection.inflight.length) break;
+    // Nothing left to send is not yet settled: a refused undo clears with the next poll's board, and a retried one with the next save.
+    if (!editor.hasUnsaved() && !connection.inflight.length && editor.getSnapshot().status === 'saved') break;
   }
 }
 
@@ -142,6 +145,47 @@ describe('Editor against a connection that drops, delays and refuses', () => {
       const retry = editor.save(); await settle(); connection.settleOldest('refuse'); await retry;
       expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
       expect(text(connection.host, 'n0')).toBe('Saved once');
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('clears a refused undo once the board that made it stale arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Saved before the join');
+      const saving = editor.save(); await settle(); connection.settleOldest('deliver'); await saving;
+      // The join reaches the host but its answer is lost, so the editor's board is now behind.
+      const joining = editor.join(ME, 'Ada').catch(() => undefined); await settle(); connection.settleOldest('lose-response'); await joining;
+      const undo = editor.reverse('undo');
+      await recover({ editor, connection, joins: [] }); await undo;
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
+      expect(text(connection.host, 'n0')).toBe('Saved before the join');
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('ends saved after an undo whose answer was lost is retried behind a join', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Undone');
+      const saving = editor.save(); await settle(); connection.settleOldest('deliver'); await saving;
+      const undo = editor.reverse('undo'); await settle(); connection.settleOldest('lose-response'); await undo;
+      const joining = editor.join(ME, 'Ada'); await settle();
+      await recover({ editor, connection, joins: [] }); await joining;
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
+      expect(text(connection.host, 'n0')).toBe('Original · 日本語');
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('keeps a refused change out of the history when its first copy arrives late', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Refused');
+      const saving = editor.save(); await settle(); connection.settleOldest('lose-request'); await saving;
+      const retry = editor.save(); await settle(); connection.settleOldest('refuse'); await retry;
+      connection.arriveLate();
+      expect(text(connection.host, 'n0')).toBe('Original · 日本語');
     } finally { editor.dispose(); vi.useRealTimers(); }
   });
 
