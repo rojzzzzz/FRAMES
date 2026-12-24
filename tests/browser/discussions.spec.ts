@@ -351,6 +351,60 @@ test('an object whose discussion someone cleared counts only the messages they s
   } finally { await second.close(); await host.stop(); await cleanup(folder); }
 });
 
+test('the board takes no keys while the /clear question saves or after it fails', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const folder = await project('Clear keys '), host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await page.getByRole('button', { name: 'Note', exact: true }).click();
+    const selected = page.locator('.react-flow__node.selected');
+    await selected.getByRole('textbox', { name: 'Note text' }).fill('Launch plan');
+    const id = (await selected.getAttribute('data-id'))!;
+    await moveTo(page, host.url, id, { x: 200 });
+    // The note is copied, so a paste that reached the board would add another.
+    await page.keyboard.press('Control+c');
+    await menuItem(page, node(page, id), 'Discuss');
+    await send(page, 'Who owns this?');
+    const nodes = page.locator('.react-flow__node');
+    async function pressBoardKeys() {
+      for (const key of ['Delete', 'n', 'Control+v', 'Control+d']) {
+        await page.keyboard.press(key);
+        await expect(nodes, `after ${key}`).toHaveCount(1);
+        await expect(node(page, id), `after ${key}`).toBeVisible();
+      }
+    }
+
+    let answer = () => {};
+    const held = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/cleared', async route => { await held; await route.fulfill({ status: 500 }); });
+    const field = panel(page).getByRole('combobox', { name: 'Message' });
+    await field.pressSequentially('/clear'); await field.press('Enter');
+    const confirm = page.getByRole('dialog', { name: /^Clear .*Launch plan.* for you\?$/ });
+    const clear = confirm.getByRole('button', { name: 'Clear', exact: true });
+    await clear.click();
+    await expect(clear).toBeDisabled();
+    await pressBoardKeys();
+
+    answer();
+    await expect(confirm.getByRole('alert')).toHaveText('That did not work. Try again.');
+    await pressBoardKeys();
+    // Holding focus draws no ring around the whole dialog.
+    await expect(confirm).toHaveCSS('outline-style', 'none');
+    await page.evaluate(() => navigator.clipboard.writeText('From another app'));
+    await page.keyboard.press('Control+c');
+    expect(await page.evaluate(() => navigator.clipboard.readText()), 'after Control+c').toBe('From another app');
+    await saved(page);
+    expect((await board(page, host.url)).objects.map(object => object.id)).toEqual([id]);
+
+    // Trying again works, and hands the keys back to the message box.
+    await page.unroute('**/api/cleared');
+    await clear.click();
+    await expect(confirm).toHaveCount(0);
+    await expect(messages(page)).toHaveCount(0);
+    await expect(field).toBeFocused();
+  } finally { await host.stop(); await cleanup(folder); }
+});
+
 test('collaborators archive, restore and delete object discussions live, and keep them after restart', async ({ page: first, browser }) => {
   const folder = await project('Archive discussions ');
   let host = await startHost(folder);

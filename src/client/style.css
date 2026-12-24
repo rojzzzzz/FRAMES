@@ -852,6 +852,7 @@ button.conflict-object:hover span { text-decoration: underline; text-underline-o
 .object-name { min-width: 0; font: inherit; color: inherit; border: 0; padding: 0; background: transparent; cursor: text; text-align: left; overflow-wrap: anywhere; }
 dialog:has(.rename-object, .clear-discussion) { padding: 0; border: 0; border-radius: 12px; max-width: calc(100vw - 32px); background: var(--surface); color: var(--ink); }
 dialog:has(.rename-object, .clear-discussion)::backdrop { background: #0a0a0a59; }
+dialog:has(.clear-discussion):focus { outline: none; }
 .rename-object { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 40px #0003; }
 .clear-discussion { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 360px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 40px #0003; }
 .clear-discussion p { flex-basis: 100%; margin: 0 0 4px; overflow-wrap: anywhere; }
