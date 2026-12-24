@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import type { Actor } from '../domain/board';
 import { Icon } from './icon';
+import { usePastMembers } from './past-members';
 import { usePopover } from './popover';
 import { setPreference, usePreferences } from './preferences';
 import { keyCap, openShortcuts, SHORTCUTS } from './shortcuts';
@@ -15,9 +17,10 @@ export function Segmented<T extends string>({ label, options, value, disabled, o
     <button key={id} type="button" aria-pressed={id === value} disabled={disabled} onClick={() => onChange?.(id)}>{name}</button>)}</span>;
 }
 
-/** The Preferences button for the top bar and the panel it opens below the bar. */
-export function usePreferencesMenu(host: boolean) {
+/** The Preferences button for the top bar, the panel it opens below the bar and the Host's past members dialog. */
+export function usePreferencesMenu(host: boolean, boardId: string, participants: Record<string, Actor>) {
   const menu = usePopover();
+  const members = usePastMembers({ host, open: !menu.panel.hidden, boardId, participants, dismiss: menu.dismiss });
   const prefs = usePreferences();
   const trigger = <button {...menu.trigger} className="bar-button bar-menu" aria-label="Preferences"><Icon name="sliders"/><Icon name="chevron"/></button>;
   const listKey = SHORTCUTS.shortcuts.keys[0];
@@ -35,6 +38,7 @@ export function usePreferencesMenu(host: boolean) {
     <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
       <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>
     {host && <button type="button" className="preference-link" onClick={exportBoard}><span><Icon name="file"/>Export board</span></button>}
+    {members.row}
   </div>;
-  return { trigger, popover };
+  return { trigger, popover, overlays: members.overlays };
 }

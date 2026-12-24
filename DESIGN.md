@@ -48,6 +48,8 @@ colors:
   danger-dark: "#FFAFBA"
   danger-surface-light: "#FCECEF"
   danger-surface-dark: "#41262E"
+  on-danger-light: "#FFFFFF"
+  on-danger-dark: "#2A0D13"
 typography:
   display:
     fontFamily: "Archivo Black, Segoe UI, sans-serif"

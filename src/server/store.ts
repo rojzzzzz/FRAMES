@@ -4,6 +4,7 @@ import { addMarks, readMarks } from './message-marks.ts';
 import { moveAppStorage } from './html-app.ts';
 import { SharedStates } from './shared-state.ts';
 import { BoardEffects } from './board-effects.ts';
+import { Members } from './members.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -23,11 +24,14 @@ export class ProjectStore {
   readonly file: string;
   /** What each HTML card shares between the people running it. */
   readonly shared: SharedStates;
+  /** Who is connected, when each person was last here and who was removed from the member list. */
+  readonly members: Members;
   private current: Board;
   private chain: Promise<void> = Promise.resolve();
   private writer: (file: string, board: Board) => Promise<void>;
   private readonly log: HostLog;
-  private constructor(project: string, board: Board, writer = writeAtomic, log = new HostLog()) {
+  private constructor(project: string, board: Board, members: Members, writer = writeAtomic, log = new HostLog()) {
+    this.members = members;
     this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
     this.shared = new SharedStates(project, board.id);
   }
@@ -49,7 +53,7 @@ export class ProjectStore {
         try { await writer(file, board); } catch (error) { log.error('saving the board', error, { save: true }); throw new Error(`Could not save ${file}: ${(error as Error).message} Check that the folder is writable and retry.`); }
       }
     }
-    const store = new ProjectStore(project, board, writer, log);
+    const store = new ProjectStore(project, board, await Members.open(project, board.id, log), writer, log);
     await store.forgetRemovedCards();
     return store;
   }
@@ -104,7 +108,7 @@ export class ProjectStore {
       if (!bytes || bytes.length !== command.asset.size || createHash('sha256').update(bytes).digest('hex') !== command.asset.id) throw new BoardError('The file is missing on the host. Add the file again.');
     }
   }
-  idle(): Promise<void> { return this.chain; }
+  idle(): Promise<void> { return Promise.all([this.chain, this.members.idle()]).then(() => {}); }
   /**
    * Folds the participant a browser saved as before the local address meant Host into the Host participant, keeping what they did,
    * and carries their private state (cleared and read messages, card storage) along. A participant that is not on the board changes nothing.

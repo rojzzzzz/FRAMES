@@ -44,6 +44,7 @@
   --warning-surface: light-dark(#fff1d5, #3d321f);
   --danger: light-dark(#9d2738, #ffafba);
   --danger-surface: light-dark(#fcecef, #41262e);
+  --on-danger: light-dark(#ffffff, #2a0d13);
 
   --radius-note: 2px;
   --radius-section: 4px;
