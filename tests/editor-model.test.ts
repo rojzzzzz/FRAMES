@@ -40,7 +40,9 @@ class Connection {
   settleOldest(fate: Fate, index = 0) {
     const [call] = this.inflight.splice(index % this.inflight.length, 1);
     const lost = new Error('Connection lost');
-    if (fate === 'refuse') { this.refused.add(must(call, 'call').request.id); must(call, 'call').reject(new BoardError('The host rejected this change. Correct it and save again.', 400)); return; }
+    // The real host answers a request it already applied from its receipt, before validating anything, so it cannot refuse one.
+    const applied = this.host.history.some(entry => entry.id === must(call, 'call').request.id);
+    if (fate === 'refuse' && !applied) { this.refused.add(must(call, 'call').request.id); must(call, 'call').reject(new BoardError('The host rejected this change. Correct it and save again.', 400)); return; }
     if (fate === 'lose-request') { this.late.push(must(call, 'call').request); must(call, 'call').reject(lost); return; }
     try { this.apply(must(call, 'call').request); } catch (cause) { must(call, 'call').reject(cause); return; }
     if (fate === 'lose-response') must(call, 'call').reject(lost); else must(call, 'call').resolve(clone(this.host));
@@ -127,6 +129,19 @@ describe('Editor against a connection that drops, delays and refuses', () => {
       expect(connection.sent.filter(id => id === undoId)).toHaveLength(2);
       expect(connection.host.history.filter(entry => entry.id === undoId)).toHaveLength(1);
       expect(connection.resentRefused).toEqual([]);
+    } finally { editor.dispose(); vi.useRealTimers(); }
+  });
+
+  it('ends saved when the retry of an applied but unanswered save meets a refusing host', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const connection = new Connection(), editor = new Editor(clone(connection.host), connection.transport);
+    try {
+      editor.update('n0', 'text', 'Saved once');
+      const saving = editor.save(); await settle(); connection.settleOldest('lose-response'); await saving;
+      // The host already holds this request, so it answers from its receipt; only new content can be refused.
+      const retry = editor.save(); await settle(); connection.settleOldest('refuse'); await retry;
+      expect(editor.getSnapshot()).toMatchObject({ status: 'saved', error: '' });
+      expect(text(connection.host, 'n0')).toBe('Saved once');
     } finally { editor.dispose(); vi.useRealTimers(); }
   });
 

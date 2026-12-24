@@ -12,6 +12,9 @@ type HostLock =
   | { reused: true; url: string }
   | { reused: false; instanceId: string; ready: (url: string) => Promise<void>; release: () => Promise<void> };
 
+// A busy PC can leave a running host seconds behind; giving up sooner reports no host, or waits out the launcher for nothing.
+// A closed port refuses the connection well inside this.
+const ANSWER_WITHIN_MS = 5_000;
 // Launchers write the lock in one call, so one left unreadable this long was cut short by a crash.
 const ABANDONED_AFTER_MS = 2000;
 
@@ -49,7 +52,7 @@ async function liveHost(lock: Lock) {
   try {
     const url = new URL(lock.url);
     if (url.origin !== `http://127.0.0.1:${url.port}` || !url.port || url.href !== url.origin + '/') return;
-    const response = await fetch(new URL('api/host', url), { signal: AbortSignal.timeout(400), redirect: 'error' });
+    const response = await fetch(new URL('api/host', url), { signal: AbortSignal.timeout(ANSWER_WITHIN_MS), redirect: 'error' });
     const host = await response.json() as { app?: unknown; instanceId?: unknown; boardId?: unknown } | null;
     if (response.ok && host?.app === 'frames' && host.instanceId === lock.instanceId) {
       return { url: url.href, instanceId: lock.instanceId, boardId: host.boardId };

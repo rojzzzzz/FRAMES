@@ -117,10 +117,12 @@ test('a finished request leaves nothing to recover, and the recovery record hold
   const store = await board(folder);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const sessions = new AgentSessions(store, { async open() { return { async run() { await gate; return { status: 'completed', explanation: 'Done.' }; } }; } });
+  let started = false;
+  const sessions = new AgentSessions(store, { async open() { return { async run() { started = true; await gate; return { status: 'completed', explanation: 'Done.' }; } }; } });
   try {
     sessions.dispatch('Planner', request('one', { text: 'private plans for the merger' }));
-    await expect.poll(async () => (await journal(folder)).length).toBe(1);
+    // The record exists as 'queued' first. The host saves it as 'active' before the agent runs, so wait for the agent.
+    await expect.poll(() => started).toBe(true);
     const [file] = await journal(folder);
     const text = await readFile(join(folder, '.frames', 'recovery', 'tasks', file!), 'utf8');
     expect(text).not.toContain('private plans');
