@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -9,10 +9,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ProjectStore } from '../src/server/store';
 import { exportBoard, exportProject, importArchive } from '../src/server/archive';
+import { acquireHostLock } from '../src/server/host-lock';
 import { createBoard, type Board } from '../src/domain/board';
 import { cleanup, must, object, project, repository } from './helpers';
 import { collect, entriesOf, lying, rebuilt, zipOf } from './archive-helpers';
 
+vi.mock('../src/server/host-lock', async original => {
+  const real = await original<typeof import('../src/server/host-lock')>();
+  return { ...real, acquireHostLock: vi.fn(real.acquireHostLock) };
+});
 const run = promisify(execFile);
 const frames = (cwd: string, ...args: string[]) => run(process.execPath, [join(repository, 'bin', 'frames.mjs'), ...args], { cwd }).catch((error: { stderr: string }) => { throw new Error(error.stderr); });
 const folders: string[] = [];
@@ -92,8 +97,9 @@ describe('a board exported to a .frames archive and imported in another project'
       const asset = must(board.assets[id], 'asset');
       expect(sha(await readFile(join(target, '.frames', asset.path)))).toBe(sha(bytes));
     }
+    // `server.guard` is the empty lock file every start of FRAMES leaves.
     expect(await fileNames(join(target, '.frames'))).toEqual(
-      ['board.json', ...Object.values(board.assets).map(asset => asset.path)].sort());
+      ['board.json', 'server.guard', ...Object.values(board.assets).map(asset => asset.path)].sort());
     // The imported project opens as a working board.
     const store = await ProjectStore.open(target);
     expect(store.read()).toEqual(saved);
@@ -346,6 +352,29 @@ describe('importing an archive that cannot be trusted', () => {
     expect(await fileNames(join(elsewhere, '.frames'))).toEqual([`assets/${pictureId}.png`]);
   });
 
+  it('never replaces the board of a FRAMES that starts in the folder while the import runs', async () => {
+    await setup();
+    const starting = await acquireHostLock(target);
+    if (starting.reused) throw new Error('Nothing else runs in this folder.');
+    const importing = importArchive(valid, target).then(() => 'imported', (error: Error) => error.message);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const theirs = await ProjectStore.open(target);
+    await theirs.change({ id: 'note', commands: [{ type: 'create', object: object('theirs') }] });
+    await starting.release();
+    expect(await importing).toBe(`${target} already holds a FRAMES board. Import into a project folder that has none. Nothing was imported.`);
+    expect((await ProjectStore.open(target)).read().objects.map(item => item.id)).toEqual(['theirs']);
+  });
+  it('is still an import when another program holds the lock file at the end', async () => {
+    await setup();
+    vi.mocked(acquireHostLock).mockImplementationOnce(async folder => {
+      const { acquireHostLock: acquire } = await vi.importActual<typeof import('../src/server/host-lock')>('../src/server/host-lock');
+      const lock = await acquire(folder);
+      if (lock.reused) throw new Error('Nothing else runs in this folder.');
+      return { ...lock, release: async () => { await lock.release(); throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); } };
+    });
+    await expect(importArchive(valid, target)).resolves.toMatchObject({ title: 'Research board' });
+    expect((await ProjectStore.open(target)).read().title).toBe('Research board');
+  });
   it('refuses to export a board with more files than an archive holds, instead of making one that cannot be imported', async () => {
     const board = createBoard('Crowded', { id: 'host', name: 'Host', kind: 'human' });
     for (let index = 0; index < 20_001; index++) {

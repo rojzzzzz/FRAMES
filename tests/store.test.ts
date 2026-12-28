@@ -4,6 +4,8 @@ import { open } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { HostError } from '../src/server/host-log';
+import { writeFileAtomic } from '../src/server/replace-file';
 import { ProjectStore, writeAtomic } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
@@ -48,6 +50,19 @@ it.skipIf(process.platform !== 'win32')('saves while another program briefly hol
     await released;
     expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(saved.board);
   } finally { await cleanup(folder); }
+});
+
+it.skipIf(process.platform !== 'win32')('names a file another program keeps open without saying where it is', async () => {
+  const folder = await project('Private folder ');
+  const file = join(folder, 'held.json');
+  await writeFile(file, '{}');
+  const { UV_FS_O_EXLOCK } = constants as typeof constants & { UV_FS_O_EXLOCK: number };
+  const handle = await open(file, constants.O_RDONLY | UV_FS_O_EXLOCK);
+  try {
+    const failure = await writeFileAtomic(file, '[]').catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(HostError);
+    expect((failure as Error).message).toBe('Could not update held.json because another program kept it open.');
+  } finally { await handle.close(); await cleanup(folder); }
 });
 
 it('reports created messages only after saving, and reports none for a replay', async () => {

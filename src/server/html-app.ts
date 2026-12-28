@@ -1,9 +1,10 @@
-﻿import { createHash, randomUUID } from 'node:crypto';
-import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+﻿import { createHash } from 'node:crypto';
+import { access, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BoardError } from '../domain/board.ts';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app.ts';
 import { htmlWithImages, type InlineImages } from './html-preview.ts';
+import { replaceFile, writeFileAtomic } from './replace-file.ts';
 export const htmlAppHeaders = {
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -141,7 +142,8 @@ export async function readAppStorage(scope: StorageScope): Promise<string> {
 const pendingWrites = new Map<string, Promise<void>>();
 export async function writeAppStorage(scope: StorageScope, revision: number, body: Buffer) {
   const entries = body.toString('utf8');
-  const state: unknown = JSON.parse(entries);
+  let state: unknown;
+  try { state = JSON.parse(entries); } catch { /* Refused below. */ }
   if (!Number.isSafeInteger(revision) || revision <= 0 || !Array.isArray(state) || !state.every(entry => Array.isArray(entry) && entry.length === 2
     && typeof entry[0] === 'string' && typeof entry[1] === 'string')) {
     throw new BoardError('Invalid HTML app storage.');
@@ -151,15 +153,8 @@ export async function writeAppStorage(scope: StorageScope, revision: number, bod
   const operation = (previous?.catch(() => { /* The previous write reported its own error to its caller; this chain only orders writes. */ }) ?? Promise.resolve()).then(async () => {
     const saved = await readSnapshot(file);
     if (saved && saved.revision >= revision) return;
-    const folder = join(file, '..'), temporary = join(folder, randomUUID() + '.tmp');
-    await mkdir(folder, { recursive: true });
-    try {
-      await writeFile(temporary, JSON.stringify({ revision, entries }), { flag: 'wx', flush: true });
-      await rename(temporary, file);
-    } catch (error) {
-      await unlink(temporary).catch(() => { /* Best-effort cleanup; the original error is rethrown below. */ });
-      throw error;
-    }
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFileAtomic(file, JSON.stringify({ revision, entries }));
   });
   pendingWrites.set(file, operation);
   try {
@@ -177,6 +172,6 @@ export async function moveAppStorage(project: string, from: string, to: string):
   await mkdir(join(root, to), { recursive: true });
   for (const card of cards) {
     if (await access(join(root, to, card)).then(() => true, () => false)) continue;
-    await rename(join(root, from, card), join(root, to, card));
+    await replaceFile(join(root, from, card), join(root, to, card));
   }
 }

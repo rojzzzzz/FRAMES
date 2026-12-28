@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFileAtomic } from './replace-file.ts';
-import type { HostLog } from './host-log.ts';
+import { HostError, type HostLog } from './host-log.ts';
 import type { Board } from '../domain/board.ts';
 import type { MemberView, Removal } from '../domain/members.ts';
 import { isRecord } from '../domain/validation.ts';
@@ -93,7 +93,7 @@ export class Members {
       catch (error) {
         for (const id of removed) this.removed.delete(id);
         this.log.error('saving the member list', error);
-        throw new Error('Could not save the member list. Check folder permissions and available disk space, then retry.', { cause: error });
+        throw new HostError('Could not save the member list. Check folder permissions and available disk space, then retry.', { cause: error });
       }
     }
     return { removed, kept };

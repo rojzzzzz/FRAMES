@@ -47,11 +47,14 @@ The ZIP profile: files stored or deflated, UTF-8 names, no folders, encryption o
 Machine and runtime state is not board data and is never exported:
 
 - `.frames/agent-secret`, `.frames/agents.json` and anything about running or past agent sessions;
+- `.frames/recovery/` and `.frames/codex-threads/`, which only mean something on the PC whose agents they name;
 - `.frames/server.lock`, `server.guard`, the host log and `.frames/renders/`;
+- `.frames/members.json`: when each guest was last here and whom the Host removed from the member list ([ADR 0010](adr/0010-host-moderates-the-board.md)). They stay participants of the board, so an imported board lists them again;
+- `.frames/debates/`: the votes and result of each [debate](board-format.md#debates). Its section, posts and pictures are ordinary objects and are exported;
 - each person's private marks: `cleared-messages/`, `read-mentions/`, and the per-person HTML card storage in `app-storage/`; the data cards share is exported, see [version 2](#version-2-shared-data-of-html-cards);
 - the Share link and anything about sharing.
 
-Import writes only `.frames/board.json`, `.frames/assets/` and `.frames/shared-state/`. The imported board starts with every agent off and no share link, like a clone. The Host of the new location acts as the board's `ownerId`, so the exporter's attribution is kept without needing their browser or account. Anyone who joined the original board keeps their name, icon, authored objects, messages and history entries as participants; their browsers hold no cookie for the new host and join it again as new participants.
+Import writes only `.frames/board.json`, `.frames/assets/` and `.frames/shared-state/`. It holds the project's host lock while it writes, so FRAMES cannot start there and create a board of its own meanwhile; the empty lock file `.frames/server.guard` stays, as after any start. The imported board starts with every agent off and no share link, like a clone. The Host of the new location acts as the board's `ownerId`, so the exporter's attribution is kept without needing their browser or account. Anyone who joined the original board keeps their name, icon, authored objects, messages and history entries as participants; their browsers hold no cookie for the new host and join it again as new participants.
 
 ## What import checks
 
@@ -64,7 +67,7 @@ Everything is checked before the first byte is written, so a refused archive lea
 - every file the manifest lists under `sharedState` is present and holds shared data FRAMES can read, for a card that is on the board, under the name that card's data has; no other shared-data file is present;
 - no name is absolute, contains `..`, a drive, a backslash or a control character; a link, an encrypted file or an unknown compression is refused;
 - nothing unpacks to more than it declares (checksums are verified too), a file is at most its limit (25 MB per asset, 256 KiB per shared-data file, 256 MB for `board.json`), the package holds at most 20,000 assets and shared-data files and 8 GB unpacked (see [limits](#zip64-and-size-limits));
-- the project has no board, and no file `.frames/assets/` or `.frames/shared-state/` already holds under an archive file's name holds different bytes.
+- the project has no board, checked again once the import holds the host lock, and no running FRAMES, and no file `.frames/assets/` or `.frames/shared-state/` already holds under an archive file's name holds different bytes.
 
 The assets and shared data are written first and `board.json` last, each through a temporary file, so a failure in between leaves no board that FRAMES could open.
 

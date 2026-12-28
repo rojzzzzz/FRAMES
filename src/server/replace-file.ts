@@ -2,6 +2,7 @@ import { open, rename, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { HostError } from './host-log.ts';
 
 // Antivirus scans and file indexers can keep a fresh file open for a second or more.
 const replaceTimeoutMs = 3000;
@@ -20,7 +21,7 @@ export async function replaceFile(source: string, target: string): Promise<void>
     } catch (error) {
       if (!heldByAnotherProgram(error)) throw error;
       if (performance.now() >= deadline) {
-        throw new Error(`Could not update ${target} because another program kept it open.`, { cause: error });
+        throw new HostError(`Could not update ${basename(target)} because another program kept it open.`, { cause: error });
       }
       await delay(wait);
     }

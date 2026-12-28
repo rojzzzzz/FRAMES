@@ -4,16 +4,17 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
+import { HostLog } from '../src/server/host-log';
 import { ProjectStore } from '../src/server/store';
 
 /** A board host in this process, with Share-link guests that can join it: the local address always saves as Host. */
-export async function host(folder: string) {
+export async function host(folder: string, log = new HostLog()) {
   const client = join(folder, 'client');
   await mkdir(client, { recursive: true });
   await writeFile(join(client, 'index.html'), '<!doctype html><title>FRAMES</title>');
-  const store = await ProjectStore.open(folder);
+  const store = await ProjectStore.open(folder, undefined, log);
   const publicOrigin = 'https://board.example.ts.net';
-  const server = createBoardServer(store, 'test-host', client, undefined, undefined, { publicOrigin });
+  const server = createBoardServer(store, 'test-host', client, undefined, undefined, { publicOrigin }, log);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

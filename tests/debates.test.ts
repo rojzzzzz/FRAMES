@@ -3,6 +3,7 @@ import { AgentSessions, connectAgents, type AgentAdapter, type AgentOutcome } fr
 import { done, jokeScript, player, seriousScript, type Script, type Seen } from './debate-fakes';
 import type { DebatePayload } from '../src/server/debate-prompt';
 import { MAX_AGENT_HOPS } from '../src/domain/agent-mentions';
+import { agentSecret } from '../src/server/agent-secret';
 import { ProjectStore } from '../src/server/store';
 import type { Board } from '../src/domain/board';
 import type { DebateView } from '../src/domain/debate';
@@ -10,7 +11,7 @@ import { FRAME } from '../src/domain/debate-layout';
 import { composeTurn } from '../src/server/debate-board';
 import type { Debate } from '../src/domain/debate';
 import { cleanup, object, project } from './helpers';
-import { readFileSync, readdirSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const opened: { folder: string; store: ProjectStore }[] = [];
@@ -333,6 +334,18 @@ test('a restart after the end keeps the votes and the result and starts no turn'
   await third.idle();
   expect(third.debates.views().find(item => item.id === ask)).toMatchObject({ status: 'closed', result: { winner: 1, counts: [0, 1] } });
   expect(again).toEqual([]);
+});
+
+test('the votes and records of debates stay out of git, and out of another board that finds them in its folder', async () => {
+  const first = await setup({ Codex: player('Codex', [], jokeScript) });
+  await first.say('@Codex debate What came first, the egg or the chicken?');
+  await first.sessions.idle();
+  await agentSecret(first.folder);
+  expect(readFileSync(join(first.folder, '.frames', '.gitignore'), 'utf8').split('\n')).toContain('debates/');
+  const other = await setup({});
+  cpSync(join(first.folder, '.frames', 'debates'), join(other.folder, '.frames', 'debates'), { recursive: true });
+  expect(new AgentSessions(await ProjectStore.open(first.folder), connectAgents({})).debates.views()).toHaveLength(1);
+  expect(new AgentSessions(await ProjectStore.open(other.folder), connectAgents({})).debates.views()).toEqual([]);
 });
 
 test('connecting the agents again while a turn runs (saving the agent settings does) leaves the debate running', async () => {

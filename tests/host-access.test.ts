@@ -63,6 +63,12 @@ it('keeps agent settings from a Share-link guest, even one who forges the local 
   expect((await send(url + '/api/agent-settings', { headers: local })).body).toEqual({ agents: [{ name: 'Codex' }] });
 });
 
+it('tells a Share-link guest what each address is for when it is the host’s alone', async () => {
+  const { url } = await host();
+  expect((await send(url + '/api/export', { headers: guest })).body).toEqual({ error: 'Only the host can export the board.' });
+  expect((await send(url + '/api/health', { headers: guest })).body).toEqual({ error: 'Only the host can read the host log.' });
+});
+
 it('refuses a save from a Share-link guest who forges the local address, so it is never credited to the host', async () => {
   const { url, local } = await host();
   const forged = { ...guest, Host: local.Host, Origin: url, 'Content-Type': 'application/json' };

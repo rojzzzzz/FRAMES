@@ -21,8 +21,9 @@ export type LinkFetchOptions = {
 };
 
 const BLOCKED = new BlockList();
+// Teredo (2001::/32) and IPv4-translated (::ffff:0:0:0/96) addresses can lead back into this network and never name a public site.
 for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) BLOCKED.addSubnet(network, prefix, 'ipv4');
-for (const [network, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]] as const) BLOCKED.addSubnet(network, prefix, 'ipv6');
+for (const [network, prefix] of [['::', 128], ['::1', 128], ['::ffff:0:0:0', 96], ['2001::', 32], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]] as const) BLOCKED.addSubnet(network, prefix, 'ipv6');
 /** The IPv4 address an IPv6 address carries (mapped, compatible, NAT64 or 6to4), if any. */
 function embeddedV4(address: string): string | undefined {
   const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(address);
@@ -34,7 +35,12 @@ function embeddedV4(address: string): string | undefined {
   const octets = (high: number, low: number) => [high >> 8, high & 255, low >> 8, low & 255];
   const tail = dotted ? dotted[2]!.split('.').map(Number) : octets(groups[6]!, groups[7]!);
   if (groups.slice(0, 5).every(group => group === 0) && (groups[5] === 0 || groups[5] === 0xffff)) return tail.join('.');
-  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every(group => group === 0)) return tail.join('.');
+  // NAT64: the well-known prefix (64:ff9b::/96) and the range a network divides as it likes (64:ff9b:1::/48). Where the rest of that
+  // range keeps the IPv4 address cannot be told from outside, so it counts as unspecified.
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && (groups[2] === 0 || groups[2] === 1)) {
+    if (groups.slice(3, 6).every(group => group === 0)) return tail.join('.');
+    if (groups[2] === 1) return '0.0.0.0';
+  }
   if (groups[0] === 0x2002) return octets(groups[1]!, groups[2]!).join('.');
   return undefined;
 }
