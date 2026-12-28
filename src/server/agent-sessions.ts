@@ -150,8 +150,9 @@ export class AgentSessions {
     const board = this.store.read(), saved = agentTasks(board);
     const messages = new Set(board.discussions.flatMap(discussion => discussion.messages.map(message => message.id)));
     for (const record of this.journal.read()) {
-      // A request is recorded as queued before the save that asks it: without its message, that save never happened. A debate has its
-      // own record, which says what became of it. An agent that had started may still be running, so its record always stays.
+      // A request is recorded as queued before the save that asks it: without its message, that save never happened or the message was
+      // deleted, and nothing ran. A debate has its own record, which says what became of it. An agent that had started may still be
+      // running, so its record always stays.
       const settledElsewhere = record.status === 'queued' && (!messages.has(record.requestId) || this.debates.has(record.requestId));
       const progress = settledElsewhere ? undefined : recoveredProgress(record, saved.get(record.requestId));
       if (!progress) { void this.journal.remove(record.requestId); continue; }
@@ -172,8 +173,8 @@ export class AgentSessions {
     const started = performance.now();
     const current = this.working.get(agentId(this.store.boardId, name));
     const taskId = record(call) ? call['taskId'] ?? (record(call['arguments']) ? call['arguments']['taskId'] : undefined) : undefined;
-    // An agent process an earlier host started may still be running; it cannot add to a task that host's restart ended.
-    if (typeof taskId === 'string' && this.recovered.has(taskId)) return fault(409, 'task_finished', 'This agent task has ended.');
+    // An agent process an earlier host started may still be running; it cannot add to a task or debate turn that host's restart ended.
+    if (typeof taskId === 'string' && (this.recovered.has(taskId) || (this.debates.hasTurn(taskId) && !this.requests.has(taskId)))) return fault(409, 'task_finished', 'This agent task has ended.');
     const running = current && this.requests.get(current.taskId);
     const progress = running?.progress;
     // What this call changes about the agent's current run, unless it is a late call from an earlier one.

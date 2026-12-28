@@ -35,8 +35,12 @@ function embeddedV4(address: string): string | undefined {
   const octets = (high: number, low: number) => [high >> 8, high & 255, low >> 8, low & 255];
   const tail = dotted ? dotted[2]!.split('.').map(Number) : octets(groups[6]!, groups[7]!);
   if (groups.slice(0, 5).every(group => group === 0) && (groups[5] === 0 || groups[5] === 0xffff)) return tail.join('.');
-  // The well-known NAT64 prefix, and the one a network may choose for itself (64:ff9b:1::/48).
-  if (groups[0] === 0x64 && groups[1] === 0xff9b && (groups[2] === 0 || groups[2] === 1) && groups.slice(3, 6).every(group => group === 0)) return tail.join('.');
+  // NAT64: the well-known prefix (64:ff9b::/96) and the range a network divides as it likes (64:ff9b:1::/48). Where the rest of that
+  // range keeps the IPv4 address cannot be told from outside, so it counts as unspecified.
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && (groups[2] === 0 || groups[2] === 1)) {
+    if (groups.slice(3, 6).every(group => group === 0)) return tail.join('.');
+    if (groups[2] === 1) return '0.0.0.0';
+  }
   if (groups[0] === 0x2002) return octets(groups[1]!, groups[2]!).join('.');
   return undefined;
 }

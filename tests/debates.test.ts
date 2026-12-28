@@ -311,6 +311,11 @@ test('a restart in the middle of a turn ends the debate there, with votes open, 
   expect(debate.status).toBe('voting');
   expect(debate.halted).toBe('FRAMES restarted during Codex’s turn 1. What was posted stays.');
   expect(again).toEqual([]);
+  // The agent whose turn was cut short may still be running: it cannot add to the board any more.
+  const before = restarted.debates.views();
+  const late = await restarted.call('Codex', { requestId: 'late', taskId: `${ask}-t1`, tool: 'add_objects', arguments: { basedOn: 0, objects: [{ type: 'note', text: 'late', x: 1, y: 1 }] } });
+  expect(late).toMatchObject({ status: 409, body: { error: { code: 'task_finished', message: 'This agent task has ended.' } } });
+  expect(restarted.debates.views()).toEqual(before);
   release();
   await first.sessions.idle();
   expect(again).toEqual([]);
