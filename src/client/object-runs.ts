@@ -103,6 +103,7 @@ export class CornerStore {
   private expiry: ReturnType<typeof setTimeout> | undefined;
   private current: ActionSession = NO_SESSION;
   private names: readonly string[] = [];
+  private busyAgents: readonly string[] = [];
   /** The agents whose badge is on each object. */
   private badges = new Map<string, readonly string[]>();
   /** The element the bar is drawn into, so it keeps its size and place whatever the board's zoom. */
@@ -180,11 +181,20 @@ export class CornerStore {
       this.listeners.get(`badge:${id}`)?.forEach(listener => listener());
     }
   }
+  /** The names of the agents with a run active now, in the order of their runs. */
+  get working() { return this.busyAgents; }
+  private setWorking(runs: readonly AgentRun[]) {
+    const next = [...new Set(runs.filter(run => run.status === 'active').map(run => run.agent))];
+    if (next.length === this.busyAgents.length && next.every((agent, i) => agent === this.busyAgents[i])) return;
+    this.busyAgents = next;
+    this.listeners.get('working')?.forEach(listener => listener());
+  }
   /** What the host says is running; changes only when the list does. */
   setRuns(runs: readonly AgentRun[]) {
     const key = JSON.stringify(runs);
     if (key === this.runsKey) return;
     this.runsKey = key; this.runs = runs;
+    this.setWorking(runs);
     this.recompute();
   }
   setBoard(board: Board) {

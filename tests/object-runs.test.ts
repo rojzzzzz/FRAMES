@@ -181,3 +181,22 @@ test('only the object a badge leaves and the one it reaches are redrawn', () => 
   tell([]);
   expect([store.badgesOn('note'), store.badgesOn('plan'), heard.slice(4)]).toEqual([[], [], ['plan']]);
 });
+
+test('the agents at work are the ones with an active run, told only when that changes', () => {
+  const store = new CornerStore(memory());
+  const told = vi.fn();
+  store.subscribe('working', told);
+
+  store.setRuns([run({ id: 'a', agent: 'Codex', status: 'queued' }), run({ id: 'b', status: 'failed' })]);
+  expect(store.working).toEqual([]);
+  expect(told).not.toHaveBeenCalled();
+
+  store.setRuns([run({ id: 'a', agent: 'Codex' }), run({ id: 'c', agent: 'Codex' }), run({ id: 'd' })]);
+  expect(store.working).toEqual(['Codex', 'Claude Code']);
+  store.setRuns([run({ id: 'a', agent: 'Codex', activity: 'Reading Plan…' }), run({ id: 'd' })]);
+  expect(told).toHaveBeenCalledTimes(1);
+
+  store.setRuns([]);
+  expect(store.working).toEqual([]);
+  expect(told).toHaveBeenCalledTimes(2);
+});

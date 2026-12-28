@@ -30,6 +30,15 @@ Online means the participant's board polled the Host in the last 15 seconds. It 
 
 The last-seen time is the last poll, written to `.frames/members.json` at most once a minute for each person and again when the Host stops, so only a Host that was killed comes back with a time up to a minute early. Someone with no recorded poll, such as anyone who joined before this existed, shows the time of their last board change.
 
+## Who is online now (DS-01)
+
+The top bar and the @ list show the same presence, on the same 15-second window:
+
+- The board poll carries the IDs of everyone online in a header (`X-Frames-Online`), latest arrival first. No request was added, and every browser is told, guests included.
+- The Host counts as online while their open board polls. Only a poll that names the board and revision it has counts, so a script reading the board on this PC does not. The Host still has no last-seen time and is never removed.
+- A browser that cannot reach the Host shows nobody.
+- Agents are not online or offline: the top bar shows one only while a run of it is active.
+
 ## Consequences
 
 - The board format, history and undo do not change. Removal is host state beside the board, like cleared messages and debate votes.

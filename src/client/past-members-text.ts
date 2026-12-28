@@ -24,7 +24,18 @@ export function keptText(names: readonly string[]): string {
   return `${list} came back online and ${names.length > 1 ? 'were' : 'was'} kept`;
 }
 
-/** Who the @ list offers for what has been typed: everyone on the member list whose name starts that way. */
-export function mentionSuggestions(participants: Record<string, Actor>, query: string, past: ReadonlySet<string>): Actor[] {
-  return Object.values(participants).filter(p => !past.has(p.id) && nameKey(p.name).startsWith(nameKey(query)) && p.name !== query).slice(0, 8);
+/**
+ * Who the @ list offers for what has been typed: everyone on the member list whose name starts that way, agents first, then
+ * the people online.
+ */
+export function mentionSuggestions(participants: Record<string, Actor>, query: string, past: ReadonlySet<string>, online: ReadonlySet<string>): Actor[] {
+  const rank = (actor: Actor) => actor.kind === 'agent' ? 0 : online.has(actor.id) ? 1 : 2;
+  return Object.values(participants).filter(p => !past.has(p.id) && nameKey(p.name).startsWith(nameKey(query)) && p.name !== query)
+    .sort((a, b) => rank(a) - rank(b)).slice(0, 8);
+}
+
+/** How one @ option shows whether that person is here, and what it is then called. An empty `online` means nobody knows. */
+export function mentionPresence(actor: Actor, online: ReadonlySet<string>): { state?: 'online' | 'offline'; label?: string } {
+  if (actor.kind === 'agent' || !online.size) return {};
+  return online.has(actor.id) ? { state: 'online', label: `${actor.name}, online` } : { state: 'offline' };
 }

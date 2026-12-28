@@ -43,5 +43,7 @@ export async function host(folder: string, log = new HostLog()) {
   const remove = (ids: string[]) => fetch(local + '/api/members/remove', { method: 'POST', headers: page, body: JSON.stringify({ ids }) });
   /** The removed members a guest's board is told of when it polls. */
   const removedOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board')).headers.get('x-frames-past') ?? '[]')) as string[];
-  return { join: join_, stop, members, remove, removedOnPoll, local, store };
+  /** Who a board is told is online when it asks for the board. */
+  const onlineOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board')).headers.get('x-frames-online') ?? '[]')) as string[];
+  return { join: join_, stop, members, remove, removedOnPoll, onlineOnPoll, local, store };
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { confirmQuestion, keptText, lastSeenText, mentionSuggestions, removedText } from '../src/client/past-members-text';
+import { confirmQuestion, keptText, lastSeenText, mentionPresence, mentionSuggestions, removedText } from '../src/client/past-members-text';
 
 const now = Date.parse('2030-03-20T12:00:00.000Z');
 const ago = (seconds: number) => lastSeenText(new Date(now - seconds * 1000).toISOString(), now);
@@ -35,11 +35,36 @@ it('offers no @ suggestion for someone removed from the member list', () => {
     b: { id: 'b', name: 'Brenda', kind: 'human' as const },
     c: { id: 'c', name: 'Codex', kind: 'agent' as const },
   };
-  const names = (query: string, past: string[]) => mentionSuggestions(participants, query, new Set(past)).map(actor => actor.name);
+  const names = (query: string, past: string[]) => mentionSuggestions(participants, query, new Set(past), new Set()).map(actor => actor.name);
 
   expect(names('br', [])).toEqual(['Bruno', 'Brenda']);
   expect(names('br', ['a'])).toEqual(['Brenda']);
   expect(names('', ['a', 'b'])).toEqual(['Codex']);
   // A name already typed in full needs no suggestion.
   expect(names('Brenda', ['a'])).toEqual([]);
+});
+
+const person = (id: string, name: string) => ({ id, name, kind: 'human' as const });
+const roster = {
+  ana: person('ana', 'Ana'), bruno: person('bruno', 'Bruno'), carla: person('carla', 'Carla'), diego: person('diego', 'Diego'),
+  claude: { id: 'claude', name: 'Claude', kind: 'agent' as const },
+};
+
+it('offers agents first, then the people online, then the rest', () => {
+  const offered = mentionSuggestions(roster, '', new Set(), new Set(['diego', 'bruno'])).map(actor => actor.name);
+  expect(offered).toEqual(['Claude', 'Bruno', 'Diego', 'Ana', 'Carla']);
+});
+
+it('keeps agents and people online within the eight it offers', () => {
+  const crowd = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`p${i}`, person(`p${i}`, `Person ${i}`)]));
+  const offered = mentionSuggestions({ ...crowd, ...roster }, '', new Set(), new Set(['diego'])).map(actor => actor.name);
+  expect(offered).toEqual(['Claude', 'Diego', 'Person 0', 'Person 1', 'Person 2', 'Person 3', 'Person 4', 'Person 5']);
+});
+
+it('says an online person is online in their option’s name, and marks nobody when presence is unknown', () => {
+  const online = new Set(['bruno', 'claude']);
+  expect(mentionPresence(roster.bruno, online)).toEqual({ state: 'online', label: 'Bruno, online' });
+  expect(mentionPresence(roster.ana, online)).toEqual({ state: 'offline' });
+  expect(mentionPresence(roster.claude, online)).toEqual({});
+  expect(mentionPresence(roster.ana, new Set())).toEqual({});
 });

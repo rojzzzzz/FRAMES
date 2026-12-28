@@ -1,0 +1,50 @@
+17:13:43.707 host http://127.0.0.1:50231/ guests at http://localhost:50231/ project %TEMP%\frames-ds01-live-*
+17:13:45.571 host join menu shown: 0
+17:13:45.581 alone: (no row)
+17:13:47.636 row: Online now: Ana
+17:13:49.206 row: Online now: Bruno, Ana
+17:13:50.680 row: Online now: Carla, Bruno, Ana
+17:13:52.300 row: Online now: Diego, Carla, Bruno, Ana | icons 4 | chip +1
+17:13:52.311 Ana sees: Online now: Diego, Carla, Bruno, Host
+17:13:55.742 two tabs of Ana: Online now: Diego, Carla, Bruno, Ana
+17:13:56.280 keyboard: row reached by Tab true
+17:13:56.402 popover after Enter: ["Host (you)","Diego","Carla","Bruno","Ana"]
+17:13:56.419 accessibility tree:
+- dialog "Online now":
+  - list:
+    - listitem: Host (you)
+    - listitem: Diego
+    - listitem: Carla
+    - listitem: Bruno
+    - listitem: Ana
+17:13:56.853 after Escape: hidden true | focus back on row true
+17:13:56.853 closing Bruno
+17:14:11.991 Bruno gone after 15.134 s
+17:14:12.156 @ list:
+- listbox "Mention":
+  - option "Claude Code" [selected]
+  - option "Host, online": Host
+  - option "Ana, online": Ana
+  - option "Carla, online": Carla
+  - option "Diego, online": Diego
+  - option "Bruno"
+17:14:13.005 @ pick with arrows: "@Ana "
+17:14:13.532 Bruno back after 0.125 s
+17:14:14.071 width 720 light: icons 1 chip +3 | rightmost button 699 | islands 14-56 and 426-706
+17:14:15.051 width 360 light: icons 1 chip +3 | rightmost button 343 | islands 10-52 and 70-350
+17:14:16.032 width 360 dark: icons 1 chip +3 | rightmost button 343 | islands 10-52 and 70-350
+17:14:17.003 width 320 light: icons 1 chip +3 | rightmost button 330 | islands 10-49 and 57-310
+17:14:17.478 reduced motion, icon animation: 0s
+17:14:17.504 normal motion, icon animation: 0.32s
+17:14:17.504 restarting the host
+17:14:18.360 host stopped: row (no row) | status Disconnected
+17:14:23.792 host back: row after 0.847 s: Online now: Bruno, Ana, Carla, Diego
+17:14:23.801 row before the mention: Online now: Bruno, Ana, Carla, Diego
+17:14:25.323 working: Online now: Claude Code, Bruno, Ana, Carla, Diego
+17:14:25.519 popover while working: ["Host (you)","Bruno","Ana","Carla","Diego","Claude Code\nWorking…"]
+17:14:25.639 guest sees: Online now: Claude Code, Bruno, Host, Carla, Diego
+17:14:35.764 run over, row: Online now: Bruno, Ana, Carla, Diego
+17:14:35.801 answer: "Nothing yet: it's a perfectly blank board, just waiting for its first idea! ✨"
+17:14:35.801 api paths the host page asked for: /api/agent-task-progress /api/board /api/cleared /api/commands /api/debates /api/host /api/me /api/read-mentions
+17:14:35.801 page errors: []
+17:14:36.010 stopped the host and deleted the project

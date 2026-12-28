@@ -45,7 +45,8 @@ import { useNotificationsMenu } from './notifications';
 import { JoinMenu } from './join-menu';
 import { ParticipantIcon } from './participant-icon';
 import { usePreferencesMenu } from './preferences-panel';
-import { announcePast } from './past-ids';
+import { announceOnline, announcePast } from './poll-ids';
+import { PresenceRow } from './presence-row';
 import { preferences, usePreferences } from './preferences';
 import { hasNewMentionFor, playMentionSound, unlockMentionSound } from './mention-sound';
 import { markdownSource, matchImages, rememberSource } from './document';
@@ -274,13 +275,14 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
       const { id, revision } = editor.getSnapshot().board;
-      let reachable = false;
+      let reachable = false, online: string | null = null;
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
         const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
         if (response.status === 200 || response.status === 204) {
           announceAgents(response.headers.get('X-Frames-Agents'));
           announcePast(response.headers.get('X-Frames-Past'));
+          online = response.headers.get('X-Frames-Online');
         }
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
@@ -289,6 +291,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {
         editor.setConnected(reachable);
+        // Without the host, nobody knows who is here.
+        announceOnline(reachable ? online : null);
         timer = setTimeout(() => { void sync(); }, 750);
       }
     }
@@ -572,7 +576,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         editor.setTitle(title); void editor.save();
       }}/></div>
       <div className="island">
-        <div className="presence"/>
+        <PresenceRow board={board} me={me}/>
         <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{!connected ? 'Disconnected' : saveStatus === 'error' ? 'Not saved' : ''}</span>
         {connected && saveStatus === 'error' && !state.conflict && <button className="bar-retry" onClick={() => void editor.save()}>Retry</button>}
         <ShareButton onError={setNotice}/>
@@ -720,7 +724,7 @@ const root = createRoot(document.getElementById('root')!);
 root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
-  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announcePast(response.headers.get('X-Frames-Past')); return parseBoard(await response.text()); }),
+  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announcePast(response.headers.get('X-Frames-Past')); announceOnline(response.headers.get('X-Frames-Online')); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as { id: string | null; host: boolean }; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
   fetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),

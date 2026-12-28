@@ -10,8 +10,8 @@ import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
 import { Icon } from './icon';
 import { ObjectLinks } from './object-links';
-import { mentionSuggestions } from './past-members-text';
-import { usePastIds } from './past-ids';
+import { mentionPresence, mentionSuggestions } from './past-members-text';
+import { useOnlineIds, usePastIds } from './poll-ids';
 
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Message text with each mention highlighted. */
@@ -386,8 +386,8 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
   const typed = mentionQuery(value, caret);
   // Escape closes the mention list first; it stays closed until the query is typed anew.
   const [dismissed, setDismissed] = useState<number>();
-  const past = usePastIds();
-  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past) : [];
+  const past = usePastIds(), online = useOnlineIds();
+  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past, online) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
@@ -435,7 +435,10 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
     {circle.label !== undefined && <div className="composer-area"><span className="area-chip">{areaIcon}<span id={areaId}>{circle.label}</span>
       <button type="button" aria-label="Remove circled area" title="Remove circled area" onClick={() => { circle.onRemove(); field.current?.focus(); }}>{removeAreaIcon}</button></span></div>}
     {options.length > 0 && <ul id={listbox} role="listbox" aria-label="Mention" className="mention-options">
-      {options.map((actor, i) => <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-selected={i === active} onPointerDown={e => { e.preventDefault(); pick(actor); }}><ParticipantIcon actor={actor}/>{actor.name}</li>)}
+      {options.map((actor, i) => {
+        const { state, label } = mentionPresence(actor, online);
+        return <li key={actor.id} id={`${listbox}-${i}`} role="option" aria-label={label} aria-selected={i === active} data-presence={state} onPointerDown={e => { e.preventDefault(); pick(actor); }}><span className="mention-icon"><ParticipantIcon actor={actor}/></span>{actor.name}</li>;
+      })}
     </ul>}
     <textarea ref={field} aria-label="Message" placeholder="Write a message…" rows={1} maxLength={10_000} value={value}
       role="combobox" aria-expanded={options.length > 0} aria-controls={listbox} aria-autocomplete="list" aria-activedescendant={options.length ? `${listbox}-${Math.min(active, options.length - 1)}` : undefined}
