@@ -354,7 +354,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const removeSelection = (e: KeyboardEvent) => {
       if (joining) return;
       // A key pressed while in a dialog or reading a discussion is not about the board's selection.
-      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog, .discussion-panel') || boardPointers.current.size) return;
+      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog, .bar-popover, .discussion-panel') || boardPointers.current.size) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);
@@ -369,7 +369,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         if (connected && !conflict && status !== 'saved' && status !== 'saving') void editor.save();
         return;
       }
-      if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
+      // Nor is one pressed in a panel the top bar opened.
+      if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target instanceof Element && e.target.closest('.bar-popover'))) return;
       if (pressed(SHORTCUTS.duplicate, e) && live.length) {
         e.preventDefault(); place(copyObjects(board, live), 1);
       } else if (!e.repeat && !boardPointers.current.size) {

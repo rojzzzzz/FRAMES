@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { iconName, presentNow, rowLabel, rowOf } from '../src/client/presence';
+import { drawnRow, iconName, leftRow, presentNow, rowLabel, rowOf } from '../src/client/presence';
 import type { Actor } from '../src/domain/board';
 
 const person = (id: string, name: string): Actor => ({ id, name, kind: 'human' });
@@ -27,4 +27,17 @@ test('the row draws a few icons and counts the rest', () => {
   const list = presentNow(participants, new Set(['ana', 'bruno']), 'host', [claude]);
   expect(rowOf(list, 3)).toEqual({ shown: list, more: 0 });
   expect(rowOf(list, 1)).toEqual({ shown: list.slice(0, 1), more: 2 });
+});
+
+test('an icon that left is drawn where it was, so the icons that stay never change places', () => {
+  const before = presentNow(participants, new Set(['ana', 'bruno']), 'host', [claude]);
+  const now = before.filter(entry => entry.actor.id !== 'ana');
+  const gone = leftRow(before, now);
+  expect(drawnRow(now, gone).map(entry => [entry.actor.name, entry.leaving ?? false])).toEqual([['Claude', false], ['Ana', true], ['Bruno', false]]);
+});
+
+test('someone pushed into the count is still here, so their icon does not leave', () => {
+  const before = presentNow(participants, new Set(['ana', 'bruno']), 'host', []);
+  const now = presentNow(participants, new Set(['claude', 'ana', 'bruno']), 'host', [claude]);
+  expect(leftRow(rowOf(before, 2).shown, now)).toEqual([]);
 });

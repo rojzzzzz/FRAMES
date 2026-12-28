@@ -126,7 +126,6 @@ input, textarea { caret-color: currentColor; }
 .presence { display: flex; flex: none; }
 .presence:empty { display: none; }
 .presence-row { position: relative; gap: 0; height: 40px; padding: 2px 4px; border: 0; border-radius: 22px; background: transparent; }
-.presence-row[hidden] { display: none; }
 .presence-who { position: relative; display: flex; margin-left: -8px; border-radius: 50%; animation: presence-join .32s cubic-bezier(.2, .8, .2, 1); }
 .presence-who:first-child { margin-left: 0; }
 .presence-who > .participant-icon, .presence-more { box-shadow: 0 0 0 2px var(--surface); }
@@ -141,7 +140,7 @@ input, textarea { caret-color: currentColor; }
 @keyframes presence-join { from { opacity: 0; scale: .4; } }
 @keyframes presence-leave { to { opacity: 0; scale: .4; margin-left: -32px; } }
 @keyframes presence-turn { to { rotate: 1turn; } }
-.online-now { width: 300px; max-height: calc(100dvh - 160px); overflow-y: auto; }
+.online-now { max-height: calc(100dvh - 160px); overflow-y: auto; }
 .online-now ul { margin: 0; padding: 0; list-style: none; }
 .online-now ul:focus { outline: none; }
 .online-now li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px; font-size: 14px; font-weight: 600; }
@@ -452,6 +451,11 @@ input, textarea { caret-color: currentColor; }
   .island { gap: 4px; padding-inline: 6px; }
   .bar-share { min-width: 40px; padding: 0 10px; }
   .bar-popover { left: 0; width: auto; }
+}
+/* The narrowest phones: the right island has no room to spare beside the row of who is here. */
+@media (max-width: 359px) {
+  .island:has(.presence-row) { gap: 0; padding-inline: 4px; }
+  .presence-row { padding-inline: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; } }
 .canvas-object.shape { border: 0; background: transparent; }

@@ -29,6 +29,9 @@ async function mentions(page: Page) {
 test('the top bar shows who has the board open, and follows them as they leave and come back', async ({ page, browser }) => {
   test.setTimeout(180_000);
   const folder = await project('Presence ');
+  const seeded = await ProjectStore.open(folder);
+  await seeded.change({ id: 'seed', commands: [{ type: 'create', object: object('plan') }] });
+  await seeded.idle();
   let host = await startSharedHost(folder);
   try {
     await page.goto(host.url); await saved(page);
@@ -88,7 +91,27 @@ test('the top bar shows who has the board open, and follows them as they leave a
     expect(panel.x).toBeGreaterThanOrEqual(0);
     expect(panel.x + panel.width).toBeLessThanOrEqual(360);
     await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const name of ['Share', 'Notifications', 'Preferences', 'Host: edit name and icon']) {
+      const box = (await page.getByRole('banner').getByRole('button', { name, exact: true }).boundingBox())!;
+      expect(box.x + box.width, name).toBeLessThanOrEqual(320);
+    }
     await page.setViewportSize({ width: 1440, height: 1000 });
+
+    // Keys pressed in the list are not about the board behind it.
+    const planned = page.locator('.react-flow__node');
+    await planned.click();
+    await expect(planned).toHaveClass(/selected/);
+    await row(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(list(page)).toBeVisible();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('n');
+    await page.keyboard.press('Control+d');
+    await expect(list(page)).toBeVisible();
+    await expect(planned).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
 
     // Closing the page is leaving, once the host has missed its polls.
     await bruno.page.close();
@@ -102,16 +125,33 @@ test('the top bar shows who has the board open, and follows them as they leave a
     await expect(page.getByRole('combobox', { name: 'Message' })).toHaveValue('@Ana ');
     await page.getByRole('combobox', { name: 'Message' }).fill('');
 
-    // Coming back is arriving anew, at the front.
+    // Coming back is arriving anew, at the front. An open @ list keeps its order, so Enter still means the highlighted person.
+    const open = await mentions(page);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(open.nth(2)).toHaveAccessibleName('Carla, online');
     const brunoAgain = await bruno.context.newPage();
     await brunoAgain.goto(host.publicUrl); await saved(brunoAgain);
     await expect(row(page)).toHaveAccessibleName('Online now: Bruno, Diego, Carla, Ana');
+    await expect(open.nth(4)).toHaveAccessibleName('Bruno, online');
+    await expect(open.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('combobox', { name: 'Message' }).press('Enter');
+    await expect(page.getByRole('combobox', { name: 'Message' })).toHaveValue('@Carla ');
+    await page.getByRole('combobox', { name: 'Message' }).fill('');
 
     // Without the host nobody knows who is here; once it is back, every open board says so again.
     const port = Number(new URL(host.url).port);
+    await row(page).click();
+    await expect(list(page)).toBeVisible();
+    // Share learns that the Host is gone on its own, slower poll: here it has not yet when the row goes.
+    await page.route('**/api/host', route => route.fulfill({ json: { publicUrl: host.publicUrl } }));
     await host.stop();
     await expect(page.locator('.board-status')).toHaveText('Disconnected');
     await expect(row(page)).toBeHidden();
+    await expect(list(page)).toBeHidden();
+    // Focus stays in the top bar, on the next thing that can be pressed.
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Notifications', exact: true })).toBeFocused();
+    await page.unroute('**/api/host');
     host = await startSharedHost(folder, undefined, port);
     await expect(row(page)).toHaveAccessibleName(/^Online now: (Ana|Bruno|Carla|Diego)(, (Ana|Bruno|Carla|Diego)){3}$/, { timeout: 25_000 });
 

@@ -35,7 +35,7 @@ The last-seen time is the last poll, written to `.frames/members.json` at most o
 The top bar and the @ list show the same presence, on the same 15-second window:
 
 - The board poll carries the IDs of everyone online in a header (`X-Frames-Online`), latest arrival first. No request was added, and every browser is told, guests included.
-- The Host counts as online while their open board polls. Only a poll that names the board and revision it has counts, so a script reading the board on this PC does not. The Host still has no last-seen time and is never removed.
+- The Host counts as online while their open board polls. Only a poll that names the board and revision it has counts, so a plain read of the board, as a script makes it, does not. A program on this PC that sends that same poll counts as the Host. The Host still has no last-seen time and is never removed.
 - A browser that cannot reach the Host shows nobody.
 - Agents are not online or offline: the top bar shows one only while a run of it is active.
 

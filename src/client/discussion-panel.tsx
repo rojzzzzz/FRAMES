@@ -378,6 +378,14 @@ function mentionQuery(value: string, caret: number): { start: number; query: str
   return query !== undefined ? { start: caret - query.length - 1, query } : undefined;
 }
 
+/** `value` as it was when `key` last changed. */
+function useHeld<T>(value: T, key: number | undefined): T {
+  const [held, setHeld] = useState({ key, value });
+  if (held.key === key) return held.value;
+  setHeld({ key, value });
+  return value;
+}
+
 function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply, circle }: {
   value: string; setValue: (text: string) => void;
   participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode; circle: ComposerCircle;
@@ -387,7 +395,9 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
   // Escape closes the mention list first; it stays closed until the query is typed anew.
   const [dismissed, setDismissed] = useState<number>();
   const past = usePastIds(), online = useOnlineIds();
-  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past, online) : [];
+  // The list keeps the order it opened with: someone coming or going would otherwise move another name under Enter.
+  const ordering = useHeld(online, typed?.start);
+  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past, ordering) : [];
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
