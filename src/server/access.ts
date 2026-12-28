@@ -67,11 +67,11 @@ export const ROUTES: readonly Route[] = [
   // The board page and its files.
   { id: 'static',         method: 'GET',  path: /^\/(?!api\/)/,                                   who: 'anyone' },
   { id: 'host',           method: 'GET',  path: '/api/host',                                      who: 'anyone' },
-  { id: 'health',         method: 'GET',  path: '/api/health',                                    who: 'host', fromBoard: 'origin?', refusal: 'The host log is for the host only.' },
+  { id: 'health',         method: 'GET',  path: '/api/health',                                    who: 'host', notHost: 'Only the host can read the host log.', fromBoard: 'origin?', refusal: 'The host log is for the host only.' },
   { id: 'me',             method: 'GET',  path: '/api/me',                                        who: 'anyone' },
   { id: 'board',          method: 'GET',  path: '/api/board',                                     who: 'anyone' },
   // The board and its files as one .frames archive, for the host to keep or move.
-  { id: 'export',         method: 'GET',  path: '/api/export',                                    who: 'host', fromBoard: 'origin?', refusal: 'The archive is for the host only.' },
+  { id: 'export',         method: 'GET',  path: '/api/export',                                    who: 'host', notHost: 'Only the host can export the board.', fromBoard: 'origin?', refusal: 'The archive is for the host only.' },
   { id: 'task-progress',  method: 'GET',  path: '/api/agent-task-progress',                       who: 'anyone' },
   // Saving. Joining is a save: a guest names themselves with a command and may attach an icon image first.
   { id: 'commands',       method: 'POST', path: '/api/commands',                                  who: 'anyone', fromBoard: 'origin?', refusal: CHANGES, body: 4 * MB, unjoined: 'any' },

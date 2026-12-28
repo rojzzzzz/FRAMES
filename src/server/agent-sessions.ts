@@ -1,6 +1,6 @@
 import { mentionsIn, nameKey } from '../domain/participants.ts';
 import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
-import type { CreatedMessage } from '../domain/board.ts';
+import type { Board, CreatedMessage, Message } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task.ts';
@@ -10,7 +10,7 @@ import { agentId, agentIdentity, agentProfile, callAgentTool, type AgentReply, t
 import type { StartDebate } from './agent-debate.ts';
 import { idPattern, isRecord as record } from '../domain/validation.ts';
 import { mentionPayload } from './mention-context.ts';
-import type { ProjectStore } from './store.ts';
+import type { BeforeSave, ProjectStore } from './store.ts';
 import type { AgentSettingsControl } from './agent-settings.ts';
 import type { ConnectorUse, Requester } from '../domain/connectors.ts';
 import { HostLog } from './host-log.ts';
@@ -137,15 +137,20 @@ export class AgentSessions {
     private readonly runs = new RunRecords(store.project, { log }),
     private readonly journal = new TaskJournal(store.project, log),
   ) {
-    this.recoverTasks();
     this.debates = new Debates(store, { agents: () => this.adapter.agents ?? [], turn: (name, input) => this.turn(name, input), activity: id => this.activity(id) }, log);
+    this.recoverTasks();
   }
 
   /** Reads what the last host left in the journal and settles each task from the board: answered, interrupted, or never started. */
   private recoverTasks() {
-    const saved = agentTasks(this.store.read());
+    const board = this.store.read(), saved = agentTasks(board);
+    const messages = new Set(board.discussions.flatMap(discussion => discussion.messages.map(message => message.id)));
     for (const record of this.journal.read()) {
-      const progress = recoveredProgress(record, saved.get(record.requestId));
+      // A record is written before its message is saved. Without the message, that save never happened and nobody asked anything.
+      const asked = messages.has(record.requestId);
+      // A request for a debate waits as queued only until the debate has its own record, which says what became of it from then on.
+      const debate = record.status === 'queued' && this.debates.has(record.requestId);
+      const progress = asked && !debate ? recoveredProgress(record, saved.get(record.requestId)) : undefined;
       if (!progress) { void this.journal.remove(record.requestId); continue; }
       const settled: TaskRecord = { ...record, status: progress.status, ...(progress.error ? { error: progress.error } : {}) };
       this.recovered.set(record.requestId, { progress, record: settled });
@@ -240,6 +245,32 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     this.debates.resume();
   }
 
+  /** The messages addressed to a connected agent, with that agent's participant. */
+  private mentioned(board: Board, messages: readonly CreatedMessage[]) {
+    return [...agentMentions(board, messages, new Set((this.adapter.agents ?? []).map(name => agentId(board.id, name))))];
+  }
+
+  /**
+   * Records each request a change is about to put on the board as queued, so a host that stops between the save and the start still
+   * knows of it. A record whose message was never saved is dropped by the next start.
+   */
+  readonly journalMentions: BeforeSave = async (board, messages) => {
+    await Promise.all(this.mentioned(board, messages).map(({ discussionId, messageId, agentId: addressed }) => {
+      const { message } = messages.find(item => item.message.id === messageId)!;
+      return this.journal.save({
+        version: 1, requestId: messageId, taskId: messageId, agentId: addressed, agentName: board.participants[addressed]!.name, discussionId,
+        objectId: board.discussions.find(item => item.id === discussionId)!.origin.objectId, fingerprint: fingerprint([discussionId, addressed, { messageId }]),
+        requester: this.requesterOf(board, message), status: 'queued', acceptedAt: new Date().toISOString(),
+      });
+    }));
+  };
+
+  /**
+   * Who a message's task runs for. The host's connectors serve only a request a person at the host started, however it reached the agent:
+   * the secret every agent process holds proves nothing about who asked.
+   */
+  private requesterOf(board: Board, message: Message): Requester { return agentChain(board).starter(message) === this.store.ownerId ? 'host' : 'guest'; }
+
   /**
    * Starts a task for each message saved in the accepted change that mentions a connected agent: a person's, or
    * an agent's answer handing the work to another agent (`start` enforces the hop limit).
@@ -252,11 +283,14 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
     // A request for a debate starts one, and is not an ordinary mention of the agents it names.
     const debating = this.debates.dispatch(board, messages);
-    for (const { discussionId, messageId, agentId: addressed } of agentMentions(board, messages.filter(({ message }) => !debating.has(message.id)), new Set(agents.keys()))) {
+    if (debating.size) void this.debates.saved().then(() => { for (const id of debating) void this.journal.remove(id); });
+    for (const { discussionId, messageId, agentId: addressed } of this.mentioned(board, messages.filter(({ message }) => !debating.has(message.id)))) {
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.
-      this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
+      const { status } = this.start(agents.get(addressed)!, { discussionId, requestId: messageId, payload: { messageId } },
         () => mentionPayload(this.store, { discussionId, messageId, agentName: board.participants[addressed]!.name }));
+      // A request FRAMES refuses to start, such as a hand-off past the hop limit, is not one a restart could cut short.
+      if (status >= 400) void this.journal.remove(messageId);
     }
   }
 
@@ -325,8 +359,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       if (origin.authorId === participantId) return fault(409, 'request_self', 'An agent cannot start a task for itself.');
       if (agentChain(board).hops(origin) > MAX_AGENT_HOPS) return fault(409, 'hop_limit', `Agents can hand work to each other at most ${MAX_AGENT_HOPS} times in a row.`);
     }
-    // The host's connectors serve only a request a person at the host started, however it reached the agent: the secret every agent process holds proves nothing about who asked.
-    const requester: Requester = agentChain(board).starter(origin) === this.store.ownerId ? 'host' : 'guest';
+    const requester = this.requesterOf(board, origin);
     const signature = fingerprint([discussion.id, participantId, payload]);
     const previous = this.requests.get(requestId);
     if (previous) {
@@ -450,6 +483,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
         return {
           result: isNew,
           profile: agentProfile(board, progress.agentId, name),
+          beforeSave: this.journalMentions,
           request: {
             id: resultId, taskId: progress.taskId,
             commands: [{ type: 'reply', discussionId, message: {

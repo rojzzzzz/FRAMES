@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from 'vitest';
 import { once } from 'node:events';
-import { readdir, readFile } from 'node:fs/promises';
+import { cp, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { agentSecret } from '../src/server/agent-secret';
 import { createBoardServer } from '../src/server/http';
 import { connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
-import { ProjectStore } from '../src/server/store';
+import { ProjectStore, writeAtomic } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
 
 const stops: (() => Promise<void>)[] = [];
@@ -17,10 +17,10 @@ afterEach(async () => {
 });
 
 /** A host like the one `frames` starts, answering over HTTP. Stopping it closes its connections and nothing else: its agents are left as they were. */
-async function host(folder: string, adapter: AgentAdapter) {
+async function host(folder: string, adapter: AgentAdapter, others: Record<string, AgentAdapter> = {}, writer = writeAtomic) {
   const secret = await agentSecret(folder);
-  const store = await ProjectStore.open(folder);
-  const server = createBoardServer(store, 'restart-host', join(folder, 'client'), secret, connectAgents({ Planner: adapter }));
+  const store = await ProjectStore.open(folder, writer);
+  const server = createBoardServer(store, 'restart-host', join(folder, 'client'), secret, connectAgents({ Planner: adapter, ...others }));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   await server.agentsConnected();
@@ -69,4 +69,82 @@ test('a host restarted during an agent task reports it interrupted, keeps what i
   for (const file of ['board.json', ...(await readdir(join(folder, '.frames', 'recovery', 'tasks'))).map(name => join('recovery', 'tasks', name))]) {
     expect(await readFile(join(folder, '.frames', file), 'utf8')).not.toContain(restarted.secret);
   }
+});
+
+/** A project with one note, and a host whose files are copied to `crashed` right after the save that holds a message with `text`: what a crash at that instant leaves. */
+async function crashingHost(text: string, adapter: AgentAdapter, others: Record<string, AgentAdapter> = {}) {
+  const folder = await project('Crash after save '), crashed = await project('Crash after save ');
+  folders.push(folder, crashed);
+  const first = await ProjectStore.open(folder);
+  await first.change({ id: 'seed', commands: [{ type: 'create', object: { ...object('plan'), content: { text: 'Launch checklist' } } }] });
+  let copied = false;
+  const running = await host(folder, adapter, others, async (file, board) => {
+    await writeAtomic(file, board);
+    if (copied || !board.discussions.some(item => item.messages.some(message => message.text === text))) return;
+    copied = true;
+    await cp(join(folder, '.frames'), join(crashed, '.frames'), { recursive: true });
+  });
+  const agents = Object.fromEntries(Object.values(running.store.read().participants).map(actor => [actor.name, actor.id]));
+  const ask = (mentions: string[], text_ = text) => fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'ask-save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message: { id: 'ask', text: text_, mentions, selection: [] } } }] }) });
+  return { crashed, agents, ask, running, copied: () => copied };
+}
+const answers = (explanation: string): AgentAdapter => ({ async open() { return { async run() { return { status: 'completed', explanation }; } }; } });
+const never: AgentAdapter = { async open() { throw new Error('A restart must not start an agent.'); } };
+const beforeStart = (agentName: string) => ({ code: 'restart_before_start', message: `FRAMES stopped before ${agentName} started this request. Nothing ran for it. Mention ${agentName} again to ask.` });
+
+test('a mention on the board when the host died before starting its agent says nothing ran for it', async () => {
+  const { crashed, agents, ask } = await crashingHost('@Planner shorten this', answers('Done.'));
+  expect((await ask([agents['Planner']!])).status).toBe(200);
+  const restarted = await host(crashed, never);
+  expect(await restarted.progress()).toMatchObject([{ requestId: 'ask', agentName: 'Planner', status: 'interrupted', error: beforeStart('Planner') }]);
+});
+
+test('a hand-off on the board when the host died before starting the second agent says nothing ran for it', async () => {
+  const { crashed, agents, ask, copied } = await crashingHost('@Reviewer check this', answers('@Reviewer check this'), { Reviewer: answers('Checked.') });
+  expect((await ask([agents['Planner']!], '@Planner shorten this')).status).toBe(200);
+  await expect.poll(copied).toBe(true);
+  const restarted = await host(crashed, never, { Reviewer: never });
+  // Planner's own request ended with its answer; only the one it handed on was lost.
+  expect(await restarted.progress()).toMatchObject([{ agentName: 'Reviewer', status: 'interrupted', error: beforeStart('Reviewer') }]);
+});
+
+test('a debate asked for when the host died before opening it says nothing ran for it, and one that opened is left to resume', async () => {
+  const text = '@Planner debate @Reviewer tabs or spaces?';
+  const silent: AgentAdapter = { async open() { return { run: () => new Promise(() => { /* The host stops during the first turn. */ }) }; } };
+  const { crashed, agents, ask, running } = await crashingHost(text, silent, { Reviewer: never });
+  expect((await ask([agents['Planner']!, agents['Reviewer']!])).status).toBe(200);
+  expect(await (await host(crashed, never, { Reviewer: never })).progress()).toMatchObject([{ status: 'interrupted', error: beforeStart('Planner') }]);
+
+  const folder = folders.at(-2)!;
+  await expect.poll(async () => (await (await fetch(running.url + 'api/debates')).json()).debates.length).toBe(1);
+  await expect.poll(() => readdir(join(folder, '.frames', 'recovery', 'tasks'))).toEqual([]);
+  await running.stop();
+  expect(await (await host(folder, never, { Reviewer: never })).progress()).toEqual([]);
+});
+
+test('a hand-off past the limit of agent hops starts nothing, so a restart does not call it interrupted', async () => {
+  const { agents, ask, running } = await crashingHost('never said', answers('@Reviewer over to you'), { Reviewer: answers('@Planner back to you') });
+  const folder = folders.at(-2)!;
+  expect((await ask([agents['Planner']!], '@Planner shorten this')).status).toBe(200);
+  await expect.poll(() => running.store.read().discussions.flatMap(item => item.messages).length).toBe(4);
+  await expect.poll(() => readdir(join(folder, '.frames', 'recovery', 'tasks'))).toEqual([]);
+  await running.stop();
+  expect(await (await host(folder, never, { Reviewer: never })).progress()).toEqual([]);
+});
+
+test('a mention whose save failed is no request, before or after a restart', async () => {
+  const folder = await project('Failed save ');
+  folders.push(folder);
+  const first = await ProjectStore.open(folder);
+  await first.change({ id: 'seed', commands: [{ type: 'create', object: { ...object('plan'), content: { text: 'Launch checklist' } } }] });
+  const working = await host(folder, never, {}, async (file, board) => {
+    if (board.discussions.length) throw new Error('The disk is full.');
+    await writeAtomic(file, board);
+  });
+  const agent = Object.values(working.store.read().participants).find(actor => actor.kind === 'agent')!;
+  expect((await fetch(working.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) })).status).toBe(503);
+  expect(await working.progress()).toEqual([]);
+  await working.stop();
+  expect(await (await host(folder, never)).progress()).toEqual([]);
 });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { objectName, type Board, type CreatedMessage } from '../domain/board.ts';
 import { castVote, endVote, finishTurn, newDebate, parseDebateRequest, startTurn, stopDebate, tally, toneAsked, turnLimit, type Debate, type DebateView, type Side, type Tone, type Turn } from '../domain/debate.ts';
 import { nameKey } from '../domain/participants.ts';
@@ -48,7 +48,9 @@ export class Debates {
     for (const name of readdirSync(this.folder).filter(file => file.endsWith('.json'))) {
       try {
         const saved: unknown = JSON.parse(readFileSync(join(this.folder, name), 'utf8'));
-        if (isRecord(saved) && saved['version'] === 1 && typeof saved['id'] === 'string' && Array.isArray(saved['turns']) && Array.isArray(saved['posts'])) this.debates.set(saved['id'], saved as unknown as Debate);
+        if (isRecord(saved) && saved['version'] === 1 && typeof saved['id'] === 'string' && Array.isArray(saved['turns']) && Array.isArray(saved['posts'])
+          // The name covers the board, so a record another board left in this folder is not shown on this one.
+          && name === basename(this.fileOf(saved['id']))) this.debates.set(saved['id'], saved as unknown as Debate);
       } catch (error) { this.log.error(`reading the debate ${name}`, error); }
     }
   }
@@ -83,6 +85,8 @@ export class Debates {
     while (this.working.size) await Promise.all([...this.working]);
     await this.chain;
   }
+  /** Resolves once the changes made so far, such as a debate just started, are on disk or have failed. */
+  async saved(): Promise<void> { await this.chain; }
   /** Whether a debate is still taking turns. */
   busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }

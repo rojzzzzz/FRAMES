@@ -27,6 +27,9 @@ function describe(error: unknown, hidden: ReadonlySet<string>) {
     .slice(0, MAX_MESSAGE);
 }
 
+/** A failure of the host in words meant for whoever asked, guests included: it names no path and no cause. Any other error is answered without its text. */
+export class HostError extends Error {}
+
 /** The host's record of what failed. A failing sink never reaches the caller, so logging cannot break what it observes. */
 export class HostLog {
   lastError: HostLogLine | undefined;

@@ -16,7 +16,7 @@ import type { ProjectStore } from './store.ts';
 import { AGENT_TOOLS, callAgentTool } from './agent.ts';
 import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
 import { RunRecords } from './run-records.ts';
-import { HostLog } from './host-log.ts';
+import { HostError, HostLog } from './host-log.ts';
 import { fetchLinkPreview, type LinkFetchOptions } from './link-preview.ts';
 import { isLinkAddress } from '../domain/link.ts';
 import { EMBED_ORIGINS } from '../domain/link-embed.ts';
@@ -34,6 +34,10 @@ async function readRequestBody(request: IncomingMessage, maxBytes: number): Prom
   // Drain the remaining upload without buffering it so the 413 can reach the client.
   request.resume();
   return undefined;
+}
+/** The JSON a caller sent, or a refusal saying `problem`. A file of the host's own that does not parse is the host's failure, not the caller's. */
+function parseBody(body: Buffer, problem: string) {
+  try { return JSON.parse(body.toString('utf8')); } catch { throw new BoardError(problem); }
 }
 export const clientDirectory = fileURLToPath(new URL('../../dist/client/', import.meta.url));
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -245,11 +249,11 @@ export function createBoardServer(
           if (!request.headers['content-type']?.startsWith('application/json')) return reply(415, { error: 'Board changes must use JSON.' });
           const body = await readRequestBody(request, route.body!);
           if (!body) return reply(413, { error: 'This change is too large. Save smaller changes.' });
-          const change = JSON.parse(body.toString('utf8'));
+          const change = parseBody(body, 'The board change is not valid JSON.');
           const commands: ({ type?: string; participantId?: string } | null)[] = Array.isArray(change?.commands) ? change.commands : [];
           const notJoining = !joined && joinRefusal(commands, participantId);
           if (notJoining) return reply(notJoining.status, notJoining.body);
-          const saved = await store.change(change, participantId);
+          const saved = await store.change(change, participantId, undefined, tasks?.journalMentions);
           // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
           await tasks?.dispatchMentions(saved.createdMessages).catch((error: unknown) => { log.error('starting agents for the saved mentions', error, { opaque: true }); });
           return reply(200, saved.board);
@@ -349,13 +353,14 @@ export function createBoardServer(
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       const writing = request.method !== 'GET' && request.method !== 'HEAD';
-      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR' || code === 'ENAMETOOLONG') {
         if (writing && !log.isLogged(error)) log.error(`answering ${request.method} ${routeId}`, error);
         return reply(404, { error: 'Not found.' });
       }
-      if (error instanceof SyntaxError) return reply(400, { error: 'The board change is not valid JSON.' });
       if (!(error instanceof BoardError) && !log.isLogged(error)) log.error(`answering ${request.method ?? 'GET'} ${routeId}`, error);
-      reply(error instanceof BoardError ? error.status : 503, { error: (error as Error).message });
+      // Whoever asked may be a guest, and the system's own words can hold a path on this PC. The host reads them in its log.
+      if (error instanceof BoardError) return reply(error.status, { error: error.message });
+      reply(503, { error: error instanceof HostError ? error.message : 'The FRAMES host could not complete the request.' });
     }
   });
   return Object.assign(server, { idleAgentTasks: () => tasks?.idle(), agentsConnected: () => connected });

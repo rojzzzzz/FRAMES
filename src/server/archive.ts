@@ -5,6 +5,7 @@ import {
   archiveFileLimit, archiveFiles, archiveManifest, BOARD_FILE, MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES, parseManifest, refuseArchiveFile, sharedStateCard,
 } from '../domain/archive.ts';
 import { BoardError, parseBoard, serializeBoard, type Asset, type Board } from '../domain/board.ts';
+import { acquireHostLock } from './host-lock.ts';
 import { writeFileAtomic } from './replace-file.ts';
 import { sharedStateName } from './shared-state.ts';
 import { bufferSource, fileSource, listZip, readZipEntry, writeZip, type ZipFile, type ZipSource } from './zip.ts';
@@ -105,7 +106,10 @@ export async function importArchive(archive: Buffer | string, project: string): 
 
 async function importFrom(source: ZipSource, project: string): Promise<Imported> {
   const folder = join(project, '.frames'), boardFile = join(folder, BOARD_FILE);
-  if (await stat(boardFile).then(() => true, () => false)) throw new BoardError(`${project} already holds a FRAMES board. Import into a project folder that has none. Nothing was imported.`);
+  const refuseBoard = async () => {
+    if (await stat(boardFile).then(() => true, () => false)) throw new BoardError(`${project} already holds a FRAMES board. Import into a project folder that has none. Nothing was imported.`);
+  };
+  await refuseBoard();
   const listed = await listZip(source, { maxEntries: MAX_ARCHIVE_FILES + 2, maxBytes: archiveFileLimit, maxTotal: MAX_ARCHIVE_BYTES, refuse: refuseArchiveFile });
   const entries = new Map(listed.map(entry => [entry.name, entry]));
   const entry = (name: string) => {
@@ -137,11 +141,17 @@ async function importFrom(source: ZipSource, project: string): Promise<Imported>
     const there = await readFile(join(folder, name)).catch(() => undefined);
     if (there && !there.equals(bytes)) throw new BoardError(`${join(folder, name)} already exists and holds different data. Nothing was imported.`);
   }
-  await mkdir(join(folder, 'assets'), { recursive: true });
-  for (const asset of assets) await writeFileAtomic(join(folder, asset.path), await readZipEntry(source, entry(asset.path)));
-  if (manifest.sharedState.length) await mkdir(join(folder, 'shared-state'), { recursive: true });
-  for (const name of manifest.sharedState) await writeFileAtomic(join(folder, name), await readZipEntry(source, entry(name)));
-  // The board comes last: until it is there, a failed import leaves no board for FRAMES to open.
-  await writeFileAtomic(boardFile, serializeBoard(board));
+  // Owning the project keeps a FRAMES from starting in it, so none can create a board for this one to replace.
+  const owned = await acquireHostLock(project);
+  if (owned.reused) throw new BoardError(`FRAMES is open in ${project}. Stop it, then import again. Nothing was imported.`);
+  try {
+    await refuseBoard();
+    await mkdir(join(folder, 'assets'), { recursive: true });
+    for (const asset of assets) await writeFileAtomic(join(folder, asset.path), await readZipEntry(source, entry(asset.path)));
+    if (manifest.sharedState.length) await mkdir(join(folder, 'shared-state'), { recursive: true });
+    for (const name of manifest.sharedState) await writeFileAtomic(join(folder, name), await readZipEntry(source, entry(name)));
+    // The board comes last: until it is there, a failed import leaves no board for FRAMES to open.
+    await writeFileAtomic(boardFile, serializeBoard(board));
+  } finally { await owned.release(); }
   return { title: board.title, objects: board.objects.length, files: assets.length };
 }

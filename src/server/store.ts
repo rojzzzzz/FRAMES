@@ -8,16 +8,18 @@ import { Members } from './members.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { HostLog } from './host-log.ts';
+import { HostError, HostLog } from './host-log.ts';
 import { adoptBrowser } from '../domain/host-identity.ts';
 import { admit } from '../domain/participants.ts';
 import { freeIcon } from '../domain/participant-icons.ts';
 import { withIcons } from '../domain/participant-icons.ts';
-import { applyRequestWithResult, type ChangeResult, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequestWithResult, type ChangeResult, type CreatedMessage, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
 export async function writeAtomic(file: string, board: Board): Promise<void> {
   await writeFileAtomic(file, serializeBoard(board));
 }
+/** Runs once a change is accepted and before it is saved, with the board it makes and the messages it adds. A replayed change adds nothing and runs nothing. */
+export type BeforeSave = (next: Board, messages: readonly CreatedMessage[]) => Promise<void>;
 export class ProjectStore {
   readonly effects = new BoardEffects();
   readonly project: string;
@@ -129,8 +131,8 @@ export class ProjectStore {
   }
 
   /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N", holding the first free icon. */
-  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>): Promise<ChangeResult> {
-    return this.serialize(() => this.commit(request, participantId, profile));
+  change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>, beforeSave?: BeforeSave): Promise<ChangeResult> {
+    return this.serialize(() => this.commit(request, participantId, { profile, beforeSave }));
   }
 
   /** Prepare and save an agent write under the same lock as browser saves. */
@@ -139,16 +141,17 @@ export class ProjectStore {
     request?: ChangeRequest;
     profile?: Pick<Actor, 'name' | 'kind' | 'icon'>;
     agentChange?: AgentChange;
+    beforeSave?: BeforeSave;
   }>): Promise<T> {
     return this.serialize(async () => {
-      const { result, request, profile, agentChange } = await prepare(this.read());
-      if (request) await this.commit(request, participantId, profile, agentChange);
+      const { result, request, ...saving } = await prepare(this.read());
+      if (request) await this.commit(request, participantId, saving);
       return result;
     });
   }
 
   private saveFailed(cause: unknown) {
-    const thrown = new Error('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause });
+    const thrown = new HostError('Could not save .frames/board.json. Check folder permissions and available disk space, then retry.', { cause });
     this.log.error('saving the board', cause, { save: true, thrown });
     return thrown;
   }
@@ -159,7 +162,8 @@ export class ProjectStore {
     return operation;
   }
 
-  private async commit(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>, agentChange?: AgentChange): Promise<ChangeResult> {
+  private async commit(request: ChangeRequest, participantId: string | undefined,
+    { profile, agentChange, beforeSave }: { profile?: Pick<Actor, 'name' | 'kind' | 'icon'> | undefined; agentChange?: AgentChange | undefined; beforeSave?: BeforeSave | undefined }): Promise<ChangeResult> {
     await this.verifyAssets(request);
     const actorId = participantId ?? this.current.ownerId;
     let board = this.current;
@@ -168,6 +172,7 @@ export class ProjectStore {
     }
     const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {
+      await beforeSave?.(next, createdMessages);
       try { await this.writer(this.file, next); }
       catch (error) { throw this.saveFailed(error); }
       this.current = next;
