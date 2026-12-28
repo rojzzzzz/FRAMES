@@ -42,7 +42,7 @@ it.each([
   // Teredo, local-use NAT64 and IPv4-translated addresses: more ways to write an address of this network in IPv6.
   '2001:0:4136:e378:8000:63bf:3fff:fdd2', '64:ff9b:1::7f00:1', '::ffff:0:127.0.0.1', '::ffff:0:a00:5',
 ])('refuses the loopback, link-local or private address %s', address => { expect(isBlockedAddress(address)).toBe(true); });
-it.each(['8.8.8.8', '93.184.216.34', '172.32.0.1', '172.15.0.1', '192.169.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::', '2001:4860:4860::8888'])('allows the public address %s', address => { expect(isBlockedAddress(address)).toBe(false); });
+it.each(['8.8.8.8', '93.184.216.34', '172.32.0.1', '172.15.0.1', '192.169.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::', '64:ff9b:1::808:808', '2001:4860:4860::8888'])('allows the public address %s', address => { expect(isBlockedAddress(address)).toBe(false); });
 
 it('saves the title, site, description and image of a public page, and its icon, as board assets', async () => {
   const { port } = await webServer((request, response) => {

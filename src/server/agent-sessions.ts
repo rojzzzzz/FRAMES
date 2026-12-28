@@ -1,6 +1,6 @@
 import { mentionsIn, nameKey } from '../domain/participants.ts';
 import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
-import type { Board, CreatedMessage, Message } from '../domain/board.ts';
+import type { Board, CreatedMessage, Discussion, Message } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task.ts';
@@ -66,15 +66,19 @@ export function connectAgents(adapters: Record<string, AgentAdapter>): AgentAdap
 /** A request to start an agent task for a saved message. */
 export type TaskRequest = { discussionId: string; requestId: string; payload: unknown };
 
-type Dispatch = {
+/** What the journal keeps of a request. */
+type Accepted = {
   progress: AgentTaskProgress;
   discussionId: string;
   objectId: string | null;
   fingerprint: string;
   requester: Requester;
-  record: Run;
   acceptedAt: string;
   startedAt?: string;
+};
+
+type Dispatch = Accepted & {
+  record: Run;
   /** Quick replies the agent offered for its answer. */
   suggestions?: string[];
   /** The agent's run has returned: options offered from here on would miss the saved answer. */
@@ -146,11 +150,10 @@ export class AgentSessions {
     const board = this.store.read(), saved = agentTasks(board);
     const messages = new Set(board.discussions.flatMap(discussion => discussion.messages.map(message => message.id)));
     for (const record of this.journal.read()) {
-      // A record is written before its message is saved. Without the message, that save never happened and nobody asked anything.
-      const asked = messages.has(record.requestId);
-      // A request for a debate waits as queued only until the debate has its own record, which says what became of it from then on.
-      const debate = record.status === 'queued' && this.debates.has(record.requestId);
-      const progress = asked && !debate ? recoveredProgress(record, saved.get(record.requestId)) : undefined;
+      // A request is recorded as queued before the save that asks it: without its message, that save never happened. A debate has its
+      // own record, which says what became of it. An agent that had started may still be running, so its record always stays.
+      const settledElsewhere = record.status === 'queued' && (!messages.has(record.requestId) || this.debates.has(record.requestId));
+      const progress = settledElsewhere ? undefined : recoveredProgress(record, saved.get(record.requestId));
       if (!progress) { void this.journal.remove(record.requestId); continue; }
       const settled: TaskRecord = { ...record, status: progress.status, ...(progress.error ? { error: progress.error } : {}) };
       this.recovered.set(record.requestId, { progress, record: settled });
@@ -158,7 +161,7 @@ export class AgentSessions {
     }
   }
 
-  private recordOf({ progress, discussionId, objectId, fingerprint, requester, acceptedAt, startedAt }: Dispatch): TaskRecord {
+  private recordOf({ progress, discussionId, objectId, fingerprint, requester, acceptedAt, startedAt }: Accepted): TaskRecord {
     const { requestId, taskId, agentId, agentName, status, error } = progress;
     return { version: 1, requestId, taskId, agentId, agentName, discussionId, objectId, fingerprint, requester, status, acceptedAt,
       ...(startedAt ? { startedAt } : {}), ...(error ? { error } : {}) };
@@ -255,15 +258,19 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
    * knows of it. A record whose message was never saved is dropped by the next start.
    */
   readonly journalMentions: BeforeSave = async (board, messages) => {
-    await Promise.all(this.mentioned(board, messages).map(({ discussionId, messageId, agentId: addressed }) => {
-      const { message } = messages.find(item => item.message.id === messageId)!;
-      return this.journal.save({
-        version: 1, requestId: messageId, taskId: messageId, agentId: addressed, agentName: board.participants[addressed]!.name, discussionId,
-        objectId: board.discussions.find(item => item.id === discussionId)!.origin.objectId, fingerprint: fingerprint([discussionId, addressed, { messageId }]),
-        requester: this.requesterOf(board, message), status: 'queued', acceptedAt: new Date().toISOString(),
-      });
-    }));
+    await Promise.all(this.mentioned(board, messages).map(({ discussionId, messageId, agentId: addressed }) => this.journal.save(this.recordOf(this.accept(board, {
+      discussion: board.discussions.find(item => item.id === discussionId)!, origin: messages.find(({ message }) => message.id === messageId)!.message,
+      agentId: addressed, agentName: board.participants[addressed]!.name, payload: { messageId },
+    })))));
   };
+
+  /** The task of a request as it is accepted: queued, for the message `origin` that asks it. */
+  private accept(board: Board, { discussion, origin, agentId, agentName, payload }: { discussion: Discussion; origin: Message; agentId: string; agentName: string; payload: unknown }): Accepted {
+    return {
+      progress: { requestId: origin.id, taskId: origin.id, agentId, agentName, status: 'queued' }, discussionId: discussion.id, objectId: discussion.origin.objectId,
+      fingerprint: fingerprint([discussion.id, agentId, payload]), requester: this.requesterOf(board, origin), acceptedAt: new Date().toISOString(),
+    };
+  }
 
   /**
    * Who a message's task runs for. The host's connectors serve only a request a person at the host started, however it reached the agent:
@@ -283,7 +290,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
     // A request for a debate starts one, and is not an ordinary mention of the agents it names.
     const debating = this.debates.dispatch(board, messages);
-    if (debating.size) void this.debates.saved().then(() => { for (const id of debating) void this.journal.remove(id); });
+    for (const id of debating) void this.debates.saved(id).then(saved => { if (saved) void this.journal.remove(id); });
     for (const { discussionId, messageId, agentId: addressed } of this.mentioned(board, messages.filter(({ message }) => !debating.has(message.id)))) {
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.
@@ -359,8 +366,8 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       if (origin.authorId === participantId) return fault(409, 'request_self', 'An agent cannot start a task for itself.');
       if (agentChain(board).hops(origin) > MAX_AGENT_HOPS) return fault(409, 'hop_limit', `Agents can hand work to each other at most ${MAX_AGENT_HOPS} times in a row.`);
     }
-    const requester = this.requesterOf(board, origin);
-    const signature = fingerprint([discussion.id, participantId, payload]);
+    const accepted = this.accept(board, { discussion, origin, agentId: participantId, agentName: profile.name, payload });
+    const { progress, fingerprint: signature } = accepted;
     const previous = this.requests.get(requestId);
     if (previous) {
       if (previous.fingerprint !== signature) return fault(409, 'request_conflict', 'This request already has an agent task.');
@@ -376,11 +383,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const saved = agentTasks(board).get(requestId);
     if (saved?.result) return fault(409, 'request_finished', 'This request already has a saved result.');
     if (saved) return fault(409, 'request_incomplete', 'This request already changed the board without saving a result.');
-    const progress: AgentTaskProgress = {
-      requestId, taskId: requestId, agentId: participantId, agentName: profile.name, status: 'queued',
-    };
-    const task = { progress, discussionId: discussion.id, objectId: discussion.origin.objectId, fingerprint: signature,
-      requester, acceptedAt: new Date().toISOString(), record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => this.native(progress, kind)) };
+    const task: Dispatch = { ...accepted, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => this.native(progress, kind)) };
     this.requests.set(requestId, task);
     void this.journal.save(this.recordOf(task));
     // Capture the saved board now, without waiting for its document reads.

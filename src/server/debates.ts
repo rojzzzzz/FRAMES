@@ -38,6 +38,8 @@ export class Debates {
   /** Changes whenever any debate does, so a browser knows when to ask again. */
   version = 0;
   private readonly debates = new Map<string, Debate>();
+  /** The debates with a record on disk, which a restart finds again. */
+  private readonly recorded = new Set<string>();
   private readonly folder: string;
   private chain: Promise<unknown> = Promise.resolve();
   private readonly working = new Set<Promise<unknown>>();
@@ -50,7 +52,10 @@ export class Debates {
         const saved: unknown = JSON.parse(readFileSync(join(this.folder, name), 'utf8'));
         if (isRecord(saved) && saved['version'] === 1 && typeof saved['id'] === 'string' && Array.isArray(saved['turns']) && Array.isArray(saved['posts'])
           // The name covers the board, so a record another board left in this folder is not shown on this one.
-          && name === basename(this.fileOf(saved['id']))) this.debates.set(saved['id'], saved as unknown as Debate);
+          && name === basename(this.fileOf(saved['id']))) {
+          this.debates.set(saved['id'], saved as unknown as Debate);
+          this.recorded.add(saved['id']);
+        }
       } catch (error) { this.log.error(`reading the debate ${name}`, error); }
     }
   }
@@ -66,6 +71,7 @@ export class Debates {
     this.version++;
     await mkdir(this.folder, { recursive: true });
     await writeFileAtomic(this.fileOf(debate.id), JSON.stringify(debate));
+    this.recorded.add(debate.id);
   }
   /** Changes one debate, saved before anything else happens to it. A change that returns the same debate saves nothing. */
   private change(id: string, edit: (debate: Debate) => Debate): Promise<Debate | undefined> {
@@ -85,8 +91,8 @@ export class Debates {
     while (this.working.size) await Promise.all([...this.working]);
     await this.chain;
   }
-  /** Resolves once the changes made so far, such as a debate just started, are on disk or have failed. */
-  async saved(): Promise<void> { await this.chain; }
+  /** Whether a debate just started has its record on disk, once that save has ended. */
+  async saved(id: string): Promise<boolean> { await this.chain; return this.recorded.has(id); }
   /** Whether a debate is still taking turns. */
   busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }

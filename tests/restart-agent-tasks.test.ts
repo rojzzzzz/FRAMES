@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import { once } from 'node:events';
-import { cp, readdir, readFile } from 'node:fs/promises';
+import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { agentSecret } from '../src/server/agent-secret';
@@ -81,8 +81,8 @@ async function crashingHost(text: string, adapter: AgentAdapter, others: Record<
   const running = await host(folder, adapter, others, async (file, board) => {
     await writeAtomic(file, board);
     if (copied || !board.discussions.some(item => item.messages.some(message => message.text === text))) return;
-    copied = true;
     await cp(join(folder, '.frames'), join(crashed, '.frames'), { recursive: true });
+    copied = true;
   });
   const agents = Object.fromEntries(Object.values(running.store.read().participants).map(actor => [actor.name, actor.id]));
   const ask = (mentions: string[], text_ = text) => fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -114,13 +114,44 @@ test('a debate asked for when the host died before opening it says nothing ran f
   const silent: AgentAdapter = { async open() { return { run: () => new Promise(() => { /* The host stops during the first turn. */ }) }; } };
   const { crashed, agents, ask, running } = await crashingHost(text, silent, { Reviewer: never });
   expect((await ask([agents['Planner']!, agents['Reviewer']!])).status).toBe(200);
+  const queued = await readFile(join(crashed, '.frames', 'recovery', 'tasks', 'ask.json'));
   expect(await (await host(crashed, never, { Reviewer: never })).progress()).toMatchObject([{ status: 'interrupted', error: beforeStart('Planner') }]);
 
   const folder = folders.at(-2)!;
   await expect.poll(async () => (await (await fetch(running.url + 'api/debates')).json()).debates.length).toBe(1);
   await expect.poll(() => readdir(join(folder, '.frames', 'recovery', 'tasks'))).toEqual([]);
   await running.stop();
+  // A host that died between saving the debate and dropping the request leaves both: the debate says what became of it.
+  await writeFile(join(folder, '.frames', 'recovery', 'tasks', 'ask.json'), queued);
   expect(await (await host(folder, never, { Reviewer: never })).progress()).toEqual([]);
+});
+
+test('a debate whose own record cannot be saved is still a request the restart reports', async () => {
+  const { agents, ask, running } = await crashingHost('never said', never, { Reviewer: never });
+  const folder = folders.at(-2)!, debates = join(folder, '.frames', 'debates');
+  // A file where the folder belongs: no debate can be saved.
+  await rm(debates, { recursive: true });
+  await writeFile(debates, 'in the way');
+  expect((await ask([agents['Planner']!, agents['Reviewer']!], '@Planner debate @Reviewer tabs or spaces?')).status).toBe(200);
+  await running.stop();
+  await running.store.idle();
+  await rm(debates);
+  expect(await (await host(folder, never, { Reviewer: never })).progress()).toMatchObject([{ status: 'interrupted', error: beforeStart('Planner') }]);
+});
+
+test('an agent left over from before the restart cannot write for a request whose discussion was deleted meanwhile', async () => {
+  let started = false;
+  const { agents, ask, running } = await crashingHost('never said', { async open() { return { run() { started = true; return new Promise(() => { /* The host stops first. */ }); } }; } });
+  const folder = folders.at(-2)!;
+  await ask([agents['Planner']!], '@Planner shorten this');
+  await expect.poll(() => started).toBe(true);
+  await running.store.change({ id: 'tidy', commands: [{ type: 'delete-discussion', discussionId: 'thread' }] });
+  await running.stop();
+  const restarted = await host(folder, never);
+  const late = await fetch(restarted.url + 'api/agent/call', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${restarted.secret}`, 'X-Frames-Agent': 'Planner' },
+    body: JSON.stringify({ requestId: 'late', taskId: 'ask', tool: 'add_objects', arguments: { basedOn: restarted.store.revision, objects: [{ type: 'note', text: 'late', x: 1, y: 1 }] } }) });
+  expect([late.status, await late.json()]).toMatchObject([409, { error: { code: 'task_finished' } }]);
+  expect(restarted.store.read().objects.map(item => item.id)).toEqual(['plan']);
 });
 
 test('a hand-off past the limit of agent hops starts nothing, so a restart does not call it interrupted', async () => {

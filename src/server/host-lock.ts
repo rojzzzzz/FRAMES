@@ -100,7 +100,7 @@ async function publishReadyLock(pending: string, file: string, lock: Lock) {
     await replaceFile(pending, file);
   } catch (error) {
     await unlink(pending).catch(() => { /* Best-effort cleanup; the original error is rethrown below. */ });
-    throw new Error(`${(error as Error).message} Start FRAMES again.`, { cause: error });
+    throw new Error(`${(error as Error).message} The file is ${file}. Start FRAMES again.`, { cause: error });
   }
 }
 

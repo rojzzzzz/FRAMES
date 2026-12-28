@@ -152,6 +152,7 @@ async function importFrom(source: ZipSource, project: string): Promise<Imported>
     for (const name of manifest.sharedState) await writeFileAtomic(join(folder, name), await readZipEntry(source, entry(name)));
     // The board comes last: until it is there, a failed import leaves no board for FRAMES to open.
     await writeFileAtomic(boardFile, serializeBoard(board));
-  } finally { await owned.release(); }
+    // The board is saved by now or the import has its own error to report. A lock left behind is taken over by the next start.
+  } finally { await owned.release().catch(() => { /* Another program holds the lock file. */ }); }
   return { title: board.title, objects: board.objects.length, files: assets.length };
 }
