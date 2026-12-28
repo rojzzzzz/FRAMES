@@ -26,6 +26,10 @@ export class Members {
   private readonly log: HostLog;
   /** When each guest's board last polled, in this run of the host only: an open connection, not saved history. */
   private readonly polls = new Map<string, number>();
+  /** The Host's own open board. It is presence only: the Host has no last-seen time and is never removed. */
+  private host: { id: string; polled: number } | undefined;
+  /** When each person who has had the board open arrived: their first poll after being offline. */
+  private readonly arrived = new Map<string, number>();
   /** The last-seen times written to the file. */
   private readonly saved: Map<string, number>;
   private readonly removed: Set<string>;
@@ -60,11 +64,24 @@ export class Members {
   /** A guest's open board asked for the board: it is connected, and someone who was removed is a member again. */
   polled(id: string): void {
     const now = Date.now();
+    this.arrive(id, now);
     this.polls.set(id, now);
     const back = this.removed.delete(id);
     if (back || now - (this.saved.get(id) ?? -Infinity) >= SAVE_MS) {
       void this.save().catch((error: unknown) => { this.log.error('saving who was last on the board', error); });
     }
+  }
+
+  /** The Host's open board asked for the board. */
+  hostPolled(id: string): void {
+    const now = Date.now();
+    this.arrive(id, now);
+    this.host = { id, polled: now };
+  }
+
+  /** Who has the board open now, the Host included, whoever arrived last first. */
+  onlineIds(): string[] {
+    return [...this.arrived].filter(([id]) => this.online(id)).sort(([, a], [, b]) => b - a).map(([id]) => id);
   }
 
   /** The guests on the member list: those connected now, and the rest with when they were last here, most recent first. */
@@ -112,8 +129,12 @@ export class Members {
     return Object.values(board.participants).filter(actor => actor.kind === 'human' && actor.id !== board.ownerId && !this.removed.has(actor.id)).map(actor => actor.id);
   }
 
+  private arrive(id: string, now: number): void {
+    if (!this.online(id)) this.arrived.set(id, now);
+  }
+
   private online(id: string): boolean {
-    const polled = this.polls.get(id);
+    const polled = id === this.host?.id ? this.host.polled : this.polls.get(id);
     return polled !== undefined && Date.now() - polled < ONLINE_MS;
   }
 

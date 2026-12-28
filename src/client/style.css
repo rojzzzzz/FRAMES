@@ -122,7 +122,32 @@ input, textarea { caret-color: currentColor; }
 .board-title:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
 .board-title > :focus-visible { outline: none; }
 .island-divider { flex: none; width: 1px; height: 24px; margin-inline: 4px 2px; background: var(--line); }
+/* Who has the board open: overlapping icons in one button, left of Share. A working agent comes first, ringed. */
+.presence { display: flex; flex: none; }
 .presence:empty { display: none; }
+.presence-row { position: relative; gap: 0; height: 40px; padding: 2px 4px; border: 0; border-radius: 22px; background: transparent; }
+.presence-who { position: relative; display: flex; margin-left: -8px; border-radius: 50%; animation: presence-join .32s cubic-bezier(.2, .8, .2, 1); }
+.presence-who:first-child { margin-left: 0; }
+.presence-who > .participant-icon, .presence-more { box-shadow: 0 0 0 2px var(--surface); }
+.presence-who > .participant-icon { --icon-size: 32px; }
+.presence-who[data-working]::after { content: ""; position: absolute; inset: -4px; border: 2px solid transparent; border-top-color: var(--focus); border-right-color: var(--focus); border-radius: 50%; animation: presence-turn 1.1s linear infinite; }
+.presence-who[data-leaving] { animation: presence-leave var(--reveal) forwards; }
+.presence-more { position: relative; display: grid; place-items: center; box-sizing: border-box; min-width: 32px; height: 32px; margin-left: -8px; padding: 0 6px; border: 1.5px solid var(--ink); border-radius: 16px; background: var(--surface); font-size: 12px; font-weight: 700; }
+.presence-tip { position: absolute; top: calc(100% + 18px); left: 50%; translate: -50%; z-index: 32; width: max-content; max-width: min(240px, 60vw); padding: 5px 9px; border-radius: var(--radius-control); background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 600; line-height: 16px; pointer-events: none; opacity: 0; transition: opacity var(--feedback); }
+.presence-row > .presence-all { top: calc(100% + 14px); }
+.presence-who:hover > .presence-tip, .presence-row:focus-visible > .presence-all { opacity: 1; }
+.presence-row[aria-expanded="true"] .presence-tip { display: none; }
+@keyframes presence-join { from { opacity: 0; scale: .4; } }
+@keyframes presence-leave { to { opacity: 0; scale: .4; margin-left: -32px; } }
+@keyframes presence-turn { to { rotate: 1turn; } }
+.online-now { max-height: calc(100dvh - 160px); overflow-y: auto; }
+.online-now ul { margin: 0; padding: 0; list-style: none; }
+.online-now ul:focus { outline: none; }
+.online-now li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px; font-size: 14px; font-weight: 600; }
+.online-now .participant-icon { --icon-size: 28px; }
+.online-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.online-you { color: var(--muted); font-weight: 400; }
+.online-working { margin-left: auto; color: var(--focus); font-size: 13px; }
 .top-bar .island > button { flex: none; min-height: 40px; height: 40px; }
 .bar-button { min-width: 40px; padding: 0 10px; gap: 4px; border-color: transparent; background: transparent; }
 .bar-menu svg:last-child { width: 14px; height: 14px; }
@@ -426,6 +451,11 @@ input, textarea { caret-color: currentColor; }
   .island { gap: 4px; padding-inline: 6px; }
   .bar-share { min-width: 40px; padding: 0 10px; }
   .bar-popover { left: 0; width: auto; }
+}
+/* The narrowest phones: the right island has no room to spare beside the row of who is here. */
+@media (max-width: 359px) {
+  .island:has(.presence-row) { gap: 0; padding-inline: 4px; }
+  .presence-row { padding-inline: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; } }
 .canvas-object.shape { border: 0; background: transparent; }
@@ -916,6 +946,11 @@ dialog:has(.clear-discussion):focus { outline: none; }
 .message-quote strong { display: flex; align-items: center; gap: 6px; }
 .message-quote .participant-icon { --icon-size: 16px; }
 .mention-options li { display: flex; align-items: center; gap: 8px; }
+/* Who is here in the @ list: a dot on the icon of those online, the rest dimmed. */
+.mention-icon { position: relative; display: flex; }
+.mention-options li[data-presence="online"] .mention-icon::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px var(--surface); }
+.mention-options li[data-presence="offline"] { color: var(--muted); }
+.mention-options li[data-presence="offline"] .participant-icon { opacity: .45; }
 /* The join menu: a card over the dimmed board, with the avatar and name side by side and the icon drawer below. */
 .join-menu { width: min(760px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-section); box-shadow: 0 28px 70px -24px light-dark(#0a0a0a4d, #000a);

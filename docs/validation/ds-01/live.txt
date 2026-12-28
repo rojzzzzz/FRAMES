@@ -1,0 +1,50 @@
+17:44:59.488 host http://127.0.0.1:50231/ guests at http://localhost:50231/ project %TEMP%\frames-ds01-live-g5ZZs0
+17:45:01.151 host join menu shown: 0
+17:45:01.160 alone: (no row)
+17:45:03.283 row: Online now: Ana
+17:45:05.582 row: Online now: Bruno, Ana
+17:45:07.118 row: Online now: Carla, Bruno, Ana
+17:45:08.569 row: Online now: Diego, Carla, Bruno, Ana | icons 3 | chip +1
+17:45:08.581 Ana sees: Online now: Diego, Carla, Bruno, Host
+17:45:12.029 two tabs of Ana: Online now: Diego, Carla, Bruno, Ana
+17:45:12.565 keyboard: row reached by Tab true
+17:45:12.670 popover after Enter: ["Host (you)","Diego","Carla","Bruno","Ana"]
+17:45:12.689 accessibility tree:
+- dialog "Online now":
+  - list:
+    - listitem: Host (you)
+    - listitem: Diego
+    - listitem: Carla
+    - listitem: Bruno
+    - listitem: Ana
+17:45:13.095 after Escape: hidden true | focus back on row true
+17:45:13.096 closing Bruno
+17:45:28.351 Bruno gone after 15.252 s
+17:45:28.491 @ list:
+- listbox "Mention":
+  - option "Claude Code" [selected]
+  - option "Host, online": Host
+  - option "Ana, online": Ana
+  - option "Carla, online": Carla
+  - option "Diego, online": Diego
+  - option "Bruno"
+17:45:29.319 @ pick with arrows: "@Ana "
+17:45:29.904 Bruno back after 0.247 s
+17:45:30.465 width 720 light: icons 1 chip +3 | rightmost button 699 | right island overflow 0 | islands 14-56 and 426-706
+17:45:31.482 width 360 light: icons 1 chip +3 | rightmost button 343 | right island overflow 0 | islands 10-52 and 70-350
+17:45:32.447 width 360 dark: icons 1 chip +3 | rightmost button 343 | right island overflow 0 | islands 10-52 and 70-350
+17:45:33.415 width 320 light: icons 1 chip +3 | rightmost button 305 | right island overflow 0 | islands 10-52 and 62-310
+17:45:33.928 reduced motion, icon animation: 0s
+17:45:33.960 normal motion, icon animation: 0.32s
+17:45:33.960 restarting the host
+17:45:34.808 host stopped: row (no row) | status Disconnected
+17:45:40.231 host back: row after 0.854 s: Online now: Bruno, Ana, Diego, Carla
+17:45:40.240 row before the mention: Online now: Bruno, Ana, Diego, Carla
+17:45:41.737 working: Online now: Claude Code, Bruno, Ana, Diego, Carla | ring animation presence-turn
+17:45:41.910 popover while working: ["Host (you)","Bruno","Ana","Diego","Carla","Claude Code\nWorking…"]
+17:45:42.031 guest sees: Online now: Claude Code, Host, Bruno, Diego, Carla
+17:45:46.484 run over, row: Online now: Bruno, Ana, Diego, Carla
+17:45:46.531 answer: "Nothing yet: it's a perfectly blank canvas, just waiting for its first idea! ✨"
+17:45:46.532 api paths the host page asked for: /api/agent-task-progress /api/board /api/cleared /api/commands /api/debates /api/host /api/me /api/read-mentions
+17:45:46.532 page errors: []
+17:45:46.703 stopped the host and deleted the project

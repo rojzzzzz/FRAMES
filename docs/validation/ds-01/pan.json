@@ -1,0 +1,162 @@
+{
+ "node": "v24.20.0",
+ "chromium": "159.0.8154.6",
+ "headless": true,
+ "rounds": 6,
+ "samples": {
+  "origin/main": [
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 7
+   },
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 6.2
+   },
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 7.2
+   },
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 6.5
+   },
+   {
+    "fps": 58,
+    "busyMsPerFrame": 6.6
+   },
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 8.3
+   }
+  ],
+  "alone": [
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 7
+   },
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 6
+   },
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 6.9
+   },
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 7
+   },
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 6.1
+   },
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 5.8
+   }
+  ],
+  "4 online": [
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 5.8
+   },
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 7.2
+   },
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 6.8
+   },
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 6.2
+   },
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 6.4
+   },
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 8.5
+   }
+  ],
+  "4 online, ringed": [
+   {
+    "fps": 57.3,
+    "busyMsPerFrame": 6.3
+   },
+   {
+    "fps": 58,
+    "busyMsPerFrame": 6.1
+   },
+   {
+    "fps": 56.7,
+    "busyMsPerFrame": 6.9
+   },
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 6.5
+   },
+   {
+    "fps": 57.4,
+    "busyMsPerFrame": 6.6
+   },
+   {
+    "fps": 58,
+    "busyMsPerFrame": 7
+   }
+  ]
+ },
+ "summary": {
+  "origin/main": {
+   "fps": {
+    "median": 57.4,
+    "min": 56.7,
+    "max": 58
+   },
+   "busyMsPerFrame": {
+    "median": 7,
+    "min": 6.2,
+    "max": 8.3
+   }
+  },
+  "alone": {
+   "fps": {
+    "median": 57.3,
+    "min": 56.7,
+    "max": 57.4
+   },
+   "busyMsPerFrame": {
+    "median": 6.9,
+    "min": 5.8,
+    "max": 7
+   }
+  },
+  "4 online": {
+   "fps": {
+    "median": 57.3,
+    "min": 56.7,
+    "max": 57.4
+   },
+   "busyMsPerFrame": {
+    "median": 6.8,
+    "min": 5.8,
+    "max": 8.5
+   }
+  },
+  "4 online, ringed": {
+   "fps": {
+    "median": 57.4,
+    "min": 56.7,
+    "max": 58
+   },
+   "busyMsPerFrame": {
+    "median": 6.6,
+    "min": 6.1,
+    "max": 7
+   }
+  }
+ }
+}

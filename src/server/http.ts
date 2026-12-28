@@ -221,6 +221,10 @@ export function createBoardServer(
         case 'board': {
           // The poll every open board already makes says who is connected. Whoever removed them, a guest whose board asks again is a member again.
           if (remote && participantId && Object.hasOwn(store.participants, participantId)) store.members.polled(participantId);
+          // Only an open board says which board and revision it has: a script reading the board is not the Host looking at it.
+          else if (host && url.searchParams.get('board') === store.boardId && url.searchParams.has('after')) store.members.hostPolled(store.ownerId);
+          const online = store.members.onlineIds();
+          if (online.length) response.setHeader('X-Frames-Online', encodeURIComponent(JSON.stringify(online)));
           const past = store.members.removedIds();
           if (past.length) response.setHeader('X-Frames-Past', encodeURIComponent(JSON.stringify(past)));
           // The agents people can mention and the runs everyone may see, on the poll every browser already makes: an idle board adds no request.

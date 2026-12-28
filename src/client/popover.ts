@@ -11,7 +11,8 @@ export function usePopover() {
   const dismiss = () => { setOpen(false); button.current?.focus(); };
   useEffect(() => {
     if (!open) return;
-    panel.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+    // A panel with nothing to press marks what takes focus instead.
+    panel.current?.querySelector<HTMLElement>('button:not(:disabled), [data-autofocus]')?.focus();
     const outside = (e: Event) => {
       const target = e.target as Node;
       if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);

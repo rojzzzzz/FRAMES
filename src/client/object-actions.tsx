@@ -40,6 +40,11 @@ export function useObjectActions({ board, joined, connected, selected, stage, po
   }, [stage]);
 }
 
+/** The names of the agents with a run active now. */
+export function useWorkingAgents(): readonly string[] {
+  return useSyncExternalStore(useCallback(listener => corners.subscribe('working', listener), []), () => corners.working);
+}
+
 /** What an object's corner shows: whether to draw it, and the run to show there. */
 export function useCorner(id: string): CornerView {
   return useSyncExternalStore(useCallback(listener => corners.subscribe(id, listener), [id]), () => corners.view(id));
