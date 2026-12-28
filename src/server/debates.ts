@@ -27,7 +27,6 @@ export interface TurnRunner {
 export type Refusal = { status: number; error: string };
 
 const shortOf = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text).replace(/[[\]()]/g, '');
-const turnId = (debate: Debate, turn: Turn) => `${debate.id}-t${turn.n}`;
 const hashOf = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /**
@@ -97,8 +96,6 @@ export class Debates {
   /** Whether a debate is still taking turns. */
   busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }
-  /** Whether `taskId` names a turn of a debate on this board, over or not. */
-  hasTurn(taskId: string) { return [...this.debates.values()].some(debate => debate.turns.some(turn => turnId(debate, turn) === taskId)); }
 
   /** Picks the debates out of messages a change just saved, starts each, and returns the IDs of those messages: they are not ordinary mentions. */
   dispatch(board: Board, messages: readonly CreatedMessage[]): Set<string> {
@@ -227,7 +224,7 @@ export class Debates {
     const debate = this.debates.get(id)!, board = this.store.read();
     const agent = board.participants[debate.agents[turn.side]];
     if (!agent) { await this.halt(id, turn, 'The agent is no longer on the board.'); return; }
-    const outcome = await this.runner.turn(agent.name, { id: turnId(debate, turn), payload: this.payload(debate, turn, board, agent.name), objectId: debate.sectionId,
+    const outcome = await this.runner.turn(agent.name, { id: `${debate.id}-t${turn.n}`, payload: this.payload(debate, turn, board, agent.name), objectId: debate.sectionId,
       requester: debate.askerId === this.store.ownerId ? 'host' : 'guest' });
     await this.settle(id, turn, agent.name, outcome);
   }
@@ -314,7 +311,7 @@ export class Debates {
   private running(debate: Debate): DebateView['running'] {
     const turn = debate.turns.find(item => item.status === 'running');
     if (!turn || debate.status !== 'running') return null;
-    return { side: turn.side, activity: this.runner.activity(turnId(debate, turn)) ?? 'Thinking…' };
+    return { side: turn.side, activity: this.runner.activity(`${debate.id}-t${turn.n}`) ?? 'Thinking…' };
   }
   private view(debate: Debate): DebateView {
     return {
