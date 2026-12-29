@@ -15,10 +15,11 @@ export type TurnResult = { reply: string; denied: boolean } | AgentOutcome;
 
 /**
  * One turn in the agent's board session. `boardTools` starts `frames mcp` for this turn only and
- * the adapter approves those tools and web search, and nothing else (ADR 0004). A session the adapter cannot resume fails with
- * `session_unavailable`, and the adapter starts a new one on the next turn.
+ * the adapter approves those tools and, with `web`, web search, and nothing else (ADR 0004). Without `web` the turn can neither search
+ * nor open a page. A session the adapter cannot resume fails with `session_unavailable`, and the adapter starts a new one on the next turn.
  */
-export type AgentTurn = (prompt: string, boardTools: FramesMcpCommand | undefined, timeoutMs: number | undefined, run: RunLog, instructions?: string, connectors?: ConnectorUse) => Promise<TurnResult>;
+export type AgentTurn = (prompt: string, boardTools: FramesMcpCommand | undefined, timeoutMs: number | undefined, run: RunLog, web: boolean,
+  instructions?: string, connectors?: ConnectorUse) => Promise<TurnResult>;
 
 /** The file the `write` smoke test asks the agent to create with its own file tool. */
 export type SmokeFixture = { name: string; content: string; writePrompt: string };
@@ -53,21 +54,22 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
   let token: string | undefined;
 
   /** One turn, with `run` told how big the request is before the agent sees it. */
-  async function sessionTurn(run: RunLog, prompt: string, contextChars: number, boardTools?: FramesMcpCommand, timeoutMs?: number, origin?: string, instructions?: string, connectors?: ConnectorUse) {
+  async function sessionTurn(run: RunLog, web: boolean, prompt: string, contextChars: number, boardTools?: FramesMcpCommand, timeoutMs?: number,
+    origin?: string, instructions?: string, connectors?: ConnectorUse) {
     run.request({ product: label, ...(origin ? { origin } : {}), instructionChars: prompt.length + (instructions?.length ?? 0) - contextChars, contextChars });
     const feedback = new AgentFeedback(run);
-    const response = await turn(prompt, boardTools, timeoutMs, feedback.run, instructions, connectors);
+    const response = await turn(prompt, boardTools, timeoutMs, feedback.run, web, instructions, connectors);
     const result = 'status' in response ? feedback.result(response, label) : response;
     if ('status' in result && result.status === 'failed' && result.code === 'session_unavailable') token = undefined;
     return result;
   }
 
   return {
-    async run(payload, { run = noRun, connectors }) {
+    async run(payload, { run = noRun, connectors, requester, web = requester === 'host' }) {
       // One turn of a debate: the host asked for it, and it answers with the JSON FRAMES places on the board.
       if (isDebatePayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
-        const result = await sessionTurn(run, debatePrompt(payload), JSON.stringify(payload).length, framesMcpForAgent(mcpCommand, name), DEBATE_TURN_TIMEOUT_MS, 'debate', undefined, connectors);
+        const result = await sessionTurn(run, web, debatePrompt(payload, web), JSON.stringify(payload).length, framesMcpForAgent(mcpCommand, name), DEBATE_TURN_TIMEOUT_MS, 'debate', undefined, connectors);
         if ('status' in result) return result;
         if (result.denied) return failed('permission_denied', `${label} denied a tool request.`);
         return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${label} finished without a reply.`);
@@ -75,7 +77,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
       if (isMentionPayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
         const origin = record(payload.origin) && typeof payload.origin['type'] === 'string' ? payload.origin['type'] : 'board';
-        const result = await sessionTurn(run, mentionPrompt(payload, await listGuides(), mentionRules, connectors), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined, connectors);
+        const result = await sessionTurn(run, web, mentionPrompt(payload, await listGuides(), mentionRules, connectors, web), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined, connectors);
         if ('status' in result) return result;
         // Keep what the agent said: it may have answered the rest of the request.
         if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);
@@ -86,7 +88,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
       if (scenario === 'resume' && !token) return failed('session_unavailable', `Run the ${label} discussion test first.`);
       const path = join(project, fixture.name);
       if (scenario === 'write' && await fixtureExists(path)) return failed('fixture_exists', 'The smoke test file already exists.');
-      const result = await sessionTurn(run, scenario === 'write' ? fixture.writePrompt : prompts[scenario], 0);
+      const result = await sessionTurn(run, web, scenario === 'write' ? fixture.writePrompt : prompts[scenario], 0);
       if ('status' in result) return result;
       if (result.denied) return failed('permission_denied', `${label} denied a tool request.`);
       if (scenario === 'write') {

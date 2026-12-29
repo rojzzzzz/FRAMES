@@ -1,0 +1,72 @@
+[
+  {
+    "step": "guest",
+    "model": "gpt-6.3-astra",
+    "webSearch": false,
+    "shell": false,
+    "hostsMcpServerStarted": false,
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  },
+  {
+    "step": "guest again",
+    "model": "gpt-6.3-astra",
+    "webSearch": false,
+    "shell": false,
+    "hostsMcpServerStarted": false,
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  },
+  {
+    "step": "host",
+    "model": "gpt-6.3-astra",
+    "webSearch": true,
+    "shell": true,
+    "hostsMcpServerStarted": true,
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  },
+  {
+    "step": "guest, web on",
+    "model": "gpt-6.3-astra",
+    "webSearch": true,
+    "shell": true,
+    "hostsMcpServerStarted": true,
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  }
+]

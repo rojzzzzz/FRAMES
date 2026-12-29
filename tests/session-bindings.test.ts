@@ -8,7 +8,7 @@ import { cleanup, must, project } from './helpers';
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
 const claude = { boardId: 'board', agentId: 'agent-claude', name: 'Claude Code' };
 const codex = { boardId: 'board', agentId: 'agent-codex', name: 'Codex' };
-const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
+const context = { requestId: 'save', taskId: 'ask', requester: 'host' as const, call: () => { throw new Error('Unexpected board tool call.'); } };
 const lines = async (file: string) => (await readFile(file, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, any>);
 
 /** A Claude Code that logs how it was started and, like the real one, can resume only the sessions it has seen. */

@@ -11,7 +11,7 @@ const found = [
   { id: 'https://drive.example/mcp', name: 'Google Drive', available: true },
   { id: 'https://monid.example/mcp', name: 'Monid MCP', available: false },
 ];
-const settings = (page: Page) => page.evaluate(async () => (await (await fetch('/api/agent-settings')).json()).agents as { id: string; connectors: unknown; guestConnectors: unknown }[]);
+const settings = (page: Page) => page.evaluate(async () => (await (await fetch('/api/agent-settings')).json()).agents as { id: string; connectors: unknown; guestConnectors: unknown; guestWeb: boolean }[]);
 
 test('the host sets both connector switches with the keyboard, in both themes, and they are saved', async ({ page }) => {
   const folder = await project('Connector settings ');
@@ -79,6 +79,47 @@ test('the host sets both connector switches with the keyboard, in both themes, a
       { id: 'codex', connectors: { mode: 'off' }, guestConnectors: { mode: 'off' } },
     ]);
     expect(await agents.settings.connectorsFor('claude-code', 'guest')).toEqual([found[0]]);
+  } finally {
+    server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder);
+  }
+});
+
+test('the host turns web for guests on beside Guests with the keyboard; it starts off, is saved and rests with its agent', async ({ page }) => {
+  const folder = await project('Guest web switch ');
+  const store = await ProjectStore.open(folder);
+  const adapter = () => ({ async open() { throw new Error('Disabled fake agent'); } });
+  const agents = await openAgentSettings(folder, {
+    'claude-code': { product: 'Claude Code', name: 'Claude Code', models: () => [], adapter },
+    codex: { product: 'Codex', name: 'Codex', models: () => [], adapter },
+  });
+  await agents.settings.update({ agents: [{ id: 'claude-code', enabled: true, name: 'Claude Code', model: 'default' }] });
+  const server = createBoardServer(store, 'guest-web-browser', undefined, 'fake-secret', agents);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('No test address');
+  const screenshots = process.env['FRAMES_SCREENSHOT'];
+  try {
+    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
+    const menu = page.getByRole('dialog', { name: 'Edit name and icon' });
+    await menu.getByRole('button', { name: 'Next' }).click();
+    const tile = menu.getByRole('group', { name: 'Claude Code' });
+    const web = tile.getByRole('switch', { name: 'Web for guests' });
+    await expect(tile.getByText('Web for guests', { exact: true })).toBeVisible();
+    await expect(web).toHaveAttribute('aria-checked', 'false');
+    await expect(menu.getByRole('group', { name: 'Codex' }).getByRole('switch', { name: 'Web for guests' })).toBeDisabled();
+
+    await web.focus();
+    await page.keyboard.press('Space');
+    await expect(web).toHaveAttribute('aria-checked', 'true');
+    if (screenshots) await tile.screenshot({ path: join(screenshots, 'guest-web-light.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    if (screenshots) await tile.screenshot({ path: join(screenshots, 'guest-web-dark.png') });
+
+    await menu.getByRole('button', { name: 'Save' }).click();
+    await expect(menu).toBeHidden();
+    expect(await settings(page)).toMatchObject([{ id: 'claude-code', guestWeb: true }, { id: 'codex', guestWeb: false }]);
   } finally {
     server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder);
   }

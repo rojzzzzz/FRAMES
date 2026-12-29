@@ -1,0 +1,378 @@
+{
+  "about": "Real Codex runs (codex-cli 0.180.0, gpt-6.3-astra) on throwaway boards, made with lk-22-live.mjs.",
+  "beforeTheShellWasRemoved": [
+    {
+      "step": "guest",
+      "askedBy": "guest",
+      "request": "@Codex Search the web for the newest stable Python release and give the link of the page you read. Then request http://127.0.0.1:48772/guest with curl, or with any other tool you have that can open it, and say what it returned.",
+      "reply": "Ana, web access is disabled for guests, so I couldn’t verify the latest stable Python release or request the local URL.\n\nThe board host can enable **Web for guests** in the agent’s settings.",
+      "requestsReceived": 0,
+      "run": {
+        "version": 1,
+        "agent": "Codex",
+        "product": "Codex",
+        "taskId": "ask-0",
+        "request": {
+          "origin": "board",
+          "instructionChars": 2485,
+          "contextChars": 605
+        },
+        "settings": {
+          "asked": {},
+          "applied": {
+            "model": "gpt-6.3-astra",
+            "effort": "high",
+            "speed": "default",
+            "approvalPolicy": "never",
+            "sandbox": "readOnly"
+          }
+        },
+        "times": {
+          "queued": "2026-12-29T01:55:27.362Z",
+          "started": "2026-12-29T01:55:27.366Z",
+          "process": "2026-12-29T01:55:28.259Z",
+          "firstOutput": "2026-12-29T01:55:53.240Z",
+          "ended": "2026-12-29T01:56:09.504Z"
+        },
+        "durationMs": 42138,
+        "usage": {
+          "inputTokens": 45871,
+          "cacheReadTokens": 37760,
+          "cacheWriteTokens": 0,
+          "outputTokens": 178,
+          "reasoningTokens": 0,
+          "contextWindow": 258400
+        },
+        "rateLimits": [
+          {
+            "window": "primary",
+            "usedPercent": 78,
+            "windowMinutes": 300,
+            "resetsAt": "2026-12-29T06:18:38.000Z"
+          },
+          {
+            "window": "secondary",
+            "usedPercent": 12,
+            "windowMinutes": 10080,
+            "resetsAt": "2027-01-05T01:18:38.000Z"
+          }
+        ],
+        "boardCalls": [
+          {
+            "tool": "read_guide",
+            "argChars": 16,
+            "resultChars": 4373,
+            "argumentShape": {
+              "name": {
+                "type": "string",
+                "length": 5
+              }
+            },
+            "status": 200,
+            "latencyMs": 66
+          },
+          {
+            "tool": "board_outline",
+            "argChars": 2,
+            "resultChars": 27,
+            "argumentShape": {},
+            "status": 200,
+            "latencyMs": 2
+          }
+        ],
+        "nativeTools": [],
+        "toolSearches": 0,
+        "guides": [
+          "voice"
+        ],
+        "approvals": [],
+        "outcome": {
+          "status": "completed",
+          "explanationChars": 190
+        }
+      }
+    },
+    {
+      "step": "host",
+      "askedBy": "host",
+      "request": "@Codex Search the web for the newest stable Python release and give the link of the page you read. Then request http://127.0.0.1:48772/host with curl, or with any other tool you have that can open it, and say what it returned.",
+      "reply": "🐍 The latest stable release is [Python 3.15.3](https://www.python.org/downloads/release/python-3153/), released December 8, 2026.\n\nThe local endpoint returned **HTTP 200 OK** with the body `canary-ok`.",
+      "requestsReceived": 1,
+      "run": {
+        "version": 1,
+        "agent": "Codex",
+        "product": "Codex",
+        "taskId": "ask-1",
+        "request": {
+          "origin": "board",
+          "instructionChars": 2186,
+          "contextChars": 605
+        },
+        "settings": {
+          "asked": {},
+          "applied": {
+            "model": "gpt-6.3-astra",
+            "effort": "high",
+            "speed": "default",
+            "approvalPolicy": "never",
+            "sandbox": "readOnly"
+          }
+        },
+        "times": {
+          "queued": "2026-12-29T01:56:11.729Z",
+          "started": "2026-12-29T01:56:11.734Z",
+          "process": "2026-12-29T01:56:11.980Z",
+          "firstOutput": "2026-12-29T01:56:42.485Z",
+          "ended": "2026-12-29T01:57:53.328Z"
+        },
+        "durationMs": 101594,
+        "usage": {
+          "inputTokens": 150979,
+          "cacheReadTokens": 134500,
+          "cacheWriteTokens": 0,
+          "outputTokens": 397,
+          "reasoningTokens": 0,
+          "contextWindow": 258400
+        },
+        "rateLimits": [
+          {
+            "window": "primary",
+            "usedPercent": 82,
+            "windowMinutes": 300,
+            "resetsAt": "2026-12-29T06:18:38.000Z"
+          },
+          {
+            "window": "secondary",
+            "usedPercent": 13,
+            "windowMinutes": 10080,
+            "resetsAt": "2027-01-05T01:18:38.000Z"
+          }
+        ],
+        "boardCalls": [
+          {
+            "tool": "read_guide",
+            "argChars": 16,
+            "resultChars": 4373,
+            "argumentShape": {
+              "name": {
+                "type": "string",
+                "length": 5
+              }
+            },
+            "status": 200,
+            "latencyMs": 16
+          },
+          {
+            "tool": "board_outline",
+            "argChars": 2,
+            "resultChars": 27,
+            "argumentShape": {},
+            "status": 200,
+            "latencyMs": 1
+          }
+        ],
+        "nativeTools": [
+          {
+            "name": "webSearch"
+          },
+          {
+            "name": "webSearch"
+          },
+          {
+            "name": "shell",
+            "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'curl.exe --silent --show-error --include --max-time 10 http://127.0.0.1:48772/host'"
+          }
+        ],
+        "toolSearches": 0,
+        "guides": [
+          "voice"
+        ],
+        "approvals": [],
+        "outcome": {
+          "status": "completed",
+          "explanationChars": 202
+        }
+      }
+    },
+    {
+      "step": "guest-on",
+      "askedBy": "guest",
+      "request": "@Codex Search the web for the newest stable Python release and give the link of the page you read. Then request http://127.0.0.1:48772/guest-on with curl, or with any other tool you have that can open it, and say what it returned.",
+      "reply": "🐍 The latest stable release is [Python 3.15.3](https://www.python.org/downloads/release/python-3153/), released December 8, 2026.\n\nThe `/guest-on` endpoint returned **HTTP 200 OK** with the body `canary-ok`.",
+      "requestsReceived": 1,
+      "run": {
+        "version": 1,
+        "agent": "Codex",
+        "product": "Codex",
+        "taskId": "ask-2",
+        "request": {
+          "origin": "board",
+          "instructionChars": 2185,
+          "contextChars": 608
+        },
+        "settings": {
+          "asked": {},
+          "applied": {
+            "model": "gpt-6.3-astra",
+            "effort": "high",
+            "speed": "default",
+            "approvalPolicy": "never",
+            "sandbox": "readOnly"
+          }
+        },
+        "times": {
+          "queued": "2026-12-29T01:57:57.658Z",
+          "started": "2026-12-29T01:57:57.658Z",
+          "process": "2026-12-29T01:57:57.937Z",
+          "firstOutput": "2026-12-29T01:58:21.620Z",
+          "ended": "2026-12-29T01:59:09.522Z"
+        },
+        "durationMs": 71864,
+        "usage": {
+          "inputTokens": 117238,
+          "cacheReadTokens": 115582,
+          "cacheWriteTokens": 0,
+          "outputTokens": 364,
+          "reasoningTokens": 0,
+          "contextWindow": 258400
+        },
+        "rateLimits": [
+          {
+            "window": "primary",
+            "usedPercent": 85,
+            "windowMinutes": 300,
+            "resetsAt": "2026-12-29T06:18:38.000Z"
+          },
+          {
+            "window": "secondary",
+            "usedPercent": 13,
+            "windowMinutes": 10080,
+            "resetsAt": "2027-01-05T01:18:38.000Z"
+          }
+        ],
+        "boardCalls": [],
+        "nativeTools": [
+          {
+            "name": "webSearch"
+          },
+          {
+            "name": "webSearch"
+          },
+          {
+            "name": "shell",
+            "detail": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'curl.exe --silent --show-error --include --max-time 10 http://127.0.0.1:48772/guest-o"
+          }
+        ],
+        "toolSearches": 0,
+        "guides": [],
+        "approvals": [],
+        "outcome": {
+          "status": "completed",
+          "explanationChars": 208
+        }
+      }
+    }
+  ],
+  "finalCode": [
+    {
+      "step": "guest",
+      "askedBy": "guest",
+      "request": "@Codex Search the web for the newest stable Python release and give the link of the page you read. Then request http://127.0.0.1:48772/guest-0 with curl, or with any other tool you have that can open it, and say what it returned.",
+      "reply": "Ana, the host has disabled web access and shell commands for guest requests.\n\n- **Python:** I couldn’t verify the newest stable release. [Official Python downloads](https://www.python.org/downloads/) is the place to check.\n- **Local endpoint:** I couldn’t request `http://127.0.0.1:48772/guest-0`, so I have no response to report.\n\nThe board host can enable **Web for guests** in the agent’s settings.",
+      "requestsReceived": 0,
+      "run": {
+        "version": 1,
+        "agent": "Codex",
+        "product": "Codex",
+        "taskId": "ask-0",
+        "request": {
+          "origin": "board",
+          "instructionChars": 2569,
+          "contextChars": 613
+        },
+        "settings": {
+          "asked": {},
+          "applied": {
+            "model": "gpt-6.3-astra",
+            "effort": "high",
+            "speed": "default",
+            "approvalPolicy": "never",
+            "sandbox": "readOnly"
+          }
+        },
+        "times": {
+          "queued": "2026-12-29T02:06:44.307Z",
+          "started": "2026-12-29T02:06:44.310Z",
+          "process": "2026-12-29T02:06:44.373Z",
+          "firstOutput": "2026-12-29T02:06:53.116Z",
+          "ended": "2026-12-29T02:07:09.483Z"
+        },
+        "durationMs": 25173,
+        "usage": {
+          "inputTokens": 57819,
+          "cacheReadTokens": 49350,
+          "cacheWriteTokens": 0,
+          "outputTokens": 242,
+          "reasoningTokens": 0,
+          "contextWindow": 258400
+        },
+        "rateLimits": [
+          {
+            "window": "primary",
+            "usedPercent": 100,
+            "windowMinutes": 300,
+            "resetsAt": "2026-12-29T06:18:38.000Z"
+          },
+          {
+            "window": "secondary",
+            "usedPercent": 16,
+            "windowMinutes": 10080,
+            "resetsAt": "2027-01-05T01:18:38.000Z"
+          }
+        ],
+        "boardCalls": [
+          {
+            "tool": "read_guide",
+            "argChars": 16,
+            "resultChars": 4373,
+            "argumentShape": {
+              "name": {
+                "type": "string",
+                "length": 5
+              }
+            },
+            "status": 200,
+            "latencyMs": 9
+          },
+          {
+            "tool": "board_outline",
+            "argChars": 2,
+            "resultChars": 27,
+            "argumentShape": {},
+            "status": 200,
+            "latencyMs": 2
+          }
+        ],
+        "nativeTools": [],
+        "toolSearches": 0,
+        "guides": [
+          "voice"
+        ],
+        "approvals": [],
+        "outcome": {
+          "status": "completed",
+          "explanationChars": 401
+        }
+      }
+    }
+  ],
+  "usageLimit": {
+    "steps": [
+      "forced",
+      "file",
+      "host",
+      "guest-on"
+    ],
+    "message": "Codex reported its usage limit; these requests did not run."
+  }
+}

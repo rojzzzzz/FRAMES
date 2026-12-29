@@ -35,15 +35,19 @@ const boardPlacementInstruction = 'Place new objects using the board layout.';
 const objectLinkInstruction = 'Link every board object you name in your reply as [label](frames:OBJECT_ID), using its actual ID, e.g. [Launch plan](frames:object-plan). Never invent IDs.';
 const originEditInstruction = 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.';
 
+/** What an agent is told when the request runs without the web, which only a guest's does. */
+export const noWebInstruction = 'You have no web search, cannot open web pages and cannot run shell commands for this request: a guest made it, and the board’s host has not allowed guests’ requests to use the web. If it needs the web, a command, or a file you could only read with one, say that and why in your reply, and that the host can turn on Web for guests in the agent’s settings. Do not work around it.';
+
 /**
  * What a mention is told about connectors (ADR 0008). Nothing while the host's connectors are off, so that prompt stays as it was;
  * otherwise what it may use, and for every outside change a link in the reply and, for anything created, a link card.
  */
-function connectorInstructions(use: ConnectorUse | undefined): string[] {
+function connectorInstructions(use: ConnectorUse | undefined, web: boolean): string[] {
   if (!use) return [];
-  if (!use.allowed.length) return ['No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it. Web search and reading web pages are not connectors.'];
+  const aside = web ? ' Web search and reading web pages are not connectors.' : '';
+  if (!use.allowed.length) return [`No connector may be used for this request. If it needs an outside service such as Google Docs, say what is missing and that the host can enable it in the agent’s settings; do not work around it.${aside}`];
   return [
-    `Only use these connectors for outside services: ${use.allowed.map(connector => connector.name).join(', ')}. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions. Web search and reading web pages are not connectors.`,
+    `Only use these connectors for outside services: ${use.allowed.map(connector => connector.name).join(', ')}. If one is missing, name it and say the host can enable it in agent settings. Never bypass restrictions.${aside}`,
     'Make outside changes without asking. Name and link each outside change in your reply, e.g. Edited [Plan](https://example.org/plan). For each item created outside the board, add a link card near the request (add_objects, type link, url, text). Omit outside changes if none.',
   ];
 }
@@ -60,7 +64,7 @@ export const standingMentionRules = [
 ].join('\n');
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
-export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse): string {
+export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse, web = true): string {
   const { request, board, origin } = payload;
   const introduction = [
     `${request.from} mentioned @${request.agent} on FRAMES board "${board.title}".`,
@@ -73,7 +77,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
   ];
   const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
-  const outside = connectorInstructions(connectors);
+  const outside = [...connectorInstructions(connectors, web), ...(web ? [] : [noWebInstruction])];
   if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...outside, ...context].join('\n');
   return [
     ...introduction,

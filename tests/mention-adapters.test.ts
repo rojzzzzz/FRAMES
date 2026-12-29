@@ -11,7 +11,7 @@ import { noRun } from '../src/server/run-records';
 
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
-const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
+const context = { requestId: 'save', taskId: 'ask', requester: 'host' as const, call: () => { throw new Error('Unexpected board tool call.'); } };
 
 test('Claude Code reports its own tools as project work but leaves board-tool progress to FRAMES', async () => {
   const folder = await project();
@@ -69,7 +69,7 @@ test('Codex reports native activity at tool start through the session, without d
   } finally { await cleanup(folder); }
 });
 
-/** Saves a guest's `@Name` message on the origin and waits for the agent's result. */
+/** Saves the host's `@Name` message on the origin and waits for the agent's result. */
 async function mention(folder: string, name: string, adapter: AgentAdapter, text = 'what is missing?') {
   const store = await ProjectStore.open(folder);
   await store.change({ id: 'seed', commands: [{ type: 'create', object: { ...object('origin'), content: { text: 'Launch checklist' } } }] });
@@ -77,7 +77,7 @@ async function mention(folder: string, name: string, adapter: AgentAdapter, text
   await sessions.connect();
   const agent = Object.values(store.read().participants).find(actor => actor.kind === 'agent')!;
   const request = { id: 'save', commands: [{ type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: `@${name} ${text}`, mentions: [agent.id] } } }] };
-  const saved = await store.change(request, 'browser-guest');
+  const saved = await store.change(request, store.ownerId);
   await sessions.dispatchMentions(saved.createdMessages);
   await sessions.idle();
   await store.idle();
@@ -156,7 +156,7 @@ test('Claude Code turns without board tools get neither lean flag', async () => 
       console.log(JSON.stringify({ type: 'result', session_id: args[args.indexOf('--session-id') + 1], is_error: false, result: 'Done.', permission_denials: [] }));
     `);
     const session = await claudeCodeAgent(folder, process.execPath, [mock]).open({ boardId: 'board', agentId: 'agent', name: 'Claude Code' });
-    await session.run({ scenario: 'discussion' }, { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } });
+    await session.run({ scenario: 'discussion' }, context);
     const args = JSON.parse(await readFile(log, 'utf8')) as string[];
     expect(args).not.toContain('--strict-mcp-config');
     expect(args).not.toContain('--setting-sources');
@@ -256,7 +256,7 @@ test.each(['Claude Code', 'Codex'])('%s reports a session it cannot resume and s
       const request = { id: `save-${id}`, commands: [i === 0
         ? { type: 'discuss' as const, discussion: { id: 'thread', objectId: 'origin', message } }
         : { type: 'reply' as const, discussionId: 'thread', message }] };
-      const saved = await store.change(request, 'browser-guest');
+      const saved = await store.change(request, store.ownerId);
       await sessions.dispatchMentions(saved.createdMessages);
       await sessions.idle();
     }

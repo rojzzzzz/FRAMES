@@ -6,7 +6,7 @@ import { codexModels, codexSandboxProblem } from '../src/server/codex-app-server
 import { cleanup, project } from './helpers';
 
 const binding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
-const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
+const context = { requestId: 'save', taskId: 'ask', requester: 'host' as const, call: () => { throw new Error('Unexpected board tool call.'); } };
 
 test('Codex stops an oversized App Server line even before the newline arrives', async () => {
   const folder = await project();

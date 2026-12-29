@@ -11,6 +11,12 @@ import { writeFileAtomic } from './replace-file.ts';
  */
 export type Binding = { product: string; id: string; policy: string; tokens?: Record<string, number> };
 
+/**
+ * The name a session is kept under. Requests with the web and requests without it each have their own, so a guest's words are never
+ * in the memory of a session that can reach the web.
+ */
+export const sessionKey = (agentId: string, web: boolean) => web ? agentId : `${agentId}:offline`;
+
 const numbers = (value: unknown): Record<string, number> | undefined => {
   if (!record(value)) return undefined;
   const entries = Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]));

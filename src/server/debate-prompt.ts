@@ -1,4 +1,5 @@
 import type { Tone } from '../domain/debate.ts';
+import { noWebInstruction } from './mention-prompt.ts';
 import { isRecord as record } from '../domain/validation.ts';
 
 /** What FRAMES tells an agent for one turn of a debate: the question, the side, and what is on the board so far. */
@@ -48,7 +49,7 @@ const SHOWN = ' Their evidence is already on the board: show something it does n
 const TRUTH = 'Never invent a number, date or name: call a guess a guess ("My guess: …"), and say less when you do not know.';
 
 /** The instruction for a debate turn. It is only ever sent for a turn of a debate, so ordinary mentions carry none of it. */
-export function debatePrompt(payload: DebatePayload): string {
+export function debatePrompt(payload: DebatePayload, web = true): string {
   const { turn, tone, asked, question, asker, agent, sides, alone, board } = payload.debate;
   const side = sides ? `"${sides.yours}" against "${sides.theirs}"` : 'the first side you pick';
   const head = [
@@ -65,6 +66,6 @@ export function debatePrompt(payload: DebatePayload): string {
     : [plan[turn] ?? plan[plan.length - 1]!];
   // The second side hears about the other side's evidence only when there is some on the board.
   if (plan === SERIOUS && turn === 1 && payload.debate.posts.some(post => post.from === 'theirs' && post.kind === 'evidence')) body[0] = body[0]!.replace(OPENING, SHOWN + OPENING);
-  return [...head, ...first, ...body, TRUTH, 'Write in the language of the question. Use post numbers such as p1 only in the "to", "on" and "fair" fields, never in your words.',
+  return [...head, ...first, ...body, TRUTH, ...(web ? [] : [noWebInstruction]), 'Write in the language of the question. Use post numbers such as p1 only in the "to", "on" and "fair" fields, never in your words.',
     '', '<frames-context>', JSON.stringify(payload).replace(/</g, '\\u003c'), '</frames-context>'].join('\n');
 }

@@ -40,6 +40,8 @@ When a collaborator mentions an enabled agent, the adapter adds `frames mcp` for
 
 **Amended 2026-12-23 (LK-21):** mentions may also search the web, at the user's request, and this is an accepted exception to the PRD line above. Claude Code also receives `WebSearch` and `WebFetch` in `--allowedTools`, and Codex `web_search: "live"` in the thread config. An agent that can read project files and reach outside sites can be told by a page it reads to send content out ([measurement](../measurements/lk-21.md)).
 
+**Amended 2026-12-28 (LK-22):** a guest's request runs without the web unless the host turns on **Web for guests** for that agent (off by default). The host's own requests keep it. The host decides when it launches the agent, from who saved the request. Without the web, Claude Code gets no `WebSearch`, `WebFetch` or shell tool, and Codex no web search, shell, apps, plugins, browser or MCP server of the host's ([measurement](../measurements/lk-22.md)). The agent is told why, and keeps a separate session for such requests.
+
 ### What a Share-link guest can start
 
 The agent tools are local, but agent runs are not. The public address refuses every `/api/agent/` request with `403`, even one carrying the secret. Anyone with the Share link can still save a discussion message that mentions an enabled agent, and saving it starts a run on the host PC, with no approval step (PRD: possession of a board link permits immediate editing and agent invocation).
@@ -47,9 +49,9 @@ The agent tools are local, but agent runs are not. The public address refuses ev
 A guest can:
 
 - Start a run of any agent the host enabled in the host menu. Runs queue per agent and use the host's login and usage.
-- Write the request the agent receives. The agent runs as the host user, in the project folder, with the board tools and web search approved and its own rules for everything else. A guest's request can therefore search and fetch the web, and cause whatever those rules allow without asking: typically reading project files and, where the host's settings allow it, editing them or running commands.
+- Write the request the agent receives. The agent runs as the host user, in the project folder, with the board tools approved and its own rules for everything else. Without **Web for guests** it cannot search, open a page or run a command; with it on, it can do all the host's requests can. Either way it can cause whatever those rules allow without asking: typically reading project files (Claude Code; Codex reads them only with a shell) and, where the host's settings allow it, editing them.
 - Read the result, including any project content the agent quotes in its reply or puts on the board.
-- Continue the agent's session. Each agent keeps one session per board while the host runs, so a guest's request can draw on earlier requests, the host's included.
+- Continue the agent's session. A guest's request without the web continues the session kept for such requests; with **Web for guests** on, it continues the host's own, so it can draw on the host's earlier requests.
 
 A guest cannot:
 

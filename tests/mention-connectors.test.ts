@@ -43,7 +43,7 @@ const callTool = () => { throw new Error('Unexpected board tool call.'); };
 const unusable: Connector = { id: 'https://monid.example/mcp', name: 'Monid MCP', available: false };
 
 /** A stand-in for Claude Code that writes the arguments and prompt of each run to a file, one JSON line per run. */
-async function claudeRuns(folder: string, requests: { requester: 'host' | 'guest'; connectors?: ConnectorUse; settings?: { fast?: boolean } }[], denyPowerShell?: boolean) {
+async function claudeRuns(folder: string, requests: { requester: 'host' | 'guest'; web?: boolean; connectors?: ConnectorUse; settings?: { fast?: boolean } }[], denyPowerShell?: boolean) {
   const mock = join(folder, 'claude.mjs'), log = join(folder, 'claude-runs.jsonl');
   await writeFile(mock, `
     import { appendFileSync } from 'node:fs';
@@ -56,9 +56,9 @@ async function claudeRuns(folder: string, requests: { requester: 'host' | 'guest
   `);
   let fast = false;
   const session = await claudeCodeAgent(folder, process.execPath, [mock], boardTools, () => fast ? { fast: true } : {}, undefined, undefined, undefined, denyPowerShell).open(claudeBinding);
-  for (const { requester, connectors, settings } of requests) {
+  for (const { settings, ...request } of requests) {
     fast = settings?.fast ?? false;
-    await session.run(payload, { requestId: 'save', taskId: 'ask', call: callTool, requester, ...(connectors ? { connectors } : {}) });
+    await session.run(payload, { requestId: 'save', taskId: 'ask', call: callTool, ...request });
   }
   return (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { args: string[]; prompt: string });
 }
@@ -125,7 +125,8 @@ test('Claude Code names a connector\u2019s tools however its name is punctuated,
 test('Claude Code for a request with no connector allowed starts as lean as with connectors off, and tells the agent what is missing', async () => {
   const folder = await project('Claude guest ');
   try {
-    const [lean, guest] = await claudeRuns(folder, [{ requester: 'host' }, { requester: 'guest', connectors: { requester: 'guest', allowed: [], denied: [] } }]);
+    // A guest the host allows the web, so that the connectors are the only difference.
+    const [lean, guest] = await claudeRuns(folder, [{ requester: 'host' }, { requester: 'guest', web: true, connectors: { requester: 'guest', allowed: [], denied: [] } }]);
     const strip = (args: string[]) => args.map(arg => arg === args[Math.max(args.indexOf('--session-id'), args.indexOf('--resume')) + 1] ? 'ID' : arg).map(arg => arg === '--resume' ? '--session-id' : arg);
     expect(strip(guest!.args)).toEqual(strip(lean!.args));
     expect(connectorLines(guest!.prompt)).toEqual([
@@ -150,7 +151,7 @@ test('Claude Code starts a new session when the connectors a request may use cha
 const codexBinding = { boardId: 'board', agentId: 'agent', name: 'Codex' };
 
 /** A stand-in for the Codex App Server that writes the parameters of each thread it starts or resumes, one JSON line each. */
-async function codexThreads(folder: string, requests: { requester: 'host' | 'guest'; connectors?: ConnectorUse }[]) {
+async function codexThreads(folder: string, requests: { requester: 'host' | 'guest'; web?: boolean; connectors?: ConnectorUse }[]) {
   const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-threads.jsonl');
   await writeFile(mock, `
     import { appendFileSync } from 'node:fs';
@@ -172,7 +173,7 @@ async function codexThreads(folder: string, requests: { requester: 'host' | 'gue
     }
   `);
   const session = await codexAgent(folder, process.execPath, [mock], boardTools).open(codexBinding);
-  for (const { requester, connectors } of requests) await session.run(payload, { requestId: 'save', taskId: 'ask', call: callTool, requester, ...(connectors ? { connectors } : {}) });
+  for (const request of requests) await session.run(payload, { requestId: 'save', taskId: 'ask', call: callTool, ...request });
   return (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { method: string; params: { config: Record<string, unknown> } });
 }
 const frames = { command: 'node', args: [...boardTools.args, '--name', 'Codex'], default_tools_approval_mode: 'approve' };
@@ -199,7 +200,7 @@ test('Codex with a connector allowed turns on only that app and switches every o
 test('Codex for a request with no connector allowed starts as lean as with connectors off, and tells the agent what is missing', async () => {
   const folder = await project('Codex guest ');
   try {
-    const [thread] = await codexThreads(folder, [{ requester: 'guest', connectors: { requester: 'guest', allowed: [], denied: [docs] } }]);
+    const [thread] = await codexThreads(folder, [{ requester: 'guest', web: true, connectors: { requester: 'guest', allowed: [], denied: [docs] } }]);
     expect(thread!.params.config).toEqual({ project_doc_max_bytes: 0, web_search: 'live', features: { image_generation: true }, mcp_servers: { frames } });
   } finally { await cleanup(folder); }
 });
