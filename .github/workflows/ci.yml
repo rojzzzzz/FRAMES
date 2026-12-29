@@ -44,6 +44,9 @@ jobs:
     name: npm test
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs:
+      browser-shards: '[1, 2, 3, 4, 5, 6, 7, 8]'
+      browser-build: ${{ steps.browser-build.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,7 +58,9 @@ jobs:
       - run: bash scripts/check.sh
         shell: bash
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request'
+        id: browser-build
+        # A lint or Vitest failure can leave a successful build for the browser suite.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('dist/client/index.html') != '' && hashFiles('dist/server/host.js') != '' }}
         with:
           name: browser-build
           path: dist/
@@ -65,14 +70,14 @@ jobs:
 
   browser-shard:
     name: Browser tests (Edge ${{ matrix.shard }}/${{ strategy.job-total }})
-    if: github.event_name == 'pull_request'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.test.outputs.browser-build != '' }}
     needs: test
     runs-on: windows-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(needs.test.outputs.browser-shards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -99,14 +104,23 @@ jobs:
     # Branch protection uses this check name regardless of the number of shards.
     name: Browser tests
     if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: browser-shard
+    needs: [test, browser-shard]
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
     steps:
       - name: Require every browser shard to pass
+        shell: bash
         env:
-          SHARDS_RESULT: ${{ needs.browser-shard.result }}
+          GH_TOKEN: ${{ github.token }}
+          BROWSER_SHARDS: ${{ needs.test.outputs.browser-shards }}
         run: |
-          if [ "$SHARDS_RESULT" != success ]; then
-            echo "::error::Browser shards did not pass (result: $SHARDS_RESULT). See the shard jobs for details."
-            exit 1
-          fi
+          # GitHub can report a successful matrix when a queued shard was cancelled.
+          # Keep successful jobs from prior attempts when only failed jobs were rerun.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" |
+            jq -er --argjson shards "$BROWSER_SHARDS" '
+              ([.[].jobs[]] | group_by(.name) | map(max_by(.run_attempt) | select(.conclusion == "success") | .name)) as $passed
+              | [$shards[] | "Browser tests (Edge \(.)/\($shards | length))"] - $passed
+              | if length > 0 then error("Browser shards did not pass: " + join(", ")) else "All browser shards passed." end
+            '
