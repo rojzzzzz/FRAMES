@@ -113,13 +113,16 @@ export function DiscussionList(props: ListProps) {
       onPointerDown={e => {
         if (e.button !== 0) return;
         pointersThatDragged.current.delete(e.pointerId);
-        if (releasedDragPointer.current === e.pointerId) releasedDragPointer.current = null;
+        // A click follows its own pointerup at once, so a release remembered at a new press never got one.
+        releasedDragPointer.current = null;
         if (!joined || settled || e.pointerType === 'touch' || (press.current && press.current.pointerId !== e.pointerId)) return;
         press.current = { objectId, pointerId: e.pointerId, x: e.clientX, y: e.clientY, started: false };
       }}>
       <button aria-current={current === objectId ? 'page' : undefined} onClick={e => {
         const pointer = e.nativeEvent, dragged = releasedDragPointer.current;
-        if (e.detail > 0 && dragged !== null && (!(pointer instanceof PointerEvent) || pointer.pointerId === dragged)) {
+        // Letting go of one button while another is held clicks without a pointerup, so the drag is still unreleased.
+        const unreleased = pointer instanceof PointerEvent && pointersThatDragged.current.delete(pointer.pointerId);
+        if (e.detail > 0 && (unreleased || (dragged !== null && (!(pointer instanceof PointerEvent) || pointer.pointerId === dragged)))) {
           releasedDragPointer.current = null;
           return;
         }
