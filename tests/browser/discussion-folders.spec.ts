@@ -290,9 +290,16 @@ test('a drop on the Board row, a cancelled drag, and a stray release take nothin
     await expect(ghost).toHaveCount(0);
     // The pointer can stay down for a while after Escape cancels the drag.
     await page.waitForTimeout(100);
+    await inside.evaluate(button => button.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, button: 0, pointerId: 42, pointerType: 'touch',
+    })));
     await page.mouse.up();
     await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
     await expect(inside).not.toHaveAttribute('aria-current', 'page');
+
+    await inside.press('Enter');
+    await expect(inside).toHaveAttribute('aria-current', 'page');
+    await list(page).getByRole('button', { name: 'Board discussion' }).click();
 
     // A button released outside the page mid-drag ends the drag at the next move.
     await dragTo(page, inside, list(page).getByRole('button', { name: /Pricing ideas/ }));

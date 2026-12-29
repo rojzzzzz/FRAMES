@@ -149,14 +149,17 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     expect(payloads.at(-1)?.request.replyTo).toEqual({ id: savedResult!.id, from: 'Codex', text: savedResult!.text });
   } finally {
     research.open(); rename.open(); boardReview.open();
-    await guest.context().close();
-    const closed = server.listening ? once(server, 'close') : Promise.resolve();
-    server.close();
-    server.closeAllConnections();
-    await closed;
-    await server.idleAgentTasks();
-    await store.idle();
-    await cleanup(folder);
+    try {
+      await guest.context().close();
+    } finally {
+      const closed = server.listening ? once(server, 'close') : Promise.resolve();
+      server.close();
+      server.closeAllConnections();
+      await closed;
+      await server.idleAgentTasks();
+      await store.idle();
+      await cleanup(folder);
+    }
   }
 });
 
