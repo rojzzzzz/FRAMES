@@ -11,7 +11,8 @@ test('late public tool writes preserve newer browser work and replay their confl
   let host = await startHost(folder);
   const second = await browser.newPage();
   try {
-    const secret = (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
+    const readSecret = async () => (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
+    let secret = await readSecret();
     async function call(requestId: string, tool: string, args: object) {
       const response = await fetch(host.url + 'api/agent/call', {
         method: 'POST',
@@ -68,6 +69,9 @@ test('late public tool writes preserve newer browser work and replay their confl
     await host.stop();
     host = await startHost(folder);
     await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    // Each start has its own secret, so a caller from before the restart is refused until it reads the new one.
+    expect(await call('late', 'update_objects', proposal)).toMatchObject({ status: 401, body: { error: { code: 'unauthorized' } } });
+    secret = await readSecret();
     expect(await call('late', 'update_objects', proposal)).toEqual(late);
     for (const page of [first, second]) {
       await expect(text(page, shared)).toHaveValue('Newer human text');

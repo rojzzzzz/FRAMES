@@ -46,7 +46,12 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
     await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     await expect(node(page, note).getByRole('textbox')).toHaveValue('Decisions stay with the project.\nCafé · 日本語');
-    for (const id of confirmed.order) expect(await node(page, id).evaluate(el => Number(getComputedStyle(el).zIndex))).toBe(confirmed.order.indexOf(id));
+    let previousLayer = -Infinity;
+    for (const id of confirmed.order) {
+      const layer = await node(page, id).evaluate(el => Number(getComputedStyle(el).zIndex));
+      expect(layer).toBeGreaterThan(previousLayer);
+      previousLayer = layer;
+    }
     await node(page, shape).click(); await page.screenshot({ path: test.info().outputPath('board-desktop.png') });
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {

@@ -48,15 +48,18 @@ test('an MCP client discovers the board tools and adds a note seen in the browse
   }
 });
 
-test('a running MCP session reconnects after the project host restarts on a different port', async () => {
+test('after the project host restarts, an MCP session is refused and a new one finds the board on its new port', async () => {
   const folder = await project('MCP restart ');
-  const client = new Client({ name: 'Default MCP name', version: '1.0.0' });
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [join(repository, 'bin', 'frames.mjs'), 'mcp', '--project', folder, '--name', 'Planificación'],
-    cwd: repository,
-    stderr: 'pipe',
+  const session = () => ({
+    client: new Client({ name: 'Default MCP name', version: '1.0.0' }),
+    transport: new StdioClientTransport({
+      command: process.execPath,
+      args: [join(repository, 'bin', 'frames.mjs'), 'mcp', '--project', folder, '--name', 'Planificación'],
+      cwd: repository,
+      stderr: 'pipe',
+    }),
   });
+  const { client, transport } = session(), reconnected = session();
   let host: Awaited<ReturnType<typeof startHost>> | undefined;
   let otherHost: Awaited<ReturnType<typeof startHost>> | undefined;
   let otherFolder: string | undefined;
@@ -79,16 +82,22 @@ test('a running MCP session reconnects after the project host restarts on a diff
     otherHost = await startHost(otherFolder, ['--port', oldPort]);
     host = await startHost(folder);
     expect(host.url).not.toBe(otherHost.url);
-    const { tools } = await client.listTools();
+    const refused = { error: { code: 'host_restarted', message: 'FRAMES restarted. Reconnect to the board.' } };
+    await expect(client.listTools()).rejects.toMatchObject({ data: refused });
+    expect(await client.callTool({ name: 'board_info' })).toMatchObject({ isError: true, structuredContent: refused });
+
+    await reconnected.client.connect(reconnected.transport);
+    const { tools } = await reconnected.client.listTools();
     expect(tools.some(tool => tool.name === 'board_info')).toBe(true);
-    const second = await client.callTool({ name: 'board_info' });
+    const second = await reconnected.client.callTool({ name: 'board_info' });
     expect(second.structuredContent).toMatchObject({ boardId, you: { name: 'Planificación' } });
 
-    const invalid = await client.callTool({ name: 'add_objects', arguments: {} });
+    const invalid = await reconnected.client.callTool({ name: 'add_objects', arguments: {} });
     expect(invalid).toMatchObject({ isError: true, structuredContent: { error: { code: 'invalid_arguments' } } });
     expect(invalid.content).toEqual([{ type: 'text', text: JSON.stringify(invalid.structuredContent) }]);
   } finally {
     await transport.close();
+    await reconnected.transport.close();
     await host?.stop();
     await otherHost?.stop();
     if (otherFolder) await cleanup(otherFolder);

@@ -19,7 +19,7 @@ Add `frames mcp` to the agent's MCP configuration, started in the project folder
 | `--project PATH` | Project folder, when the agent starts elsewhere |
 | `--name NAME` | Name on the board; defaults to the MCP client's name |
 
-`frames mcp` finds the running board on its own, also after the host restarts on another port. Open the board with `frames` first. Use an MCP client that supports the 2025-11-25 protocol or an earlier supported revision. If the client name does not meet the board naming rules below, set `--name`.
+`frames mcp` finds the running board on its own, on whatever port it is. Open the board with `frames` first. After FRAMES restarts, calls return `host_restarted` until the MCP client reconnects. Use an MCP client that supports the 2025-11-25 protocol or an earlier supported revision. If the client name does not meet the board naming rules below, set `--name`.
 
 If your Windows MCP client cannot launch the npm command shim, use `node` as the command and pass the absolute path to the installed `bin/frames.mjs` as the first argument, followed by `mcp` and the options above.
 

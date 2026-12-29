@@ -284,9 +284,54 @@ test('a drop on the Board row, a cancelled drag, and a stray release take nothin
     expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
 
     await dragTo(page, inside, inside);
-    await page.keyboard.press('Escape'); await page.mouse.up();
+    const ghost = page.locator('.discussion-ghost');
+    await expect(ghost).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(ghost).toHaveCount(0);
+    // The pointer can stay down for a while after Escape cancels the drag.
+    await page.waitForTimeout(100);
+    await inside.evaluate(button => {
+      const row = button.getBoundingClientRect();
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 42, pointerType: 'touch' }));
+      const pen = { bubbles: true, pointerId: 43, pointerType: 'pen', buttons: 1, clientX: row.x + 20, clientY: row.y + 14 };
+      button.dispatchEvent(new PointerEvent('pointerdown', pen));
+      button.dispatchEvent(new PointerEvent('pointermove', { ...pen, clientX: pen.clientX + 12 }));
+    });
+    await expect(ghost).toHaveCount(1);
+    await page.mouse.up();
     await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
     await expect(inside).not.toHaveAttribute('aria-current', 'page');
+    await inside.evaluate(button => button.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 43, pointerType: 'pen' })));
+    await expect(ghost).toHaveCount(0);
+
+    await inside.press('Enter');
+    await expect(inside).toHaveAttribute('aria-current', 'page');
+    await list(page).getByRole('button', { name: 'Board discussion' }).click();
+
+    // With another button still down, letting go of the left one clicks without a pointerup.
+    await dragTo(page, inside, inside);
+    await page.keyboard.press('Escape');
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.up();
+    await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
+    await expect(inside).not.toHaveAttribute('aria-current', 'page');
+    await page.mouse.up({ button: 'right' });
+
+    // A pen drag let go away from the rows gets no click, and must not cost the next one.
+    await inside.evaluate(button => {
+      const row = button.getBoundingClientRect();
+      const pen = { bubbles: true, pointerId: 44, pointerType: 'pen', buttons: 1, clientX: row.x + 20, clientY: row.y + 14 };
+      button.dispatchEvent(new PointerEvent('pointerdown', pen));
+      button.dispatchEvent(new PointerEvent('pointermove', { ...pen, clientX: pen.clientX + 12 }));
+      button.dispatchEvent(new PointerEvent('pointerup', { ...pen, buttons: 0, clientX: -1, clientY: -1 }));
+      const mouse = { bubbles: true, pointerId: 1, pointerType: 'mouse' };
+      button.dispatchEvent(new PointerEvent('pointerdown', mouse));
+      button.dispatchEvent(new PointerEvent('pointerup', mouse));
+      // Some browsers send a plain MouseEvent for a click, which names no pointer.
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    await expect(inside).toHaveAttribute('aria-current', 'page');
+    await list(page).getByRole('button', { name: 'Board discussion' }).click();
 
     // A button released outside the page mid-drag ends the drag at the next move.
     await dragTo(page, inside, list(page).getByRole('button', { name: /Pricing ideas/ }));
@@ -295,5 +340,7 @@ test('a drop on the Board row, a cancelled drag, and a stray release take nothin
     await expect(page.locator('.discussion-ghost')).toHaveCount(0);
     await page.mouse.up();
     expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
+    await inside.click();
+    await expect(inside).toHaveAttribute('aria-current', 'page');
   } finally { await host.stop(); await cleanup(folder); }
 });

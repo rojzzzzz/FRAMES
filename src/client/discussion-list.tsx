@@ -44,8 +44,9 @@ export function DiscussionList(props: ListProps) {
   const list = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ folder: Folder; at: { x: number; y: number } }>();
   const [drag, setDrag] = useState<Dragging>(), [over, setOver] = useState<string | null>(null);
-  const press = useRef<{ objectId: string; x: number; y: number; started: boolean } | null>(null);
-  const settle = useRef(false), latest = useRef({ ...props, hidden });
+  const press = useRef<{ objectId: string; pointerId: number; x: number; y: number; started: boolean } | null>(null);
+  const pointersThatDragged = useRef(new Set<number>()), releasedDragPointer = useRef<number | null>(null);
+  const latest = useRef({ ...props, hidden });
   latest.current = { ...props, hidden };
 
   useEffect(() => {
@@ -57,18 +58,19 @@ export function DiscussionList(props: ListProps) {
       return element.closest<HTMLElement>('[data-folder]')?.dataset['folder'] ?? 'list';
     }
     function cancel() { press.current = null; setDrag(undefined); setOver(null); }
-    /** Ends a drag without moving anything; the release that follows must not open the conversation. */
-    function abandon() {
-      if (press.current?.started) { settle.current = true; setTimeout(() => { settle.current = false; }, 0); }
-      cancel();
+    function cancelPointer(e: PointerEvent) {
+      pointersThatDragged.current.delete(e.pointerId);
+      if (press.current?.pointerId === e.pointerId) cancel();
     }
     function move(e: PointerEvent) {
+      if (e.buttons === 0) { cancelPointer(e); return; }
       const gesture = press.current;
-      if (!gesture) return;
-      if (e.buttons === 0) { abandon(); return; }
+      if (gesture?.pointerId !== e.pointerId) return;
       if (!gesture.started) {
         if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < DRAG_DISTANCE) return;
         gesture.started = true;
+        // A release can produce a click even long after Escape or blur cancelled the drag.
+        pointersThatDragged.current.add(gesture.pointerId);
       }
       const { board, name } = latest.current, object = board.objects.find(o => o.id === gesture.objectId);
       const { title } = originOf(board, gesture.objectId, discussionsOf(board, gesture.objectId), name);
@@ -76,24 +78,24 @@ export function DiscussionList(props: ListProps) {
       setOver(targetAt(e.clientX, e.clientY));
     }
     function release(e: PointerEvent) {
+      if (pointersThatDragged.current.delete(e.pointerId)) releasedDragPointer.current = e.pointerId;
       const gesture = press.current;
-      if (!gesture?.started) { press.current = null; return; }
+      if (gesture?.pointerId !== e.pointerId) return;
+      if (!gesture.started) { press.current = null; return; }
       const target = targetAt(e.clientX, e.clientY);
       cancel();
-      // The click that follows a drag must not open the conversation.
-      settle.current = true; setTimeout(() => { settle.current = false; }, 0);
       if (target === null) return;
       latest.current.onMove(gesture.objectId, target === 'list' ? null : target);
     }
-    function escape(e: KeyboardEvent) { if (e.key === 'Escape' && press.current?.started) { e.stopPropagation(); abandon(); } }
+    function escape(e: KeyboardEvent) { if (e.key === 'Escape' && press.current?.started) { e.stopPropagation(); cancel(); } }
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('blur', abandon);
+    window.addEventListener('pointercancel', cancelPointer);
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', escape, true);
     return () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', abandon);
+      window.removeEventListener('pointercancel', cancelPointer); window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape, true);
     };
   }, []);
@@ -108,8 +110,24 @@ export function DiscussionList(props: ListProps) {
     const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
     const object = board.objects.find(o => o.id === objectId), settled = removal !== undefined || discussions.every(d => d.archived);
     return <li key={objectId} data-conversation={objectId} className={drag?.objectId === objectId ? 'lifted' : undefined}
-      onPointerDown={e => { if (joined && !settled && e.button === 0 && e.pointerType !== 'touch') press.current = { objectId, x: e.clientX, y: e.clientY, started: false }; }}>
-      <button aria-current={current === objectId ? 'page' : undefined} onClick={() => { if (!settle.current) onOpen(objectId); }}>
+      onPointerDown={e => {
+        if (e.button !== 0) return;
+        pointersThatDragged.current.delete(e.pointerId);
+        // A click follows its own pointerup at once, so a release remembered at a new press never got one.
+        releasedDragPointer.current = null;
+        if (!joined || settled || e.pointerType === 'touch' || (press.current && press.current.pointerId !== e.pointerId)) return;
+        press.current = { objectId, pointerId: e.pointerId, x: e.clientX, y: e.clientY, started: false };
+      }}>
+      <button aria-current={current === objectId ? 'page' : undefined} onClick={e => {
+        const pointer = e.nativeEvent, dragged = releasedDragPointer.current;
+        // Letting go of one button while another is held clicks without a pointerup, so the drag is still unreleased.
+        const unreleased = pointer instanceof PointerEvent && pointersThatDragged.current.delete(pointer.pointerId);
+        if (e.detail > 0 && (unreleased || (dragged !== null && (!(pointer instanceof PointerEvent) || pointer.pointerId === dragged)))) {
+          releasedDragPointer.current = null;
+          return;
+        }
+        onOpen(objectId);
+      }}>
         <span className="discussion-swatch" style={{ backgroundColor: object && boardPaint(object.style.fill, 'fill') }}/>
         <span className="discussion-origin"><strong>{title}</strong></span>
         <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>

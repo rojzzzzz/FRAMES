@@ -303,6 +303,8 @@ for (const view of [{ width: 1100, height: 700 }, { width: 700, height: 520 }, {
 test('the bar and the button keep their size when the board zooms, and the bar follows its object', async ({ page }) => {
   const host = await openBoard();
   try {
+    // The bar and the button animate, so a size read on the way is not the size they keep.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page, host.url);
     await node(page, 'plan').hover();
     const size = async () => ({ button: (await askButton(page, 'plan').boundingBox())!, bar: await bar(page).boundingBox() });
@@ -313,11 +315,11 @@ test('the bar and the button keep their size when the board zooms, and the bar f
     const noteBefore = await note();
     await page.mouse.move(900, 600); await page.mouse.wheel(0, 500);
     await expect.poll(async () => (await note()).width).toBeLessThan(noteBefore.width * 0.8);
+    await expect.poll(async () => Math.abs((await askButton(page, 'plan').boundingBox())!.width - 26 * 1.18)).toBeLessThan(2);
     const after = await size();
     expect(Math.round(after.bar!.width)).toBe(350);
     expect(Math.round(open.bar!.height)).toBe(66);
     expect(Math.round(after.bar!.height)).toBe(66);
-    expect(Math.abs(after.button.width - 26 * 1.18)).toBeLessThan(2);
     const shape = await note();
     expect(Math.abs(after.bar!.x - (shape.x - 13))).toBeLessThan(40);
     await page.mouse.move(900, 600);
