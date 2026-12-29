@@ -303,6 +303,8 @@ for (const view of [{ width: 1100, height: 700 }, { width: 700, height: 520 }, {
 test('the bar and the button keep their size when the board zooms, and the bar follows its object', async ({ page }) => {
   const host = await openBoard();
   try {
+    // The bar and the button animate, so a size read on the way is not the size they keep.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page, host.url);
     await node(page, 'plan').hover();
     const size = async () => ({ button: (await askButton(page, 'plan').boundingBox())!, bar: await bar(page).boundingBox() });
@@ -311,8 +313,6 @@ test('the bar and the button keep their size when the board zooms, and the bar f
     await expect.poll(async () => Math.round((await bar(page).boundingBox())!.width)).toBe(350);
     const open = await size(), note = async () => (await node(page, 'plan').boundingBox())!;
     const noteBefore = await note();
-    // Without the button's transition, a width that matches below is one it keeps, not one it passes through.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.mouse.move(900, 600); await page.mouse.wheel(0, 500);
     await expect.poll(async () => (await note()).width).toBeLessThan(noteBefore.width * 0.8);
     await expect.poll(async () => Math.abs((await askButton(page, 'plan').boundingBox())!.width - 26 * 1.18)).toBeLessThan(2);
