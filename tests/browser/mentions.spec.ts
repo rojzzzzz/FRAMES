@@ -8,7 +8,7 @@ import { connectAgents, type AgentAdapter } from '../../src/server/agent-session
 import type { MentionPayload } from '../../src/server/mention-context';
 import { cleanup, object, project } from '../helpers';
 import { menuItem, node } from './canvas';
-import { joinGuest } from './shared-host';
+import { guestPage, joinGuest } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
 const request = (page: Page, text: string) => panel(page).getByRole('article').filter({ has: page.locator(':scope > p').filter({ hasText: text }) });
@@ -55,8 +55,9 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     if (payload.request.text.includes('first')) await research.opened;
     return { status: 'completed', explanation: `Codex looked into: ${payload.request.text.replace('@Codex ', '')}` };
   } }; } };
-  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ 'Claude Code': claude, Codex: codex }));
-  const guest = await (await browser.newContext()).newPage();
+  const sharing: { publicOrigin?: string } = {};
+  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ 'Claude Code': claude, Codex: codex }), sharing);
+  const guest = await guestPage(browser);
   try {
     await store.change({ id: 'seed', commands: [
       { type: 'create', object: { ...object('plan'), content: { text: 'Launch plan' } } },
@@ -67,10 +68,8 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await server.agentsConnected();
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('No fixture host address');
-    const url = `http://127.0.0.1:${address.port}/`;
-
-    // A guest with only the link: no sign-in, no approval, no agent role.
-    await guest.goto(url);
+    sharing.publicOrigin = `http://localhost:${address.port}`;
+    await joinGuest(guest, sharing.publicOrigin, 'Guest');
     await node(guest, 'budget').click();
     await node(guest, 'plan').click({ modifiers: ['Control'] });
     await menuItem(guest, node(guest, 'plan'), 'Discuss');
@@ -79,7 +78,7 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(diagram).toContainText('Completed');
     await expect(diagram).toContainText('Added the rollout steps next to the plan.');
     await expect(diagram.locator('.mention')).toHaveText('@Claude Code');
-    expect(payloads[0]).toMatchObject({ request: { agent: 'Claude Code' }, origin: { id: 'plan' }, selection: { items: [{ id: 'budget' }] } });
+    expect(payloads[0]).toMatchObject({ request: { from: 'Guest', agent: 'Claude Code' }, origin: { id: 'plan' }, selection: { items: [{ id: 'budget' }] } });
 
     // The generated note sits next to the plan, attributed to Claude Code, with no per-object agent label.
     const saved1 = store.read(), steps = saved1.objects.find(item => item.content.text === 'Rollout steps')!;
@@ -93,11 +92,11 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     // Codex queues its own requests while Claude Code keeps working in parallel.
     await send(guest, ' research first', 'Codex');
     await send(guest, ' research second', 'Codex');
-    await expect(request(guest, 'research first')).toContainText('Active');
-    await expect(request(guest, 'research second')).toContainText('Queued');
+    await expect(request(guest, 'research first').getByRole('status')).toHaveText('Working…');
+    await expect(request(guest, 'research second').getByRole('status')).toHaveText('Queued');
     await send(guest, ' diagram again', 'Claude Code');
     await expect(request(guest, 'diagram again')).toContainText('Completed');
-    await expect(request(guest, 'research first')).toContainText('Active');
+    await expect(request(guest, 'research first').getByRole('status')).toHaveText('Working…');
     research.open();
     await expect(request(guest, 'research second')).toContainText('Codex looked into: research second');
     // Only a Discuss on a selection sends that selection; a discussion opened from a link sends no leftover one.
@@ -105,7 +104,7 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
 
     // A person edits the plan while Claude Code works on it: the stale edit is refused and the failure shows.
     await send(guest, ' rename the plan', 'Claude Code');
-    await expect(request(guest, 'rename the plan')).toContainText('Active');
+    await expect(request(guest, 'rename the plan').getByRole('status')).toHaveText('Working…');
     const plan = store.read().objects.find(item => item.id === 'plan')!;
     await store.change({ id: 'human-edit', commands: [{ type: 'set', objectId: 'plan', field: 'text', value: 'Launch plan v2', expected: plan.versions.text, incarnation: plan.incarnation }] });
     rename.open();
@@ -116,7 +115,7 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     await expect(panel(guest).getByRole('combobox', { name: 'Message' })).toBeFocused();
     await send(guest, ' review the board', 'Codex');
     const review = request(guest, 'review the board');
-    await expect(review).toContainText('Active');
+    await expect(review.getByRole('status')).toHaveText('Working…');
     boardReview.open();
     await expect(review).toContainText('Completed');
     await expect(review).toContainText('Codex looked into: review the board');
@@ -150,6 +149,7 @@ test('a guest mentions Claude Code and Codex and sees their attributed work on t
     expect(payloads.at(-1)?.request.replyTo).toEqual({ id: savedResult!.id, from: 'Codex', text: savedResult!.text });
   } finally {
     research.open(); rename.open(); boardReview.open();
+    await guest.context().close();
     const closed = server.listening ? once(server, 'close') : Promise.resolve();
     server.close();
     server.closeAllConnections();

@@ -36,7 +36,7 @@ test('@Codex adds a hero image to an HTML page and the card shows it', async ({ 
   const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ Codex: codex }));
   try {
     const seeded = await store.addAsset(Buffer.from('<h1>Launch</h1>'), 'text/html', 'page.html');
-    const card = createObject('page', 'document', { x: 100, y: 100, width: 480, height: 360 });
+    const card = createObject('page', 'document', { x: 100, y: 100, width: 480, height: 360, text: seeded.name });
     card.content.assetId = seeded.id;
     card.content.images = {};
     await store.change({ id: 'seed', commands: [
@@ -47,15 +47,17 @@ test('@Codex adds a hero image to an HTML page and the card shows it', async ({ 
     await once(server, 'listening');
     await server.agentsConnected();
     await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
-    await menuItem(page, node(page, 'page'), 'Discuss');
+    const htmlCard = node(page, 'page');
+    // The file name opens the card menu. The HTML preview handles clicks inside its own frame.
+    await menuItem(page, htmlCard.getByText('page.html', { exact: true }), 'Discuss');
     const field = page.getByRole('complementary', { name: 'Discussion' }).getByRole('combobox', { name: 'Message' });
     await field.pressSequentially('@Cod');
     await page.getByRole('option', { name: 'Codex' }).click();
     await field.pressSequentially(' add a hero image to this page');
     await field.press('Enter');
-    const image = node(page, 'page').frameLocator('iframe').locator('img[alt="Hero"]');
+    const image = htmlCard.frameLocator('iframe').getByRole('img', { name: 'Hero', exact: true });
     await expect(image).toBeVisible();
-    expect(await image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+    await expect(image).toHaveJSProperty('naturalWidth', 1);
   } finally {
     if (previous === undefined) delete process.env['CODEX_HOME']; else process.env['CODEX_HOME'] = previous;
     server.closeAllConnections();
