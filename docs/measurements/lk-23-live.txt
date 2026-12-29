@@ -1,0 +1,4 @@
+LIVE host browser loaded settings and retained access after reload
+LIVE frames mcp listed its tools and read the board
+LIVE Claude Code ran the loopback check: settings PUT 403; board commands POST 403
+PASS
