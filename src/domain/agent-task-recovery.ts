@@ -31,6 +31,7 @@ export function recoveredProgress(record: TaskRecord, saved: AgentTask | undefin
   if (record.status === 'interrupted' || record.status === 'failed') {
     return { ...base, status: record.status, ...(record.error ? { error: record.error } : {}) };
   }
+  if (record.error) return { ...base, status: 'interrupted', error: record.error };
   const kept = saved?.writes.length ?? 0;
   if (record.status === 'queued' && kept === 0) {
     return { ...base, status: 'interrupted', error: { code: 'restart_before_start',

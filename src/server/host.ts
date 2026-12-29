@@ -42,8 +42,6 @@ export async function launch(projectPath: string, options: {
   const project = await realpath(projectPath);
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
   const log = new HostLog(fileSink(project));
-  const secret = await agentSecret(project);
-  log.hide(secret);
   const owned = await acquireHostLock(project, { log, ...(options.processStartedAt && { processStartedAt: options.processStartedAt }) });
   const browser = async (url: string) => {
     if (options.noOpen) return;
@@ -56,6 +54,8 @@ export async function launch(projectPath: string, options: {
   }
   let drain: (() => Promise<void>) | undefined;
   try {
+    const secret = await agentSecret(project, { rotate: true });
+    log.hide(secret);
     // The host owns the project now, so a half-written file belongs to a write a stopped host never finished.
     await removeInterruptedWrites(project, log);
     const store = await ProjectStore.open(project, undefined, log);
@@ -64,7 +64,7 @@ export async function launch(projectPath: string, options: {
     const guides = guideLocations(store.project);
     const sharing: { publicOrigin?: string | undefined } = {};
     // Each enabled agent reaches the board through `frames mcp`, started by the agent for its own runs.
-    const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project] };
+    const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project, '--host-instance', owned.instanceId] };
     // Codex lists its models itself; ask once it answers, and again while it does not.
     let codexList: Promise<ModelChoice[]> | undefined;
     const listCodexModels = () => {

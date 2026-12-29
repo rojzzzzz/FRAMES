@@ -48,17 +48,6 @@ export function archiveFileLimit(name: string): number | undefined {
   return /^assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}$/.test(name) ? MAX_ASSET_BYTES : undefined;
 }
 
-/** The card a shared-data file belongs to, or undefined when the file is not the shared data FRAMES keeps: the fields it knows are checked, any other it carries is left alone. */
-export function sharedStateCard(text: string): { objectId: string; incarnation: number } | undefined {
-  let value: unknown;
-  try { value = JSON.parse(text); } catch { return undefined; }
-  if (!isRecord(value)) return undefined;
-  const { objectId, incarnation, revision, keys, owned } = value;
-  const entries = (list: unknown) => Array.isArray(list) && list.every(entry => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string');
-  const count = (number: unknown): number is number => Number.isSafeInteger(number) && (number as number) >= 0;
-  return typeof objectId === 'string' && objectId && count(incarnation) && count(revision) && entries(keys) && entries(owned) ? { objectId, incarnation } : undefined;
-}
-
 /** Why an archive may not hold a file of this name, or undefined when it may. */
 export function refuseArchiveFile(name: string): string | undefined {
   if (archiveFileLimit(name) !== undefined) return undefined;

@@ -39,23 +39,24 @@ export class Debates {
   /** Changes whenever any debate does, so a browser knows when to ask again. */
   version = 0;
   private readonly debates = new Map<string, Debate>();
-  /** The debates with a record on disk, which a restart finds again. */
-  private readonly recorded = new Set<string>();
   private readonly folder: string;
   private chain: Promise<unknown> = Promise.resolve();
   private readonly working = new Set<Promise<unknown>>();
 
   constructor(private readonly store: ProjectStore, private readonly runner: TurnRunner, private readonly log = new HostLog()) {
     this.folder = join(store.project, '.frames', 'debates');
-    try { mkdirSync(this.folder, { recursive: true }); } catch (error) { this.log.error('opening the debates', error); }
-    for (const name of readdirSync(this.folder).filter(file => file.endsWith('.json'))) {
+    let files: string[];
+    try {
+      mkdirSync(this.folder, { recursive: true });
+      files = readdirSync(this.folder).filter(file => file.endsWith('.json'));
+    } catch (error) { this.log.error('opening the debates', error); return; }
+    for (const name of files) {
       try {
         const saved: unknown = JSON.parse(readFileSync(join(this.folder, name), 'utf8'));
         if (isRecord(saved) && saved['version'] === 1 && typeof saved['id'] === 'string' && Array.isArray(saved['turns']) && Array.isArray(saved['posts'])
           // The name covers the board, so a record another board left in this folder is not shown on this one.
           && name === basename(this.fileOf(saved['id']))) {
           this.debates.set(saved['id'], saved as unknown as Debate);
-          this.recorded.add(saved['id']);
         }
       } catch (error) { this.log.error(`reading the debate ${name}`, error); }
     }
@@ -67,20 +68,30 @@ export class Debates {
     this.chain = operation.catch(() => { /* The caller sees the error; this only orders the next change. */ });
     return operation;
   }
-  private async save(debate: Debate) {
+  private publish(debate: Debate) {
     this.debates.set(debate.id, debate);
     this.version++;
+  }
+
+  private async save(debate: Debate) {
     await mkdir(this.folder, { recursive: true });
     await writeFileAtomic(this.fileOf(debate.id), JSON.stringify(debate));
-    this.recorded.add(debate.id);
+    this.publish(debate);
   }
   /** Changes one debate, saved before anything else happens to it. A change that returns the same debate saves nothing. */
-  private change(id: string, edit: (debate: Debate) => Debate): Promise<Debate | undefined> {
+  private change(id: string, edit: (debate: Debate) => Debate, stopOnFailure = false): Promise<Debate | undefined> {
     return this.serial(async () => {
       const current = this.debates.get(id);
       if (!current) return undefined;
       const next = edit(current);
-      if (next !== current) await this.save(next);
+      if (next !== current) {
+        try { await this.save(next); }
+        catch (error) {
+          // A disk failure must not keep an agent taking turns after the asker stopped it.
+          if (stopOnFailure) this.publish(next);
+          throw error;
+        }
+      }
       return next;
     });
   }
@@ -92,8 +103,6 @@ export class Debates {
     while (this.working.size) await Promise.all([...this.working]);
     await this.chain;
   }
-  /** Whether a debate just started has its record on disk, once that save has ended. */
-  async saved(id: string): Promise<boolean> { await this.chain; return this.recorded.has(id); }
   /** Whether a debate is still taking turns. */
   busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }
@@ -105,20 +114,25 @@ export class Debates {
     return false;
   }
 
-  /** Picks the debates out of messages a change just saved, starts each, and returns the IDs of those messages: they are not ordinary mentions. */
-  dispatch(board: Board, messages: readonly CreatedMessage[]): Set<string> {
-    const taken = new Set<string>();
+  /** Debate requests are identified by their text, whether or not the caller supplied mention IDs. */
+  *requestsIn(board: Board, messages: readonly CreatedMessage[]) {
     const agents = this.runner.agents().flatMap(name => board.participants[agentId(board.id, name)] ?? []);
     for (const { discussionId, message } of messages) {
       if (board.participants[message.authorId]?.kind !== 'human') continue;
       const request = parseDebateRequest(message.text, agents);
-      if (!request) continue;
-      taken.add(message.id);
-      if (this.debates.has(message.id)) continue;
+      if (request) yield { discussionId, message, request };
+    }
+  }
+
+  /** Starts debates from saved messages and returns their saves, keyed by the message IDs claimed by debates. */
+  dispatch(board: Board, messages: readonly CreatedMessage[]): Map<string, Promise<unknown>> {
+    const taken = new Map<string, Promise<unknown>>();
+    for (const { discussionId, message, request } of this.requestsIn(board, messages)) {
       const debate = newDebate({ id: message.id, discussionId, askerId: message.authorId, question: request.question, agents: request.agentIds,
         startedAt: new Date().toISOString(), sectionId: sectionIdOf(message.id), fixedTone: toneAsked(request.question) });
-      this.debates.set(debate.id, { ...debate, title: shortOf(request.question, 60) });
-      this.track(this.open(this.debates.get(debate.id)!));
+      const opening = this.open({ ...debate, title: shortOf(request.question, 60) });
+      taken.set(message.id, opening);
+      this.track(opening);
     }
     return taken;
   }
@@ -127,8 +141,8 @@ export class Debates {
    * Starts the debate a person asked `agent` for in ordinary words. The debate is the message's own, as for the typed form, so a message
    * starts one at most: asking again, from this agent or another, or after a restart, gets that debate back and starts nothing.
    */
-  startFor(board: Board, input: { discussionId: string; message: { id: string; authorId: string }; agent: string; question: string; opponent?: string | undefined; tone?: Tone | undefined }):
-    { problem: string; path?: string } | { debate: Debate; started: boolean } {
+  async startFor(board: Board, input: { discussionId: string; message: { id: string; authorId: string }; agent: string; question: string; opponent?: string | undefined; tone?: Tone | undefined }):
+    Promise<{ problem: string; path?: string } | { debate: Debate; started: boolean }> {
     const existing = this.debates.get(input.message.id);
     if (existing) return { debate: existing, started: false };
     const names = this.runner.agents(), caller = names.find(name => nameKey(name) === nameKey(input.agent));
@@ -147,9 +161,7 @@ export class Debates {
     if (away) return { problem: `${names.find(name => agentId(board.id, name) === away)} has not joined the board yet. Try again in a moment.` };
     const debate = newDebate({ id: input.message.id, discussionId: input.discussionId, askerId: input.message.authorId, question: input.question, agents,
       startedAt: new Date().toISOString(), sectionId: sectionIdOf(input.message.id), fixedTone: input.tone ?? toneAsked(input.question), ...(input.tone ? { asked: input.tone } : {}) });
-    this.debates.set(debate.id, { ...debate, title: shortOf(input.question, 60) });
-    this.track(this.open(this.debates.get(debate.id)!));
-    return { debate: this.debates.get(debate.id)!, started: true };
+    return this.open({ ...debate, title: shortOf(input.question, 60) });
   }
 
   /** Picks up debates a stopped host left running: a turn it never saw end is over, and the next one may start. */
@@ -173,9 +185,18 @@ export class Debates {
   /** Debates whose turns this process is taking right now. */
   private readonly looping = new Set<string>();
 
-  private async open(debate: Debate) {
-    await this.serial(() => this.save(debate));
-    await this.begin(debate.id);
+  private open(debate: Debate) {
+    return this.store.serialize(() => this.serial(async () => {
+      const existing = this.debates.get(debate.id);
+      if (existing) return { debate: existing, started: false };
+      // An identity merge queued before this debate may already have reassigned the discussion.
+      const message = this.store.read().discussions.find(item => item.id === debate.discussionId)?.messages.find(item => item.id === debate.id);
+      if (!message) throw new Error('The debate request is no longer on the board.');
+      const current = { ...debate, askerId: message.authorId };
+      await this.save(current);
+      this.track(this.begin(debate.id));
+      return { debate: current, started: true };
+    }));
   }
 
   /** Makes sure the section is on the board, then takes the debate's turns one after another. */
@@ -285,8 +306,15 @@ export class Debates {
   /** Records a vote of `participantId`, who must have joined the board. */
   async vote(id: string, participantId: string, side: unknown): Promise<DebateView | Refusal> {
     if (side !== 0 && side !== 1) return { status: 400, error: 'Choose a side to vote for.' };
-    if (!this.store.read().participants[participantId]) return { status: 403, error: 'Join the board to vote.' };
-    return this.decide(id, current => castVote(current, participantId, side), { 'not-voting': 'Voting is not open.' });
+    return this.store.serialize(async () => {
+      if (!Object.hasOwn(this.store.participants, participantId)) return { status: 403, error: 'Join the board to vote.' };
+      try {
+        return await this.decide(id, current => castVote(current, participantId, side), { 'not-voting': 'Voting is not open.' });
+      } catch (error) {
+        this.log.error('saving a debate vote', error);
+        return { status: 503, error: 'FRAMES could not save your vote. Try again.' };
+      }
+    });
   }
   /** The asker ends the vote; a joke's winner gets the board's confetti. */
   async end(id: string, participantId: string): Promise<DebateView | Refusal> {
@@ -298,15 +326,20 @@ export class Debates {
     return answer;
   }
   async stop(id: string, participantId: string): Promise<DebateView | Refusal> {
-    return this.decide(id, current => stopDebate(current, participantId), { 'not-asker': 'Only the person who asked can stop the debate.', closed: 'This debate is over.' });
+    try {
+      return await this.decide(id, current => stopDebate(current, participantId), { 'not-asker': 'Only the person who asked can stop the debate.', closed: 'This debate is over.' }, true);
+    } catch (error) {
+      this.log.error('saving a debate stop', error);
+      return { status: 503, error: 'The debate stopped, but FRAMES could not save that it stopped.' };
+    }
   }
-  private async decide<P extends string>(id: string, edit: (debate: Debate) => Debate | { problem: P }, words: Partial<Record<P, string>>): Promise<DebateView | Refusal> {
+  private async decide<P extends string>(id: string, edit: (debate: Debate) => Debate | { problem: P }, words: Partial<Record<P, string>>, stopOnFailure = false): Promise<DebateView | Refusal> {
     let refused: P | undefined;
     const next = await this.change(id, current => {
       const result = edit(current);
       if ('problem' in result) { refused = result.problem; return current; }
       return result;
-    });
+    }, stopOnFailure);
     if (!next) return { status: 404, error: 'There is no such debate.' };
     if (refused !== undefined) return { status: refused === 'not-asker' ? 403 : 409, error: words[refused] ?? 'Not allowed.' };
     return this.view(next);

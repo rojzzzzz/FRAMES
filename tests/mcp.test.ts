@@ -16,13 +16,13 @@ const body = async (request: IncomingMessage) => {
 };
 
 /** A host that drops the connection on chosen agent calls, as a lost response would. */
-async function flakyHost(folder: string, dropCalls: number, result: object = { revision: 1, created: {} }, hostDelayMs = 0) {
+async function flakyHost(folder: string, dropCalls: number, result: object = { revision: 1, created: {} }, hostDelayMs = 0, instanceId = 'host-1') {
   const requestIds: string[] = [];
   // eslint-disable-next-line @typescript-eslint/no-misused-promises -- test server; a throwing handler fails the test by timing out.
   const server = createServer(async (request, response) => {
     if (request.url === '/api/host') {
       await delay(hostDelayMs);
-      response.end(JSON.stringify({ app: 'frames', instanceId: 'host-1', boardId: 'board-1' }));
+      response.end(JSON.stringify({ app: 'frames', instanceId, boardId: 'board-1' }));
     } else if (request.url === '/api/agent/call') {
       const { requestId } = await body(request);
       requestIds.push(requestId);
@@ -38,22 +38,45 @@ async function flakyHost(folder: string, dropCalls: number, result: object = { r
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   await mkdir(join(folder, '.frames'), { recursive: true });
   await writeFile(join(folder, '.frames', 'agent-secret'), 'secret');
-  await writeFile(join(folder, '.frames', 'server.lock'), JSON.stringify({ pid: process.pid, instanceId: 'host-1', url, guarded: true }));
+  await writeFile(join(folder, '.frames', 'server.lock'), JSON.stringify({ pid: process.pid, instanceId, url, guarded: true }));
   return { requestIds, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-async function callThroughMcp(folder: string, tool = 'add_objects') {
+async function connectMcp(folder: string, args: string[] = []) {
   const client = new Client({ name: 'MCP Planner', version: '1.0.0' });
   const transport = new StdioClientTransport({
-    command: process.execPath, args: [join(repository, 'bin', 'frames.mjs'), 'mcp', '--project', folder], stderr: 'pipe',
+    command: process.execPath, args: [join(repository, 'bin', 'frames.mjs'), 'mcp', '--project', folder, ...args], stderr: 'pipe',
   });
   await client.connect(transport);
+  return { client, close: () => transport.close() };
+}
+
+async function callThroughMcp(folder: string, tool = 'add_objects', args?: string[]) {
+  const mcp = await connectMcp(folder, args);
   try {
-    return await client.callTool({ name: tool, arguments: tool === 'view_object' ? { id: 'picture' } : { basedOn: 0, objects: [] } });
+    return await mcp.client.callTool({ name: tool, arguments: tool === 'view_object' ? { id: 'picture' } : { basedOn: 0, objects: [] } });
   } finally {
-    await transport.close();
+    await mcp.close();
   }
 }
+
+it('keeps MCP calls on the host they started with, even when a managed agent starts MCP late', async () => {
+  const folder = await project('MCP restart ');
+  const first = await flakyHost(folder, 0);
+  const mcp = await connectMcp(folder);
+  try {
+    const write = () => mcp.client.callTool({ name: 'add_objects', arguments: { basedOn: 0, objects: [] } });
+    expect((await write()).isError).toBeFalsy();
+    const second = await flakyHost(folder, 0, undefined, 0, 'host-2');
+    try {
+      const refused = { isError: true, structuredContent: { error: { code: 'host_restarted', message: 'FRAMES restarted. Reconnect to the board.' } } };
+      expect(await write()).toMatchObject(refused);
+      expect(await callThroughMcp(folder, 'add_objects', ['--host-instance', 'host-1'])).toMatchObject(refused);
+      expect(second.requestIds).toEqual([]);
+      expect((await callThroughMcp(folder, 'add_objects', ['--host-instance', 'host-2'])).isError).toBeFalsy();
+    } finally { await second.close(); }
+  } finally { await mcp.close(); await first.close(); await cleanup(folder); }
+});
 
 it('delivers visual pixels as an MCP image block without repeating the base64 in model text', async () => {
   const folder = await project('MCP image ');

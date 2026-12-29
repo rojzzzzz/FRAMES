@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
-import { moveAppStorage } from './html-app.ts';
+import { copyAppStorage } from './html-app.ts';
 import { SharedStates } from './shared-state.ts';
 import { BoardEffects } from './board-effects.ts';
 import { Members } from './members.ts';
@@ -40,7 +40,7 @@ export class ProjectStore {
   private constructor(project: string, board: Board, members: Members, writer = writeAtomic, log = new HostLog()) {
     this.members = members;
     this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
-    this.shared = new SharedStates(project, board.id);
+    this.shared = new SharedStates(project, board.id, Date.now, log);
     this.joinUploads = new JoinUploads(project);
   }
   static async open(project: string, writer = writeAtomic, log = new HostLog()): Promise<ProjectStore> {
@@ -141,18 +141,24 @@ export class ProjectStore {
    * Folds the participant a browser saved as before the local address meant Host into the Host participant, keeping what they did,
    * and carries their private state (cleared and read messages, card storage) along. A participant that is not on the board changes nothing.
    */
-  adoptHostBrowser(browserId: string): Promise<void> {
+  adoptHostBrowser(browserId: string, canAdopt = () => true): Promise<void> {
     return this.serialize(async () => {
+      if (!canAdopt()) return;
       const next = adoptBrowser(this.current, browserId);
       if (next === this.current) return;
-      try { await this.writer(this.file, next); }
-      catch (error) { throw this.saveFailed(error); }
-      this.current = next;
+      try { await copyAppStorage(this.project, browserId, next.ownerId); }
+      catch (error) {
+        const thrown = new HostError('FRAMES could not move your card data. Try again.');
+        this.log.error('moving HTML card data to Host', error, { thrown });
+        throw thrown;
+      }
       const scope = { project: this.project, boardId: next.id };
       for (const mark of ['cleared-messages', 'read-mentions'] as const) {
         await addMarks({ ...scope, participantId: next.ownerId, mark }, await readMarks({ ...scope, participantId: browserId, mark }));
       }
-      await moveAppStorage(this.project, browserId, next.ownerId);
+      try { await this.writer(this.file, next); }
+      catch (error) { throw this.saveFailed(error); }
+      this.current = next;
     });
   }
 
@@ -182,7 +188,8 @@ export class ProjectStore {
     return thrown;
   }
 
-  private serialize<T>(run: () => Promise<T>): Promise<T> {
+  /** Orders host-state writes that depend on the identity of a board participant with changes to the board. */
+  serialize<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
     this.chain = operation.then(() => {}, () => { /* The caller awaits `operation` and sees its error; this chain only orders the next run. */ });
     return operation;

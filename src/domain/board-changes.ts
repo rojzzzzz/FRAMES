@@ -55,7 +55,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     provenance: { ...(record(v['provenance']) ? clone(v['provenance']) : {}), createdBy: actorId, createdAt: now, updatedBy: actorId, updatedAt: now }
   });
   const stamp = (message: NewMessage): Message => ({
-    id: message.id, text: message.text, mentions: [...message.mentions], ...messageContext(message),
+    id: message.id, text: message.text, mentions: [...(message.mentions ?? [])], ...messageContext(message),
     ...(message.suggestions ? { suggestions: [...message.suggestions] } : {}), authorId: actorId, createdAt: now,
   });
   /** Takes a conversation out of its folder and records the move. */

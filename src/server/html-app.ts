@@ -1,10 +1,10 @@
 ﻿import { createHash } from 'node:crypto';
-import { access, mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BoardError } from '../domain/board.ts';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app.ts';
 import { htmlWithImages, type InlineImages } from './html-preview.ts';
-import { replaceFile, writeFileAtomic } from './replace-file.ts';
+import { writeFileAtomic } from './replace-file.ts';
 export const htmlAppHeaders = {
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -35,12 +35,18 @@ const bootstrap = String.raw`
     rain: () => { if (view.canWrite) send({ type: 'frames-html-effect', kind: 'rain' }, boardOrigin); },
   }) });
   let view = JSON.parse(shared);
+  const previousGenerations = new Set();
   const watchers = new Set(), calls = new Map();
   let lastCall = 0;
   const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const snapshot = () => ({ keys: copy(view.keys), owned: copy(view.owned) });
   function take(next) {
-    if (next.revision < view.revision) return;
+    if (next.generation === view.generation) {
+      if (next.revision < view.revision) return;
+    } else {
+      if (previousGenerations.has(next.generation)) return;
+      previousGenerations.add(view.generation);
+    }
     const changed = JSON.stringify(next) !== JSON.stringify(view);
     view = next;
     if (!changed) return;
@@ -123,23 +129,38 @@ export function htmlApp(bytes: Uint8Array, state: string, boardOrigin: string, i
 }
 
 type StorageScope = { project: string; boardId: string; participantId: string; objectId: string; incarnation: number; assetId: string };
+type SavedStorage = AppStorageSnapshot & { copiedFrom?: string };
 function storageFile({ project, boardId, participantId, objectId, incarnation, assetId }: StorageScope) {
   const card = createHash('sha256').update(JSON.stringify([boardId, objectId, incarnation, assetId])).digest('hex');
   return join(project, '.frames', 'app-storage', participantId, card + '.json');
 }
 
-async function readSnapshot(file: string): Promise<AppStorageSnapshot | undefined> {
-  return readFile(file, 'utf8').then(text => JSON.parse(text) as AppStorageSnapshot).catch((error: NodeJS.ErrnoException) => {
+async function readStorageFile(file: string): Promise<string | undefined> {
+  return readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return undefined;
     throw error;
   });
+}
+
+async function readSnapshot(file: string): Promise<SavedStorage | undefined> {
+  const text = await readStorageFile(file);
+  return text === undefined ? undefined : JSON.parse(text) as SavedStorage;
+}
+
+function parseForTransfer(text: string | undefined): SavedStorage | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const saved = JSON.parse(text) as SavedStorage | null;
+    if (typeof saved?.entries === 'string' && Number.isSafeInteger(saved.revision)) return saved;
+  } catch { /* A damaged snapshot still belongs to its card, never to the whole board. */ }
+  return undefined;
 }
 
 export async function readAppStorage(scope: StorageScope): Promise<string> {
   return (await readSnapshot(storageFile(scope)))?.entries ?? '[]';
 }
 
-const pendingWrites = new Map<string, Promise<void>>();
+/** The store orders this with identity merges, so a snapshot cannot miss the merge or overwrite a newer one. */
 export async function writeAppStorage(scope: StorageScope, revision: number, body: Buffer) {
   const entries = body.toString('utf8');
   let state: unknown;
@@ -149,29 +170,33 @@ export async function writeAppStorage(scope: StorageScope, revision: number, bod
     throw new BoardError('Invalid HTML app storage.');
   }
   const file = storageFile(scope);
-  const previous = pendingWrites.get(file);
-  const operation = (previous?.catch(() => { /* The previous write reported its own error to its caller; this chain only orders writes. */ }) ?? Promise.resolve()).then(async () => {
-    const saved = await readSnapshot(file);
-    if (saved && saved.revision >= revision) return;
-    await mkdir(join(file, '..'), { recursive: true });
-    await writeFileAtomic(file, JSON.stringify({ revision, entries }));
-  });
-  pendingWrites.set(file, operation);
-  try {
-    await operation;
-  } finally {
-    if (pendingWrites.get(file) === operation) pendingWrites.delete(file);
-  }
+  const saved = await readSnapshot(file);
+  if (saved && saved.revision >= revision) return;
+  await mkdir(join(file, '..'), { recursive: true });
+  await writeFileAtomic(file, JSON.stringify({ revision, entries }));
 }
 
-/** Gives `to` the card storage of `from`, keeping what `to` already has. */
-export async function moveAppStorage(project: string, from: string, to: string): Promise<void> {
+/** Copies card data before the identities merge. Keep the old files readable if the merge cannot be saved. */
+export async function copyAppStorage(project: string, from: string, to: string): Promise<void> {
   const root = join(project, '.frames', 'app-storage');
-  const cards = await readdir(join(root, from)).catch(() => [] as string[]);
+  const cards = await readdir(join(root, from)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
   if (!cards.length) return;
   await mkdir(join(root, to), { recursive: true });
-  for (const card of cards) {
-    if (await access(join(root, to, card)).then(() => true, () => false)) continue;
-    await replaceFile(join(root, from, card), join(root, to, card));
+  for (const card of cards.sort()) {
+    if (!/^[a-f0-9]{64}\.json$/.test(card)) continue;
+    const target = join(root, to, card);
+    const destination = await readStorageFile(target);
+    const existing = parseForTransfer(destination);
+    if (destination !== undefined && existing?.copiedFrom !== from) continue;
+    const original = await readStorageFile(join(root, from, card));
+    const source = parseForTransfer(original);
+    if (source && (!existing || source.revision > existing.revision)) {
+      await writeFileAtomic(target, JSON.stringify({ ...source, copiedFrom: from }));
+    } else if (original !== undefined && destination === undefined) {
+      await writeFileAtomic(target, original);
+    }
   }
 }

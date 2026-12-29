@@ -83,6 +83,8 @@ type Dispatch = Accepted & {
   record: Run;
   /** Quick replies the agent offered for its answer. */
   suggestions?: string[];
+  /** An unsaved debate needs an answer even if the agent ignores the tool error. */
+  debateFailure?: Extract<AgentOutcome, { status: 'failed' }>;
   /** The agent's run has returned: options offered from here on would miss the saved answer. */
   ended?: true;
   /** A turn the host started for a debate: it answers no message and leaves no journal record, since the debate record says what became of it. */
@@ -156,6 +158,8 @@ export class AgentSessions {
       // deleted, and nothing ran. A debate has its own record, which says what became of it. An agent that had started may still be
       // running, so its record always stays.
       const settledElsewhere = record.status === 'queued' && (!messages.has(record.requestId) || this.debates.has(record.requestId));
+      // A successful retry may have saved the debate just before the host could clear the earlier tool error.
+      if (record.status === 'active' && this.debates.has(record.requestId)) delete record.error;
       const progress = settledElsewhere ? undefined : recoveredProgress(record, saved.get(record.requestId));
       if (!progress) { void this.journal.remove(record.requestId); continue; }
       const settled: TaskRecord = { ...record, status: progress.status, ...(progress.error ? { error: progress.error } : {}) };
@@ -194,7 +198,7 @@ export class AgentSessions {
       dispatch.suggestions = options;
       return true;
     };
-    const startDebate: StartDebate = (offered, ask) => {
+    const startDebate: StartDebate = async (offered, ask) => {
       const refused = (message: string, status = 403, code = 'debate_refused') => ({ refused: { status, code, message } });
       const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
       if (dispatch?.progress.status !== 'active' || dispatch.ended) return refused('Start a debate only while answering a person’s message. Send that message’s taskId.');
@@ -202,8 +206,21 @@ export class AgentSessions {
       const board = this.store.read();
       const message = board.discussions.find(item => item.id === dispatch.discussionId)?.messages.find(item => item.id === offered);
       if (!message || board.participants[message.authorId]?.kind !== 'human') return refused('Start a debate only for a person’s message, not for one from another agent.');
-      const started = this.debates.startFor(board, { discussionId: dispatch.discussionId, message, agent: name, ...ask });
+      let started;
+      try {
+        started = await this.debates.startFor(board, { discussionId: dispatch.discussionId, message, agent: name, ...ask });
+      } catch (error) {
+        this.log.error('saving an agent’s debate', error);
+        const message = 'FRAMES could not save the debate. It did not start.';
+        dispatch.debateFailure = { status: 'failed', code: 'debate_save_failed', explanation: message };
+        await this.journal.save({ ...this.recordOf(dispatch), error: { code: 'debate_save_failed', message } });
+        return refused(message, 503, 'debate_save_failed');
+      }
       if ('problem' in started) return { refused: { status: 400, code: 'invalid_arguments', message: started.problem, ...(started.path ? { path: started.path } : {}) } };
+      if (dispatch.debateFailure) {
+        delete dispatch.debateFailure;
+        await this.journal.save(this.recordOf(dispatch));
+      }
       const { debate } = started;
       return { started: started.started, debate: { id: debate.id, agents: debate.agents.map(participant => board.participants[participant]?.name ?? 'An agent'), tone: debate.tone ?? null } };
     };
@@ -261,7 +278,11 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
    * knows of it. A record whose message was never saved is dropped by the next start.
    */
   readonly journalMentions: BeforeSave = async (board, messages) => {
-    await Promise.all(this.mentioned(board, messages).map(({ discussionId, messageId, agentId: addressed }) => this.journal.save(this.recordOf(this.accept(board, {
+    const requests = new Map(this.mentioned(board, messages).map(mention => [mention.messageId, mention]));
+    for (const { discussionId, message, request } of this.debates.requestsIn(board, messages)) {
+      requests.set(message.id, { discussionId, messageId: message.id, agentId: request.agentIds[0] });
+    }
+    await Promise.all([...requests.values()].map(({ discussionId, messageId, agentId: addressed }) => this.journal.save(this.recordOf(this.accept(board, {
       discussion: board.discussions.find(item => item.id === discussionId)!, origin: messages.find(({ message }) => message.id === messageId)!.message,
       agentId: addressed, agentName: board.participants[addressed]!.name, payload: { messageId },
     })))));
@@ -293,7 +314,9 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
     // A request for a debate starts one, and is not an ordinary mention of the agents it names.
     const debating = this.debates.dispatch(board, messages);
-    for (const id of debating) void this.debates.saved(id).then(saved => { if (saved) void this.journal.remove(id); });
+    for (const [id, opening] of debating) {
+      void opening.then(() => this.journal.remove(id), () => { /* A restart still needs the request's record. */ });
+    }
     for (const { discussionId, messageId, agentId: addressed } of this.mentioned(board, messages.filter(({ message }) => !debating.has(message.id)))) {
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.
@@ -393,12 +416,13 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true }); return unreadableContext; }) : Promise.resolve(payload);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
-    queue.tail = queue.tail.then(() => {
+    const openSession = () => {
       const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId, name }));
       // Forget a failed open so the next task tries again.
       session.catch(() => { if (queue.session === session) queue.session = undefined; });
-      return this.run(task, name, context, session);
-    });
+      return session;
+    };
+    queue.tail = queue.tail.then(() => this.run(task, name, context, openSession));
     return { status: 202, body: progress };
   }
 
@@ -421,7 +445,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
       queue.tail = queue.tail.then(async () => {
         const session = queue.session ??= Promise.resolve().then(() => this.adapter.open({ boardId, agentId: participantId, name }));
         session.catch(() => { if (queue.session === session) queue.session = undefined; });
-        const result = await this.execute(task, name, Promise.resolve(payload), session).catch((): AgentOutcome => runtimeFailure);
+        const result = await this.execute(task, name, Promise.resolve(payload), () => session).catch((): AgentOutcome => runtimeFailure);
         if (this.working.get(participantId) === task.record) this.working.delete(participantId);
         progress.status = result.status;
         delete progress.activity;
@@ -439,7 +463,7 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
   private resultId(requestId: string) { return `agent-result-${hash(requestId)}`; }
 
   /** Runs the agent on a task, recording the run, and reports how it ended. Nothing is saved to the board here. */
-  private async execute(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>): Promise<AgentOutcome> {
+  private async execute(task: Dispatch, name: string, context: Promise<unknown>, openSession: () => Promise<AgentSession>): Promise<AgentOutcome> {
     const { progress } = task;
     progress.status = 'active';
     progress.activity = 'Working…';
@@ -452,8 +476,10 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     try {
       const payload = await context;
       // The record says the agent is working before it can change anything, so a stop from here on is never mistaken for a request that never began.
-      if (!task.turn) await this.journal.save(this.recordOf(task));
-      outcome = payload === unreadableContext ? contextFailure : await (await session).run(payload, {
+      if (!task.turn && !await this.journal.save(this.recordOf(task))) {
+        return { status: 'failed', code: 'start_save_failed', explanation: `FRAMES could not record the start. ${name} did not run.` };
+      }
+      outcome = payload === unreadableContext ? contextFailure : await (await openSession()).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
         run: task.record, requester: task.requester,
         call: (tool, args) => {
@@ -474,9 +500,10 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     return outcome;
   }
 
-  private async run(task: Dispatch, name: string, context: Promise<unknown>, session: Promise<AgentSession>) {
+  private async run(task: Dispatch, name: string, context: Promise<unknown>, openSession: () => Promise<AgentSession>) {
     const { progress, discussionId } = task;
-    let outcome = await this.execute(task, name, context, session);
+    let outcome = await this.execute(task, name, context, openSession);
+    outcome = task.debateFailure ?? outcome;
     const resultId = this.resultId(progress.requestId);
     let fresh = false, answered = false;
     try {

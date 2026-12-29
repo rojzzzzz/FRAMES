@@ -28,7 +28,7 @@ The tool definitions, validation and results live in the host. It serves them un
 
 ### `frames mcp` is a thin adapter
 
-`frames mcp` is a stdio MCP server that an agent starts from the project folder (or with `--project PATH`). It finds the running host through `.frames/server.lock`, checks its identity through `/api/host`, and looks the host up again when it restarts on a new port. It reads the secret, relays each MCP tool call to `/api/agent/call`, and returns the result. It holds no board state and adds no tools of its own. It does not start a host: with no board open, calls fail with `host_unavailable`.
+`frames mcp` is a stdio MCP server that an agent starts from the project folder (or with `--project PATH`). It finds the running host through `.frames/server.lock` and checks its identity through `/api/host`. It reads the secret, relays each MCP tool call to `/api/agent/call`, and returns the result. The host supplies its instance ID to its own agents, including debate turns. Other MCP connections remember the first host they reach. After a restart, a new MCP connection is needed. With no board open, calls fail with `host_unavailable`.
 
 Adding `frames mcp` to an agent's MCP configuration changes none of the agent's own tools, accounts or permissions. FRAMES does not edit agent configuration files.
 
@@ -62,7 +62,7 @@ A guest cannot:
 
 ### Local secret and agent identity
 
-On first start the host writes `.frames/agent-secret`, a random 256-bit value, readable only by the PC's user (an owner-only ACL on Windows, mode 0600 elsewhere). It also writes `.frames/.gitignore` so the secret and the host lock are never committed with the board's assets. The secret is never sent to browsers and is not part of the board or a portable archive.
+Each new host replaces `.frames/agent-secret` under the project lock with a random 256-bit value, readable only by the PC's user (an owner-only ACL on Windows, mode 0600 elsewhere). Opening an already running host keeps its secret. The host writes `.frames/.gitignore` so the secret and the host lock stay out of Git. Browsers and portable archives never receive the secret.
 
 Every `/api/agent/` request must carry the secret. Requests without it, or with a wrong one, are refused before any board work. Anyone who can read the project folder as the PC's user can act as an agent; the secret keeps browsers, other users and remote collaborators from calling these endpoints. It does not stop them from [starting a run by mentioning an agent](#what-a-share-link-guest-can-start).
 

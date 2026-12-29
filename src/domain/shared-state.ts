@@ -1,4 +1,5 @@
 import { BoardError } from './board-model.ts';
+import { isRecord } from './validation.ts';
 
 export const maxSharedBytes = 64 * 1024;
 const sharedWritesPerSecond = 10;
@@ -6,6 +7,20 @@ const maxSharedKeyLength = 128;
 
 /** What a card keeps for everyone running it: shared keys, and one value for each participant. */
 export type SharedState = { revision: number; keys: Map<string, unknown>; owned: Map<string, unknown> };
+export type SharedSnapshot = { objectId: string; incarnation: number; revision: number; keys: [string, unknown][]; owned: [string, unknown][] };
+
+/** The shared data format used by live cards and portable archives. */
+export function parseSharedSnapshot(text: string): SharedSnapshot | undefined {
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { return undefined; }
+  if (!isRecord(value)) return undefined;
+  const { objectId, incarnation, revision, keys, owned } = value;
+  const entries = (list: unknown): list is [string, unknown][] => Array.isArray(list)
+    && list.every(entry => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string');
+  const count = (number: unknown): number is number => Number.isSafeInteger(number) && (number as number) >= 0;
+  return typeof objectId === 'string' && objectId && count(incarnation) && count(revision) && entries(keys) && entries(owned)
+    ? { objectId, incarnation, revision, keys, owned } : undefined;
+}
 /** A write to one shared key, or to the writer's own value. A missing value removes it. */
 export type SharedWrite = { key: string; value?: unknown } | { mine: true; value?: unknown };
 /** What a card is shown. */

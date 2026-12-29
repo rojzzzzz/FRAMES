@@ -191,7 +191,7 @@ export function decide(call: Call, caller: Caller): Refusal | Allowed {
   const refuse = (status: number, error: unknown): Refusal => ({ status, body: { error } });
   if (route?.who === 'agent') {
     if (caller.remote) return refuse(403, 'Agent tools are available only on the local address.');
-    if (!caller.agent) return refuse(401, { code: 'unauthorized', message: 'Use the agent secret in .frames/agent-secret.' });
+    if (!caller.agent) return refuse(401, { code: 'unauthorized', message: 'Use the current agent secret in .frames/agent-secret.' });
   }
   if (route?.who === 'host' && !caller.host) return refuse(403, route.notHost ?? 'Only the host can manage agents.');
   // One rule for guests: a Share-link browser without its cookie has no identity, so it can read but never write.

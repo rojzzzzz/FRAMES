@@ -71,12 +71,12 @@ function suggestReplies(call: Record<string, unknown>, revision: number, offer: 
   }
 }
 
-function startDebateTool(call: Record<string, unknown>, start: StartDebate | undefined): AgentReply {
+async function startDebateTool(call: Record<string, unknown>, start: StartDebate | undefined): Promise<AgentReply> {
   try {
     validate(debateTools.start_debate.inputSchema, call['arguments']);
     const ask = debateAsk(call['arguments']), task = call['taskId'] ?? (call['arguments'] as { taskId?: unknown }).taskId;
     if (task !== undefined && (typeof task !== 'string' || !requestId.test(task))) return failure(400, 'invalid_arguments', 'send an ID of letters, digits, and _ . : -', { path: 'taskId' });
-    const result = typeof task === 'string' ? start?.(task, ask) : undefined;
+    const result = typeof task === 'string' ? await start?.(task, ask) : undefined;
     if (!result) return failure(403, 'debate_refused', 'Start a debate only while answering a person’s message. Send that message’s taskId.');
     if ('refused' in result) return failure(result.refused.status, result.refused.code, result.refused.message, result.refused.path ? { path: result.refused.path } : undefined);
     return success({ ...result, next: 'FRAMES runs the debate and its vote. Do not argue it yourself; end with at most one short line that mentions no one.' });

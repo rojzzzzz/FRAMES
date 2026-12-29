@@ -123,7 +123,7 @@ export function diff(base: Board, local: Board): Command[] {
 /** The author of a message this browser has not saved yet: the host stamps the real one on save. */
 export const PENDING_AUTHOR = '';
 export const pendingMessage = (message: NewMessage, now = new Date().toISOString()): Message =>
-  ({ id: message.id, text: message.text, mentions: clone(message.mentions), ...messageContext(message), authorId: PENDING_AUTHOR, createdAt: now });
+  ({ id: message.id, text: message.text, mentions: clone(message.mentions ?? []), ...messageContext(message), authorId: PENDING_AUTHOR, createdAt: now });
 
 const withoutFolder = ({ folderId: _, ...discussion }: Discussion): Discussion => discussion;
 
