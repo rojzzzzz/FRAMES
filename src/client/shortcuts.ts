@@ -46,6 +46,11 @@ export const SHORTCUT_GROUPS: readonly { name: string; shortcuts: readonly Short
 ];
 
 type Press = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
+/** A modal keeps the keyboard when a focused control becomes disabled and focus falls back to the page. */
+export function dialogOwnsInput(target: EventTarget | null) {
+  return (target instanceof Element && !!target.closest('dialog, [role="dialog"]')) || !!document.querySelector('dialog:modal');
+}
+
 /** Whether a key press is one of the shortcut's combinations. A typed symbol such as `?` already includes the Shift it needs. */
 export function pressed(shortcut: Shortcut, e: Press) {
   return shortcut.keys.some(combo => {

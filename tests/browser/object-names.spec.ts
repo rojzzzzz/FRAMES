@@ -50,3 +50,24 @@ test('the rename dialog closes with Save and with Cancel, from the menu and the 
   await expect(page.getByRole('button', { name: 'Rename Release', exact: true })).toBeVisible();
  } finally { await host.stop(); await cleanup(folder); }
 });
+
+test('board shortcuts wait until Rename object closes', async ({ page }) => {
+ const folder = await project('Rename keys '); const host = await startHost(folder);
+ try {
+  await page.goto(host.url);
+  await page.getByRole('button', { name: 'Note', exact: true }).click();
+  const notes = page.locator('.react-flow__node');
+  await menuItem(page, notes.first(), 'Rename');
+  const dialog = page.getByRole('dialog', { name: 'Rename object' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await cancel.focus(); await expect(cancel).toBeFocused();
+  await page.keyboard.press('n');
+  await expect(notes).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect(notes).toHaveCount(1);
+  await cancel.press('Enter');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('n');
+  await expect(notes).toHaveCount(2);
+ } finally { await host.stop(); await cleanup(folder); }
+});
