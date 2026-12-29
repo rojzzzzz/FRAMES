@@ -2,25 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BoardError } from '../domain/board-model.ts';
-import { admitWrite, applySharedWrite, parseSharedWrite, viewOf, type SharedState, type SharedView } from '../domain/shared-state.ts';
-import { isRecord } from '../domain/validation.ts';
+import { admitWrite, applySharedWrite, parseSharedSnapshot, parseSharedWrite, viewOf, type SharedSnapshot, type SharedState, type SharedView } from '../domain/shared-state.ts';
 import { HostLog } from './host-log.ts';
 import { writeFileAtomic } from './replace-file.ts';
 
 export type CardId = { objectId: string; incarnation: number };
 /** The name, without `.json`, of the file that holds one card's shared data. */
 export const sharedStateName = (boardId: string, { objectId, incarnation }: CardId) => createHash('sha256').update(JSON.stringify([boardId, objectId, incarnation])).digest('hex');
-type Saved = CardId & { revision: number; keys: [string, unknown][]; owned: [string, unknown][] };
-const entries = (value: unknown): value is [string, unknown][] => Array.isArray(value)
-  && value.every(entry => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string');
-
-function parseSaved(text: string, card: CardId): SharedState {
-  const data: unknown = JSON.parse(text);
-  if (!isRecord(data) || data['objectId'] !== card.objectId || data['incarnation'] !== card.incarnation
-    || typeof data['revision'] !== 'number' || !Number.isSafeInteger(data['revision']) || data['revision'] < 0
-    || !entries(data['keys']) || !entries(data['owned'])) throw new Error('Invalid shared data.');
-  return { revision: data['revision'], keys: new Map(data['keys']), owned: new Map(data['owned']) };
-}
 
 /**
  * The store each HTML card shares between everyone running it, kept in `.frames/shared-state` beside `board.json`: board data,
@@ -54,8 +42,12 @@ export class SharedStates {
     });
     let state: SharedState = { revision: 0, keys: new Map(), owned: new Map() };
     if (text !== undefined) {
-      try { state = parseSaved(text, card); }
-      catch { this.log.error('reading an HTML card’s shared data', new Error('The card’s shared data was damaged. It opened with empty shared data.')); }
+      const saved = parseSharedSnapshot(text);
+      if (saved?.objectId === card.objectId && saved.incarnation === card.incarnation) {
+        state = { revision: saved.revision, keys: new Map(saved.keys), owned: new Map(saved.owned) };
+      } else {
+        this.log.error('reading an HTML card’s shared data', new Error('The card’s shared data was damaged. It opened with empty shared data.'));
+      }
     }
     this.loaded.set(name, state);
     return state;
@@ -74,7 +66,7 @@ export class SharedStates {
       if (!counted) throw new BoardError('A card can make 10 changes a second. Wait a moment and try again.', 429);
       this.writes.set(name + participantId, counted);
       const next = applySharedWrite(state, participantId, write);
-      const saved: Saved = { ...card, revision: next.revision, keys: [...next.keys], owned: [...next.owned] };
+      const saved: SharedSnapshot = { ...card, revision: next.revision, keys: [...next.keys], owned: [...next.owned] };
       await mkdir(this.folder, { recursive: true });
       await writeFileAtomic(join(this.folder, name + '.json'), JSON.stringify(saved));
       this.loaded.set(name, next);
@@ -99,7 +91,7 @@ export class SharedStates {
 
 type Person = { name: string; icon?: string | undefined };
 /** What a running card is told: the state, the person running it, and the name and icon of each owner of a value. */
-export function sharedPayload(view: SharedView, participants: Record<string, Person>, participantId: string | undefined, joined: boolean) {
+export function sharedPayload(view: SharedView, participants: Record<string, Person>, participantId: string | undefined, joined: boolean, generation: string) {
   const known = (id: string) => Object.hasOwn(participants, id) ? { name: participants[id]!.name, icon: participants[id]!.icon } : undefined;
   const canWrite = joined && participantId !== undefined && known(participantId) !== undefined;
   const people: Record<string, Person> = {};
@@ -109,6 +101,6 @@ export function sharedPayload(view: SharedView, participants: Record<string, Per
   }
   const me = canWrite ? { id: participantId, ...known(participantId)! } : null;
   // Changes when the state or anything the card learns about people changes, so a reader can tell when it is current.
-  const tag = createHash('sha256').update(JSON.stringify([view.revision, me, people])).digest('hex').slice(0, 16);
-  return { ...view, me, people, canWrite, tag };
+  const tag = createHash('sha256').update(JSON.stringify([generation, view.revision, me, people])).digest('hex').slice(0, 16);
+  return { ...view, me, people, canWrite, generation, tag };
 }

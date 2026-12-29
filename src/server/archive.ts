@@ -2,8 +2,9 @@ import { mkdir, open, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, join, resolve } from 'node:path';
 import {
-  archiveFileLimit, archiveFiles, archiveManifest, BOARD_FILE, MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES, parseManifest, refuseArchiveFile, sharedStateCard,
+  archiveFileLimit, archiveFiles, archiveManifest, BOARD_FILE, MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES, parseManifest, refuseArchiveFile,
 } from '../domain/archive.ts';
+import { parseSharedSnapshot } from '../domain/shared-state.ts';
 import { BoardError, parseBoard, serializeBoard, type Asset, type Board } from '../domain/board.ts';
 import { ignoreInFrames } from './agent-secret.ts';
 import { debateRecordName, readDebateRecord, validArchivedDebate } from './debate-record.ts';
@@ -75,7 +76,7 @@ async function sharedStateOf(board: Board, folder: string): Promise<RecordFile[]
       throw error;
     });
     if (!bytes) continue;
-    if (archiveFileLimit(name)! < bytes.length || sharedStateCard(bytes.toString('utf8'))?.objectId !== id) {
+    if (archiveFileLimit(name)! < bytes.length || parseSharedSnapshot(bytes.toString('utf8'))?.objectId !== id) {
       throw new BoardError(`Cannot export: the shared data of the card ${id} (${name}) is damaged or too large. Restore or delete it, then export again.`);
     }
     found.push({ name, bytes });
@@ -184,7 +185,7 @@ async function importFrom(source: ZipSource, project: string): Promise<Imported>
   }
   for (const name of manifest.sharedState) {
     const bytes = await readZipEntry(source, entry(name));
-    const card = sharedStateCard(bytes.toString('utf8'));
+    const card = parseSharedSnapshot(bytes.toString('utf8'));
     if (!card) throw new BoardError(`The archive's ${name} is not shared data FRAMES can read. Nothing was imported.`);
     if (!board.objects.some(({ id, incarnation }) => id === card.objectId && incarnation === card.incarnation)) throw new BoardError(`The archive's ${name} holds shared data of a card that is not on the board. Nothing was imported.`);
     if (name !== `shared-state/${sharedStateName(board.id, card)}.json`) throw new BoardError(`The archive's ${name} is not the file of the card it names. Nothing was imported.`);

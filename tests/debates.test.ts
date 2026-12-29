@@ -4,7 +4,7 @@ import { done, jokeScript, player, seriousScript, type Script, type Seen } from 
 import type { DebatePayload } from '../src/server/debate-prompt';
 import { MAX_AGENT_HOPS } from '../src/domain/agent-mentions';
 import { agentSecret } from '../src/server/agent-secret';
-import { ProjectStore } from '../src/server/store';
+import { ProjectStore, writeAtomic } from '../src/server/store';
 import type { Board } from '../src/domain/board';
 import type { DebateView } from '../src/domain/debate';
 import { FRAME } from '../src/domain/debate-layout';
@@ -24,9 +24,9 @@ import { serializeBoard } from '../src/domain/board';
 const opened: { folder: string; store: ProjectStore }[] = [];
 afterEach(async () => { for (const { folder, store } of opened.splice(0)) { await store.idle(); await cleanup(folder); } });
 
-async function setup(adapters: Record<string, AgentAdapter>) {
+async function setup(adapters: Record<string, AgentAdapter>, writer = writeAtomic) {
   const folder = await project('Debates ');
-  const store = await ProjectStore.open(folder);
+  const store = await ProjectStore.open(folder, writer);
   await store.change({ id: 'seed', commands: [{ type: 'create', object: { ...object('requests'), content: { text: 'Customer requests' } } }, { type: 'create', object: { ...object('tests'), content: { text: 'Test results' } } }] });
   opened.push({ folder, store });
   const sessions = new AgentSessions(store, connectAgents(adapters));
@@ -69,6 +69,29 @@ test('a changed vote counts only if FRAMES can save it', async () => {
   const restarted = new AgentSessions(await ProjectStore.open(folder), connectAgents({}));
   expect(restarted.debates.views()[0]).toMatchObject({ counts: [1, 0], votes: { [asker]: 0 } });
   expect(await restarted.debates.vote(debate, asker, 1)).toMatchObject({ counts: [0, 1] });
+});
+
+test('a vote cannot keep the old browser ID while that participant is merging into Host', async () => {
+  const voter = 'browser-friend';
+  let signalSaving!: () => void, finishAdoption!: () => void;
+  const saving = new Promise<void>(resolve => { signalSaving = resolve; });
+  const adoption = new Promise<void>(resolve => { finishAdoption = resolve; });
+  let hold = false;
+  const { store, sessions, say } = await setup({ Codex: player('Codex', [], jokeScript) }, async (file, board) => {
+    if (hold && !Object.hasOwn(board.participants, voter)) { signalSaving(); await adoption; }
+    await writeAtomic(file, board);
+  });
+  const debate = await say('@Codex debate joke, the egg or the chicken?');
+  await say('I can vote.', voter);
+  await sessions.idle();
+  hold = true;
+  const merged = store.adoptHostBrowser(voter);
+  await saving;
+  const vote = sessions.debates.vote(debate, voter, 0);
+  finishAdoption();
+  await merged;
+  expect(await vote).toEqual({ status: 403, error: 'Join the board to vote.' });
+  expect(sessions.debates.views()[0]).toMatchObject({ counts: [0, 0], votes: {} });
 });
 
 test('agents never hand work to each other in a debate, and the limit for everything else stays as it was', () => {

@@ -158,6 +158,8 @@ export class AgentSessions {
       // deleted, and nothing ran. A debate has its own record, which says what became of it. An agent that had started may still be
       // running, so its record always stays.
       const settledElsewhere = record.status === 'queued' && (!messages.has(record.requestId) || this.debates.has(record.requestId));
+      // A successful retry may have saved the debate just before the host could clear the earlier tool error.
+      if (record.status === 'active' && this.debates.has(record.requestId)) delete record.error;
       const progress = settledElsewhere ? undefined : recoveredProgress(record, saved.get(record.requestId));
       if (!progress) { void this.journal.remove(record.requestId); continue; }
       const settled: TaskRecord = { ...record, status: progress.status, ...(progress.error ? { error: progress.error } : {}) };
@@ -211,10 +213,14 @@ export class AgentSessions {
         this.log.error('saving an agent’s debate', error);
         const message = 'FRAMES could not save the debate. It did not start.';
         dispatch.debateFailure = { status: 'failed', code: 'debate_save_failed', explanation: message };
+        await this.journal.save({ ...this.recordOf(dispatch), error: { code: 'debate_save_failed', message } });
         return refused(message, 503, 'debate_save_failed');
       }
       if ('problem' in started) return { refused: { status: 400, code: 'invalid_arguments', message: started.problem, ...(started.path ? { path: started.path } : {}) } };
-      delete dispatch.debateFailure;
+      if (dispatch.debateFailure) {
+        delete dispatch.debateFailure;
+        await this.journal.save(this.recordOf(dispatch));
+      }
       const { debate } = started;
       return { started: started.started, debate: { id: debate.id, agents: debate.agents.map(participant => board.participants[participant]?.name ?? 'An agent'), tone: debate.tone ?? null } };
     };
@@ -308,7 +314,9 @@ ${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }
     const agents = new Map(names.map(name => [agentId(board.id, name), name]));
     // A request for a debate starts one, and is not an ordinary mention of the agents it names.
     const debating = this.debates.dispatch(board, messages);
-    for (const id of debating) void this.debates.saved(id).then(saved => { if (saved) void this.journal.remove(id); });
+    for (const [id, opening] of debating) {
+      void opening.then(() => this.journal.remove(id), () => { /* A restart still needs the request's record. */ });
+    }
     for (const { discussionId, messageId, agentId: addressed } of this.mentioned(board, messages.filter(({ message }) => !debating.has(message.id)))) {
       if (this.requests.has(messageId)) continue;
       // Saved message mentions refer to participants validated by the board authority.

@@ -141,8 +141,9 @@ export class ProjectStore {
    * Folds the participant a browser saved as before the local address meant Host into the Host participant, keeping what they did,
    * and carries their private state (cleared and read messages, card storage) along. A participant that is not on the board changes nothing.
    */
-  adoptHostBrowser(browserId: string): Promise<void> {
+  adoptHostBrowser(browserId: string, canAdopt = () => true): Promise<void> {
     return this.serialize(async () => {
+      if (!canAdopt()) return;
       const next = adoptBrowser(this.current, browserId);
       if (next === this.current) return;
       try { await copyAppStorage(this.project, browserId, next.ownerId); }
@@ -187,7 +188,8 @@ export class ProjectStore {
     return thrown;
   }
 
-  private serialize<T>(run: () => Promise<T>): Promise<T> {
+  /** Orders host-state writes that depend on the identity of a board participant with changes to the board. */
+  serialize<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
     this.chain = operation.then(() => {}, () => { /* The caller awaits `operation` and sees its error; this chain only orders the next run. */ });
     return operation;

@@ -91,8 +91,8 @@ export function createBoardServer(
       const token = [cookie(boardCookie), cookie(BROWSER_COOKIE)].find(value => value && browserToken.test(value));
       const browserId = token && `browser-${digest(token)}`;
       // The local address saves as Host. Keep a browser's earlier participant when a debate needs it to identify an asker or voter.
-      if (host && browserId && Object.hasOwn(store.participants, browserId) && !tasks?.debates.keepsParticipant(browserId)) {
-        await store.adoptHostBrowser(browserId);
+      if (host && browserId && Object.hasOwn(store.participants, browserId)) {
+        await store.adoptHostBrowser(browserId, () => !tasks?.debates.keepsParticipant(browserId));
       }
       const participantId = host ? store.ownerId : browserId !== store.ownerId ? browserId : undefined;
       const joined = !remote || (participantId !== undefined && Object.hasOwn(store.read().participants, participantId));
@@ -285,7 +285,7 @@ export function createBoardServer(
           const asset = store.htmlCardAsset(objectId, incarnation, assetId);
           if (!asset) return reply(404, { error: 'Not found.' });
           const card = { objectId, incarnation: asset.incarnation };
-          const shared = (view: Awaited<ReturnType<typeof store.shared.read>>) => sharedPayload(view, store.participants, participantId, joined);
+          const shared = (view: Awaited<ReturnType<typeof store.shared.read>>) => sharedPayload(view, store.participants, participantId, joined, instanceId);
           if (route.id === 'html-app-shared') {
             const view = await store.shared.read(card);
             if (url.searchParams.get('after') === shared(view).tag) {
@@ -310,7 +310,10 @@ export function createBoardServer(
           }
           const body = await readRequestBody(request, route.body!);
           if (!body) return reply(413, { error: 'This card reached its storage limit.' });
-          await writeAppStorage(scope, Number(request.headers['x-frames-app-revision']), body);
+          await store.serialize(async () => {
+            if (!Object.hasOwn(store.participants, scope.participantId)) throw new BoardError('Join the board before making changes.', 403);
+            await writeAppStorage(scope, Number(request.headers['x-frames-app-revision']), body);
+          });
           response.writeHead(204, { 'Cache-Control': 'no-store' });
           return response.end();
         }

@@ -194,6 +194,24 @@ test('a debate requested through an agent is refused when it cannot be saved, an
   expect((await (await fetch(restarted.url + 'api/debates')).json()).debates).toEqual([]);
 });
 
+test('a restart keeps the failed debate reason even if the agent never answered', async () => {
+  let toolReply: unknown;
+  const { agents, ask, running } = await crashingHost('never said', { async open() { return { async run(_payload, { call }) {
+    toolReply = await call('start_debate', { question: 'Tabs or spaces?' });
+    return new Promise(() => { /* FRAMES stops before the agent finishes answering. */ });
+  } }; } });
+  const folder = folders.at(-2)!, records = join(folder, '.frames', 'debates');
+  await rm(records, { recursive: true });
+  await writeFile(records, 'in the way');
+  expect((await ask([agents['Planner']!], '@Planner argue both sides of this')).status).toBe(200);
+  await expect.poll(() => toolReply).toMatchObject({ status: 503 });
+  await running.stop();
+  const restarted = await host(folder, never);
+  expect(await restarted.progress()).toMatchObject([{ requestId: 'ask', status: 'interrupted', error: {
+    code: 'debate_save_failed', message: 'FRAMES could not save the debate. It did not start.',
+  } }]);
+});
+
 test('an agent left over from before the restart cannot write for a request whose discussion was deleted meanwhile', async () => {
   let started = false;
   const { agents, ask, running } = await crashingHost('never said', { async open() { return { run() { started = true; return new Promise(() => { /* The host stops first. */ }); } }; } });
