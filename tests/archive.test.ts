@@ -299,7 +299,7 @@ describe('importing an archive that cannot be trusted', () => {
   it('refuses a version or format it does not know, and reports the version', async () => {
     await setup();
     const manifest = (change: object) => rebuilt(valid, files => files.set('manifest.json', Buffer.from(JSON.stringify({ ...JSON.parse(must(files.get('manifest.json'), 'manifest').toString()), ...change }))));
-    await refused(await manifest({ version: 3 }), 'This archive uses format version 3, which this FRAMES cannot import. Update FRAMES, then import it again. Nothing was imported.');
+    await refused(await manifest({ version: 4 }), 'This archive uses format version 4, which this FRAMES cannot import. Update FRAMES, then import it again. Nothing was imported.');
     await refused(await manifest({ format: 'something-else' }), 'This is not a FRAMES archive: its manifest.json does not say so.');
     await refused(await manifest({ boardId: 'another-board' }), 'The archive is inconsistent: its manifest describes a different board than board.json. Nothing was imported.');
     await refused(await rebuilt(valid, files => files.delete('manifest.json')), 'The archive is incomplete: manifest.json is missing. Nothing was imported.');

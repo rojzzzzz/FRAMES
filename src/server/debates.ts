@@ -11,6 +11,7 @@ import { isRecord } from '../domain/validation.ts';
 import { agentId } from './agent.ts';
 import type { AgentOutcome } from './agent-sessions.ts';
 import { composeTurn, debatePrefix, sectionCommand, sectionIdOf } from './debate-board.ts';
+import { debateRecordName } from './debate-record.ts';
 import type { DebatePayload } from './debate-prompt.ts';
 import { HostLog } from './host-log.ts';
 import { writeFileAtomic } from './replace-file.ts';
@@ -60,7 +61,7 @@ export class Debates {
     }
   }
 
-  private fileOf = (id: string) => join(this.folder, `${hashOf(`${this.store.boardId}\n${id}`).slice(0, 32)}.json`);
+  private fileOf = (id: string) => join(this.folder, debateRecordName(this.store.boardId, id));
   private serial<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
     this.chain = operation.catch(() => { /* The caller sees the error; this only orders the next change. */ });

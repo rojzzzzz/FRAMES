@@ -13,6 +13,12 @@ import type { Debate } from '../src/domain/debate';
 import { cleanup, object, project } from './helpers';
 import { cpSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { createBoardServer } from '../src/server/http';
+import { exportProject, importArchive } from '../src/server/archive';
+import { collect, entriesOf, rebuilt, zipOf } from './archive-helpers';
+import { serializeBoard } from '../src/domain/board';
 
 const opened: { folder: string; store: ProjectStore }[] = [];
 afterEach(async () => { for (const { folder, store } of opened.splice(0)) { await store.idle(); await cleanup(folder); } });
@@ -334,6 +340,99 @@ test('a restart after the end keeps the votes and the result and starts no turn'
   await third.idle();
   expect(third.debates.views().find(item => item.id === ask)).toMatchObject({ status: 'closed', result: { winner: 1, counts: [0, 1] } });
   expect(again).toEqual([]);
+});
+
+async function completedDebate() {
+  const { folder, store, sessions, say } = await setup({ Codex: player('Codex', [], jokeScript) });
+  const ask = await say('@Codex debate What came first, the egg or the chicken?', store.ownerId);
+  await say('I vote for the second side.', 'browser-friend');
+  await say('So do I.', 'browser-other');
+  await sessions.idle();
+  await sessions.debates.vote(ask, store.ownerId, 0);
+  await sessions.debates.vote(ask, 'browser-friend', 1);
+  await sessions.debates.vote(ask, 'browser-other', 1);
+  await sessions.debates.end(ask, store.ownerId);
+  return { folder, store, ask };
+}
+
+test('both archive exports carry a debate result and attribute each vote to the same participant on the imported board', async () => {
+  const { folder, store, ask } = await completedDebate();
+  const source = createBoardServer(store, 'archive-source', folder, undefined, connectAgents({}));
+  source.listen(0, '127.0.0.1');
+  await once(source, 'listening');
+  try {
+    const response = await fetch(`http://127.0.0.1:${(source.address() as AddressInfo).port}/api/export`);
+    expect(response.status).toBe(200);
+    const web = Buffer.from(await response.arrayBuffer());
+    const offline = await collect(await exportProject(folder));
+    for (const archive of [web, offline]) {
+      const target = await project('Imported debate ');
+      try {
+        await importArchive(archive, target);
+        const imported = await ProjectStore.open(target);
+        const seen: Seen[] = [];
+        const host = createBoardServer(imported, 'archive-target', target, undefined, connectAgents({ Codex: player('Codex', seen, jokeScript) }));
+        host.listen(0, '127.0.0.1');
+        await once(host, 'listening');
+        try {
+          await host.agentsConnected();
+          await host.idleAgentTasks();
+          const answer = await fetch(`http://127.0.0.1:${(host.address() as AddressInfo).port}/api/debates`);
+          expect(answer.status).toBe(200);
+          expect(await answer.json()).toMatchObject({ debates: [{
+            id: ask, status: 'closed', closed: 'ended', labels: ['The egg', 'The chicken'],
+            votes: { [store.ownerId]: 0, 'browser-friend': 1, 'browser-other': 1 },
+            counts: [1, 2], result: { winner: 1, counts: [1, 2] },
+          }] });
+          expect(imported.read().participants['browser-friend']).toEqual(store.read().participants['browser-friend']);
+          expect(imported.read().participants['browser-other']).toEqual(store.read().participants['browser-other']);
+          expect(seen).toEqual([]);
+          const files = await entriesOf(archive);
+          expect(JSON.parse(files.get('manifest.json')!.toString())).toMatchObject({ version: 3 });
+          expect(readFileSync(join(target, '.frames', '.gitignore'), 'utf8').split('\n')).toContain('debates/');
+        } finally { host.close(); host.closeAllConnections(); await once(host, 'close'); await imported.idle(); }
+      } finally { await cleanup(target); }
+    }
+  } finally { source.close(); source.closeAllConnections(); await once(source, 'close'); }
+});
+
+test('a version 1 archive made before votes were included still imports the debate objects', async () => {
+  const { store } = await completedDebate();
+  const board = store.read();
+  const archive = await zipOf([
+    ['manifest.json', Buffer.from(JSON.stringify({
+      format: 'frames-archive', version: 1, boardId: board.id, title: board.title,
+      revision: board.revision, exportedAt: '2026-12-01T00:00:00.000Z',
+    }))],
+    ['board.json', Buffer.from(serializeBoard(board))],
+  ]);
+  const target = await project('Legacy debate archive ');
+  try {
+    await importArchive(archive, target);
+    const imported = await ProjectStore.open(target);
+    expect(imported.read().objects).toEqual(board.objects);
+    expect(new AgentSessions(imported, connectAgents({})).debates.views()).toEqual([]);
+  } finally { await cleanup(target); }
+});
+
+test('a debate archive refuses missing records, inconsistent results and attempts to restart turns', async () => {
+  const { folder } = await completedDebate();
+  const archive = await collect(await exportProject(folder));
+  const name = [...(await entriesOf(archive)).keys()].find(key => /^debates\/[a-f0-9]{32}\.json$/.test(key))!;
+  const changed = (fields: object) => rebuilt(archive, files => {
+    const record = JSON.parse(files.get(name)!.toString());
+    files.set(name, Buffer.from(JSON.stringify({ ...record, ...fields })));
+  });
+  const target = await project('Invalid debate archive ');
+  try {
+    await expect(importArchive(await rebuilt(archive, files => { files.delete(name); }), target))
+      .rejects.toThrow(`The archive is incomplete: ${name} is missing. Nothing was imported.`);
+    for (const fields of [{ result: { winner: 0, counts: [1, 2] } }, { status: 'running' }, { votes: { 'browser-friend': 2 } }]) {
+      await expect(importArchive(await changed(fields), target))
+        .rejects.toThrow(`The archive's ${name} is not a debate record FRAMES can read for this board. Nothing was imported.`);
+    }
+    expect(readdirSync(target)).toEqual([]);
+  } finally { await cleanup(target); }
 });
 
 test('the votes and records of debates stay out of git, and out of another board that finds them in its folder', async () => {

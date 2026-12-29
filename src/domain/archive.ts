@@ -3,11 +3,8 @@ import { isRecord } from './validation.ts';
 
 /** The `.frames` archive container, documented in docs/archive-format.md. The board inside is the working document, unchanged. */
 const ARCHIVE_FORMAT = 'frames-archive';
-/**
- * Version 1 holds the board and its assets; version 2 adds the shared data of HTML cards.
- * An archive says 2 only when it holds some, so a FRAMES that knows 1 still imports every board it can import whole.
- */
-const ARCHIVE_VERSIONS = [1, 2] as const;
+/** Use the oldest version that carries every file of the board. */
+const ARCHIVE_VERSIONS = [1, 2, 3] as const;
 type ArchiveVersion = typeof ARCHIVE_VERSIONS[number];
 export const MANIFEST_FILE = 'manifest.json';
 export const BOARD_FILE = 'board.json';
@@ -16,23 +13,29 @@ const MAX_BOARD_BYTES = 256 * 1024 * 1024;
 export const MAX_ARCHIVE_FILES = 20_000;
 const MAX_SHARED_STATE_BYTES = 256 * 1024;
 const SHARED_STATE_FILE = /^shared-state\/[0-9a-f]{64}\.json$/;
+const MAX_DEBATE_BYTES = 256 * 1024;
+const DEBATE_FILE = /^debates\/[0-9a-f]{32}\.json$/;
 export const MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024;
 
-/** `sharedState` names the shared-data files of version 2, so a file dropped from the package is noticed; version 1 has none. */
-export interface ArchiveManifest { format: typeof ARCHIVE_FORMAT; version: ArchiveVersion; boardId: string; title: string; revision: number; exportedAt: string; sharedState?: string[] }
+interface ArchiveRecords { sharedState: string[]; debates: string[] }
+export interface ArchiveManifest { format: typeof ARCHIVE_FORMAT; version: ArchiveVersion; boardId: string; title: string; revision: number; exportedAt: string; sharedState?: string[]; debates?: string[] }
 
-export const archiveManifest = (board: Board, sharedState: string[] = [], exportedAt = new Date().toISOString()): ArchiveManifest => ({
-  format: ARCHIVE_FORMAT, version: sharedState.length ? 2 : 1, boardId: board.id, title: board.title, revision: board.revision, exportedAt, ...(sharedState.length ? { sharedState } : {}),
+export const archiveManifest = (board: Board, { sharedState, debates }: ArchiveRecords): ArchiveManifest => ({
+  format: ARCHIVE_FORMAT, version: debates.length ? 3 : sharedState.length ? 2 : 1,
+  boardId: board.id, title: board.title, revision: board.revision, exportedAt: new Date().toISOString(),
+  ...(sharedState.length || debates.length ? { sharedState } : {}), ...(debates.length ? { debates } : {}),
 });
 
-/** The files an archive of this board holds: the manifest, the board, every registered asset at its package-relative path, and the shared data its manifest names. */
-export const archiveFiles = (board: Board, sharedState: string[] = []): string[] => [MANIFEST_FILE, BOARD_FILE, ...Object.values(board.assets).map(asset => asset.path), ...sharedState];
+/** The working document, its assets and the additional records named by the manifest. */
+export const archiveFiles = (board: Board, { sharedState, debates }: ArchiveRecords): string[] =>
+  [MANIFEST_FILE, BOARD_FILE, ...Object.values(board.assets).map(asset => asset.path), ...sharedState, ...debates];
 
 /** The most bytes a file of an archive may hold, or undefined for a name no archive holds. */
 export function archiveFileLimit(name: string): number | undefined {
   if (name === MANIFEST_FILE) return MAX_MANIFEST_BYTES;
   if (name === BOARD_FILE) return MAX_BOARD_BYTES;
   if (SHARED_STATE_FILE.test(name)) return MAX_SHARED_STATE_BYTES;
+  if (DEBATE_FILE.test(name)) return MAX_DEBATE_BYTES;
   return /^assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}$/.test(name) ? MAX_ASSET_BYTES : undefined;
 }
 
@@ -57,7 +60,7 @@ export function refuseArchiveFile(name: string): string | undefined {
 }
 
 /** Reads the manifest of an archive, or says in plain words why this FRAMES cannot import it. */
-export function parseManifest(text: string): ArchiveManifest & { sharedState: string[] } {
+export function parseManifest(text: string): ArchiveManifest & ArchiveRecords {
   let value: unknown;
   try { value = JSON.parse(text); } catch { throw new BoardError('This is not a FRAMES archive: its manifest.json is not valid.'); }
   if (!isRecord(value) || value['format'] !== ARCHIVE_FORMAT) throw new BoardError('This is not a FRAMES archive: its manifest.json does not say so.');
@@ -68,7 +71,10 @@ export function parseManifest(text: string): ArchiveManifest & { sharedState: st
   }
   const { boardId, title, revision, exportedAt } = value;
   if (typeof boardId !== 'string' || typeof title !== 'string' || typeof revision !== 'number' || typeof exportedAt !== 'string') throw new BoardError('This is not a FRAMES archive: its manifest.json is incomplete.');
-  const listed = version === 1 ? [] : value['sharedState'];
-  if (!Array.isArray(listed) || listed.some(name => typeof name !== 'string' || !SHARED_STATE_FILE.test(name)) || new Set(listed).size !== listed.length) throw new BoardError('This is not a FRAMES archive: its manifest.json is incomplete.');
-  return { format: ARCHIVE_FORMAT, version, boardId, title, revision, exportedAt, sharedState: listed as string[] };
+  const sharedState = version === 1 ? [] : value['sharedState'];
+  const debates = version === 3 ? value['debates'] : [];
+  const names = (list: unknown, pattern: RegExp): list is string[] =>
+    Array.isArray(list) && list.every(name => typeof name === 'string' && pattern.test(name)) && new Set(list).size === list.length;
+  if (!names(sharedState, SHARED_STATE_FILE) || !names(debates, DEBATE_FILE) || (version === 3 && debates.length === 0)) throw new BoardError('This is not a FRAMES archive: its manifest.json is incomplete.');
+  return { format: ARCHIVE_FORMAT, version, boardId, title, revision, exportedAt, sharedState, debates };
 }

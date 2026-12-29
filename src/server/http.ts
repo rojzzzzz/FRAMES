@@ -243,7 +243,8 @@ export function createBoardServer(
         }
         case 'export': {
           const board = store.read();
-          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file, join(store.project, '.frames', 'shared-state'));
+          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file,
+            join(store.project, '.frames', 'shared-state'), join(store.project, '.frames', 'debates'));
           response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': attachment(archiveName(board.title)), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           // A file that goes missing mid-download ends the connection, so the browser reports a failed download instead of keeping a cut-short archive.
           return pipeline(Readable.from(archive), response).catch((error: unknown) => { log.error('exporting the board', error); });
