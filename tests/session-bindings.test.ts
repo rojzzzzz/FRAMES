@@ -94,6 +94,6 @@ test('the saved bindings hold native session IDs only: no request text, no crede
     await (await claudeCodeAgent(folder, process.execPath, [mock], boardTools).open(claude)).run({ scenario: 'discussion' }, context);
     const [call] = await lines(log);
     const saved = JSON.parse(await readFile(join(folder, '.frames', 'recovery', 'sessions.json'), 'utf8'));
-    expect(saved).toEqual({ version: 1, bindings: { 'agent-claude': { product: 'Claude Code', id: must(call, 'call')['session'], policy: '' } } });
+    expect(saved).toEqual({ version: 1, bindings: { 'agent-claude:host': { product: 'Claude Code', id: must(call, 'call')['session'], policy: '' } } });
   } finally { await cleanup(folder); }
 });

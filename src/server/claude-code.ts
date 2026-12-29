@@ -11,7 +11,7 @@ import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { ModelChoice, RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
 import type { RunLog } from './run-records.ts';
-import { AgentBindings, sessionKey } from './agent-bindings.ts';
+import { AgentBindings, sessionKey, type Lane } from './agent-bindings.ts';
 import type { Connector, ConnectorUse } from '../domain/connectors.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
@@ -52,10 +52,11 @@ const UNUSED_TOOLS = [
 const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
 /**
- * Denied for a request without the web: the web tools, and every shell, since a command can open a page and the project's own
- * permission rules may approve one. A denial beats any rule that allows the tool.
+ * Denied for a request without the web: the web tools; every shell, since a command can open a page and the project's own permission
+ * rules may approve one; and every tool that writes files, since a file in the project can load a hook or turn the host's switches.
+ * A denial beats any rule that allows the tool.
  */
-const OFFLINE_DENIED = [...WEB_TOOLS, 'Bash', 'PowerShell', 'Monitor'];
+const OFFLINE_DENIED = [...WEB_TOOLS, 'Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit', 'SavePlugin', 'EnterWorktree'];
 
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -87,15 +88,15 @@ export function claudeCodeAgent(
        * The session this agent had before the host restarted, if Claude Code still has it, and the connectors its last turn could use.
        * A session that used other connectors is not resumed for a request with different ones.
        */
-      const keptSession = async (web: boolean) => {
-        const key = sessionKey(agentId, web), kept = await bindings.get(key, 'Claude Code');
+      const keptSession = async (lane: Lane) => {
+        const key = sessionKey(agentId, lane), kept = await bindings.get(key, 'Claude Code');
         return { key, sessionId: kept?.id, loaded: kept?.policy ?? '' };
       };
-      const sessions = { web: await keptSession(true), offline: await keptSession(false) };
+      const sessions = { host: await keptSession('host'), guest: await keptSession('guest'), offline: await keptSession('offline') };
       return runtimeSession({
         label: 'Claude Code', name, project, fixture, mcpCommand, mentionRules,
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
-        async turn(prompt, boardTools, timeout, run, web, instructions, connectors) {
+        async turn(prompt, boardTools, timeout, run, lane, instructions, connectors) {
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
           const { model, effort, fast } = settings();
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
@@ -103,7 +104,7 @@ export function claudeCodeAgent(
           // others are denied by address and by tool name. With none, the run is exactly the lean one below.
           const allowed = boardTools && connectors?.allowed.length ? connectors : undefined;
           const policy = allowed ? allowed.allowed.map(connector => connector.id).sort().join(' ') : '';
-          const session = web ? sessions.web : sessions.offline;
+          const session = sessions[lane], web = lane !== 'offline';
           if (policy !== session.loaded) session.sessionId = undefined;
           session.loaded = policy;
           const overlay = {

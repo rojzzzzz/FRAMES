@@ -573,22 +573,28 @@ A request without the web runs like this:
 
 - **Claude Code** is not approved for `WebSearch` or `WebFetch`, and they are
   denied together with `Bash`, `PowerShell` and `Monitor`, since a command can
-  open a page and the project's own permission rules may approve one. It still
-  reads project files.
+  open a page and the project's own permission rules may approve one. It is also
+  denied `Edit`, `Write`, `NotebookEdit`, `SavePlugin` and `EnterWorktree`: a
+  file in the project can load a hook or turn this switch on. It still reads
+  project files.
 - **Codex** gets `web_search: "disabled"` and no shell (`features.shell_tool`,
   `unified_exec`), apps (unless a connector is allowed to guests), plugins,
   browser or computer use. Every MCP server in the host's Codex config is turned
   off; FRAMES reads their names with `config/read` and does not run the request
-  if it cannot. The turn's sandbox has no network. Codex reads files only with a
-  shell, so such a request cannot read project files.
+  if it cannot. The turn's sandbox is read-only and has no network, whatever the
+  host's is. Codex reads files only with a shell, so such a request cannot read
+  project files.
 
 The shell goes too because Codex's Windows sandbox lets commands reach addresses
 on this PC, the board's own local address among them, where any caller counts as
 the host ([measurement](measurements/lk-22.md)).
 
-The prompt tells the agent it has no web and no shell, and why, so it says so
-instead of guessing. Such requests keep their own session, apart from the one
-that can reach the web.
+The prompt tells the agent it has no web and no shell and cannot change files,
+and why, so it says so instead of guessing.
+
+The host's requests, a guest's with the web and a guest's without it each keep
+their own session, so a guest's words are never in the memory of the host's.
+Sessions kept by an earlier version are not resumed, as they may hold them.
 
 Connectors allowed to guests are separate: a connector that reads web pages does
 so whatever this switch says.

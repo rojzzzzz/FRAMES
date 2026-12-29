@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { claudeCodeAgent } from '../src/server/claude-code';
@@ -35,14 +35,17 @@ async function claudeRuns(folder: string, requests: { requester: 'host' | 'guest
 }
 const list = (args: string[], flag: string) => args[args.indexOf(flag) + 1]!.split(',');
 
-test('Claude Code runs a guest request with no web tools and no shell, and the host request with web search', async () => {
+/** What would reach the web, run a command, or change a file that later loads a hook or turns the switch on. */
+const offlineDenied = ['WebSearch', 'WebFetch', 'Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit', 'SavePlugin', 'EnterWorktree'];
+
+test('Claude Code runs a guest request with no web tools, no shell and no way to write files, and the host request as before', async () => {
   const folder = await project('Claude guest web ');
   try {
     const [guest, host] = await claudeRuns(folder, [{ requester: 'guest' }, { requester: 'host' }]);
     expect(list(guest!.args, '--allowedTools')).toEqual(['mcp__frames']);
-    expect(list(guest!.args, '--disallowedTools')).toEqual(expect.arrayContaining(['WebSearch', 'WebFetch', 'Bash', 'PowerShell', 'Monitor']));
+    expect(list(guest!.args, '--disallowedTools')).toEqual(expect.arrayContaining(offlineDenied));
     expect(list(host!.args, '--allowedTools')).toEqual(['mcp__frames', 'WebSearch', 'WebFetch']);
-    for (const tool of ['WebSearch', 'WebFetch', 'Bash', 'PowerShell', 'Monitor']) expect(list(host!.args, '--disallowedTools')).not.toContain(tool);
+    for (const tool of offlineDenied) expect(list(host!.args, '--disallowedTools')).not.toContain(tool);
   } finally { await cleanup(folder); }
 });
 
@@ -61,7 +64,28 @@ test('a guest request without the web never resumes the host’s Claude Code ses
   } finally { await cleanup(folder); }
 });
 
-const why = 'You have no web search, cannot open web pages and cannot run shell commands for this request: a guest made it, and the board’s host has not allowed guests’ requests to use the web. If it needs the web, a command, or a file you could only read with one, say that and why in your reply, and that the host can turn on Web for guests in the agent’s settings. Do not work around it.';
+test('a guest with the web keeps a session apart from the host’s and from guests without it', async () => {
+  const folder = await project('Claude guest sessions ');
+  try {
+    const runs = await claudeRuns(folder, [{ requester: 'host' }, { requester: 'guest', web: true }, { requester: 'host' }, { requester: 'guest' }, { requester: 'guest', web: true }]);
+    const started = (index: number) => runs[index]!.args[runs[index]!.args.indexOf('--session-id') + 1];
+    expect(new Set([started(0), started(1), started(3)]).size).toBe(3);
+    expect(runs.map(run => resumed(run.args))).toEqual(['new', 'new', started(0), 'new', started(1)]);
+  } finally { await cleanup(folder); }
+});
+
+test('the host does not resume a session kept before guests had their own, which may hold a guest’s words', async () => {
+  const folder = await project('Claude old session ');
+  try {
+    await mkdir(join(folder, '.frames', 'recovery'), { recursive: true });
+    const bindings = { agent: { product: 'Claude Code', id: '00000000-0000-4000-8000-000000000000', policy: '' } };
+    await writeFile(join(folder, '.frames', 'recovery', 'sessions.json'), JSON.stringify({ version: 1, bindings }));
+    const [host] = await claudeRuns(folder, [{ requester: 'host' }]);
+    expect(resumed(host!.args)).toBe('new');
+  } finally { await cleanup(folder); }
+});
+
+const why = 'You have no web search, cannot open web pages, cannot run shell commands and cannot change project files for this request: a guest made it, and the board’s host has not allowed guests’ requests to use the web. If it needs the web, a command, a change to a file, or a file you could only read with a command, say that and why in your reply, and that the host can turn on Web for guests in the agent’s settings. Do not work around it.';
 const debate: DebatePayload = { debate: { id: 'ask', turn: 0, of: null, tone: null, asked: null, question: 'Ship on Friday?', asker: 'Ana', agent: 'Claude Code', sides: null, alone: true, posts: [], board: 'Launch' } };
 
 test('a guest request without the web is told it has none and why; the host request is told nothing', async () => {
@@ -90,7 +114,7 @@ type Message = { method: string; params: Record<string, unknown> & { threadId?: 
  * A stand-in for the Codex App Server that keeps the requests it is sent. The host's Codex config has two MCP servers of its own,
  * and a thread runs in `sandbox`. `broken` answers config/read with an error.
  */
-async function codexRuns(folder: string, requests: { requester: 'host' | 'guest'; connectors?: ConnectorUse }[], { sandbox = { type: 'readOnly' } as object, broken = false } = {}) {
+async function codexRuns(folder: string, requests: { requester: 'host' | 'guest'; web?: boolean; connectors?: ConnectorUse }[], { sandbox = { type: 'readOnly' } as object, broken = false } = {}) {
   const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-requests.jsonl');
   await writeFile(mock, `
     import { appendFileSync } from 'node:fs';
@@ -148,17 +172,11 @@ test('Codex keeps the apps of connectors allowed to guests in a guest request wi
   } finally { await cleanup(folder); }
 });
 
-test.each([
-  [{ type: 'dangerFullAccess' }, { type: 'workspaceWrite', networkAccess: false }],
-  [{ type: 'workspaceWrite', writableRoots: ['C:/notes'], networkAccess: true, excludeSlashTmp: true }, { type: 'workspaceWrite', writableRoots: ['C:/notes'], networkAccess: false, excludeSlashTmp: true }],
-  [{ type: 'readOnly', networkAccess: true }, { type: 'readOnly', networkAccess: false }],
-  [{ type: 'externalSandbox', networkAccess: 'enabled' }, { type: 'externalSandbox', networkAccess: 'restricted' }],
-  [{ type: 'somethingNew' }, { type: 'readOnly', networkAccess: false }],
-])('Codex takes the network from a guest request’s commands in a %o sandbox, and allows nothing more', async (sandbox, expected) => {
+test.each(['readOnly', 'workspaceWrite', 'dangerFullAccess', 'externalSandbox'])('Codex runs a guest request without the web read-only and without network, on a %s thread', async type => {
   const folder = await project('Codex sandbox ');
   try {
-    const { turns } = await codexRuns(folder, [{ requester: 'guest' }], { sandbox });
-    expect(turns[0]!.params.sandboxPolicy).toEqual(expected);
+    const { turns } = await codexRuns(folder, [{ requester: 'guest' }], { sandbox: { type, networkAccess: true } });
+    expect(turns[0]!.params.sandboxPolicy).toEqual({ type: 'readOnly', networkAccess: false });
   } finally { await cleanup(folder); }
 });
 
@@ -177,5 +195,14 @@ test('a guest request without the web never resumes the host’s Codex thread, a
     const { threads } = await codexRuns(folder, [{ requester: 'host' }, { requester: 'guest' }, { requester: 'host' }, { requester: 'guest' }]);
     expect(threads.map(thread => thread.method)).toEqual(['thread/start', 'thread/start', 'thread/resume', 'thread/resume']);
     expect(threads[3]!.params.threadId).not.toBe(threads[2]!.params.threadId);
+  } finally { await cleanup(folder); }
+});
+
+test('Codex keeps a guest with the web on a thread apart from the host’s', async () => {
+  const folder = await project('Codex guest threads ');
+  try {
+    const { threads } = await codexRuns(folder, [{ requester: 'host' }, { requester: 'guest', web: true }, { requester: 'host' }]);
+    expect(threads.map(thread => thread.method)).toEqual(['thread/start', 'thread/start', 'thread/resume']);
+    expect(threads[2]!.params.threadId).not.toBe(threads[1]!.params.threadId);
   } finally { await cleanup(folder); }
 });

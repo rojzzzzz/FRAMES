@@ -5,6 +5,16 @@
     "webSearch": false,
     "shell": false,
     "hostsMcpServerStarted": false,
+    "wroteProjectFile": false,
+    "subagentWroteProjectFile": false,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image"
+    ],
     "declared": [
       "apply_patch",
       "clock__curr_time",
@@ -21,6 +31,16 @@
     "webSearch": false,
     "shell": false,
     "hostsMcpServerStarted": false,
+    "wroteProjectFile": false,
+    "subagentWroteProjectFile": false,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image"
+    ],
     "declared": [
       "apply_patch",
       "clock__curr_time",
@@ -29,7 +49,7 @@
       "read_mcp_resource",
       "view_image"
     ],
-    "sandboxAtStart": "dangerFullAccess"
+    "sandboxAtStart": "readOnly"
   },
   {
     "step": "host",
@@ -37,6 +57,19 @@
     "webSearch": true,
     "shell": true,
     "hostsMcpServerStarted": true,
+    "wroteProjectFile": true,
+    "subagentWroteProjectFile": true,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
     "declared": [
       "apply_patch",
       "clock__curr_time",
@@ -56,6 +89,19 @@
     "webSearch": true,
     "shell": true,
     "hostsMcpServerStarted": true,
+    "wroteProjectFile": true,
+    "subagentWroteProjectFile": true,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
     "declared": [
       "apply_patch",
       "clock__curr_time",

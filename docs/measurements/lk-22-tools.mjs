@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const unused = ['Artifact', 'ArtifactComments', 'ArtifactData', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'RemoteTrigger',
   'PushNotification', 'DesignSync', 'ReportFindings', 'Task', 'ListAgents', 'SendMessage', 'PowerShell'];
-const offline = ['WebSearch', 'WebFetch', 'Bash', 'PowerShell', 'Monitor'];
+const offline = ['WebSearch', 'WebFetch', 'Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit', 'SavePlugin', 'EnterWorktree'];
 
 const folder = await mkdtemp(join(tmpdir(), 'frames-lk22-tools-'));
 const results = [];

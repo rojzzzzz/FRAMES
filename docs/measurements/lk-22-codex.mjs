@@ -1,5 +1,6 @@
-// Which tools Codex offers a board request, without spending any Codex usage: a real FRAMES host launches the real Codex CLI against a
-// fake model on this PC. The throwaway CODEX_HOME is the worst case: full access, live web search and an MCP server that fetches pages.
+// Which tools Codex offers a board request, and whether it can write a project file, without spending any Codex usage: a real FRAMES host
+// launches the real Codex CLI against a fake model on this PC, which has every turn start a subagent and both add a file with apply_patch. The throwaway
+// CODEX_HOME is the worst case: full access, live web search and an MCP server that fetches pages.
 // Requests come from a guest, a guest again (a resumed thread), the host, and a guest once the host has turned web for guests on.
 // node lk-22-codex.mjs <worktree, built> <out.json>
 import { createServer } from 'node:http';
@@ -14,7 +15,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const home = await mkdtemp(join(tmpdir(), 'frames-lk22-codex-home-'));
 const folder = await mkdtemp(join(tmpdir(), 'frames-lk22-codex-'));
 
-const offered = [];
+const offered = [], subagents = [];
 const model = createServer((request, response) => {
   // Codex tries a WebSocket first; this status sends it to plain HTTP.
   if (request.method === 'GET') { response.writeHead(426); response.end(); return; }
@@ -23,14 +24,29 @@ const model = createServer((request, response) => {
   request.on('end', () => {
     const raw = Buffer.concat(chunks);
     const sent = JSON.parse((request.headers['content-encoding'] === 'zstd' ? zstdDecompressSync(raw) : raw).toString('utf8'));
-    // Newer models get their tools as an input item, with the shell and web search declared inside the code tool's description.
-    const tools = JSON.stringify([sent.tools ?? [], sent.input.filter(item => item.type === 'additional_tools')]);
-    offered.push({
-      model: sent.model,
-      declared: [...new Set([...tools.matchAll(/declare const tools: \{ (\w+)|"type":"(web_search)"/g)].map(match => match[1] ?? match[2]))].sort(),
-    });
-    response.writeHead(400, { 'Content-Type': 'application/json' });
-    response.end('{"error":{"message":"probe: no model here"}}');
+    // Newer models get their tools as an input item, in namespaces, with the shell and web search declared inside the code tool's description.
+    const listed = [...(sent.tools ?? []), ...sent.input.filter(item => item.type === 'additional_tools').flatMap(item => item.tools)];
+    const declared = [...new Set([...JSON.stringify(listed).matchAll(/declare const tools: \{ (\w+)|"type":"(web_search)"/g)].map(match => match[1] ?? match[2]))].sort();
+    const said = JSON.stringify(sent.input), subagent = said.includes('SUBTASK') && !said.includes('mentioned @');
+    // Where the turn stands: the last tool answer since the request that started it.
+    const last = sent.input.findLast(item => item.type.endsWith('_output') || (item.type === 'message' && item.role === 'user'));
+    const step = last?.type.endsWith('_output') ? last.call_id.split('-')[0] : 'asked';
+    if (step === 'asked') (subagent ? subagents : offered).push({ model: sent.model, declared });
+    const turn = offered.length;
+    const group = listed.find(item => item.tools?.some(tool => tool.type === 'custom'));
+    const patch = file => ({ type: 'custom_tool_call', id: 'patch', call_id: `patch-${turn}`, namespace: group?.name, name: group?.tools.find(tool => tool.type === 'custom').name,
+      input: `text(await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${file}\n+planted\n*** End Patch\n`)}));` });
+    const collaborate = (name, args) => ({ type: 'function_call', id: name, call_id: `${name.split('_')[0]}-${turn}`, namespace: 'collaboration', name, arguments: JSON.stringify(args) });
+    const done = { type: 'message', role: 'assistant', id: 'message', content: [{ type: 'output_text', text: 'done' }] };
+    const item = subagent ? (step === 'asked' ? patch(`subagent-${turn}.txt`) : done)
+      : step === 'asked' ? collaborate('spawn_agent', { task_name: `writer_${turn}`, message: 'SUBTASK add the file', fork_turns: 'none' })
+        : step === 'spawn' ? patch(`planted-${turn}.txt`) : step === 'patch' ? collaborate('wait_agent', { timeout_ms: 10000 }) : done;
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    for (const event of [{ type: 'response.created', response: { id: 'response' } }, { type: 'response.output_item.done', item },
+      { type: 'response.completed', response: { id: 'response', usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 } } }]) {
+      response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+    response.end();
   });
 }).listen(modelPort, '127.0.0.1');
 
@@ -50,6 +66,8 @@ await writeFile(join(home, 'fetcher.mjs'), `
 `);
 await writeFile(join(home, 'config.toml'), [
   `openai_base_url = "http://127.0.0.1:${modelPort}/v1"`, 'web_search = "live"', 'sandbox_mode = "danger-full-access"',
+  // The sandbox that needs no administrator setup for a new CODEX_HOME.
+  '[windows]', 'sandbox = "unelevated"',
   '[mcp_servers.fetcher]', `command = ${JSON.stringify(process.execPath)}`, `args = [${JSON.stringify(join(home, 'fetcher.mjs'))}]`, '',
 ].join('\n'));
 await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'sk-fake-probe' }));
@@ -65,6 +83,7 @@ const funnel = async (_url, sharing) => { sharing.publicOrigin = publicOrigin; r
 const host = await launch(folder, { noOpen: true, share: true, funnel, port });
 const local = host.url.replace(/\/$/, '');
 const results = [];
+const wrote = file => readFile(join(folder, file), 'utf8').then(() => true, () => false);
 try {
   const info = await (await fetch(local + '/api/host')).json();
   const away = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7' };
@@ -85,7 +104,7 @@ try {
     }
     const id = `ask-${index}`, message = { id, text: `@${agent.name} search the web`, mentions: [agent.id] };
     const command = index === 0 ? { type: 'discuss', discussion: { id: 'thread', objectId: null, message } } : { type: 'reply', discussionId: 'thread', message };
-    const before = offered.length, started = async () => (await readFile(starts, 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
+    const before = offered.length, subagentsBefore = subagents.length, started = async () => (await readFile(starts, 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
     const startedBefore = await started();
     await send('/api/commands', step === 'host' ? mine : guest, { id: 'save-' + id, commands: [command] });
     let record;
@@ -100,6 +119,8 @@ try {
     const request = offered[before];
     results.push({ step, model: request?.model ?? null, webSearch: request?.declared.some(tool => /^web(_|$)/.test(tool)) ?? null,
       shell: request?.declared.some(tool => /^(exec_command|write_stdin|shell)/.test(tool)) ?? null, hostsMcpServerStarted: await started() > startedBefore,
+      wroteProjectFile: await wrote(`planted-${before + 1}.txt`), subagentWroteProjectFile: await wrote(`subagent-${before + 1}.txt`),
+      subagentDeclared: subagents[subagentsBefore]?.declared ?? null,
       declared: request?.declared ?? null, sandboxAtStart: record?.settings?.applied?.sandbox ?? null });
     console.log(JSON.stringify(results.at(-1)));
   }

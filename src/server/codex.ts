@@ -4,7 +4,7 @@ import { writeFileAtomic } from './replace-file.ts';
 import { runCodexTurn, type TokenTotals } from './codex-app-server.ts';
 import type { AgentAdapter } from './agent-sessions.ts';
 import { runtimeSession } from './agent-runtime-session.ts';
-import { AgentBindings, sessionKey } from './agent-bindings.ts';
+import { AgentBindings, sessionKey, type Lane } from './agent-bindings.ts';
 import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
@@ -41,24 +41,25 @@ export function codexAgent(project: string, executable?: string, prefix: string[
        * The thread this agent had before the host restarted, if Codex still has it, and the apps its last turn could use.
        * A thread that used other apps is not resumed for a request with different ones.
        */
-      const keptThread = async (web: boolean) => {
-        const key = sessionKey(agentId, web), kept = await bindings.get(key, 'Codex');
+      const keptThread = async (lane: Lane) => {
+        const key = sessionKey(agentId, lane), kept = await bindings.get(key, 'Codex');
         return { key, threadId: kept?.id, tokens: kept?.tokens as TokenTotals | undefined, loaded: kept?.policy ?? '' };
       };
-      const threads = { web: await keptThread(true), offline: await keptThread(false) };
+      const threads = { host: await keptThread('host'), guest: await keptThread('guest'), offline: await keptThread('offline') };
       return runtimeSession({
         label: 'Codex', name, project, fixture, mcpCommand, mentionRules,
-        async turn(prompt, boardTools, timeoutMs, run, web, instructions, connectors) {
+        async turn(prompt, boardTools, timeoutMs, run, lane, instructions, connectors) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
           const { model, effort, fast } = settings();
+          const web = lane !== 'offline';
           // Mention runs use Codex's own image generation, billed to the host's Codex sign-in, so it is switched on explicitly.
           // Web search is set for the same reason, so the host's own Codex config decides neither way: `live` reads the current web, and a request
           // without the web gets `disabled`.
           // With an app (connector) allowed, every app Codex has is set explicitly, so none inherits an enable (LK-01). With none, the config is the lean one.
           const apps = boardTools && connectors?.allowed.length ? connectors : undefined;
           const policy = apps ? apps.allowed.map(connector => connector.id).sort().join(' ') : '';
-          const thread = web ? threads.web : threads.offline;
+          const thread = threads[lane];
           if (policy !== thread.loaded) { thread.threadId = undefined; thread.tokens = undefined; }
           thread.loaded = policy;
           const features = { ...(boardTools ? { image_generation: true } : {}), ...(web ? {} : OFFLINE_FEATURES), ...(apps ? { apps: true } : {}) };

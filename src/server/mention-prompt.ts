@@ -36,7 +36,7 @@ const objectLinkInstruction = 'Link every board object you name in your reply as
 const originEditInstruction = 'For an origin with editable board text, use update_objects with origin.id to rewrite, correct, shorten or summarize the origin in place. This is the default for a request like "summarize this". FRAMES shows the edit for review. Only create a separate object when requested or when the requested output needs a distinct object, such as a new diagram. Place those new objects near the origin.';
 
 /** What an agent is told when the request runs without the web, which only a guest's does. */
-export const noWebInstruction = 'You have no web search, cannot open web pages and cannot run shell commands for this request: a guest made it, and the board’s host has not allowed guests’ requests to use the web. If it needs the web, a command, or a file you could only read with one, say that and why in your reply, and that the host can turn on Web for guests in the agent’s settings. Do not work around it.';
+export const noWebInstruction = 'You have no web search, cannot open web pages, cannot run shell commands and cannot change project files for this request: a guest made it, and the board’s host has not allowed guests’ requests to use the web. If it needs the web, a command, a change to a file, or a file you could only read with a command, say that and why in your reply, and that the host can turn on Web for guests in the agent’s settings. Do not work around it.';
 
 /**
  * What a mention is told about connectors (ADR 0008). Nothing while the host's connectors are off, so that prompt stays as it was;

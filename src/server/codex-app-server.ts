@@ -20,7 +20,13 @@ const maxLineBytes = 4 * Math.ceil(MAX_ASSET_BYTES / 3) + 1024 * 1024;
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
 /** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
-/** `offline` turns off every MCP server the host's Codex config has but the ones in `config`, and the network of the turn's commands. */
+/**
+ * The sandbox of an offline turn, whatever the host's own is: no writing, as a file in the project can load a hook or turn the host's
+ * switches, and no network.
+ */
+const OFFLINE_SANDBOX = { type: 'readOnly', networkAccess: false };
+
+/** `offline` turns off every MCP server the host's Codex config has but the ones in `config`, and runs the turn in `OFFLINE_SANDBOX`. */
 export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, developerInstructions, timeoutMs = 120_000, skillRoots,
   usageBefore, threadStarted, run = noRun, offline = false }: {
   executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
@@ -46,7 +52,6 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     let turnId: string | undefined;
     let reply = '';
     let tokens: TokenTotals | undefined;
-    let sandboxPolicy: object | undefined;
     let buffer = '';
     let lineBytes = 0;
     const stop = (outcome: CodexTurnResult) => {
@@ -110,8 +115,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         }
         threadId = thread['id'];
         started(response, run);
-        if (offline) sandboxPolicy = withoutNetwork(record(response) ? response['sandbox'] : undefined);
-        const start = () => { if (!result) send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }], ...(sandboxPolicy ? { sandboxPolicy } : {}) } }); };
+        const start = () => { if (!result) send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }], ...(offline ? { sandboxPolicy: OFFLINE_SANDBOX } : {}) } }); };
         if (threadStarted) void threadStarted(threadId).then(start, () => stop(runtimeError));
         else start();
       } else if (id === rpc.turn) {
@@ -348,17 +352,6 @@ async function findCodex() {
       if (await stat(candidate).then(info => info.isFile(), () => false)) return candidate;
     }
   }
-}
-
-/**
- * The thread's sandbox with no network for its commands, never looser than it was: full access becomes a workspace sandbox,
- * and one FRAMES does not know becomes read-only.
- */
-function withoutNetwork(sandbox: unknown): object {
-  const type = record(sandbox) ? sandbox['type'] : undefined;
-  if (record(sandbox) && (type === 'readOnly' || type === 'workspaceWrite')) return { ...sandbox, networkAccess: false };
-  if (type === 'externalSandbox') return { type, networkAccess: 'restricted' };
-  return type === 'dangerFullAccess' ? { type: 'workspaceWrite', networkAccess: false } : { type: 'readOnly', networkAccess: false };
 }
 
 /** What `thread/start` or `thread/resume` says the turn runs with. */

@@ -26,18 +26,13 @@
     "launch": "without the web",
     "claudeCode": "2.1.358",
     "tools": [
-      "Edit",
-      "EnterWorktree",
       "ExitWorktree",
       "Glob",
       "Grep",
-      "NotebookEdit",
       "Read",
-      "SavePlugin",
       "Skill",
       "TaskStop",
-      "ToolSearch",
-      "Write"
+      "ToolSearch"
     ],
     "mcpServers": []
   }
