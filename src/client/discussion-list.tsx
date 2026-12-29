@@ -45,7 +45,8 @@ export function DiscussionList(props: ListProps) {
   const [menu, setMenu] = useState<{ folder: Folder; at: { x: number; y: number } }>();
   const [drag, setDrag] = useState<Dragging>(), [over, setOver] = useState<string | null>(null);
   const press = useRef<{ objectId: string; pointerId: number; x: number; y: number; started: boolean } | null>(null);
-  const draggedPointer = useRef<number | null>(null), latest = useRef({ ...props, hidden });
+  const pointersThatDragged = useRef(new Set<number>()), releasedDragPointer = useRef<number | null>(null);
+  const latest = useRef({ ...props, hidden });
   latest.current = { ...props, hidden };
 
   useEffect(() => {
@@ -57,16 +58,19 @@ export function DiscussionList(props: ListProps) {
       return element.closest<HTMLElement>('[data-folder]')?.dataset['folder'] ?? 'list';
     }
     function cancel() { press.current = null; setDrag(undefined); setOver(null); }
-    function cancelPointer(e: PointerEvent) { if (press.current?.pointerId === e.pointerId) cancel(); }
+    function cancelPointer(e: PointerEvent) {
+      pointersThatDragged.current.delete(e.pointerId);
+      if (press.current?.pointerId === e.pointerId) cancel();
+    }
     function move(e: PointerEvent) {
+      if (e.buttons === 0) { cancelPointer(e); return; }
       const gesture = press.current;
       if (gesture?.pointerId !== e.pointerId) return;
-      if (e.buttons === 0) { cancel(); return; }
       if (!gesture.started) {
         if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < DRAG_DISTANCE) return;
         gesture.started = true;
         // A release can produce a click even long after Escape or blur cancelled the drag.
-        draggedPointer.current = gesture.pointerId;
+        pointersThatDragged.current.add(gesture.pointerId);
       }
       const { board, name } = latest.current, object = board.objects.find(o => o.id === gesture.objectId);
       const { title } = originOf(board, gesture.objectId, discussionsOf(board, gesture.objectId), name);
@@ -74,6 +78,7 @@ export function DiscussionList(props: ListProps) {
       setOver(targetAt(e.clientX, e.clientY));
     }
     function release(e: PointerEvent) {
+      if (pointersThatDragged.current.delete(e.pointerId)) releasedDragPointer.current = e.pointerId;
       const gesture = press.current;
       if (gesture?.pointerId !== e.pointerId) return;
       if (!gesture.started) { press.current = null; return; }
@@ -107,13 +112,17 @@ export function DiscussionList(props: ListProps) {
     return <li key={objectId} data-conversation={objectId} className={drag?.objectId === objectId ? 'lifted' : undefined}
       onPointerDown={e => {
         if (e.button !== 0) return;
-        if (draggedPointer.current === e.pointerId) draggedPointer.current = null;
+        pointersThatDragged.current.delete(e.pointerId);
+        if (releasedDragPointer.current === e.pointerId) releasedDragPointer.current = null;
         if (!joined || settled || e.pointerType === 'touch' || (press.current && press.current.pointerId !== e.pointerId)) return;
         press.current = { objectId, pointerId: e.pointerId, x: e.clientX, y: e.clientY, started: false };
       }}>
       <button aria-current={current === objectId ? 'page' : undefined} onClick={e => {
-        const pointer = e.nativeEvent, dragged = draggedPointer.current;
-        if (e.detail > 0 && dragged !== null && (!(pointer instanceof PointerEvent) || pointer.pointerId === dragged)) return;
+        const pointer = e.nativeEvent, dragged = releasedDragPointer.current;
+        if (e.detail > 0 && dragged !== null && (!(pointer instanceof PointerEvent) || pointer.pointerId === dragged)) {
+          releasedDragPointer.current = null;
+          return;
+        }
         onOpen(objectId);
       }}>
         <span className="discussion-swatch" style={{ backgroundColor: object && boardPaint(object.style.fill, 'fill') }}/>

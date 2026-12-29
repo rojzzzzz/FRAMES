@@ -290,12 +290,19 @@ test('a drop on the Board row, a cancelled drag, and a stray release take nothin
     await expect(ghost).toHaveCount(0);
     // The pointer can stay down for a while after Escape cancels the drag.
     await page.waitForTimeout(100);
-    await inside.evaluate(button => button.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true, button: 0, pointerId: 42, pointerType: 'touch',
-    })));
+    await inside.evaluate(button => {
+      const row = button.getBoundingClientRect();
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 42, pointerType: 'touch' }));
+      const pen = { bubbles: true, pointerId: 43, pointerType: 'pen', buttons: 1, clientX: row.x + 20, clientY: row.y + 14 };
+      button.dispatchEvent(new PointerEvent('pointerdown', pen));
+      button.dispatchEvent(new PointerEvent('pointermove', { ...pen, clientX: pen.clientX + 12 }));
+    });
+    await expect(ghost).toHaveCount(1);
     await page.mouse.up();
     await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
     await expect(inside).not.toHaveAttribute('aria-current', 'page');
+    await inside.evaluate(button => button.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 43, pointerType: 'pen' })));
+    await expect(ghost).toHaveCount(0);
 
     await inside.press('Enter');
     await expect(inside).toHaveAttribute('aria-current', 'page');
