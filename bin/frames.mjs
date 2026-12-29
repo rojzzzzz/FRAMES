@@ -13,17 +13,18 @@ async function mcp(args) {
     console.log('frames mcp [--project path] [--name name]');
     return;
   }
-  let project = process.cwd(), name;
+  let project = process.cwd(), name, hostInstance;
   for (let index = 0; index < args.length; index++) {
     const option = args[index];
-    if (option !== '--project' && option !== '--name') throw new Error('Unknown option ' + option + '. Run frames mcp --help.');
+    if (option !== '--project' && option !== '--name' && option !== '--host-instance') throw new Error('Unknown option ' + option + '. Run frames mcp --help.');
     const value = args[++index];
     if (!value?.trim() || value.startsWith('--')) throw new Error(option + ' requires a value.');
     if (option === '--project') project = resolve(value);
-    else name = value;
+    else if (option === '--name') name = value;
+    else hostInstance = value;
   }
   const { serveMcp } = await load('mcp');
-  await serveMcp(project, name);
+  await serveMcp(project, name, hostInstance);
 }
 
 async function archive(command, args) {

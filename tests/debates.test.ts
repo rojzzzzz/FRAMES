@@ -11,7 +11,7 @@ import { FRAME } from '../src/domain/debate-layout';
 import { composeTurn } from '../src/server/debate-board';
 import type { Debate } from '../src/domain/debate';
 import { cleanup, object, project } from './helpers';
-import { cpSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
@@ -48,6 +48,28 @@ async function setup(adapters: Record<string, AgentAdapter>) {
 const inSection = (board: Board) => board.objects.filter(item => item.parent !== null && item.parent !== undefined);
 const overlaps = (a: Board['objects'][number], b: Board['objects'][number]) => a.geometry.x < b.geometry.x + b.geometry.width && b.geometry.x < a.geometry.x + a.geometry.width && a.geometry.y < b.geometry.y + b.geometry.height && b.geometry.y < a.geometry.y + a.geometry.height;
 const askerOf = (store: ProjectStore) => store.read().discussions[0]!.messages[0]!.authorId;
+
+test('a changed vote counts only if FRAMES can save it', async () => {
+  const { folder, store, sessions, say } = await setup({ Codex: player('Codex', [], jokeScript) });
+  const debate = await say('@Codex debate joke, the egg or the chicken?');
+  await sessions.idle();
+  const asker = askerOf(store), records = join(folder, '.frames', 'debates');
+  expect(await sessions.debates.vote(debate, asker, 0)).toMatchObject({ counts: [1, 0] });
+  const signature = sessions.debates.signature();
+  renameSync(records, records + '-backup');
+  writeFileSync(records, 'in the way');
+  try {
+    expect(await sessions.debates.vote(debate, asker, 1)).toEqual({ status: 503, error: 'FRAMES could not save your vote. Try again.' });
+    expect(sessions.debates.views()[0]).toMatchObject({ counts: [1, 0], votes: { [asker]: 0 } });
+    expect(sessions.debates.signature()).toBe(signature);
+  } finally {
+    unlinkSync(records);
+    renameSync(records + '-backup', records);
+  }
+  const restarted = new AgentSessions(await ProjectStore.open(folder), connectAgents({}));
+  expect(restarted.debates.views()[0]).toMatchObject({ counts: [1, 0], votes: { [asker]: 0 } });
+  expect(await restarted.debates.vote(debate, asker, 1)).toMatchObject({ counts: [0, 1] });
+});
 
 test('agents never hand work to each other in a debate, and the limit for everything else stays as it was', () => {
   expect(MAX_AGENT_HOPS).toBe(2);

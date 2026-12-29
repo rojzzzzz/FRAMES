@@ -7,7 +7,7 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, typ
 import { findRunningHost } from './host-lock.ts';
 import { fileSink, HostLog } from './host-log.ts';
 
-export async function serveMcp(project: string, agentName?: string) {
+export async function serveMcp(project: string, agentName?: string, hostInstance?: string) {
   const log = new HostLog(fileSink(project));
   const server = new Server({ name: 'frames', version: '0.1.0' }, { capabilities: { tools: {} } });
   const unavailable = {
@@ -16,12 +16,16 @@ export async function serveMcp(project: string, agentName?: string) {
   const noReply = {
     error: { code: 'host_error', message: 'The board did not reply. Check the board before trying again: the change may have been saved.' },
   };
+  const restarted = { ok: false, payload: { error: { code: 'host_restarted', message: 'FRAMES restarted. Reconnect to the board.' } } };
   const secretFile = join(project, '.frames', 'agent-secret');
   async function request(path: string, body?: string) {
+    // Read before checking the host so a delayed call from a managed agent cannot adopt a new host's secret.
+    const secret = await readFile(secretFile, 'utf8').then(value => value.trim(), () => undefined);
     const host = await findRunningHost(project);
     if (!host) return;
-    const secret = await readFile(secretFile, 'utf8').then(value => value.trim(), () => undefined);
+    if (hostInstance !== undefined && host.instanceId !== hostInstance) return restarted;
     if (!secret) return;
+    hostInstance ??= host.instanceId;
     const send = async (url: string) => {
       const response = await fetch(new URL(path, url), {
         method: body === undefined ? 'GET' : 'POST',
@@ -48,10 +52,11 @@ export async function serveMcp(project: string, agentName?: string) {
       return await send(host.url);
     } catch (error) {
       log.error('sending an agent call to the host', error);
-      // The request ID makes a retry safe, on this host or a verified replacement serving the same board.
+      // Retry on the same host with the same request ID and credential.
       const next = await findRunningHost(project);
-      if (!next || typeof host.boardId !== 'string' || next.boardId !== host.boardId) return;
-      return send(next.url).catch((error: unknown) => { log.error('retrying an agent call on the new host', error); return { ok: false, payload: noReply }; });
+      if (!next) return { ok: false, payload: noReply };
+      if (next.instanceId !== hostInstance) return restarted;
+      return send(next.url).catch((error: unknown) => { log.error('retrying an agent call', error); return { ok: false, payload: noReply }; });
     }
   }
 

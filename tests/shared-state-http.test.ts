@@ -1,12 +1,13 @@
 import { afterEach, expect, it } from 'vitest';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { callAgentTool } from '../src/server/agent';
 import { mentionPayload } from '../src/server/mention-context';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
+import { HostLog } from '../src/server/host-log';
 import { versionOf } from '../src/domain/board';
 import { cleanup, object, project } from './helpers';
 
@@ -28,11 +29,11 @@ async function send(url: string, options: { method?: string; headers?: Record<st
   return { status: res.statusCode!, headers: res.headers, setCookie: res.headers['set-cookie']?.[0]?.split(';')[0], text, body: body as any };
 }
 
-async function serve() {
+async function serve(log = new HostLog()) {
   const folder = await project();
   await writeFile(join(folder, 'index.html'), '<!doctype html><title>FRAMES</title>');
-  const store = await ProjectStore.open(folder);
-  const server = createBoardServer(store, 'shared-test', folder, 'secret', undefined, { publicOrigin });
+  const store = await ProjectStore.open(folder, undefined, log);
+  const server = createBoardServer(store, 'shared-test', folder, 'secret', undefined, { publicOrigin }, log);
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stops.push(async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); await cleanup(folder); });
@@ -77,6 +78,50 @@ it('lets joined collaborators write keys and their own value and shows every one
   expect(seen.people).toEqual({ [who.ann.id]: { name: 'Ann', icon: board[who.ann.id]!.icon }, [who.bob.id]: { name: 'Bob', icon: board[who.bob.id]!.icon } });
   expect(seen.canWrite).toBe(true);
   expect(Object.keys(seen).sort()).toEqual(['canWrite', 'keys', 'me', 'owned', 'people', 'revision', 'tag']);
+});
+
+it('retries merging the old Host identity when its HTML card data cannot be transferred', async () => {
+  const { url, path, folder, local, who, store } = await serve();
+  const saved = await send(url + path, { method: 'PUT', headers: { ...who.ann.headers, 'Content-Type': json, 'X-Frames-App-Revision': '1' },
+    body: JSON.stringify([['favorite', 'Atlas']]) });
+  expect(saved.status).toBe(204);
+  const destination = join(folder, '.frames', 'app-storage', store.ownerId);
+  await writeFile(destination, 'in the way');
+  const headers = { ...local, Cookie: who.ann.headers.Cookie! };
+  const failed = await send(url + path, { headers });
+  expect([failed.status, failed.body]).toEqual([503, { error: 'FRAMES could not move your card data. Try again.' }]);
+  expect((await ProjectStore.open(folder)).read().participants[who.ann.id]?.name).toBe('Ann');
+  await rm(destination);
+  const card = await send(url + path, { headers });
+  expect(card.status).toBe(200);
+  expect(card.text).toContain('Atlas');
+  expect((await ProjectStore.open(folder)).read().participants[who.ann.id]).toBeUndefined();
+});
+
+it.each(['{"keys":', '{"revision":2,"keys":{},"owned":[]}'])('runs a card again after its shared data is damaged (%s)', async damaged => {
+  const log = new HostLog();
+  const { path, folder, local, who, post, card: object } = await serve(log);
+  expect((await post(who.host, { key: 'round', value: 1 })).status).toBe(200);
+  const records = join(folder, '.frames', 'shared-state');
+  const [record] = await readdir(records);
+  await writeFile(join(records, record!), damaged);
+  // A new store has to read the damaged file from disk.
+  const restarted = await ProjectStore.open(folder, undefined, log);
+  const server = createBoardServer(restarted, 'restarted-test', folder, 'secret', undefined, { publicOrigin }, log);
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  stops.unshift(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; });
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const headers = { ...local, Host: new URL(origin).host, Origin: origin };
+  const card = await send(origin + path, { headers });
+  expect(card.status).toBe(200);
+  expect(card.text).toContain('Poll');
+  expect(log.lastError?.doing).toBe('reading an HTML card’s shared data');
+  expect(log.lastError?.message).toContain('The card’s shared data was damaged.');
+  const cleared = await send(origin + path + '/shared', { headers });
+  expect(cleared.body).toMatchObject({ revision: 0, keys: {}, owned: {} });
+  const fixed = await send(origin + path + '/shared', { method: 'POST', headers: { ...headers, 'Content-Type': json }, body: '{"key":"round","value":2}' });
+  expect(fixed.body).toMatchObject({ revision: 1, keys: { round: 2 } });
+  expect(await (await ProjectStore.open(folder)).shared.read({ objectId: object.id, incarnation: object.incarnation })).toMatchObject({ keys: { round: 2 } });
 });
 
 it('lets a guest who has not joined read but refuses their writes with a reason', async () => {

@@ -3,7 +3,7 @@ import { diff, overlay, pendingMessage, type Command, type NewMessage } from '..
 import { create, diagram, link, room, save, time } from './board-fixtures';
 import { must, object } from './helpers';
 
-const message = (id: string): NewMessage => ({ id, text: `Message ${id}`, mentions: ['guest'] });
+const message = (id: string) => ({ id, text: `Message ${id}`, mentions: ['guest'] } satisfies NewMessage);
 const discuss = (objectId: string | null, id: string, first = message(id + '-1')): Command =>
   ({ type: 'discuss', discussion: { id, objectId, message: first } });
 const reply = (discussionId: string, id: string): Command => ({ type: 'reply', discussionId, message: message(id) });

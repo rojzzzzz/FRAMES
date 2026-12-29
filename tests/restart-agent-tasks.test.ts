@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import { once } from 'node:events';
-import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { agentSecret } from '../src/server/agent-secret';
@@ -31,6 +31,32 @@ async function host(folder: string, adapter: AgentAdapter, others: Record<string
   return { url, store, secret, stop, progress };
 }
 const mention = (agentId: string) => ({ id: 'ask-save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message: { id: 'ask', text: '@Planner shorten this', mentions: [agentId], selection: [] } } }] });
+
+test('an agent never starts if FRAMES cannot save that it started', async () => {
+  const folder = await project('Cannot record start ');
+  folders.push(folder);
+  const first = await ProjectStore.open(folder);
+  await first.change({ id: 'seed', commands: [{ type: 'create', object: object('plan') }] });
+  const tasks = join(folder, '.frames', 'recovery', 'tasks');
+  let opened = 0, blocked = false;
+  const running = await host(folder, { async open() { opened++; return { async run() { return { status: 'completed', explanation: 'I ran.' }; } }; } }, {}, async (file, board) => {
+    if (!blocked && board.discussions.length) {
+      await rename(tasks, tasks + '-backup');
+      await writeFile(tasks, 'in the way');
+      blocked = true;
+    }
+    await writeAtomic(file, board);
+  });
+  const agent = Object.values(running.store.read().participants).find(actor => actor.kind === 'agent')!;
+  const response = await fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) });
+  expect(response.status).toBe(200);
+  await expect.poll(() => running.store.read().discussions[0]?.messages[1]?.text).toBe('FRAMES could not record the start. Planner did not run.');
+  expect(opened).toBe(0);
+  await running.stop();
+  await rm(tasks);
+  await rename(tasks + '-backup', tasks);
+  expect(await (await host(folder, never)).progress()).toEqual([]);
+});
 
 test('a host restarted during an agent task reports it interrupted, keeps what it saved, and never asks the agent again', async () => {
   const folder = await project('Restart agent ');
@@ -85,7 +111,7 @@ async function crashingHost(text: string, adapter: AgentAdapter, others: Record<
     copied = true;
   });
   const agents = Object.fromEntries(Object.values(running.store.read().participants).map(actor => [actor.name, actor.id]));
-  const ask = (mentions: string[], text_ = text) => fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const ask = (mentions: string[] | undefined, text_ = text) => fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'ask-save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message: { id: 'ask', text: text_, mentions, selection: [] } } }] }) });
   return { crashed, agents, ask, running, copied: () => copied };
 }
@@ -126,6 +152,15 @@ test('a debate asked for when the host died before opening it says nothing ran f
   expect(await (await host(folder, never, { Reviewer: never })).progress()).toEqual([]);
 });
 
+test.each([{ mentions: [] }, { mentions: undefined }])('a saved HTTP debate with $mentions for mentions is reported after a crash', async ({ mentions }) => {
+  const { crashed, ask } = await crashingHost('@Planner debate @Reviewer tabs or spaces?', never, { Reviewer: never });
+  expect((await ask(mentions)).status).toBe(200);
+  const restarted = await host(crashed, never, { Reviewer: never });
+  expect(await restarted.progress()).toMatchObject([{ requestId: 'ask', status: 'interrupted', error: {
+    code: 'restart_before_start', message: 'FRAMES stopped before Planner started this request. Nothing ran for it. Mention Planner again to ask.',
+  } }]);
+});
+
 test('a debate whose own record cannot be saved is still a request the restart reports', async () => {
   const { agents, ask, running } = await crashingHost('never said', never, { Reviewer: never });
   const folder = folders.at(-2)!, debates = join(folder, '.frames', 'debates');
@@ -137,6 +172,26 @@ test('a debate whose own record cannot be saved is still a request the restart r
   await running.store.idle();
   await rm(debates);
   expect(await (await host(folder, never, { Reviewer: never })).progress()).toMatchObject([{ status: 'interrupted', error: beforeStart('Planner') }]);
+});
+
+test('a debate requested through an agent is refused when it cannot be saved, and the discussion keeps the reason', async () => {
+  const { agents, ask, running } = await crashingHost('never said', { async open() { return { async run(_payload, { call }) {
+    const reply = await call('start_debate', { question: 'Tabs or spaces?' });
+    toolReply = reply;
+    return { status: 'completed', explanation: 'Started the debate.' };
+  } }; } });
+  let toolReply: unknown;
+  const folder = folders.at(-2)!, records = join(folder, '.frames', 'debates');
+  await rm(records, { recursive: true });
+  await writeFile(records, 'in the way');
+  expect((await ask([agents['Planner']!], '@Planner argue both sides of this')).status).toBe(200);
+  await expect.poll(() => toolReply).toMatchObject({ status: 503, body: { error: { code: 'debate_save_failed', message: 'FRAMES could not save the debate. It did not start.' } } });
+  await expect.poll(() => running.store.read().discussions[0]?.messages[1]?.text).toBe('FRAMES could not save the debate. It did not start.');
+  expect((await (await fetch(running.url + 'api/debates')).json()).debates).toEqual([]);
+  await running.stop();
+  const restarted = await host(folder, never);
+  expect(restarted.store.read().discussions[0]?.messages[1]?.text).toBe('FRAMES could not save the debate. It did not start.');
+  expect((await (await fetch(restarted.url + 'api/debates')).json()).debates).toEqual([]);
 });
 
 test('an agent left over from before the restart cannot write for a request whose discussion was deleted meanwhile', async () => {

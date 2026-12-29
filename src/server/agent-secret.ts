@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { replaceFile } from './replace-file.ts';
 
 const run = promisify(execFile);
 /** Host state in `.frames`, and temporary files a crash can leave behind, that must never be committed with the board. */
@@ -31,17 +32,16 @@ async function ownerOnly(file: string) {
 }
 
 /**
- * The project's agent secret, which every agent call must carry. Created once, readable only by the PC's user,
- * and kept across restarts so connected agents keep working. Concurrent launches all end up with the same secret.
+ * The project's owner-only agent secret. Only a new host holding the project lock rotates it.
  */
-export async function agentSecret(project: string): Promise<string> {
+export async function agentSecret(project: string, { rotate = false } = {}): Promise<string> {
   const folder = join(project, '.frames');
   const file = join(folder, 'agent-secret');
   await mkdir(folder, { recursive: true });
   // Scratch folder for charts and diagrams agents render, so a tool can save into it on a fresh project.
   await mkdir(join(folder, 'renders'), { recursive: true });
   await ignoreInFrames(folder, IGNORED);
-  const existing = (await readIfPresent(file))?.trim();
+  const existing = !rotate && (await readIfPresent(file))?.trim();
   if (existing) return existing;
   // Protect the file before it holds the secret.
   const temporary = join(folder, `.agent-secret-${randomUUID()}.tmp`);
@@ -49,8 +49,8 @@ export async function agentSecret(project: string): Promise<string> {
     await writeFile(temporary, '', { flag: 'wx', mode: 0o600 });
     await ownerOnly(temporary);
     await writeFile(temporary, randomBytes(32).toString('base64url') + '\n');
-    // A link never replaces a secret another launch created first.
-    await link(temporary, file).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
+    if (rotate) await replaceFile(temporary, file);
+    else await link(temporary, file).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
   } finally {
     await unlink(temporary).catch(() => { /* Best-effort cleanup of the temporary file; nothing depends on it. */ });
   }

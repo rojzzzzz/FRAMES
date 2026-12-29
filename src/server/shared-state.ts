@@ -3,12 +3,24 @@ import { mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BoardError } from '../domain/board-model.ts';
 import { admitWrite, applySharedWrite, parseSharedWrite, viewOf, type SharedState, type SharedView } from '../domain/shared-state.ts';
+import { isRecord } from '../domain/validation.ts';
+import { HostLog } from './host-log.ts';
 import { writeFileAtomic } from './replace-file.ts';
 
 export type CardId = { objectId: string; incarnation: number };
 /** The name, without `.json`, of the file that holds one card's shared data. */
 export const sharedStateName = (boardId: string, { objectId, incarnation }: CardId) => createHash('sha256').update(JSON.stringify([boardId, objectId, incarnation])).digest('hex');
 type Saved = CardId & { revision: number; keys: [string, unknown][]; owned: [string, unknown][] };
+const entries = (value: unknown): value is [string, unknown][] => Array.isArray(value)
+  && value.every(entry => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string');
+
+function parseSaved(text: string, card: CardId): SharedState {
+  const data: unknown = JSON.parse(text);
+  if (!isRecord(data) || data['objectId'] !== card.objectId || data['incarnation'] !== card.incarnation
+    || typeof data['revision'] !== 'number' || !Number.isSafeInteger(data['revision']) || data['revision'] < 0
+    || !entries(data['keys']) || !entries(data['owned'])) throw new Error('Invalid shared data.');
+  return { revision: data['revision'], keys: new Map(data['keys']), owned: new Map(data['owned']) };
+}
 
 /**
  * The store each HTML card shares between everyone running it, kept in `.frames/shared-state` beside `board.json`: board data,
@@ -21,7 +33,9 @@ export class SharedStates {
   private readonly loaded = new Map<string, SharedState>();
   private readonly writes = new Map<string, number[]>();
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(project: string, private readonly boardId: string, private readonly now = Date.now) { this.folder = join(project, '.frames', 'shared-state'); }
+  constructor(project: string, private readonly boardId: string, private readonly now = Date.now, private readonly log = new HostLog()) {
+    this.folder = join(project, '.frames', 'shared-state');
+  }
 
   private name = (card: CardId) => sharedStateName(this.boardId, card);
   private serialize<T>(run: () => Promise<T>): Promise<T> {
@@ -38,8 +52,11 @@ export class SharedStates {
       if (error.code === 'ENOENT') return undefined;
       throw error;
     });
-    const saved = text === undefined ? undefined : JSON.parse(text) as Saved;
-    const state: SharedState = { revision: saved?.revision ?? 0, keys: new Map(saved?.keys), owned: new Map(saved?.owned) };
+    let state: SharedState = { revision: 0, keys: new Map(), owned: new Map() };
+    if (text !== undefined) {
+      try { state = parseSaved(text, card); }
+      catch { this.log.error('reading an HTML card’s shared data', new Error('The card’s shared data was damaged. It opened with empty shared data.')); }
+    }
     this.loaded.set(name, state);
     return state;
   }

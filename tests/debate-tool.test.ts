@@ -138,7 +138,7 @@ test('one message starts one debate: a second call, from the same agent or anoth
   // Another agent asked for the same message gets the same debate, even after the host restarts.
   const restarted = new AgentSessions(store, connectAgents({ 'Claude Code': agent('Claude Code', seen, jokeScript, twice), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.') }));
   const message = store.read().discussions[0]!.messages.find(item => item.id === ask)!;
-  const again = restarted.debates.startFor(store.read(), { discussionId: 'thread', message, agent: 'Codex', question: 'Other', tone: 'serious' });
+  const again = await restarted.debates.startFor(store.read(), { discussionId: 'thread', message, agent: 'Codex', question: 'Other', tone: 'serious' });
   expect(again).toMatchObject({ started: false, debate: { id: ask, agents: [id('Claude Code'), id('Codex')] } });
   expect(restarted.debates.views()).toHaveLength(1);
 });

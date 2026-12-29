@@ -27,5 +27,6 @@ export function debateAsk(args: unknown): DebateAsk {
 }
 
 /** Starts the debate for the task, or says why it cannot. A message that already has a debate gets that one back. */
-export type StartDebate = (taskId: string, ask: DebateAsk) => { refused: { status: number; code: string; message: string; path?: string } }
+type DebateStart = { refused: { status: number; code: string; message: string; path?: string } }
   | { debate: { id: string; agents: string[]; tone: Tone | null }; started: boolean };
+export type StartDebate = (taskId: string, ask: DebateAsk) => DebateStart | Promise<DebateStart>;

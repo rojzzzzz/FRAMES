@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { BoardError } from '../domain/board.ts';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app.ts';
 import { htmlWithImages, type InlineImages } from './html-preview.ts';
-import { replaceFile, writeFileAtomic } from './replace-file.ts';
+import { writeFileAtomic } from './replace-file.ts';
 export const htmlAppHeaders = {
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -164,14 +164,22 @@ export async function writeAppStorage(scope: StorageScope, revision: number, bod
   }
 }
 
-/** Gives `to` the card storage of `from`, keeping what `to` already has. */
-export async function moveAppStorage(project: string, from: string, to: string): Promise<void> {
+/** Copies card data before the identities merge. Keep the old files readable if the merge cannot be saved. */
+export async function copyAppStorage(project: string, from: string, to: string): Promise<void> {
   const root = join(project, '.frames', 'app-storage');
-  const cards = await readdir(join(root, from)).catch(() => [] as string[]);
+  const cards = await readdir(join(root, from)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
   if (!cards.length) return;
   await mkdir(join(root, to), { recursive: true });
   for (const card of cards) {
-    if (await access(join(root, to, card)).then(() => true, () => false)) continue;
-    await replaceFile(join(root, from, card), join(root, to, card));
+    if (!/^[a-f0-9]{64}\.json$/.test(card)) continue;
+    const target = join(root, to, card);
+    const exists = await access(target).then(() => true, (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    });
+    if (!exists) await writeFileAtomic(target, await readFile(join(root, from, card)));
   }
 }

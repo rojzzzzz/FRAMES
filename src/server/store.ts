@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
-import { moveAppStorage } from './html-app.ts';
+import { copyAppStorage } from './html-app.ts';
 import { SharedStates } from './shared-state.ts';
 import { BoardEffects } from './board-effects.ts';
 import { Members } from './members.ts';
@@ -40,7 +40,7 @@ export class ProjectStore {
   private constructor(project: string, board: Board, members: Members, writer = writeAtomic, log = new HostLog()) {
     this.members = members;
     this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
-    this.shared = new SharedStates(project, board.id);
+    this.shared = new SharedStates(project, board.id, Date.now, log);
     this.joinUploads = new JoinUploads(project);
   }
   static async open(project: string, writer = writeAtomic, log = new HostLog()): Promise<ProjectStore> {
@@ -145,14 +145,19 @@ export class ProjectStore {
     return this.serialize(async () => {
       const next = adoptBrowser(this.current, browserId);
       if (next === this.current) return;
-      try { await this.writer(this.file, next); }
-      catch (error) { throw this.saveFailed(error); }
-      this.current = next;
+      try { await copyAppStorage(this.project, browserId, next.ownerId); }
+      catch (error) {
+        const thrown = new HostError('FRAMES could not move your card data. Try again.');
+        this.log.error('moving HTML card data to Host', error, { thrown });
+        throw thrown;
+      }
       const scope = { project: this.project, boardId: next.id };
       for (const mark of ['cleared-messages', 'read-mentions'] as const) {
         await addMarks({ ...scope, participantId: next.ownerId, mark }, await readMarks({ ...scope, participantId: browserId, mark }));
       }
-      await moveAppStorage(this.project, browserId, next.ownerId);
+      try { await this.writer(this.file, next); }
+      catch (error) { throw this.saveFailed(error); }
+      this.current = next;
     });
   }
 
