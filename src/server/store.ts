@@ -5,6 +5,7 @@ import { moveAppStorage } from './html-app.ts';
 import { SharedStates } from './shared-state.ts';
 import { BoardEffects } from './board-effects.ts';
 import { Members } from './members.ts';
+import { JoinUploads } from './join-uploads.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -20,6 +21,9 @@ export async function writeAtomic(file: string, board: Board): Promise<void> {
 }
 /** Runs once a change is accepted and before it is saved, with the board it makes and the messages it adds. A replayed change adds nothing and runs nothing. */
 export type BeforeSave = (next: Board, messages: readonly CreatedMessage[]) => Promise<void>;
+/** Whether `bytes` is the file `asset` names. */
+const matches = (bytes: Buffer | undefined, asset: NewAsset): bytes is Buffer =>
+  bytes?.length === asset.size && createHash('sha256').update(bytes).digest('hex') === asset.id;
 export class ProjectStore {
   readonly effects = new BoardEffects();
   readonly project: string;
@@ -29,6 +33,7 @@ export class ProjectStore {
   /** Who is connected, when each person was last here and who was removed from the member list. */
   readonly members: Members;
   private current: Board;
+  private readonly joinUploads: JoinUploads;
   private chain: Promise<void> = Promise.resolve();
   private writer: (file: string, board: Board) => Promise<void>;
   private readonly log: HostLog;
@@ -36,6 +41,7 @@ export class ProjectStore {
     this.members = members;
     this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
     this.shared = new SharedStates(project, board.id);
+    this.joinUploads = new JoinUploads(project);
   }
   static async open(project: string, writer = writeAtomic, log = new HostLog()): Promise<ProjectStore> {
     const folder = join(project, '.frames'); await mkdir(folder, { recursive: true });
@@ -67,18 +73,31 @@ export class ProjectStore {
   get participants(): Readonly<Board['participants']> { return this.current.participants; }
   /** Stores original image or document bytes by content hash. The board references them only after an `asset` command. */
   async addAsset(bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {
+    const asset = this.newAsset(bytes, mediaType, name);
+    await this.keep(asset, bytes);
+    return asset;
+  }
+  /** The icon of a guest who has not joined: held apart from the board's files, within a small total, until a save adds it. */
+  async addJoinIcon(participantId: string, bytes: Buffer, mediaType: string, name: string): Promise<NewAsset> {
+    const asset = this.newAsset(bytes, mediaType, name);
+    // A file the host already has takes no more room.
+    if (!matches(await readFile(this.assetFile(asset)).catch(() => undefined), asset)) await this.joinUploads.add(participantId, asset, bytes);
+    return asset;
+  }
+  private newAsset(bytes: Buffer, mediaType: string, name: string): NewAsset {
     if (!Object.hasOwn(ASSET_TYPES, mediaType)) throw new BoardError(ASSET_TYPES_MESSAGE, 415);
     if (bytes.length === 0 && !isDocumentType(mediaType)) throw new BoardError('The file is empty.');
     if (bytes.length > MAX_ASSET_BYTES) throw new BoardError('Files can be up to 25 MB.', 413);
     const asset: NewAsset = { id: createHash('sha256').update(bytes).digest('hex'), mediaType, size: bytes.length, name: portableName(name).slice(0, 255) };
     matchingAsset(this.current.assets, asset);
+    return asset;
+  }
+  private async keep(asset: NewAsset, bytes: Buffer) {
     const file = this.assetFile(asset);
     // A file of the right size is trusted only when its bytes hash to its name; a damaged one is written again.
-    if (!(await readFile(file).then(held => held.length === bytes.length && createHash('sha256').update(held).digest('hex') === asset.id, () => false))) {
-      await mkdir(join(file, '..'), { recursive: true });
-      await writeFileAtomic(file, bytes);
-    }
-    return asset;
+    if (matches(await readFile(file).catch(() => undefined), asset)) return;
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFileAtomic(file, bytes);
   }
   /** The file holding a registered asset, or undefined when the board does not reference it. */
   registeredAsset(assetId: string): { file: string; mediaType: string; name: string } | undefined {
@@ -103,12 +122,17 @@ export class ProjectStore {
     if (asset?.mediaType === HTML_TYPE) return { file: asset.file, incarnation: card.incarnation };
   }
   private assetFile(asset: Pick<NewAsset, 'id' | 'mediaType'>) { return join(this.project, '.frames', assetPath(asset)); }
+  /** Refuses a save naming a file the host does not have, and answers those still waiting for their guest to join. */
   private async verifyAssets(request: ChangeRequest) {
+    const waiting: { asset: NewAsset; bytes: Buffer }[] = [];
     for (const command of Array.isArray(request?.commands) ? request.commands : []) {
       if (command?.type !== 'asset' || Object.hasOwn(this.current.assets, command.asset?.id) || !Object.hasOwn(ASSET_TYPES, command.asset?.mediaType) || typeof command.asset?.id !== 'string') continue;
-      const bytes = await readFile(this.assetFile(command.asset)).catch(() => undefined);
-      if (!bytes || bytes.length !== command.asset.size || createHash('sha256').update(bytes).digest('hex') !== command.asset.id) throw new BoardError('The file is missing on the host. Add the file again.');
+      if (matches(await readFile(this.assetFile(command.asset)).catch(() => undefined), command.asset)) continue;
+      const bytes = await this.joinUploads.read(command.asset);
+      if (!matches(bytes, command.asset)) throw new BoardError('The file is missing on the host. Add the file again.');
+      waiting.push({ asset: command.asset, bytes });
     }
+    return waiting;
   }
   idle(): Promise<void> { return Promise.all([this.chain, this.members.idle()]).then(() => {}); }
   /**
@@ -164,7 +188,7 @@ export class ProjectStore {
 
   private async commit(request: ChangeRequest, participantId: string | undefined,
     { profile, agentChange, beforeSave }: { profile?: Pick<Actor, 'name' | 'kind' | 'icon'> | undefined; agentChange?: AgentChange | undefined; beforeSave?: BeforeSave | undefined }): Promise<ChangeResult> {
-    await this.verifyAssets(request);
+    const waiting = await this.verifyAssets(request);
     const actorId = participantId ?? this.current.ownerId;
     let board = this.current;
     if (!Object.hasOwn(board.participants, actorId)) {
@@ -173,9 +197,15 @@ export class ProjectStore {
     const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {
       await beforeSave?.(next, createdMessages);
-      try { await this.writer(this.file, next); }
+      try {
+        // Only an accepted save moves a waiting icon in with the board's files, so a refused one gets past no limit.
+        for (const { asset, bytes } of waiting) await this.keep(asset, bytes);
+        await this.writer(this.file, next);
+      }
       catch (error) { throw this.saveFailed(error); }
       this.current = next;
+      // The save is made: a file that cannot be removed now is only logged.
+      for (const { asset } of waiting) await this.joinUploads.release(asset).catch((error: unknown) => { this.log.error('removing a waiting icon', error); });
       await this.forgetRemovedCards();
     }
     return { board: this.read(), createdMessages };

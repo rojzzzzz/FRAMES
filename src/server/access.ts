@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { MAX_ASSET_BYTES } from '../domain/board.ts';
 import { maxAppStorageBytes } from '../domain/html-app.ts';
 import { maxSharedBytes } from '../domain/shared-state.ts';
+import { MAX_PARTICIPANT_IMAGE_BYTES } from '../domain/participant-icons.ts';
 
 /**
  * Who may call each address of the host. Every route is one line of ROUTES and `decide` is the only place that enforces it:
@@ -50,6 +51,8 @@ export interface Route {
   body?: number;
   /** A guest the host has not accepted yet may still call this: 'any' send, or only 'images' (the join menu's icon). */
   unjoined?: 'any' | 'images';
+  /** The lower limit on a body from a guest the host has not accepted yet. */
+  unjoinedBody?: number;
 }
 
 const CHANGES = 'Changes must come from this board.';
@@ -75,7 +78,7 @@ export const ROUTES: readonly Route[] = [
   { id: 'task-progress',  method: 'GET',  path: '/api/agent-task-progress',                       who: 'anyone' },
   // Saving. Joining is a save: a guest names themselves with a command and may attach an icon image first.
   { id: 'commands',       method: 'POST', path: '/api/commands',                                  who: 'anyone', fromBoard: 'origin?', refusal: CHANGES, body: 4 * MB, unjoined: 'any' },
-  { id: 'assets-add',     method: 'POST', path: '/api/assets',                                    who: 'anyone', fromBoard: 'origin?', refusal: FILES, body: MAX_ASSET_BYTES, unjoined: 'images' },
+  { id: 'assets-add',     method: 'POST', path: '/api/assets',                                    who: 'anyone', fromBoard: 'origin?', refusal: FILES, body: MAX_ASSET_BYTES, unjoined: 'images', unjoinedBody: MAX_PARTICIPANT_IMAGE_BYTES },
   { id: 'asset',          method: 'GET',  path: /^\/api\/assets\/([0-9a-f]{64})(\/preview)?$/,    who: 'anyone' },
   // What each browser marks for itself: the messages it cleared and the mentions it read.
   { id: 'marks-read',     method: 'GET',  path: /^\/api\/(?:cleared|read-mentions)$/,             who: 'anyone' },

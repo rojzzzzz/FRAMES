@@ -19,6 +19,7 @@ import { RunRecords } from './run-records.ts';
 import { HostError, HostLog } from './host-log.ts';
 import { fetchLinkPreview, type LinkFetchOptions } from './link-preview.ts';
 import { isLinkAddress } from '../domain/link.ts';
+import { ICON_TOO_LARGE, iconAssetProblem } from '../domain/participant-icons.ts';
 import { EMBED_ORIGINS } from '../domain/link-embed.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
@@ -265,11 +266,15 @@ export function createBoardServer(
           return reply(200, saved.board);
         }
         case 'assets-add': {
-          const bytes = await readRequestBody(request, route.body!);
-          if (!bytes) return reply(413, { error: 'Files can be up to 25 MB.' });
+          const bytes = await readRequestBody(request, joined ? route.body! : route.unjoinedBody!);
+          if (!bytes) return reply(413, { error: joined ? 'Files can be up to 25 MB.' : ICON_TOO_LARGE });
+          const mediaType = (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase();
+          // Until a guest joins, the only file they need is their icon.
+          const problem = joined ? undefined : iconAssetProblem({ mediaType, size: bytes.length });
+          if (problem) return reply(415, { error: problem });
           let name = 'file';
           try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'file')); } catch { /* Keep the default name. */ }
-          return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase(), name));
+          return reply(201, await (joined ? store.addAsset(bytes, mediaType, name) : store.addJoinIcon(participantId!, bytes, mediaType, name)));
         }
         case 'html-app':
         case 'html-app-save':
