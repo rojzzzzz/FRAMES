@@ -6,7 +6,8 @@ export const ICON_PACKS = [
   { id: 'faces', name: 'Faces', icons: ['wink', 'tongue', 'surprise', 'shy'] },
 ] as const;
 export type IconPack = typeof ICON_PACKS[number]['id'];
-const MAX_PARTICIPANT_IMAGE_BYTES = 2_000_000;
+export const MAX_PARTICIPANT_IMAGE_BYTES = 2_000_000;
+export const ICON_TOO_LARGE = 'Images can be up to 2 MB.';
 export const PARTICIPANT_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
 
 export function iconAssetId(icon: unknown): string | undefined {
@@ -15,7 +16,7 @@ export function iconAssetId(icon: unknown): string | undefined {
 
 export function iconAssetProblem(asset: Pick<NewAsset, 'mediaType' | 'size'> | undefined): string | undefined {
   if (!asset || !PARTICIPANT_IMAGE_TYPES.includes(asset.mediaType)) return 'Choose a PNG, JPEG or WebP image.';
-  if (asset.size > MAX_PARTICIPANT_IMAGE_BYTES) return 'Images can be up to 2 MB.';
+  if (asset.size > MAX_PARTICIPANT_IMAGE_BYTES) return ICON_TOO_LARGE;
 }
 
 /** Every icon ID, such as `stamps/star`, in pack order. */

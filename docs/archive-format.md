@@ -58,7 +58,7 @@ Machine and runtime state is not board data and is never exported:
 
 - `.frames/agent-secret`, `.frames/agents.json` and anything about running or past agent sessions;
 - `.frames/recovery/` and `.frames/codex-threads/`, which only mean something on the PC whose agents they name;
-- `.frames/server.lock`, `server.guard`, the host log and `.frames/renders/`;
+- `.frames/server.lock`, `server.guard`, the host log, `.frames/renders/` and `.frames/join-uploads/`;
 - `.frames/members.json`: when each guest was last here and whom the Host removed from the member list ([ADR 0010](adr/0010-host-moderates-the-board.md)). They stay participants of the board, so an imported board lists them again;
 - current agent turns of debates still taking turns. Their saved section, posts and pictures are ordinary objects and travel with the board;
 - each person's private marks: `cleared-messages/`, `read-mentions/`, and the per-person HTML card storage in `app-storage/`; the data cards share is exported, see [version 2](#version-2-shared-data-of-html-cards);
