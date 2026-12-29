@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Board } from '../domain/board.ts';
 import { tally, type Side } from '../domain/debate.ts';
 import { isId, isRecord } from '../domain/validation.ts';
 import { sectionIdOf } from './debate-board.ts';
@@ -31,17 +32,18 @@ function validPost(post: unknown): boolean {
 }
 
 /** Archived debates can show a vote or its result, but can never start an agent turn on import. */
-export function validArchivedDebate(record: Record<string, unknown> | undefined, boardId: string, name: string): boolean {
+export function validArchivedDebate(record: Record<string, unknown> | undefined, board: Board, name: string): boolean {
   if (!record) return false;
   const { version, id, sectionId, status, closed, result, agents, askerId, discussionId, question, title, labels, startedAt, turns, posts, votes, layout } = record;
-  if (version !== 1 || !isId(id) || name !== debateRecordName(boardId, id) || sectionId !== sectionIdOf(id) ||
-    !isId(askerId) || !isId(discussionId) || !pair(agents, isId) || !text(question) || !text(title) || !text(startedAt) ||
+  const participant = (value: unknown) => isId(value) && Object.hasOwn(board.participants, value);
+  if (version !== 1 || !isId(id) || name !== debateRecordName(board.id, id) || sectionId !== sectionIdOf(id) ||
+    !participant(askerId) || !isId(discussionId) || !pair(agents, participant) || !text(question) || !text(title) || !text(startedAt) ||
     (labels !== undefined && !pair(labels, text)) || !tone(record['tone']) || !tone(record['asked']) ||
     (record['halted'] !== undefined && !text(record['halted'])) || !isRecord(layout) ||
     !Array.isArray(posts) || !posts.every(validPost) ||
     !Array.isArray(turns) || !turns.every(turn => isRecord(turn) && count(turn['n']) && side(turn['side']) &&
       text(turn['startedAt']) && ['running', 'done', 'failed'].some(state => state === turn['status'])) ||
-    !isRecord(votes) || !Object.entries(votes).every(([id, value]) => isId(id) && side(value))) return false;
+    !isRecord(votes) || !Object.entries(votes).every(([id, value]) => participant(id) && side(value))) return false;
 
   if (status === 'voting') return closed === undefined && result === undefined;
   if (status !== 'closed') return false;

@@ -18,7 +18,16 @@ const DEBATE_FILE = /^debates\/[0-9a-f]{32}\.json$/;
 export const MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024;
 
 interface ArchiveRecords { sharedState: string[]; debates: string[] }
-export interface ArchiveManifest { format: typeof ARCHIVE_FORMAT; version: ArchiveVersion; boardId: string; title: string; revision: number; exportedAt: string; sharedState?: string[]; debates?: string[] }
+export interface ArchiveManifest {
+  format: typeof ARCHIVE_FORMAT;
+  version: ArchiveVersion;
+  boardId: string;
+  title: string;
+  revision: number;
+  exportedAt: string;
+  sharedState?: string[];
+  debates?: string[];
+}
 
 export const archiveManifest = (board: Board, { sharedState, debates }: ArchiveRecords): ArchiveManifest => ({
   format: ARCHIVE_FORMAT, version: debates.length ? 3 : sharedState.length ? 2 : 1,

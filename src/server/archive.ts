@@ -1,6 +1,6 @@
 import { mkdir, open, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import {
   archiveFileLimit, archiveFiles, archiveManifest, BOARD_FILE, MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES, parseManifest, refuseArchiveFile, sharedStateCard,
 } from '../domain/archive.ts';
@@ -15,18 +15,32 @@ import { bufferSource, fileSource, listZip, readZipEntry, writeZip, type ZipFile
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const COMPRESSED_ALREADY = /^image\/(?:png|jpeg|gif|webp)$/;
 type RecordFile = { name: string; bytes: Buffer };
+type DebateFile = RecordFile & { record: Record<string, unknown> };
+type BoardVersion = Pick<Board, 'id' | 'revision'>;
 
 /**
  * The `.frames` archive of a board: its manifest, the working document and every file the board registers, as one ZIP package.
  * It checks that the files are all on disk first, so a missing file is reported before anything is sent.
- * `fileOf` says where each registered file lives, and `sharedStateFolder` where the host keeps the shared data of HTML cards:
- * the data of every card on the board goes with it, and nothing else in that folder does.
+ * `fileOf` locates each registered asset. The saved card data and debates come from the project's .frames folder.
  */
-export async function exportBoard(board: Board, fileOf: (asset: Asset) => string, sharedStateFolder: string, debatesFolder?: string): Promise<AsyncGenerator<Buffer>> {
+export async function exportBoard(
+  board: Board, fileOf: (asset: Asset) => string, project: string, readVersion: () => BoardVersion | Promise<BoardVersion> = () => board,
+): Promise<AsyncGenerator<Buffer>> {
   if (Object.keys(board.assets).length > MAX_ARCHIVE_FILES) throw new BoardError(`Cannot export: the board registers more than ${MAX_ARCHIVE_FILES} files, more than an archive holds.`);
-  const shared = await sharedStateOf(board, sharedStateFolder);
+  const folder = join(project, '.frames');
+  const shared = await sharedStateOf(board, join(folder, 'shared-state'));
   if (Object.keys(board.assets).length + shared.length > MAX_ARCHIVE_FILES) throw new BoardError(`Cannot export: the board's files and the shared data of its cards add up to more than ${MAX_ARCHIVE_FILES}, more than an archive holds.`);
-  const debates = debatesFolder ? await debatesOf(board, debatesFolder) : [];
+  const debates: DebateFile[] = [];
+  for await (const file of debateRecordsIn(folder, board.id)) if (file.record['status'] !== 'running') debates.push(file);
+  if (debates.length) {
+    const latest = await readVersion();
+    if (latest.id !== board.id || latest.revision !== board.revision) {
+      throw new BoardError('The board changed during export. Export it again to keep the debate votes with their voters.', 409);
+    }
+    for (const { name, record } of debates) {
+      if (!validArchivedDebate(record, board, basename(name))) throw new BoardError(`Cannot export: the debate record ${name} is damaged or names a participant missing from the board.`);
+    }
+  }
   const records = [...shared, ...debates];
   if (Object.keys(board.assets).length + records.length > MAX_ARCHIVE_FILES) throw new BoardError(`Cannot export: the assets, shared card data and debate records add up to more than ${MAX_ARCHIVE_FILES} files, more than an archive holds.`);
   const text = (name: string, content: string | Buffer): ZipFile => ({ name, read: () => Promise.resolve(Buffer.from(content)) });
@@ -69,25 +83,29 @@ async function sharedStateOf(board: Board, folder: string): Promise<RecordFile[]
   return found;
 }
 
-/** Include this board's saved votes and results. A debate that is still taking turns stays on its original host. */
-async function debatesOf(board: Board, folder: string): Promise<RecordFile[]> {
-  const files = await readdir(folder, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+/** Find only saved records with names that bind them to this board. */
+async function* debateRecordsIn(folder: string, boardId: string): AsyncGenerator<DebateFile> {
+  const directory = join(folder, 'debates');
+  const files = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
-  const found: RecordFile[] = [];
   for (const file of files) {
     const name = `debates/${file.name}`, limit = archiveFileLimit(name);
     if (!file.isFile() || limit === undefined) continue;
-    const bytes = await readFile(join(folder, file.name));
+    const handle = await open(join(directory, file.name), 'r');
+    let bytes: Buffer;
+    try {
+      const { size } = await handle.stat();
+      if (size > limit) throw new BoardError(`The debate record ${name} is too large for an archive.`);
+      // The host replaces the file atomically. Bound this read even if another tool edits it in place.
+      const { bytesRead, buffer } = await handle.read(Buffer.alloc(size + 1));
+      if (bytesRead !== size) throw new BoardError(`The debate record ${name} changed while it was read. Try again.`);
+      bytes = buffer.subarray(0, bytesRead);
+    } finally { await handle.close(); }
     const record = readDebateRecord(bytes.toString('utf8'));
-    if (typeof record?.['id'] !== 'string' || file.name !== debateRecordName(board.id, record['id']) || record['status'] === 'running') continue;
-    if (bytes.length > limit || !validArchivedDebate(record, board.id, file.name)) {
-      throw new BoardError(`Cannot export: the debate record ${name} is damaged or too large. Restore it, then export again.`);
-    }
-    found.push({ name, bytes });
+    if (typeof record?.['id'] === 'string' && file.name === debateRecordName(boardId, record['id'])) yield { name, bytes, record };
   }
-  return found;
 }
 
 async function savedBoard(project: string): Promise<Board> {
@@ -101,8 +119,8 @@ export async function exportProject(project: string): Promise<AsyncGenerator<Buf
   return exportSavedBoard(project, await savedBoard(project));
 }
 
-const exportSavedBoard = (project: string, board: Board) => exportBoard(board, asset => join(project, '.frames', asset.path),
-  join(project, '.frames', 'shared-state'), join(project, '.frames', 'debates'));
+const exportSavedBoard = (project: string, board: Board) =>
+  exportBoard(board, asset => join(project, '.frames', asset.path), project, () => savedBoard(project));
 
 /** Writes the archive of the board saved in `project` to `out` (by default `<title>.frames` here) and returns where. Never replaces a file. */
 export async function saveArchive(project: string, out?: string): Promise<string> {
@@ -175,13 +193,19 @@ async function importFrom(source: ZipSource, project: string): Promise<Imported>
   }
   for (const name of manifest.debates) {
     const record = readDebateRecord((await readZipEntry(source, entry(name))).toString('utf8'));
-    if (!validArchivedDebate(record, board.id, name.slice('debates/'.length))) throw new BoardError(`The archive's ${name} is not a debate record FRAMES can read for this board. Nothing was imported.`);
+    if (!validArchivedDebate(record, board, basename(name))) throw new BoardError(`The archive's ${name} is not a debate record FRAMES can read for this board. Nothing was imported.`);
   }
   // Owning the project keeps a FRAMES from starting in it, so none can create a board for this one to replace.
   const owned = await acquireHostLock(project);
   if (owned.reused) throw new BoardError(`FRAMES is open in ${project}. Stop it, then import again. Nothing was imported.`);
   try {
     await refuseBoard();
+    const archivedDebates = new Set(manifest.debates);
+    for await (const { name } of debateRecordsIn(folder, board.id)) {
+      if (!archivedDebates.has(name)) {
+        throw new BoardError('This folder already holds debates for this board that are absent from the archive. Import into a new folder. Nothing was imported.');
+      }
+    }
     for (const name of manifest.debates) {
       const there = await readFile(join(folder, name)).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return undefined;

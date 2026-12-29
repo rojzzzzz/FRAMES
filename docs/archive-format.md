@@ -29,11 +29,11 @@ debates/<hash>.json
 
 The manifest versions the container. The board schema has its own `version` in `board.json`. Import checks both and keeps object, participant and asset IDs. Asset paths are relative to the package.
 
-Import accepts exactly these files. A file of another name, or one no object uses, makes the whole archive refuse rather than be silently dropped. A change that adds files or changes what a field means raises the manifest `version`; a FRAMES that does not know the version refuses the archive and says which version it found.
+Import accepts the document and the files referenced by the board or manifest. Other files cause import to refuse the archive. A change that adds files or changes what a field means raises the manifest `version`. Earlier FRAMES versions refuse an archive that uses a format they cannot read.
 
 ### Version 2: shared data of HTML cards
 
-Shared data is an addition, not a change of meaning, and an archive says version 2 only when it holds some. A board with no shared data is exported as version 1, exactly as before, so every FRAMES that imported it still does. A board whose cards hold shared data is exported as version 2, and a FRAMES that only knows version 1 refuses it at the manifest with "This archive uses format version 2, which this FRAMES cannot import. Update FRAMES, then import it again." Importing it without the shared data would silently drop what people shared, which this format never does. A FRAMES that knows version 2 imports both.
+For an archive without debate records, export uses version 1 when there is no shared card data and version 2 when there is. A FRAMES that knows version 2 imports both. Earlier versions refuse archives with shared-data files.
 
 Versions 2 and 3 list every shared-data file in `sharedState`, so a file lost from the package is reported as missing instead of the board arriving with empty cards.
 
@@ -47,7 +47,7 @@ Versions 2 and 3 list every shared-data file in `sharedState`, so a file lost fr
 Export uses version 3 when it includes a debate record. The manifest lists the record paths in `debates` and includes `sharedState`, which is empty when the board has no shared card data. Versions 1 and 2 still import with the debate objects they originally included.
 
 - The archive carries debates with voting open and closed debates, including ties and stopped debates. Each record keeps its question, sides, post references, votes and any result. Agent turns still in progress stay with the original host. Import never starts a turn.
-- Ballots keep the IDs of the participants who cast them. The imported board already includes their names and icons. A person who joins with a new browser identity receives a new participant ID and cannot claim an earlier ballot by matching a name. The imported host acts as the saved board owner. An open vote can still be ended only by the participant who asked for the debate.
+- Ballots keep the IDs of the participants who cast them. The imported board already includes their names and icons. A person who joins with a new browser identity receives a new participant ID. The local browser acts as the saved board owner and keeps its earlier participant entry if a debate uses it. An open vote can still be ended only by the participant who asked for the debate.
 - A record is at most 256 KiB. Debate records share the package file limit with assets and shared card data. Import keeps the records under the git-ignored `.frames/debates/` directory.
 
 The ZIP profile: files stored or deflated, UTF-8 names, no folders, encryption or multi-part packages. A package is plain ZIP while it fits, and [ZIP64](#zip64-and-size-limits) beyond that.
@@ -75,10 +75,10 @@ Everything is checked before the first byte is written, so a refused archive lea
 - `board.json` opens with the same checks as the working document: format and version, identities, ordering, containers, connectors, asset records, history;
 - every registered asset is present, and its size and SHA-256 match its record; no other file is present;
 - every file the manifest lists under `sharedState` is present and holds shared data FRAMES can read, for a card that is on the board, under the name that card's data has; no other shared-data file is present;
-- every file listed under `debates` has a name that matches the board and debate IDs, a readable record, and votes that agree with any final tally and winner;
+- every file listed under `debates` has a name that matches the board and debate IDs and a readable record. Every ballot names a board participant. The votes agree with any final tally and winner;
 - no name is absolute, contains `..`, a drive, a backslash or a control character; a link, an encrypted file or an unknown compression is refused;
 - nothing unpacks to more than it declares and each checksum matches. The unpacked size and file count follow the [limits](#zip64-and-size-limits);
-- the project has no board or running FRAMES and no asset, shared-data or debate file already holds different bytes under an archive file's name.
+- the project has no board or running FRAMES and no asset, shared-data or debate file already holds different bytes under an archive file's name. Debate records from a later copy of the same board cannot be left in the destination.
 
 Assets, shared data and debates are written first and `board.json` last, each through a temporary file, so a failure in between leaves no board that FRAMES could open.
 
@@ -96,7 +96,7 @@ Standard tools read these packages (Python's `zipfile` was checked against a ZIP
 - a ZIP64 extra field that is cut short, repeated, malformed, or holds more or fewer values than the 32-bit fields marked with `0xFFFFFFFF` call for, or a 64-bit value a JavaScript number cannot hold exactly;
 - the limits below, applied to the 64-bit values exactly as to 32-bit ones: a huge declared file count, file list or size is refused before the file list is read or anything unpacked.
 
-The limits stay as they were. They bound what an import writes to disk and keeps in memory, not what ZIP can describe:
+The import limits bound what is written to disk and kept in memory.
 
 | Limit | Value | Why |
 | --- | --- | --- |

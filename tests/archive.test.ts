@@ -266,7 +266,9 @@ describe('importing shared data that cannot be trusted', () => {
       board.assets[id] = { id, mediaType: 'image/png', size: 1, name: 'a.png', path: `assets/${id}.png`, provenance: { createdBy: 'host', createdAt: board.createdAt } };
     }
     board.objects.push({ ...object('app', 'document'), incarnation: 1 } as never);
-    await writeFile(join(folder, sharedStateName(board.id, { objectId: 'app', incarnation: 1 }) + '.json'), JSON.stringify({ objectId: 'app', incarnation: 1, revision: 1, keys: [], owned: [] }));
+    const shared = join(folder, '.frames', 'shared-state');
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(shared, sharedStateName(board.id, { objectId: 'app', incarnation: 1 }) + '.json'), JSON.stringify({ objectId: 'app', incarnation: 1, revision: 1, keys: [], owned: [] }));
     await expect(exportBoard(board, asset => asset.path, folder)).rejects.toThrow('Cannot export: the board\'s files and the shared data of its cards add up to more than 20000, more than an archive holds.');
   });
 });

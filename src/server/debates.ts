@@ -97,6 +97,13 @@ export class Debates {
   /** Whether a debate is still taking turns. */
   busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }
+  /** Keep an original participant available to attribute their ballot or request. */
+  keepsParticipant(id: string): boolean {
+    for (const debate of this.debates.values()) {
+      if (debate.askerId === id || (isRecord(debate.votes) && Object.hasOwn(debate.votes, id))) return true;
+    }
+    return false;
+  }
 
   /** Picks the debates out of messages a change just saved, starts each, and returns the IDs of those messages: they are not ordinary mentions. */
   dispatch(board: Board, messages: readonly CreatedMessage[]): Set<string> {
