@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
@@ -177,4 +177,37 @@ it('starts with nothing waiting after a restart, and never commits what waits', 
   expect(await uploadedFiles(first.folder)).toHaveLength(1);
   await agentSecret(first.folder);
   expect(await readFile(join(first.folder, '.frames', '.gitignore'), 'utf8')).toContain('join-uploads/\n');
+});
+
+it('takes one file in the save that joins, however often that save repeats it', async () => {
+  const { guest, upload, save, store } = await host();
+  const bea = await guest();
+  const uploaded = await upload(bea.headers, image(500));
+  const commands = joinWith(bea.me, uploaded.body, 'Bea');
+
+  // Each repeat would have the host hold the file again while it checks the save.
+  expect(await save(bea.headers, [commands[0], ...commands])).toMatchObject({ status: 403, body: { error: 'Join the board before making changes.' } });
+  expect(store.read().assets).toEqual({});
+});
+
+it('takes a picture the host already has even when nothing more may wait', async () => {
+  const board = await host();
+  expect((await board.upload(board.local, image(2_000_000, 500))).status).toBe(201);
+  await fillUp(board);
+
+  expect((await board.upload((await board.guest()).headers, image(2_000_000, 500))).status).toBe(201);
+});
+
+it('goes on taking icons when a lapsed one cannot be removed', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const board = await host();
+  await fillUp(board);
+  // A folder where a waiting file was stands in for a file Windows will not let go of.
+  const waiting = join(board.folder, '.frames', 'join-uploads');
+  const [stuck] = await readdir(waiting);
+  await rm(join(waiting, stuck!));
+  await mkdir(join(waiting, stuck!));
+  vi.advanceTimersByTime(60_000);
+
+  expect((await board.upload((await board.guest()).headers, image(2_000_000, 99))).status).toBe(201);
 });

@@ -175,7 +175,9 @@ const isJoining = (command: { type?: string; participantId?: string } | null, pa
 
 /** The save that joins: a guest not yet on the board may send nothing else, and must name themselves. */
 export function joinRefusal(commands: ({ type?: string; participantId?: string } | null)[], participantId: string | undefined): Refusal | undefined {
-  if (commands.some(command => command?.type === 'rename') && commands.every(command => isJoining(command, participantId))) return undefined;
+  // One file at most, the icon: checking a save holds each file it names, so a repeated one would fill the host's memory.
+  const files = commands.filter(command => command?.type === 'asset').length;
+  if (files <= 1 && commands.some(command => command?.type === 'rename') && commands.every(command => isJoining(command, participantId))) return undefined;
   return { status: 403, body: { error: 'Join the board before making changes.' } };
 }
 

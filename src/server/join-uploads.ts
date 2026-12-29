@@ -24,7 +24,11 @@ export class JoinUploads {
   add(participantId: string, asset: NewAsset, bytes: Buffer): Promise<void> {
     return this.serialize(async () => {
       const now = Date.now();
-      for (const [id, { since }] of this.waiting) if (id === participantId || now - since >= WAITS_MS) await this.drop(id);
+      for (const [id, { since }] of this.waiting) {
+        if (id === participantId) await this.drop(id);
+        // A lapsed file Windows will not let go of still counts; it must not stop everyone else's uploads.
+        else if (now - since >= WAITS_MS) await this.drop(id).catch(() => { /* Tried again with the next upload. */ });
+      }
       const total = [...this.waiting.values()].reduce((sum, upload) => sum + upload.asset.size, 0);
       if (total + asset.size > MAX_WAITING_BYTES) throw new BoardError('Too many uploads right now. Try again in a minute or pick an icon.', 429);
       await mkdir(this.folder, { recursive: true });

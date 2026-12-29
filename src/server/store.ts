@@ -124,15 +124,17 @@ export class ProjectStore {
   private assetFile(asset: Pick<NewAsset, 'id' | 'mediaType'>) { return join(this.project, '.frames', assetPath(asset)); }
   /** Refuses a save naming a file the host does not have, and answers those still waiting for their guest to join. */
   private async verifyAssets(request: ChangeRequest) {
-    const waiting: { asset: NewAsset; bytes: Buffer }[] = [];
+    // By file, so a save that names one over and over holds it once.
+    const waiting = new Map<string, { asset: NewAsset; bytes: Buffer }>();
     for (const command of Array.isArray(request?.commands) ? request.commands : []) {
       if (command?.type !== 'asset' || Object.hasOwn(this.current.assets, command.asset?.id) || !Object.hasOwn(ASSET_TYPES, command.asset?.mediaType) || typeof command.asset?.id !== 'string') continue;
       if (matches(await readFile(this.assetFile(command.asset)).catch(() => undefined), command.asset)) continue;
-      const bytes = await this.joinUploads.read(command.asset);
+      const key = assetPath(command.asset);
+      const bytes = waiting.get(key)?.bytes ?? await this.joinUploads.read(command.asset);
       if (!matches(bytes, command.asset)) throw new BoardError('The file is missing on the host. Add the file again.');
-      waiting.push({ asset: command.asset, bytes });
+      waiting.set(key, { asset: command.asset, bytes });
     }
-    return waiting;
+    return [...waiting.values()];
   }
   idle(): Promise<void> { return Promise.all([this.chain, this.members.idle()]).then(() => {}); }
   /**
