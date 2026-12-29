@@ -44,6 +44,9 @@ jobs:
     name: npm test
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs:
+      browser-shards: '[1, 2, 3, 4, 5, 6, 7, 8]'
+      browser-build: ${{ steps.browser-build.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,3 +57,70 @@ jobs:
       # and a checkout the build left untouched. Comments there say what each one catches.
       - run: bash scripts/check.sh
         shell: bash
+      - uses: actions/upload-artifact@v4
+        id: browser-build
+        # A lint or Vitest failure can leave a successful build for the browser suite.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('dist/client/index.html') != '' && hashFiles('dist/server/host.js') != '' }}
+        with:
+          name: browser-build
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  browser-shard:
+    name: Browser tests (Edge ${{ matrix.shard }}/${{ strategy.job-total }})
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.test.outputs.browser-build != '' }}
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.test.outputs.browser-shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-build
+          path: dist/
+      # The Windows image comes with Edge. Playwright uses the msedge channel in playwright.config.ts.
+      - name: Run Playwright shard
+        run: npx --no-install playwright test --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }} --retries=0 --trace=retain-on-failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 14
+
+  browser:
+    # Branch protection uses this check name regardless of the number of shards.
+    name: Browser tests
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [test, browser-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    steps:
+      - name: Require every browser shard to pass
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BROWSER_SHARDS: ${{ needs.test.outputs.browser-shards }}
+        run: |
+          # GitHub can report a successful matrix when a queued shard was cancelled.
+          # Keep successful jobs from prior attempts when only failed jobs were rerun.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" |
+            jq -er --argjson shards "$BROWSER_SHARDS" '
+              ([.[].jobs[]] | group_by(.name) | map(max_by(.run_attempt) | select(.conclusion == "success") | .name)) as $passed
+              | [$shards[] | "Browser tests (Edge \(.)/\($shards | length))"] - $passed
+              | if length > 0 then error("Browser shards did not pass: " + join(", ")) else "All browser shards passed." end
+            '
