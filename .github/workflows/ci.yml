@@ -54,3 +54,59 @@ jobs:
       # and a checkout the build left untouched. Comments there say what each one catches.
       - run: bash scripts/check.sh
         shell: bash
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: browser-build
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  browser-shard:
+    name: Browser tests (Edge ${{ matrix.shard }}/${{ strategy.job-total }})
+    if: github.event_name == 'pull_request'
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-build
+          path: dist/
+      # The Windows image comes with Edge. Playwright uses the msedge channel in playwright.config.ts.
+      - name: Run Playwright shard
+        run: npx --no-install playwright test --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }} --retries=0 --trace=retain-on-failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 14
+
+  browser:
+    # Branch protection uses this check name regardless of the number of shards.
+    name: Browser tests
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: browser-shard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every browser shard to pass
+        env:
+          SHARDS_RESULT: ${{ needs.browser-shard.result }}
+        run: |
+          if [ "$SHARDS_RESULT" != success ]; then
+            echo "::error::Browser shards did not pass (result: $SHARDS_RESULT). See the shard jobs for details."
+            exit 1
+          fi

@@ -4,7 +4,7 @@ Make the best decision that will elevate all three: the user experience (UX), de
 
 ## Git workflow
 
-Every change reaches `main` through a pull request from its own worktree, because several agents share this checkout and only what CI passed may land. Before editing any file, follow `.agents/skills/task-workflow/SKILL.md`.
+Every change reaches `main` through a pull request from its own worktree, because several agents share this checkout and only what CI passed may land. Before editing any file, follow `.agents/skills/task-workflow/SKILL.md`. Merge only when `npm test`, `Mutation tests`, `wording`, and `Browser tests` pass on the final commit.
 
 ## Saying what was verified
 
