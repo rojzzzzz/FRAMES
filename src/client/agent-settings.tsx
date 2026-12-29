@@ -6,7 +6,7 @@ import { narrowGuests, type Connector, type ConnectorChoice, type ConnectorMode 
 import { Segmented, Switch } from './preferences-panel';
 
 /** One agent as the host sets it up: whether collaborators can mention it, under which name, and with which model. */
-export type AgentSetting = { id: string; product: string; enabled: boolean; name: string; model: string; effort: string; speed: string; connectors: ConnectorChoice; guestConnectors: ConnectorChoice; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>>; models: { id: string; label: string; efforts?: string[]; fast?: boolean }[] };
+export type AgentSetting = { id: string; product: string; enabled: boolean; name: string; model: string; effort: string; speed: string; connectors: ConnectorChoice; guestConnectors: ConnectorChoice; guestWeb: boolean; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>>; models: { id: string; label: string; efforts?: string[]; fast?: boolean }[] };
 
 /** The host's agent settings: undefined while they load, null when they cannot be read. Guests never load them. */
 export function useAgentSettings(host: boolean) {
@@ -37,8 +37,8 @@ export function agentsProblem(agents: readonly AgentSetting[]): string | undefin
 export async function saveAgentSettings(boardId: string, agents: readonly AgentSetting[]): Promise<AgentSetting[]> {
   const response = await fetch('/api/agent-settings', {
     method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId },
-    body: JSON.stringify({ agents: agents.map(({ id, enabled, name, model, effort, speed, connectors, guestConnectors }) =>
-      ({ id, enabled, name: name.trim(), model, effort, speed, connectors, guestConnectors })) }),
+    body: JSON.stringify({ agents: agents.map(({ id, enabled, name, model, effort, speed, connectors, guestConnectors, guestWeb }) =>
+      ({ id, enabled, name: name.trim(), model, effort, speed, connectors, guestConnectors, guestWeb })) }),
   });
   const reply = await response.json().catch(() => ({})) as { agents?: AgentSetting[]; error?: string };
   if (!response.ok || !reply.agents) throw new Error(reply.error ?? 'Could not save the agents. Try again.');
@@ -152,6 +152,9 @@ export function AgentTiles({ board, agents, busy, onChange }: { board: Board; ag
       {chosen?.fast && <Option label="Speed" problem={agent.settingProblems?.speed} value={agent.speed} disabled={!agent.enabled || busy}
         choices={[{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }]} onChange={speed => update({ speed })}/>}
       <ConnectorOptions boardId={board.id} agent={agent} disabled={!agent.enabled || busy} onChange={update}/>
+      <div className="agent-option"><span>Web for guests</span>
+        <Switch label="Web for guests" checked={agent.guestWeb} disabled={!agent.enabled || busy} onChange={guestWeb => update({ guestWeb })}/>
+      </div>
     </div>;
   })}</div>;
 }

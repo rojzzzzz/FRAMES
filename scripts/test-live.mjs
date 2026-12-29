@@ -82,7 +82,7 @@ function limitReached(key) {
   return /usage limit|hit your limit|limit reached|rate.?limit/i.test(`${run.stdout}\n${run.stderr}`);
 }
 
-const context = { requestId: 'live', taskId: 'live', call: () => { throw new Error('Unexpected board tool call.'); } };
+const context = { requestId: 'live', taskId: 'live', requester: 'host', call: () => { throw new Error('Unexpected board tool call.'); } };
 const outcomes = [];
 function record(key, scenario, failure) {
   const { name } = agents[key];

@@ -1,0 +1,114 @@
+[
+  {
+    "step": "guest",
+    "model": "gpt-6.3-astra",
+    "webSearch": false,
+    "shell": false,
+    "hostsMcpServerStarted": false,
+    "wroteProjectFile": false,
+    "subagentWroteProjectFile": false,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource"
+    ],
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  },
+  {
+    "step": "guest again",
+    "model": "gpt-6.3-astra",
+    "webSearch": false,
+    "shell": false,
+    "hostsMcpServerStarted": false,
+    "wroteProjectFile": false,
+    "subagentWroteProjectFile": false,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource"
+    ],
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource"
+    ],
+    "sandboxAtStart": "readOnly"
+  },
+  {
+    "step": "host",
+    "model": "gpt-6.3-astra",
+    "webSearch": true,
+    "shell": true,
+    "hostsMcpServerStarted": true,
+    "wroteProjectFile": true,
+    "subagentWroteProjectFile": true,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  },
+  {
+    "step": "guest, web on",
+    "model": "gpt-6.3-astra",
+    "webSearch": true,
+    "shell": true,
+    "hostsMcpServerStarted": true,
+    "wroteProjectFile": true,
+    "subagentWroteProjectFile": true,
+    "subagentDeclared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
+    "declared": [
+      "apply_patch",
+      "clock__curr_time",
+      "exec_command",
+      "list_mcp_resource_templates",
+      "list_mcp_resources",
+      "read_mcp_resource",
+      "view_image",
+      "web__run",
+      "write_stdin"
+    ],
+    "sandboxAtStart": "dangerFullAccess"
+  }
+]

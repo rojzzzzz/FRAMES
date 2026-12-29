@@ -30,7 +30,7 @@ export type AgentKind = {
 export type AgentCatalog = Record<string, AgentKind>;
 
 /** The host's choice for one agent. `default` leaves the agent's own model, reasoning level or speed. */
-type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string; connectors: ConnectorChoice; guestConnectors: ConnectorChoice };
+type AgentChoice = { id: string; enabled: boolean; name: string; model: string; effort: string; speed: string; connectors: ConnectorChoice; guestConnectors: ConnectorChoice; guestWeb: boolean };
 type AgentSettingsView = { agents: (AgentChoice & { product: string; models: ModelChoice[]; settingProblems?: Partial<Record<'model' | 'effort' | 'speed', string>> })[] };
 export interface AgentSettingsControl {
   read(): Promise<AgentSettingsView>;
@@ -64,7 +64,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     const name = typeof entry['name'] === 'string' && !nameFormatProblem(entry['name']) ? entry['name'] : kind.name;
     return { id, enabled: entry['enabled'] === true, name, model: typeof entry['model'] === 'string' && entry['model'] ? entry['model'] : DEFAULT_MODEL.id,
       effort: typeof entry['effort'] === 'string' && entry['effort'] ? entry['effort'] : 'default', speed: entry['speed'] === 'fast' ? 'fast' : 'default',
-      ...savedConnectors(entry) };
+      ...savedConnectors(entry), guestWeb: entry['guestWeb'] === true };
   });
 
   const choice = (id: string) => choices.find(item => item.id === id)!;
@@ -136,7 +136,9 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
         const feedback = new AgentFeedback(context.run);
         // Only a mention uses connectors; the smoke tests and a board with connectors off ask nothing of the agent.
         const connectors = isMentionPayload(payload) ? await connectorUse(enabled.id, context.requester ?? 'guest') : undefined;
-        const outcome = await session.run(payload, { ...context, run: feedback.run, ...(connectors ? { connectors } : {}) });
+        // Read last, so the switch as it is when the agent is launched decides.
+        const web = context.requester === 'host' || choice(enabled.id).guestWeb;
+        const outcome = await session.run(payload, { ...context, run: feedback.run, web, ...(connectors ? { connectors } : {}) });
         const problems = feedback.settingProblems();
         reported.set(enabled.id, { choice: current, problems });
         const warnings = Object.values(problems).join('\n');
@@ -172,7 +174,9 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
             const general = 'connectors' in entry ? readConnectorChoice(entry['connectors']) : target.connectors;
             const guests = 'guestConnectors' in entry ? readConnectorChoice(entry['guestConnectors']) : target.guestConnectors;
             if (!general || !guests) return { problem: CONNECTORS_PROBLEM };
-            Object.assign(target, { enabled: entry['enabled'], name: entry['name'], model: entry['model'], effort, speed, connectors: general, guestConnectors: narrowGuests(general, guests) });
+            const guestWeb = 'guestWeb' in entry ? entry['guestWeb'] : target.guestWeb;
+            if (typeof guestWeb !== 'boolean') return { problem: 'Turn web for guests on or off.' };
+            Object.assign(target, { enabled: entry['enabled'], name: entry['name'], model: entry['model'], effort, speed, connectors: general, guestConnectors: narrowGuests(general, guests), guestWeb });
           }
           if (new Set(changed.map(item => nameKey(item.name))).size !== changed.length) return { problem: 'Give each agent a different name.' };
           await save(project, changed);
@@ -205,7 +209,7 @@ async function readSaved(project: string): Promise<Record<string, unknown>> {
 
 async function save(project: string, choices: AgentChoice[]) {
   await mkdir(join(project, '.frames'), { recursive: true });
-  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model, effort, speed, connectors, guestConnectors }) =>
-    [id, { enabled, name, model, effort, speed, connectors, guestConnectors }]));
+  const agents = Object.fromEntries(choices.map(({ id, enabled, name, model, effort, speed, connectors, guestConnectors, guestWeb }) =>
+    [id, { enabled, name, model, effort, speed, connectors, guestConnectors, guestWeb }]));
   await writeFileAtomic(settingsFile(project), JSON.stringify({ version: 1, agents }, null, 2) + '\n');
 }

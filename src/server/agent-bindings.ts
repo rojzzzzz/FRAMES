@@ -11,6 +11,15 @@ import { writeFileAtomic } from './replace-file.ts';
  */
 export type Binding = { product: string; id: string; policy: string; tokens?: Record<string, number> };
 
+/** Whose requests a session serves: the host's, a guest's with the web, or a guest's without it. */
+export type Lane = 'host' | 'guest' | 'offline';
+
+/**
+ * The name a session is kept under. Each lane has its own, so a guest's words are never in the memory of the host's session.
+ * A session kept under the agent's id alone may hold them, so none is resumed.
+ */
+export const sessionKey = (agentId: string, lane: Lane) => `${agentId}:${lane}`;
+
 const numbers = (value: unknown): Record<string, number> | undefined => {
   if (!record(value)) return undefined;
   const entries = Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]));

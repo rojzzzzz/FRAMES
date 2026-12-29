@@ -12,7 +12,8 @@ const mention = {
   request: { id: 'm1', taskId: 't1', discussionId: 'd1', text: 'When does the launch ship?', from: 'Ana', agent: 'Agent' },
   origin: null, selection: { items: [], omitted: [] }, attachments: { items: [], omitted: [] }, board: { title: 'Launch', revision: 1, hint: '' },
 };
-const context = { requestId: 'm1', taskId: 't1', call: () => { throw new Error('Unexpected board tool call.'); } };
+// The recordings are of the host's own requests; a guest's asks Codex for its config first.
+const context = { requestId: 'm1', taskId: 't1', requester: 'host' as const, call: () => { throw new Error('Unexpected board tool call.'); } };
 
 async function ask(open: (folder: string) => ReturnType<typeof claudeCodeAgent>, name: string) {
   const folder = await project();

@@ -1,0 +1,38 @@
+[
+  {
+    "sandbox": "readOnly, network off",
+    "url": "https://example.com/",
+    "exitCode": 7,
+    "httpStatus": "000"
+  },
+  {
+    "sandbox": "readOnly, network off",
+    "url": "http://127.0.0.1:48799/",
+    "exitCode": 0,
+    "httpStatus": "200"
+  },
+  {
+    "sandbox": "workspaceWrite, network off",
+    "url": "https://example.com/",
+    "exitCode": 7,
+    "httpStatus": "000"
+  },
+  {
+    "sandbox": "workspaceWrite, network off",
+    "url": "http://127.0.0.1:48799/",
+    "exitCode": 0,
+    "httpStatus": "200"
+  },
+  {
+    "sandbox": "full access (control)",
+    "url": "https://example.com/",
+    "exitCode": 0,
+    "httpStatus": "200"
+  },
+  {
+    "sandbox": "full access (control)",
+    "url": "http://127.0.0.1:48799/",
+    "exitCode": 0,
+    "httpStatus": "200"
+  }
+]

@@ -32,6 +32,8 @@ type TaskContext = {
   run?: RunLog;
   /** Who asked: the host, or a guest of the Share link. A request started by an agent counts as whoever started its chain. */
   requester?: Requester;
+  /** Whether this request may search the web and open pages. Left out, only the host's own requests may. */
+  web?: boolean;
   /** What this request may use outside the board. Absent while the agent's connectors are off, when the run stays as lean as ever. */
   connectors?: ConnectorUse;
 };

@@ -1,0 +1,5 @@
+before [["claude-code",false,false],["codex",false,false]]
+saved [["claude-code",true,true],["codex",false,false]]
+CONSOLE ERROR Failed to load resource: the server responded with a status of 400 (Bad Request)
+refused 400 {"error":"Turn web for guests on or off."}
+PASS

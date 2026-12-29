@@ -8,7 +8,7 @@ import { cleanup, must, project } from './helpers';
 const boardTools = { command: 'node', args: ['frames.mjs', 'mcp', '--project', 'C:/project'] };
 const claude = { boardId: 'board', agentId: 'agent-claude', name: 'Claude Code' };
 const codex = { boardId: 'board', agentId: 'agent-codex', name: 'Codex' };
-const context = { requestId: 'save', taskId: 'ask', call: () => { throw new Error('Unexpected board tool call.'); } };
+const context = { requestId: 'save', taskId: 'ask', requester: 'host' as const, call: () => { throw new Error('Unexpected board tool call.'); } };
 const lines = async (file: string) => (await readFile(file, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, any>);
 
 /** A Claude Code that logs how it was started and, like the real one, can resume only the sessions it has seen. */
@@ -94,6 +94,6 @@ test('the saved bindings hold native session IDs only: no request text, no crede
     await (await claudeCodeAgent(folder, process.execPath, [mock], boardTools).open(claude)).run({ scenario: 'discussion' }, context);
     const [call] = await lines(log);
     const saved = JSON.parse(await readFile(join(folder, '.frames', 'recovery', 'sessions.json'), 'utf8'));
-    expect(saved).toEqual({ version: 1, bindings: { 'agent-claude': { product: 'Claude Code', id: must(call, 'call')['session'], policy: '' } } });
+    expect(saved).toEqual({ version: 1, bindings: { 'agent-claude:host': { product: 'Claude Code', id: must(call, 'call')['session'], policy: '' } } });
   } finally { await cleanup(folder); }
 });

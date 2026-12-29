@@ -47,7 +47,7 @@ async function openBoard(registered = true) {
       }
     `);
     const session = await codexAgent(folder, process.execPath, [mock]).open({ boardId: store.boardId, agentId: 'codex', name: 'Codex' });
-    const outcome = await session.run({ scenario: 'discussion' }, { requestId: 'register', taskId: 'register', call: async () => { throw new Error('Unexpected tool call'); } });
+    const outcome = await session.run({ scenario: 'discussion' }, { requestId: 'register', taskId: 'register', requester: 'host', call: async () => { throw new Error('Unexpected tool call'); } });
     expect(outcome).toMatchObject({ status: 'failed', code: 'permission_required' });
   }
   const server = createBoardServer(store, 'agent-image-host', join(folder, 'client'), secret);
@@ -97,7 +97,7 @@ it('completes a Codex turn with a large image event and attaches the saved file 
     }
   `);
   const session = await codexAgent(board.folder, process.execPath, [mock]).open({ boardId: board.boardId, agentId: 'codex', name: 'Codex' });
-  const outcome = await session.run({ scenario: 'discussion' }, { requestId: 'image', taskId: 'image', call: async () => { throw new Error('Unexpected tool call'); } });
+  const outcome = await session.run({ scenario: 'discussion' }, { requestId: 'image', taskId: 'image', requester: 'host', call: async () => { throw new Error('Unexpected tool call'); } });
   expect(outcome).toEqual({ status: 'completed', explanation: 'FRAME-12345678' });
   const attached = await call(board, 'attach_asset', { basedOn: 0, path });
   expect(attached.status).toBe(200);

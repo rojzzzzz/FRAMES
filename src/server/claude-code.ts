@@ -11,7 +11,7 @@ import type { FramesMcpCommand, MentionRulesMode } from './mention-prompt.ts';
 import type { ModelChoice, RunSettings } from './agent-settings.ts';
 import type { GuideFolders } from './guides.ts';
 import type { RunLog } from './run-records.ts';
-import { AgentBindings } from './agent-bindings.ts';
+import { AgentBindings, sessionKey, type Lane } from './agent-bindings.ts';
 import type { Connector, ConnectorUse } from '../domain/connectors.ts';
 
 const fixtureName = 'frames-claude-smoke.md';
@@ -51,6 +51,19 @@ const UNUSED_TOOLS = [
  */
 const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
+/**
+ * Denied for a request without the web: the web tools; every shell, since a command can open a page and the project's own permission
+ * rules may approve one; and every tool that writes files, since a file in the project can load a hook or turn the host's switches.
+ * A denial beats any rule that allows the tool.
+ */
+const OFFLINE_DENIED = [...WEB_TOOLS, 'Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit', 'SavePlugin', 'EnterWorktree'];
+
+/**
+ * The only built-in tools a request without the web has, so one Claude Code adds later is off until listed here. The denials above
+ * still apply.
+ */
+const OFFLINE_TOOLS = ['Read', 'Glob', 'Grep', 'Skill', 'ToolSearch'];
+
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -77,15 +90,19 @@ export function claudeCodeAgent(
   const bindings = new AgentBindings(project, log);
   return {
     async open({ name, agentId }) {
-      // The session this agent had before the host restarted, if Claude Code still has it.
-      const kept = await bindings.get(agentId, 'Claude Code');
-      let sessionId: string | undefined = kept?.id;
-      // The connectors the session's last turn could use. A session that used other tools is not resumed for a request with different ones.
-      let loaded = kept?.policy ?? '';
+      /**
+       * The session this agent had before the host restarted, if Claude Code still has it, and the connectors its last turn could use.
+       * A session that used other connectors is not resumed for a request with different ones.
+       */
+      const keptSession = async (lane: Lane) => {
+        const key = sessionKey(agentId, lane), kept = await bindings.get(key, 'Claude Code');
+        return { key, sessionId: kept?.id, loaded: kept?.policy ?? '' };
+      };
+      const sessions = { host: await keptSession('host'), guest: await keptSession('guest'), offline: await keptSession('offline') };
       return runtimeSession({
         label: 'Claude Code', name, project, fixture, mcpCommand, mentionRules,
         /** One Claude Code turn in this board session. A session it cannot resume is dropped, so the next turn starts a new one. */
-        async turn(prompt, boardTools, timeout, run, instructions, connectors) {
+        async turn(prompt, boardTools, timeout, run, lane, instructions, connectors) {
           // Board tools for this run only: the agent's own configuration and permission rules stay as they are.
           const { model, effort, fast } = settings();
           run.asked({ ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) });
@@ -93,8 +110,9 @@ export function claudeCodeAgent(
           // others are denied by address and by tool name. With none, the run is exactly the lean one below.
           const allowed = boardTools && connectors?.allowed.length ? connectors : undefined;
           const policy = allowed ? allowed.allowed.map(connector => connector.id).sort().join(' ') : '';
-          if (policy !== loaded) sessionId = undefined;
-          loaded = policy;
+          const session = sessions[lane], web = lane !== 'offline';
+          if (policy !== session.loaded) session.sessionId = undefined;
+          session.loaded = policy;
           const overlay = {
             ...(fast ? { fastMode: true } : {}),
             // Claude Code's bundled skills (slides, loop, claude-api and so on) are listed on every turn for about 2.9k tokens.
@@ -103,6 +121,10 @@ export function claudeCodeAgent(
             ...(allowed ? { allowedMcpServers: [{ serverName: 'frames' }, ...allowed.allowed.map(connector => ({ serverUrl: connector.id }))],
               deniedMcpServers: allowed.denied.map(connector => ({ serverUrl: connector.id })) } : {}),
           };
+          const denied = [...new Set([
+            ...(boardTools ? [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...UNUSED_TOOLS, ...(denyPowerShell ? ['PowerShell'] : [])] : []),
+            ...(web ? [] : OFFLINE_DENIED),
+          ])];
           const extra = [
             ...(instructions ? ['--append-system-prompt', instructions] : []),
             // The guides load for this run only, as a plugin from FRAMES's own folder: no user or project skills change.
@@ -112,16 +134,17 @@ export function claudeCodeAgent(
             // `.claude/settings.local.json`, `--settings` and `--plugin-dir` still apply.
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
-            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...WEB_TOOLS, ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
-            ...(boardTools ? ['--disallowedTools', [...(allowed?.denied.flatMap(connector => connectorTools(connector).deny) ?? []), ...UNUSED_TOOLS, ...(denyPowerShell ? ['PowerShell'] : [])].join(',')] : []),
+            ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(web ? WEB_TOOLS : []), ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
+            ...(web ? [] : ['--tools', OFFLINE_TOOLS.join(',')]),
+            ...(denied.length ? ['--disallowedTools', denied.join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),
             // Fast mode, the bundled skills and the connector allowlist are Claude Code settings, applied to this run only.
             ...(Object.keys(overlay).length ? ['--settings', JSON.stringify(overlay)] : []),
           ];
           const command = executable ?? await findClaude(log);
-          const resuming = sessionId !== undefined;
-          const id = sessionId ?? randomUUID();
+          const resuming = session.sessionId !== undefined;
+          const id = session.sessionId ?? randomUUID();
           run.mark('process');
           const exec = command && await runClaude(command, prefix, project, resuming ? '--resume' : '--session-id', id, prompt, extra, timeout, event => observe(event, run), log);
           if (!exec || exec.error?.code === 'ENOENT') {
@@ -134,19 +157,19 @@ export function claudeCodeAgent(
             if (exec.events) log.error('reading the answer of Claude Code', new SyntaxError('Claude Code sent no result event for this session.'));
             run.agentError({ category: 'no_result', message: exec.stderr });
             if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
-            sessionId = undefined;
-            await bindings.set(agentId, undefined);
+            session.sessionId = undefined;
+            await bindings.set(session.key, undefined);
             return failure('session_unavailable', 'Claude Code could not resume the board session. The next request starts a new one.');
           }
-          sessionId = id;
-          await bindings.set(agentId, { product: 'Claude Code', id, policy });
+          session.sessionId = id;
+          await bindings.set(session.key, { product: 'Claude Code', id, policy });
           const reply = typeof result['result'] === 'string' ? result['result'].trim() : '';
-          const denied = Array.isArray(result['permission_denials']) && result['permission_denials'].length > 0;
+          const refused = Array.isArray(result['permission_denials']) && result['permission_denials'].length > 0;
           report(result, run);
-          if (!denied && (exec.error || result['is_error'] !== false || !reply)) {
+          if (!refused && (exec.error || result['is_error'] !== false || !reply)) {
             return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
           }
-          return { reply, denied };
+          return { reply, denied: refused };
         },
       });
     },

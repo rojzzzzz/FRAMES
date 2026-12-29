@@ -553,12 +553,54 @@ out of Git so that cloning a project never turns agents on:
     "claude-code": {
       "enabled": true, "name": "Claude", "model": "sonnet",
       "connectors": { "mode": "choose", "ids": ["https://docsmcp.googleapis.com/mcp/v1"] },
-      "guestConnectors": { "mode": "choose", "ids": ["https://docsmcp.googleapis.com/mcp/v1"] }
+      "guestConnectors": { "mode": "choose", "ids": ["https://docsmcp.googleapis.com/mcp/v1"] },
+      "guestWeb": false
     },
     "codex": { "enabled": false, "name": "Codex", "model": "default" }
   }
 }
 ```
+
+#### Web for guests
+
+Each agent has a **Web for guests** switch, `guestWeb` in the file: off unless it
+is `true`. The host's own requests may always search the web and open pages; a
+guest's may only while the switch is on. The requester is decided by the host as
+for [connectors](#connectors), when it launches the agent. Only the host can
+change the switch.
+
+A request without the web runs like this:
+
+- **Claude Code** is not approved for `WebSearch` or `WebFetch`, and they are
+  denied together with `Bash`, `PowerShell` and `Monitor`, since a command can
+  open a page and the project's own permission rules may approve one. It is also
+  denied `Edit`, `Write`, `NotebookEdit`, `SavePlugin` and `EnterWorktree`: a
+  file in the project can load a hook or turn this switch on. Its only built-in
+  tools are `Read`, `Glob`, `Grep`, `Skill` and `ToolSearch` (`--tools`), so it
+  still reads project files.
+- **Codex** gets `web_search: "disabled"` and no shell (`features.shell_tool`,
+  `unified_exec`), apps (unless a connector is allowed to guests), plugins,
+  browser, computer use or image viewer (`view_image`). Every MCP server in the host's Codex config is turned
+  off; FRAMES reads their names with `config/read` and does not run the request
+  if it cannot. The turn's sandbox is read-only and has no network, whatever the
+  host's is. Codex reads files only with a shell or the image viewer, so such a
+  request cannot read project files. No setting turns off its patch tool: it
+  cannot write, but it still opens Windows network paths (`\\server\share`)
+  ([measurement](measurements/lk-22.md)).
+
+The shell goes too because Codex's Windows sandbox lets commands reach addresses
+on this PC, the board's own local address among them, where any caller counts as
+the host ([measurement](measurements/lk-22.md)).
+
+The prompt tells the agent it has no web and no shell and cannot change files,
+and why, so it says so instead of guessing.
+
+The host's requests, a guest's with the web and a guest's without it each keep
+their own session, so a guest's words are never in the memory of the host's.
+Sessions kept by an earlier version are not resumed, as they may hold them.
+
+Connectors allowed to guests are separate: a connector that reads web pages does
+so whatever this switch says.
 
 #### Connectors
 
@@ -597,12 +639,12 @@ is the host's own participant, and a guest otherwise.
   `Artifact*` tools (about 13k tokens a turn, [measurement](measurements/lk-claude-off-tokens.md)) and its cron, wake-up, remote-trigger,
   notification, design-sync and review-findings tools, and sets `disableBundledSkills` in the `--settings` overlay so only the guides and three built-in plugin skills are listed
   (about 5.6k, [measurement](measurements/lk-claude-launch-breakdown.md)); it denies the subagent tools `Task`, `ListAgents` and `SendMessage` (about 3.7k); it also denies `PowerShell` (about 4.0k) on a Windows host where Claude Code finds Git Bash and so has `Bash`
-  ([measurement](measurements/lk-14.md)). It approves `WebSearch` and `WebFetch` next to `mcp__frames`, so an agent can search the web and
+  ([measurement](measurements/lk-14.md)). With the [web](#web-for-guests), it approves `WebSearch` and `WebFetch` next to `mcp__frames`, so an agent can search the web and
   read a page; `Bash` is offered but not approved ([measurement](measurements/lk-21.md)).
 - **Codex** adds `features.apps` and an `apps` table to the thread config: each
   allowed app is on with its tools approved, `_default` and every other
   app it has are off. Every board thread, with or without a connector, also sets
-  `web_search` to `live`, over the host's own Codex setting.
+  `web_search`, over the host's own Codex setting: `live` with the [web](#web-for-guests), `disabled` without.
 
 A request with no connector allowed, for example from a guest while guests are off,
 starts exactly as it does with connectors off. A session that used other connectors is
@@ -696,7 +738,7 @@ sent. The agent reads more with `board_outline`, `search_board` and
 
 The adapter starts each run with `frames mcp --name <agent>` added for that
 run only: Claude Code receives `--mcp-config` and permission to use the
-`mcp__frames` board tools, `WebSearch` and `WebFetch`, and Codex receives `web_search: "live"` and a thread `config` with an
+`mcp__frames` board tools and, with the [web](#web-for-guests), `WebSearch` and `WebFetch`; Codex receives `web_search` and a thread `config` with an
 `mcp_servers.frames` entry whose tools are approved
 (`default_tools_approval_mode: "approve"`). Both also get FRAMES's [guides](adr/0006-agent-guides.md): Claude Code receives `--plugin-dir .frames/guides`,
 and Codex receives a `skills/extraRoots/set` request for `.frames/guides/skills` before its thread starts,

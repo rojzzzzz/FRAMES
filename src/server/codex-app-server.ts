@@ -13,16 +13,25 @@ export type CodexTurnResult = { threadId: string; reply: string; tokens?: TokenT
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
 const unavailable = failed('runtime_unavailable', 'Install Codex and make codex available on the host PATH.');
 const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
-const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4 };
+const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4, config: 5 };
 // Image events can include one full base64 asset alongside the usual 1 MiB of protocol data.
 const maxLineBytes = 4 * Math.ceil(MAX_ASSET_BYTES / 3) + 1024 * 1024;
 
 /** One App Server process and turn, including native session resume and shutdown. */
 /** `skillRoots` are extra folders of skills for this App Server process only: Codex's own skill folders and config stay as they are. */
 /** `run` is told what Codex reports about the turn: its settings, tokens, rate limits, steps and errors. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, developerInstructions, timeoutMs = 120_000, skillRoots, usageBefore, threadStarted, run = noRun }: {
+/**
+ * The sandbox of an offline turn, whatever the host's own is: no writing, as a file in the project can load a hook or turn the host's
+ * switches, and no network.
+ */
+const OFFLINE_SANDBOX = { type: 'readOnly', networkAccess: false };
+
+/** `offline` turns off every MCP server the host's Codex config has but the ones in `config`, and runs the turn in `OFFLINE_SANDBOX`. */
+export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, developerInstructions, timeoutMs = 120_000, skillRoots,
+  usageBefore, threadStarted, run = noRun, offline = false }: {
   executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
-  config?: object | undefined; developerInstructions?: string | undefined; timeoutMs?: number | undefined; skillRoots?: string[] | undefined;
+  config?: { mcp_servers?: Record<string, object> } & Record<string, unknown> | undefined; developerInstructions?: string | undefined;
+  timeoutMs?: number | undefined; skillRoots?: string[] | undefined; offline?: boolean;
   /** The thread's token totals after its previous turn, so a resumed thread reports this turn's tokens only. */
   usageBefore?: TokenTotals | undefined; run?: RunLog;
   /** Persist board ownership before the thread can generate and attach images. */
@@ -63,6 +72,9 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     });
     const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
 
+    // The thread starts once Codex has said what the host's config would load, so an offline thread can leave it out.
+    const openThread = () => offline ? send({ id: rpc.config, method: 'config/read', params: { cwd } }) : startThread();
+
     // Unattended: with `never` the sandbox denies a command that needs approval, Codex says so and the turn finishes (RS-01). An approval request that still arrives is stopped below.
     const startThread = () => send(resumeId
       ? { id: rpc.thread, method: 'thread/resume', params: { threadId: resumeId, cwd, approvalPolicy: 'never', excludeTurns: true, ...(config ? { config } : {}), ...(developerInstructions ? { developerInstructions } : {}) } }
@@ -84,9 +96,17 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         if (!record(response)) return stop(runtimeError);
         send({ method: 'initialized' });
         if (skillRoots?.length) send({ id: rpc.skills, method: 'skills/extraRoots/set', params: { extraRoots: skillRoots } });
-        else startThread();
+        else openThread();
       } else if (id === rpc.skills) {
         // A Codex without this request answers with an error; the guides still reach the agent through `read_guide`.
+        openThread();
+      } else if (id === rpc.config) {
+        // Without the list nothing can be turned off, so the request does not run.
+        const effective = record(response) && response['config'];
+        if (!record(effective)) return stop(runtimeError);
+        const own = config?.mcp_servers ?? {};
+        const others = Object.keys(record(effective['mcp_servers']) ? effective['mcp_servers'] : {}).filter(name => !Object.hasOwn(own, name));
+        config = { ...config, mcp_servers: { ...own, ...Object.fromEntries(others.map(name => [name, { enabled: false }])) } };
         startThread();
       } else if (id === rpc.thread) {
         const thread = record(response) && response['thread'];
@@ -95,7 +115,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         }
         threadId = thread['id'];
         started(response, run);
-        const start = () => { if (!result) send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }] } }); };
+        const start = () => { if (!result) send({ id: rpc.turn, method: 'turn/start', params: { threadId, input: [{ type: 'text', text: prompt, text_elements: [] }], ...(offline ? { sandboxPolicy: OFFLINE_SANDBOX } : {}) } }); };
         if (threadStarted) void threadStarted(threadId).then(start, () => stop(runtimeError));
         else start();
       } else if (id === rpc.turn) {

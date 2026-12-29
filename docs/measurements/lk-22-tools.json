@@ -1,0 +1,37 @@
+[
+  {
+    "launch": "with the web",
+    "claudeCode": "2.1.358",
+    "tools": [
+      "Bash",
+      "Edit",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Glob",
+      "Grep",
+      "Monitor",
+      "NotebookEdit",
+      "Read",
+      "SavePlugin",
+      "Skill",
+      "TaskStop",
+      "ToolSearch",
+      "WebFetch",
+      "WebSearch",
+      "Write"
+    ],
+    "mcpServers": []
+  },
+  {
+    "launch": "without the web",
+    "claudeCode": "2.1.358",
+    "tools": [
+      "Glob",
+      "Grep",
+      "Read",
+      "Skill",
+      "ToolSearch"
+    ],
+    "mcpServers": []
+  }
+]
