@@ -46,6 +46,9 @@ test('Claude Code runs a guest request with no web tools, no shell and no way to
     expect(list(guest!.args, '--disallowedTools')).toEqual(expect.arrayContaining(offlineDenied));
     expect(list(host!.args, '--allowedTools')).toEqual(['mcp__frames', 'WebSearch', 'WebFetch']);
     for (const tool of offlineDenied) expect(list(host!.args, '--disallowedTools')).not.toContain(tool);
+    // Only these built-in tools exist for the guest's request, so one Claude Code adds later stays off.
+    expect(list(guest!.args, '--tools')).toEqual(['Read', 'Glob', 'Grep', 'Skill', 'ToolSearch']);
+    expect(host!.args).not.toContain('--tools');
   } finally { await cleanup(folder); }
 });
 
@@ -152,7 +155,7 @@ test('Codex runs a guest request with web search off and without a shell, the ho
       project_doc_max_bytes: 0, web_search: 'disabled',
       features: {
         image_generation: true, shell_tool: false, unified_exec: false, apps: false, plugins: false, browser_use: false,
-        browser_use_external: false, browser_use_full_cdp_access: false, computer_use: false, in_app_browser: false, standalone_web_search: false,
+        browser_use_external: false, browser_use_full_cdp_access: false, computer_use: false, in_app_browser: false, standalone_web_search: false, view_image: false,
       },
       mcp_servers: { frames, node_repl: { enabled: false }, browser: { enabled: false } },
     });

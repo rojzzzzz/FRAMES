@@ -21,11 +21,12 @@ const fixture = {
 /**
  * What a thread without the web runs without, besides web search: the shell and everything in the host's Codex that can open a page on
  * its own. The shell goes because Codex's Windows sandbox leaves addresses on this PC open to commands, the board's own among them,
- * where any caller counts as the host (docs/measurements/lk-22.md). `runCodexTurn` also turns off the host's MCP servers.
+ * where any caller counts as the host (docs/measurements/lk-22.md). `view_image` goes because it opens a Windows network path, and
+ * any image on this PC. `runCodexTurn` also turns off the host's MCP servers.
  */
 const OFFLINE_FEATURES = {
   shell_tool: false, unified_exec: false, apps: false, plugins: false, browser_use: false, browser_use_external: false, browser_use_full_cdp_access: false,
-  computer_use: false, in_app_browser: false, standalone_web_search: false,
+  computer_use: false, in_app_browser: false, standalone_web_search: false, view_image: false,
 };
 
 /**

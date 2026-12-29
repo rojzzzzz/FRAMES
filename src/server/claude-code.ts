@@ -58,6 +58,12 @@ const WEB_TOOLS = ['WebSearch', 'WebFetch'];
  */
 const OFFLINE_DENIED = [...WEB_TOOLS, 'Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit', 'SavePlugin', 'EnterWorktree'];
 
+/**
+ * The only built-in tools a request without the web has, so one Claude Code adds later is off until listed here. The denials above
+ * still apply.
+ */
+const OFFLINE_TOOLS = ['Read', 'Glob', 'Grep', 'Skill', 'ToolSearch'];
+
 /** The reasoning levels Claude Code's `--effort` accepts. */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -129,6 +135,7 @@ export function claudeCodeAgent(
             ...(boardTools && !allowed ? ['--strict-mcp-config'] : []),
             ...(boardTools ? ['--setting-sources', 'project,local'] : []),
             ...(boardTools ? ['--mcp-config', JSON.stringify({ mcpServers: { frames: { ...boardTools, alwaysLoad: true } } }), '--allowedTools', ['mcp__frames', ...(web ? WEB_TOOLS : []), ...(allowed?.allowed.map(connector => connectorTools(connector).approve) ?? [])].join(',')] : []),
+            ...(web ? [] : ['--tools', OFFLINE_TOOLS.join(',')]),
             ...(denied.length ? ['--disallowedTools', denied.join(',')] : []),
             ...(model ? ['--model', model] : []),
             ...(effort ? ['--effort', effort] : []),

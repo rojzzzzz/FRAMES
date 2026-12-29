@@ -575,15 +575,18 @@ A request without the web runs like this:
   denied together with `Bash`, `PowerShell` and `Monitor`, since a command can
   open a page and the project's own permission rules may approve one. It is also
   denied `Edit`, `Write`, `NotebookEdit`, `SavePlugin` and `EnterWorktree`: a
-  file in the project can load a hook or turn this switch on. It still reads
-  project files.
+  file in the project can load a hook or turn this switch on. Its only built-in
+  tools are `Read`, `Glob`, `Grep`, `Skill` and `ToolSearch` (`--tools`), so it
+  still reads project files.
 - **Codex** gets `web_search: "disabled"` and no shell (`features.shell_tool`,
   `unified_exec`), apps (unless a connector is allowed to guests), plugins,
-  browser or computer use. Every MCP server in the host's Codex config is turned
+  browser, computer use or image viewer (`view_image`). Every MCP server in the host's Codex config is turned
   off; FRAMES reads their names with `config/read` and does not run the request
   if it cannot. The turn's sandbox is read-only and has no network, whatever the
-  host's is. Codex reads files only with a shell, so such a request cannot read
-  project files.
+  host's is. Codex reads files only with a shell or the image viewer, so such a
+  request cannot read project files. No setting turns off its patch tool: it
+  cannot write, but it still opens Windows network paths (`\\server\share`)
+  ([measurement](measurements/lk-22.md)).
 
 The shell goes too because Codex's Windows sandbox lets commands reach addresses
 on this PC, the board's own local address among them, where any caller counts as

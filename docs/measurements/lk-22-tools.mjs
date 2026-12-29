@@ -13,8 +13,8 @@ const offline = ['WebSearch', 'WebFetch', 'Bash', 'PowerShell', 'Monitor', 'Edit
 const folder = await mkdtemp(join(tmpdir(), 'frames-lk22-tools-'));
 const results = [];
 for (const [launch, denied] of [['with the web', unused], ['without the web', [...new Set([...unused, ...offline])]]]) {
-  const run = spawnSync('claude', ['--print', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none', '--model', 'haiku',
-    '--strict-mcp-config', '--setting-sources', 'project,local', '--disallowedTools', denied.join(',')],
+  const run = spawnSync('claude', ['--print', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none', '--model', 'opus',
+    '--strict-mcp-config', '--setting-sources', 'project,local', '--disallowedTools', denied.join(','), ...(launch === 'without the web' ? ['--tools', 'Read,Glob,Grep,Skill,ToolSearch'] : [])],
   { cwd: folder, input: 'reply with just: ok', encoding: 'utf8', timeout: 90_000 });
   const init = run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)).find(event => event.subtype === 'init');
   results.push({ launch, claudeCode: init.claude_code_version, tools: init.tools, mcpServers: init.mcp_servers });

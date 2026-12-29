@@ -26,12 +26,10 @@
     "launch": "without the web",
     "claudeCode": "2.1.358",
     "tools": [
-      "ExitWorktree",
       "Glob",
       "Grep",
       "Read",
       "Skill",
-      "TaskStop",
       "ToolSearch"
     ],
     "mcpServers": []

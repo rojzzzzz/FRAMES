@@ -273,7 +273,7 @@
       }
     }
   ],
-  "finalCode": [
+  "afterTheShellWasRemoved": [
     {
       "step": "guest",
       "askedBy": "guest",

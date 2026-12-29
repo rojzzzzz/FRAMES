@@ -12,16 +12,14 @@
       "clock__curr_time",
       "list_mcp_resource_templates",
       "list_mcp_resources",
-      "read_mcp_resource",
-      "view_image"
+      "read_mcp_resource"
     ],
     "declared": [
       "apply_patch",
       "clock__curr_time",
       "list_mcp_resource_templates",
       "list_mcp_resources",
-      "read_mcp_resource",
-      "view_image"
+      "read_mcp_resource"
     ],
     "sandboxAtStart": "dangerFullAccess"
   },
@@ -38,16 +36,14 @@
       "clock__curr_time",
       "list_mcp_resource_templates",
       "list_mcp_resources",
-      "read_mcp_resource",
-      "view_image"
+      "read_mcp_resource"
     ],
     "declared": [
       "apply_patch",
       "clock__curr_time",
       "list_mcp_resource_templates",
       "list_mcp_resources",
-      "read_mcp_resource",
-      "view_image"
+      "read_mcp_resource"
     ],
     "sandboxAtStart": "readOnly"
   },
