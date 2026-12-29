@@ -266,7 +266,9 @@ describe('importing shared data that cannot be trusted', () => {
       board.assets[id] = { id, mediaType: 'image/png', size: 1, name: 'a.png', path: `assets/${id}.png`, provenance: { createdBy: 'host', createdAt: board.createdAt } };
     }
     board.objects.push({ ...object('app', 'document'), incarnation: 1 } as never);
-    await writeFile(join(folder, sharedStateName(board.id, { objectId: 'app', incarnation: 1 }) + '.json'), JSON.stringify({ objectId: 'app', incarnation: 1, revision: 1, keys: [], owned: [] }));
+    const shared = join(folder, '.frames', 'shared-state');
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(shared, sharedStateName(board.id, { objectId: 'app', incarnation: 1 }) + '.json'), JSON.stringify({ objectId: 'app', incarnation: 1, revision: 1, keys: [], owned: [] }));
     await expect(exportBoard(board, asset => asset.path, folder)).rejects.toThrow('Cannot export: the board\'s files and the shared data of its cards add up to more than 20000, more than an archive holds.');
   });
 });
@@ -299,7 +301,7 @@ describe('importing an archive that cannot be trusted', () => {
   it('refuses a version or format it does not know, and reports the version', async () => {
     await setup();
     const manifest = (change: object) => rebuilt(valid, files => files.set('manifest.json', Buffer.from(JSON.stringify({ ...JSON.parse(must(files.get('manifest.json'), 'manifest').toString()), ...change }))));
-    await refused(await manifest({ version: 3 }), 'This archive uses format version 3, which this FRAMES cannot import. Update FRAMES, then import it again. Nothing was imported.');
+    await refused(await manifest({ version: 4 }), 'This archive uses format version 4, which this FRAMES cannot import. Update FRAMES, then import it again. Nothing was imported.');
     await refused(await manifest({ format: 'something-else' }), 'This is not a FRAMES archive: its manifest.json does not say so.');
     await refused(await manifest({ boardId: 'another-board' }), 'The archive is inconsistent: its manifest describes a different board than board.json. Nothing was imported.');
     await refused(await rebuilt(valid, files => files.delete('manifest.json')), 'The archive is incomplete: manifest.json is missing. Nothing was imported.');
