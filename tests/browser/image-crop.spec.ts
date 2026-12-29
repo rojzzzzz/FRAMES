@@ -9,7 +9,7 @@ test('crop handles commit, cancel, undo and restore the original image across br
   const folder = await project('Crop '), publicOrigin = 'https://crop.example.test';
   const server = createBoardServer(await ProjectStore.open(folder), 'crop-test', undefined, 'secret', undefined, { publicOrigin });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const host = { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/`, stop: () => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }) };
+  const host = { browserUrl: server.browserUrl(`http://127.0.0.1:${(server.address() as { port: number }).port}/`), url: `http://127.0.0.1:${(server.address() as { port: number }).port}/`, stop: () => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }) };
   const other = await browser.newPage();
   await other.route(publicOrigin + '/**', async route => {
     const response = await route.fetch({ url: route.request().url().replace(publicOrigin + '/', host.url),
@@ -17,7 +17,7 @@ test('crop handles commit, cancel, undo and restore the original image across br
     await route.fulfill({ response });
   });
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles({ name: 'picture.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="red"/><circle cx="200" cy="150" r="90" fill="blue"/></svg>') });

@@ -16,7 +16,7 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
   test.setTimeout(120_000);
   const folder = await project('Shape library '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const ids: string[] = [];
     for (const [i, kind] of SHAPE_KINDS.entries()) {
       await page.getByRole('button', { name: 'Shape', exact: true }).click();
@@ -39,7 +39,7 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
     expect(confirmed.connections.map(c => [c.ends.source.objectId, c.ends.target.objectId])).toEqual(ids.slice(1).map((id, i) => [ids[i], id]));
     expect(ids.map(id => confirmed.objects.find(o => o.id === id))).toEqual(SHAPE_KINDS.map(kind => expect.objectContaining({ type: 'shape', content: { text: kind.id === 'table' ? labelledTable : kind.name, shape: kind.id }, geometry: expect.objectContaining({ width: 180, height: 130 }) })));
 
-    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
+    await host.stop(); host = await startHost(folder); await page.goto(host.browserUrl); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     for (const [i, kind] of SHAPE_KINDS.entries()) {
       await expect(node(page, must(ids[i], 'ids[i]')).locator('.canvas-object')).toHaveAttribute('data-shape', kind.id);
@@ -54,7 +54,7 @@ test('all thirteen shapes can be placed, resized, labelled, connected and reopen
 test('the shape menu works by keyboard and closes when you go elsewhere', async ({ page }) => {
   const folder = await project('Shape menu '); const host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const toggle = page.getByRole('button', { name: 'Shape', exact: true }), menu = page.getByRole('menu', { name: 'Shapes' });
     await toggle.click(); await expect(page.getByRole('menuitem', { name: 'Rectangle' })).toBeFocused();
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await expect(page.getByRole('menuitem', { name: 'Parallelogram' })).toBeFocused();

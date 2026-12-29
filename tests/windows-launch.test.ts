@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import type { Board, ChangeRequest } from '../src/domain/board';
 import { killWindowsTree } from './process-tree';
-import { must, cleanup, object, project, repository, waitForHost  } from './helpers';
+import { hostHeaders, must, cleanup, object, project, repository, waitForHost  } from './helpers';
 
 const run = promisify(execFile);
 
@@ -55,7 +55,7 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     const suppliedAt = '2000-01-01T00:00:00.000Z';
     const note = { ...object(), provenance: { createdBy: 'client', createdAt: suppliedAt, updatedBy: 'client', updatedAt: suppliedAt } };
     const beforeCreate = Date.now();
-    await submit(host.url, { id: 'create-note', commands: [{ type: 'create', object: note }] });
+    await submit(host.browserUrl, { id: 'create-note', commands: [{ type: 'create', object: note }] });
     const created = await readBoard(host.url);
     const [createdNote] = created.objects;
     const { createdAt } = must(createdNote, 'createdNote').provenance;
@@ -67,7 +67,7 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
 
     await expect.poll(() => Date.now()).toBeGreaterThan(Date.parse(createdAt) + CLOCK_SKEW_MS);
     const beforeEdit = Date.now();
-    await submit(host.url, { id: 'edit-note', commands: [{
+    await submit(host.browserUrl, { id: 'edit-note', commands: [{
       type: 'set', objectId: note.id, field: 'text', value: 'Edited after creation',
       expected: must(createdNote, 'createdNote').versions.text, incarnation: must(createdNote, 'createdNote').incarnation,
     }] });
@@ -99,7 +99,7 @@ async function readBoard(url: string): Promise<Board> {
 
 async function submit(url: string, request: ChangeRequest) {
   const response = await fetch(new URL('api/commands', url), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+    method: 'POST', headers: { ...hostHeaders(url), 'Content-Type': 'application/json' }, body: JSON.stringify(request),
     signal: AbortSignal.timeout(5_000),
   });
   expect(response.status, await response.text()).toBe(200);

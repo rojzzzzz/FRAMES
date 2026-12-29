@@ -56,7 +56,7 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
       }
       const { launch } = await load('host');
       const host = await launch(project, { noOpen, port, share });
-      console.log(`FRAMES ${host.url}${host.reused ? ' (already running)' : ''}`);
+      console.log(host.reused ? `FRAMES ${host.url} (already running). Use the host link from its original terminal.` : `FRAMES ${host.browserUrl}`);
       if (host.publicUrl) console.log(`Share ${host.publicUrl}`);
       if (!host.reused) {
         const stop = () => { void host.stop().catch(error => { console.error(error.message); process.exitCode = 1; }); };

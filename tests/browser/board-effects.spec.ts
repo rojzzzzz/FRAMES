@@ -7,7 +7,7 @@ test('discussion commands and card APIs play both effects in every browser, with
   const folder = await project('Effects '), host = await startSharedHost(folder);
   const context = await guestContext(browser), peer = await context.newPage();
   try {
-    await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl, 'Grace')]);
+    await Promise.all([page.goto(host.browserUrl), joinGuest(peer, host.publicUrl, 'Grace')]);
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const message = page.getByRole('combobox', { name: 'Message' });
     await message.fill('/celebrate'); await message.press('Enter');
@@ -39,7 +39,7 @@ test('rain dims the dark board, drifts its cloud, and leaves controls clickable'
   const folder = await project('Rain '), host = await startSharedHost(folder);
   try {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const message = page.getByRole('combobox', { name: 'Message' });
     await message.fill('/rain'); await message.press('Enter');

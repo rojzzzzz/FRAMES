@@ -30,7 +30,7 @@ test('right-click reaches everything the side panel did, and more', async ({ pag
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const folder = await seeded('Context menu '); const host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await node(page, 'a').click();
     await expect(page.getByRole('complementary')).toHaveCount(0); await expect(page.getByRole('spinbutton')).toHaveCount(0);
 
@@ -101,7 +101,7 @@ test('every table cell takes text, and rows and columns are added and removed by
   const cell = (r: number, c: number) => node(page, 'table').locator(`[data-row="${r}"][data-column="${c}"]`);
   const cells = async () => readTable((await board(page, host.url)).objects.find(o => o.id === 'table')!.content.text);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await expect(node(page, 'table').getByRole('textbox', { name: 'Row 1, column 1' })).toHaveValue('Hello Bro. How are you');
     await cell(1, 1).dblclick(); await page.keyboard.type('B2');
     await page.keyboard.press('Shift+Tab'); await page.keyboard.type('A2'); await page.keyboard.press('Escape'); await saved(page);
@@ -117,7 +117,7 @@ test('every table cell takes text, and rows and columns are added and removed by
     expect((await board(page, host.url)).objects.find(o => o.id === 'table')!.content.text).toBe('| A2 | B2 |  |\n| --- | --- | --- |\n|  |  | C3 \\| done |');
 
     const confirmed = await board(page, host.url);
-    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
+    await host.stop(); host = await startHost(folder); await page.goto(host.browserUrl); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     await expect(node(page, 'table').getByRole('textbox', { name: 'Row 2, column 3' })).toHaveValue('C3 | done');
     expect(errors).toEqual([]);

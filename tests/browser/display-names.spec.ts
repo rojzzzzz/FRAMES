@@ -26,7 +26,7 @@ test('a collaborator renames themselves and everyone sees the new name on their 
   let host = await startSharedHost(folder);
   const second = await guestPage(browser);
   try {
-    await first.goto(host.url);
+    await first.goto(host.browserUrl);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await first.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await node(first, id).click({ button: 'right' });
@@ -60,7 +60,7 @@ test('a collaborator renames themselves and everyone sees the new name on their 
 
     await host.stop();
     host = await startSharedHost(folder);
-    await first.goto(host.url); await joinGuest(second, host.publicUrl);
+    await first.goto(host.browserUrl); await joinGuest(second, host.publicUrl);
     await expect(avatar(first)).toHaveAccessibleName('Ana Ruiz: edit name and icon');
     await node(second, id).getByRole('button', { name: 'Discussion, 2 messages' }).click();
     await expect(messages(second).first()).toContainText('Ana Ruiz');
@@ -79,7 +79,7 @@ test('a name someone else already has is refused without losing the current name
   try {
     await guest.goto(host.publicUrl);
     await guest.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'luis', commands: [{ type: 'rename', participantId: me, name: 'Luis' }] }) }); });
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await avatar(page).click();
     const field = card(page).getByRole('textbox', { name: 'Your name' });
     await field.fill('luis'); await field.press('Enter');
@@ -101,7 +101,7 @@ test('Edit name and icon keeps board shortcuts off through a failed save', async
   let refuse = () => {};
   const held = new Promise<void>(resolve => { refuse = resolve; });
   try {
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     await page.keyboard.press('Escape');
     await saved(page);
@@ -151,7 +151,7 @@ test('Escape in Edit name and icon leaves circling active when Save loses focus'
   let refuse = () => {};
   const held = new Promise<void>(resolve => { refuse = resolve; });
   try {
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const circle = panel(page).getByRole('button', { name: 'Circle part of the board' });
     await circle.click();

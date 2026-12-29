@@ -1,6 +1,7 @@
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { launch } from '../../src/server/host';
 import type { LinkFetchOptions } from '../../src/server/link-preview';
+import { hostHeaders } from '../helpers';
 
 /**
  * A host with a Share link, `localhost` standing in for the public address. The page that opens `url` is the host, who always
@@ -11,7 +12,7 @@ export async function startSharedHost(folder: string, links?: LinkFetchOptions, 
     sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
     return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
   } });
-  return { url: running.url, publicUrl: running.publicUrl!, stop: running.stop };
+  return { url: running.url, browserUrl: running.browserUrl, headers: hostHeaders(running.browserUrl), publicUrl: running.publicUrl!, stop: running.stop };
 }
 
 /** A Share-link guest's browser: the Funnel proxy adds forwarding headers to everything it sends. */

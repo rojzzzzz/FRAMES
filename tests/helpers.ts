@@ -5,6 +5,12 @@ import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { once } from 'node:events';
 import type { Readable } from 'node:stream';
 import type { NewObject } from '../src/domain/board';
+import type { createBoardServer } from '../src/server/http';
+
+export function hostHeaders(serverOrBrowserUrl: ReturnType<typeof createBoardServer> | string) {
+  const url = typeof serverOrBrowserUrl === 'string' ? serverOrBrowserUrl : serverOrBrowserUrl.browserUrl('http://127.0.0.1/');
+  return { 'X-Frames-Host': new URLSearchParams(new URL(url).hash.slice(1)).get('host') ?? '' };
+}
 
 export const repository = fileURLToPath(new URL('../', import.meta.url));
 const temporaryRoot = resolve(repository, '.scratch', 'product-tests');
@@ -25,7 +31,7 @@ export async function waitForHost(child: ChildProcessByStdio<null, Readable, Rea
   let stdout = '', stderr = '';
   const ready = new Promise<string>((resolveReady, reject) => {
     const timeout = setTimeout(() => reject(new Error(`Host did not start. ${stdout} ${stderr}`)), 12000);
-    child.stdout.on('data', chunk => { stdout += chunk; const match = stdout.match(/FRAMES (http:\/\/127\.0\.0\.1:\d+\/)/); if (match) { clearTimeout(timeout); resolveReady(must(match[1], 'match[1]')); } });
+    child.stdout.on('data', chunk => { stdout += chunk; const match = stdout.match(/FRAMES (http:\/\/127\.0\.0\.1:\d+\/\S*)(?=[ \r\n])/); if (match) { clearTimeout(timeout); resolveReady(must(match[1], 'match[1]')); } });
     child.stderr.on('data', chunk => { stderr += chunk; });
     child.once('error', error => { clearTimeout(timeout); reject(error); });
     child.once('exit', code => { clearTimeout(timeout); if (!stdout.match(/FRAMES http:/)) reject(new Error(`Host exited ${code}: ${stderr}`)); });
@@ -36,7 +42,10 @@ export async function waitForHost(child: ChildProcessByStdio<null, Readable, Rea
     await terminate();
     await exited;
   };
-  try { return { child, url: await ready, stop, output: () => stdout, error: () => stderr }; }
+  try {
+    const browserUrl = await ready;
+    return { child, url: new URL('/', browserUrl).href, browserUrl, headers: hostHeaders(browserUrl), stop, output: () => stdout, error: () => stderr };
+  }
   catch (error) { await stop(); throw error; }
 }
 /** Turns agents on the way the host menu does: in the project's saved agent settings, before the host starts. */

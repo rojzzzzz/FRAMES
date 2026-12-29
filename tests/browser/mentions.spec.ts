@@ -226,7 +226,7 @@ test('typing immediately after choosing a mention preserves the whole message', 
     await server.agentsConnected();
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('No fixture host address');
-    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.goto(server.browserUrl(`http://127.0.0.1:${address.port}/`));
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const field = panel(page).getByRole('combobox', { name: 'Message' });
     await field.pressSequentially('@Cod');

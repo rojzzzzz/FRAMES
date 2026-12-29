@@ -10,7 +10,7 @@ import type { DebateView } from '../src/domain/debate';
 import { FRAME } from '../src/domain/debate-layout';
 import { composeTurn } from '../src/server/debate-board';
 import type { Debate } from '../src/domain/debate';
-import { cleanup, object, project } from './helpers';
+import { hostHeaders, cleanup, object, project } from './helpers';
 import { cpSync, readFileSync, readdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -412,7 +412,7 @@ test('both archive exports carry a debate result and attribute each vote to the 
   source.listen(0, '127.0.0.1');
   await once(source, 'listening');
   try {
-    const response = await fetch(`http://127.0.0.1:${(source.address() as AddressInfo).port}/api/export`);
+    const response = await fetch(`http://127.0.0.1:${(source.address() as AddressInfo).port}/api/export`, { headers: hostHeaders(source) });
     expect(response.status).toBe(200);
     const web = Buffer.from(await response.arrayBuffer());
     const offline = await collect(await exportProject(folder));
@@ -474,7 +474,7 @@ test('the host asks for another export if the board snapshot predates a voter jo
   await once(host, 'listening');
   const read = vi.spyOn(store, 'read').mockReturnValueOnce(beforeLateVoter);
   try {
-    const answer = await fetch(`http://127.0.0.1:${(host.address() as AddressInfo).port}/api/export`);
+    const answer = await fetch(`http://127.0.0.1:${(host.address() as AddressInfo).port}/api/export`, { headers: hostHeaders(host) });
     expect(answer.status).toBe(409);
     expect(await answer.json()).toEqual({ error: 'The board changed during export. Export it again to keep the debate votes with their voters.' });
   } finally {

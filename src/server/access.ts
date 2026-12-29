@@ -9,7 +9,7 @@ import { MAX_PARTICIPANT_IMAGE_BYTES } from '../domain/participant-icons.ts';
  * the handler in http.ts runs only for a call `decide` allowed. A call that matches no line is refused with 404.
  *
  * Callers:
- *  - the host: whoever opens the local address; a script on this PC is the host too (it just is not the board page).
+ *  - the host: a browser using the local address with this start's host credential.
  *  - a guest: a Share-link browser. It may read. It may write only with its cookie, and only once the host accepted it,
  *    except the writes that join (see `unjoined`).
  *  - an agent: the local address with the agent secret.
@@ -32,7 +32,7 @@ export interface Route {
   /**
    * anyone: host and guests alike, with or without joining, for reads; writes also pass the guest rules.
    * member: needs a browser identity (the cookie), else the route does not exist for the caller.
-   * host: the local address only.
+   * host: the local address with the host credential.
    * agent: the local address with the agent secret.
    */
   who: 'anyone' | 'member' | 'host' | 'agent';
@@ -130,7 +130,7 @@ export interface Call {
 export interface Caller {
   /** It came through the Share link, so it is a guest. */
   remote: boolean;
-  /** It opened the local address. */
+  /** It authenticated as the host. */
   host: boolean;
   /** The participant its cookie names; none without a valid cookie. */
   participantId?: string | undefined;
@@ -142,14 +142,18 @@ export interface Caller {
 
 /** Whether an `Authorization` header carries the agent secret. Without a secret, no agent call is accepted. */
 export function authorizedAgent(header: string | undefined, secret: string | undefined) {
-  if (!secret || !header?.startsWith('Bearer ')) return false;
-  return timingSafeEqual(createHash('sha256').update(header.slice(7)).digest(), createHash('sha256').update(secret).digest());
+  return header?.startsWith('Bearer ') ? credentialMatches(header.slice(7), secret) : false;
+}
+
+export function credentialMatches(value: string | undefined, secret: string | undefined) {
+  if (!secret || !value) return false;
+  return timingSafeEqual(createHash('sha256').update(value).digest(), createHash('sha256').update(secret).digest());
 }
 
 /**
  * Whether a request is the host's or a guest's, and the address it used. Share-link guests arrive through the Funnel proxy,
  * which always adds forwarding headers and passes their Host through, so a guest who rewrites Host to the local address is
- * still remote. The host is whoever opens the local address directly.
+ * still remote. Only the exact local address is eligible for host access.
  */
 export function whereFrom(headers: { host?: string | undefined; 'x-forwarded-for'?: string | string[] | undefined; forwarded?: string | undefined }, localOrigin: string, publicOrigin?: string): { remote: boolean; origin: string } | Refusal {
   const forwarded = headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined;
@@ -192,13 +196,15 @@ export function decide(call: Call, caller: Caller): Refusal | Allowed {
   if (route?.who === 'agent') {
     if (caller.remote) return refuse(403, 'Agent tools are available only on the local address.');
     if (!caller.agent) return refuse(401, { code: 'unauthorized', message: 'Use the current agent secret in .frames/agent-secret.' });
+    if (route.id === 'agent-tasks' && !caller.host) return refuse(403, { code: 'host_required', message: 'Only the host can dispatch agent tasks directly.' });
   }
   if (route?.who === 'host' && !caller.host) return refuse(403, route.notHost ?? 'Only the host can manage agents.');
-  // One rule for guests: a Share-link browser without its cookie has no identity, so it can read but never write.
   const writes = call.method !== 'GET' && call.method !== 'HEAD';
+  if (route && !caller.remote && !caller.host && route.who !== 'agent' && writes) return refuse(403, 'Open the host link from your terminal.');
+  // A Share-link browser without its cookie has no identity, so it can read but never write.
   if (caller.remote && !caller.participantId && writes) return refuse(403, 'Enable cookies in your browser to join this board.');
   // The cookie comes with the page, before a guest has chosen a name. Until the host accepts them, the only writes allowed are the join itself.
-  if (!caller.joined && writes) {
+  if (caller.remote && !caller.joined && writes) {
     const joining = route?.unjoined === 'any' || (route?.unjoined === 'images' && String(call.contentType).startsWith('image/'));
     if (!joining) return refuse(403, 'Join the board before making changes.');
   }

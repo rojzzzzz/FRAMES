@@ -7,7 +7,7 @@ import { agentSecret } from '../src/server/agent-secret';
 import { createBoardServer } from '../src/server/http';
 import { connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
 import { ProjectStore, writeAtomic } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { hostHeaders, cleanup, object, project } from './helpers';
 
 const stops: (() => Promise<void>)[] = [];
 const folders: string[] = [];
@@ -28,7 +28,7 @@ async function host(folder: string, adapter: AgentAdapter, others: Record<string
   const stop = async () => { if (!server.listening) return; const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; };
   stops.push(stop);
   const progress = async () => (await fetch(`${url}api/agent-task-progress?board=${store.boardId}&object=plan`)).json() as Promise<{ status: string; error?: { code: string; message: string } }[]>;
-  return { url, store, secret, stop, progress };
+  return { url, store, secret, stop, progress, headers: hostHeaders(server) };
 }
 const mention = (agentId: string) => ({ id: 'ask-save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message: { id: 'ask', text: '@Planner shorten this', mentions: [agentId], selection: [] } } }] });
 
@@ -48,7 +48,7 @@ test('an agent never starts if FRAMES cannot save that it started', async () => 
     await writeAtomic(file, board);
   });
   const agent = Object.values(running.store.read().participants).find(actor => actor.kind === 'agent')!;
-  const response = await fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) });
+  const response = await fetch(running.url + 'api/commands', { method: 'POST', headers: { ...running.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) });
   expect(response.status).toBe(200);
   await expect.poll(() => running.store.read().discussions[0]?.messages[1]?.text).toBe('FRAMES could not record the start. Planner did not run.');
   expect(opened).toBe(0);
@@ -70,7 +70,7 @@ test('a host restarted during an agent task reports it interrupted, keeps what i
     return new Promise(() => { /* The host stops before the agent answers. */ });
   } }; } });
   const agent = Object.values(working.store.read().participants).find(actor => actor.kind === 'agent')!;
-  expect((await fetch(working.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) })).status).toBe(200);
+  expect((await fetch(working.url + 'api/commands', { method: 'POST', headers: { ...working.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) })).status).toBe(200);
   await expect.poll(() => wrote).toBe(true);
   expect((await working.progress())[0]?.status).toBe('active');
   await working.stop();
@@ -83,9 +83,9 @@ test('a host restarted during an agent task reports it interrupted, keeps what i
     error: { code: 'restart_interrupted', message: 'FRAMES stopped while Planner was working on this request. 1 change it saved stays on the board. Anything else it did in the project folder was not tracked, so check the project before you ask again.' },
   }]);
   // Saving the same message again, or asking for the same task over HTTP, reports the interruption and runs nothing.
-  const replay = await fetch(restarted.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) });
+  const replay = await fetch(restarted.url + 'api/commands', { method: 'POST', headers: { ...restarted.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) });
   expect(replay.status).toBe(200);
-  const again = await fetch(restarted.url + 'api/agent/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${restarted.secret}`, 'X-Frames-Agent': 'Planner' },
+  const again = await fetch(restarted.url + 'api/agent/tasks', { method: 'POST', headers: { ...restarted.headers, 'Content-Type': 'application/json', Authorization: `Bearer ${restarted.secret}`, 'X-Frames-Agent': 'Planner' },
     body: JSON.stringify({ discussionId: 'thread', requestId: 'ask', payload: { messageId: 'ask' } }) });
   expect(await again.json()).toMatchObject({ status: 'interrupted' });
   expect(opened).toBe(0);
@@ -111,7 +111,7 @@ async function crashingHost(text: string, adapter: AgentAdapter, others: Record<
     copied = true;
   });
   const agents = Object.fromEntries(Object.values(running.store.read().participants).map(actor => [actor.name, actor.id]));
-  const ask = (mentions: string[] | undefined, text_ = text) => fetch(running.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const ask = (mentions: string[] | undefined, text_ = text) => fetch(running.url + 'api/commands', { method: 'POST', headers: { ...running.headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'ask-save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message: { id: 'ask', text: text_, mentions, selection: [] } } }] }) });
   return { crashed, agents, ask, running, copied: () => copied };
 }
@@ -221,7 +221,7 @@ test('an agent left over from before the restart cannot write for a request whos
   await running.store.change({ id: 'tidy', commands: [{ type: 'delete-discussion', discussionId: 'thread' }] });
   await running.stop();
   const restarted = await host(folder, never);
-  const late = await fetch(restarted.url + 'api/agent/call', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${restarted.secret}`, 'X-Frames-Agent': 'Planner' },
+  const late = await fetch(restarted.url + 'api/agent/call', { method: 'POST', headers: { ...restarted.headers, 'Content-Type': 'application/json', Authorization: `Bearer ${restarted.secret}`, 'X-Frames-Agent': 'Planner' },
     body: JSON.stringify({ requestId: 'late', taskId: 'ask', tool: 'add_objects', arguments: { basedOn: restarted.store.revision, objects: [{ type: 'note', text: 'late', x: 1, y: 1 }] } }) });
   expect([late.status, await late.json()]).toMatchObject([409, { error: { code: 'task_finished' } }]);
   expect(restarted.store.read().objects.map(item => item.id)).toEqual(['plan']);
@@ -247,7 +247,7 @@ test('a mention whose save failed is no request, before or after a restart', asy
     await writeAtomic(file, board);
   });
   const agent = Object.values(working.store.read().participants).find(actor => actor.kind === 'agent')!;
-  expect((await fetch(working.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) })).status).toBe(503);
+  expect((await fetch(working.url + 'api/commands', { method: 'POST', headers: { ...working.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(mention(agent.id)) })).status).toBe(503);
   expect(await working.progress()).toEqual([]);
   await working.stop();
   expect(await (await host(folder, never)).progress()).toEqual([]);

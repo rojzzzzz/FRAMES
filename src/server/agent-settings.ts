@@ -130,12 +130,13 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     async open(binding) {
       const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
       if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);
-      let session: ReturnType<AgentAdapter['open']> | undefined;
+      const adapter = adapters.get(enabled.id)!;
+      let session = enabled.id === 'codex' ? undefined : Promise.resolve(await adapter.open(binding));
       return { async run(payload, context) {
         if (enabled.id === 'codex' && context.requester !== 'host') {
           return { status: 'failed', code: 'guest_codex_unavailable', explanation: 'Codex is available only to the host.' };
         }
-        session ??= adapters.get(enabled.id)!.open(binding).catch((error: unknown) => { session = undefined; throw error; });
+        session ??= adapter.open(binding).catch((error: unknown) => { session = undefined; throw error; });
         const current = signature(choice(enabled.id));
         const feedback = new AgentFeedback(context.run);
         // Only a mention uses connectors; the smoke tests and a board with connectors off ask nothing of the agent.

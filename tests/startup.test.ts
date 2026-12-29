@@ -13,7 +13,7 @@ it('starts from a project with spaces/Unicode, reuses its live host, then reopen
   const folder = await project('Windows project café '); let host: Awaited<ReturnType<typeof startHost>> | undefined;
   try {
     host = await startHost(folder); const base = await (await fetch(host.url + 'api/board')).json();
-    const response = await fetch(host.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'saved-before-stop', commands: [{ type: 'create', object: object('stable-object') }] }) });
+    const response = await fetch(host.url + 'api/commands', { method: 'POST', headers: { ...host.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'saved-before-stop', commands: [{ type: 'create', object: object('stable-object') }] }) });
     expect(response.status).toBe(200); const saved = await response.json();
     const duplicate = await startHost(folder); if (duplicate.child.exitCode === null) await once(duplicate.child, 'exit');
     expect(duplicate.url).toBe(host.url); expect(duplicate.output()).toContain('already running'); expect(duplicate.child.exitCode).toBe(0);

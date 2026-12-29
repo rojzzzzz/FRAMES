@@ -19,7 +19,7 @@ async function open(page: Page) {
 test('Preferences opens a panel that closes on Escape, on an outside click and on its button', async ({ page }) => {
   const folder = await project('Preferences '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await expect(button(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(panel(page)).toBeHidden();
 
@@ -46,7 +46,7 @@ test('Preferences opens a panel that closes on Escape, on an outside click and o
 test('grid visibility and snapping apply to gestures and survive reload', async ({ page }) => {
   const folder = await project('Preferences grid '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await page.keyboard.press('Escape'); await saved(page);
@@ -85,7 +85,7 @@ test('grid visibility and snapping apply to gestures and survive reload', async 
 test('hiding comment counts keeps the discussion icon and survives a reload', async ({ page }) => {
   const folder = await project('Preferences counts '), host = await startHost(folder);
   try {
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await page.keyboard.press('Escape');
@@ -114,7 +114,7 @@ test('hiding comment counts keeps the discussion icon and survives a reload', as
 test('the mouse wheel zooms by default, pans when chosen, and keeps the choice after a reload', async ({ page }) => {
   const folder = await project('Preferences wheel '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const canvas = page.getByRole('region', { name: 'Board canvas' });
     await canvas.hover({ position: { x: 600, y: 500 } });
     const zoomed = await scale(page);
@@ -141,7 +141,7 @@ test('the mouse wheel zooms by default, pans when chosen, and keeps the choice a
 test('the mention sound can be turned off and stays off after a reload', async ({ page }) => {
   const folder = await project('Preferences sound '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await open(page);
     await expect(toggle(page, 'Mention sound')).toHaveAttribute('aria-checked', 'true');
     await toggle(page, 'Mention sound').click();
@@ -157,7 +157,7 @@ test('theme choices apply immediately and survive reload', async ({ page }) => {
   const folder = await project('Preferences theme '), host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(host.url); await saved(page); await open(page);
+    await page.goto(host.browserUrl); await saved(page); await open(page);
     await expect(option(page, 'Dark')).toBeEnabled();
     await option(page, 'Dark').click();
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
@@ -184,7 +184,7 @@ test('System follows OS changes and explicit themes render before the app loads'
   const folder = await project('Preferences startup theme '), host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(host.url); await saved(page); await open(page);
+    await page.goto(host.browserUrl); await saved(page); await open(page);
     await option(page, 'Dark').click();
     await option(page, 'System').click();
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 243)');
@@ -209,7 +209,7 @@ test('System follows OS changes and explicit themes render before the app loads'
 test('Export board in Preferences downloads the board as a .frames archive for the host only', async ({ page }) => {
   const folder = await project('Export board '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await open(page);
     const download = page.waitForEvent('download');
     await panel(page).getByRole('button', { name: 'Export board', exact: true }).click();

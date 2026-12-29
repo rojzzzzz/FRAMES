@@ -9,7 +9,7 @@ import { adoptBrowser } from '../src/domain/host-identity';
 import { namesOf } from '../src/domain/participants';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore, writeAtomic } from '../src/server/store';
-import { must, cleanup, object, project  } from './helpers';
+import { hostHeaders, must, cleanup, object, project  } from './helpers';
 
 const token = '3f2b8c1e-7d4a-4e5b-9a6c-1d2e3f4a5b6c';
 const browserId = `browser-${createHash('sha256').update(token).digest('hex')}`;
@@ -72,8 +72,8 @@ async function host(seed?: Board, folder?: string) {
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   stops.push(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; });
-  const local = (path: string, cookie?: string, init: RequestInit = {}) => fetch(url + path, { ...init, headers: { ...(cookie ? { Cookie: cookie } : {}), ...init.headers } });
-  const guest = (path: string, cookie?: string, init: RequestInit = {}) => fetch(url + path, { ...init, headers: { Host: 'board.example.ts.net', Origin: sharing.publicOrigin, 'X-Forwarded-For': '203.0.113.7', ...(cookie ? { Cookie: cookie } : {}), ...init.headers } });
+  const local = (path: string, cookie?: string, init: RequestInit = {}) => fetch(url + path, { ...init, headers: { ...(cookie ? { Cookie: cookie } : {}), ...hostHeaders(server), ...init.headers } });
+  const guest = (path: string, cookie?: string, init: RequestInit = {}) => fetch(url + path, { ...init, headers: { Host: 'board.example.ts.net', Origin: sharing.publicOrigin, 'X-Forwarded-For': '203.0.113.7', ...(cookie ? { Cookie: cookie } : {}), ...hostHeaders(server), ...init.headers } });
   return { folder, store, local, guest, url, stop: stops.pop()! };
 }
 const me = async (response: Response) => (await response.json()).id as string | null;

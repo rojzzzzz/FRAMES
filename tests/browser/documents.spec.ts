@@ -17,7 +17,7 @@ test('a Markdown document dropped with its image is read and downloaded byte for
   const other = await (await browser.newContext({ acceptDownloads: true })).newPage(), errors: string[] = [];
   for (const p of [page, other]) p.on('pageerror', e => errors.push(e.message));
   try {
-    await Promise.all([page.goto(host.url), other.goto(host.url)]); await Promise.all([saved(page), saved(other)]);
+    await Promise.all([page.goto(host.browserUrl), other.goto(host.browserUrl)]); await Promise.all([saved(page), saved(other)]);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles([
@@ -55,7 +55,7 @@ test('a Markdown document dropped with its image is read and downloaded byte for
 
     await resizeTo(page, host.url, id, 520, 640);
     await host.stop(); host = await startHost(folder);
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const reopened = (await board(page, host.url)).objects.find(o => o.id === id)!;
     expect(reopened).toMatchObject({ type: 'document', content: documentObject.content, geometry: { width: 520, height: 640 } });
     await expect(node(page, id).getByRole('heading', { level: 1 })).toHaveText('Battery research');
@@ -68,7 +68,7 @@ test('a collaborator can edit Markdown in place and the new version survives a r
   const other = await (await browser.newContext()).newPage();
   const original = '# Original\n', updated = '# Revised\n\nA **new** paragraph.\n';
   try {
-    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await Promise.all([page.goto(host.browserUrl), other.goto(host.browserUrl)]);
     await addMarkdown(page, original);
     const before = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const doc = node(other, before.id);
@@ -88,10 +88,10 @@ test('a collaborator can edit Markdown in place and the new version survives a r
     expect(await readFile(await file.path(), 'utf8')).toBe(updated);
 
     await host.stop(); host = await startHost(folder);
-    await other.goto(host.url);
+    await other.goto(host.browserUrl);
     await expect(doc.getByRole('heading', { name: 'Revised' })).toBeVisible();
     const after = await board(other, host.url), edited = must(after.objects[0], 'after.objects[0]');
-    const { id: editorId } = await (await other.request.get(host.url + 'api/me')).json();
+    const { id: editorId } = await (await other.request.get(host.url + 'api/me', { headers: host.headers })).json();
     expect(edited).toMatchObject({ id: before.id, incarnation: before.incarnation, provenance: { updatedBy: editorId } });
     expect(after.history.at(-1)).toMatchObject({ actorId: editorId, effects: expect.arrayContaining([
       expect.objectContaining({ objectId: before.id, before: { exists: true, value: before.content.assetId }, after: { exists: true, value: edited.content.assetId } }),
@@ -112,7 +112,7 @@ test('clicking away saves an empty Markdown document', async ({ page, browser })
   const folder = await project('Empty Markdown '), host = await startHost(folder);
   const other = await (await browser.newContext()).newPage();
   try {
-    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await Promise.all([page.goto(host.browserUrl), other.goto(host.browserUrl)]);
     await addMarkdown(page, '# Original\n');
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const doc = node(page, id), otherDoc = node(other, id);
@@ -133,7 +133,7 @@ test('overlapping Markdown edits retain the saved version and expose the stale d
   const folder = await project('Markdown conflicts '), host = await startHost(folder);
   const other = await (await browser.newContext()).newPage();
   try {
-    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await Promise.all([page.goto(host.browserUrl), other.goto(host.browserUrl)]);
     await addMarkdown(page, '# Original\n');
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const first = node(page, id), second = node(other, id);
@@ -167,7 +167,7 @@ test('a second Markdown draft can begin before the first save is confirmed', asy
   const confirmation = new Promise<void>(resolve => { confirm = resolve; });
   const committed = new Promise<void>(resolve => { markCommitted = resolve; });
   try {
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await addMarkdown(page, '# Original\n');
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]'), doc = node(page, id);
     const input = doc.getByRole('textbox', { name: 'Markdown source' });
@@ -203,7 +203,7 @@ test('an uploaded HTML report keeps its layout, shares its canvas card, and down
     '</main></body></html>', '',
   ].join('\r\n'));
   try {
-    await Promise.all([page.goto(host.url), peer.goto(host.url)]);
+    await Promise.all([page.goto(host.browserUrl), peer.goto(host.browserUrl)]);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles({ name: 'release.html', mimeType: '', buffer: html });
@@ -221,7 +221,7 @@ test('an uploaded HTML report keeps its layout, shares its canvas card, and down
 
     await resizeTo(page, host.url, doc.id, 480, 600);
     await host.stop(); host = await startHost(folder);
-    await peer.goto(host.url);
+    await peer.goto(host.browserUrl);
     await expect(report.getByRole('heading', { name: 'Release report' })).toBeVisible();
     expect((await board(peer, host.url)).objects[0]).toMatchObject({ id: doc.id, geometry: { width: 480, height: 600 } });
 
@@ -249,7 +249,7 @@ test('a dropped HTML preview isolates the board while keeping the document card 
       requests.push(route.request().url());
       return route.fulfill({ status: 204 });
     });
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     const transfer = await page.evaluateHandle(source => {
       const data = new DataTransfer();
       data.items.add(new File([source], 'preview.html', { type: 'text/html' }));
@@ -283,7 +283,7 @@ test('images dropped or pasted onto a Markdown document added without them show 
   const folder = await project('Late images '); let host = await startHost(folder);
   const other = await (await browser.newContext()).newPage();
   try {
-    await Promise.all([page.goto(host.url), other.goto(host.url)]);
+    await Promise.all([page.goto(host.browserUrl), other.goto(host.browserUrl)]);
     await addMarkdown(page, '# Findings\n\n![Capacity chart](figures/chart.png)\n\n![Cycle chart](Cycles.PNG)\n');
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     await expect(node(other, id).getByText('[Capacity chart]')).toBeVisible();
@@ -320,7 +320,7 @@ test('images dropped or pasted onto a Markdown document added without them show 
     expect(Buffer.from(await file.body())).toEqual(png);
 
     await host.stop(); host = await startHost(folder);
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await expect(node(page, id).getByRole('img', { name: 'Capacity chart' })).toHaveJSProperty('complete', true);
   } finally { await other.context().close(); await host.stop(); await cleanup(folder); }
 });

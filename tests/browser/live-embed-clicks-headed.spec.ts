@@ -34,7 +34,7 @@ test('a press reaches the page of a live card inside a section, selected and wit
   const board = await boardWithProviders(page, [plan, { ...made, object: { ...made.object, parent: 'plan' } }]);
   try {
     await open(page, 'film');
-    expect((await page.request.post(new URL(page.url()).origin + '/api/commands', { data: { id: 'talk', commands: [{ type: 'discuss', discussion: { id: 'd1', objectId: 'film', message: { id: 'm1', text: 'hello', mentions: [] } } }] } })).ok()).toBe(true);
+    expect((await page.request.post(new URL(page.url()).origin + '/api/commands', { headers: board.host.headers, data: { id: 'talk', commands: [{ type: 'discuss', discussion: { id: 'd1', objectId: 'film', message: { id: 'm1', text: 'hello', mentions: [] } } }] } })).ok()).toBe(true);
     await expect(node(page, 'film').locator('.discussion-badge')).toBeVisible();
     await node(page, 'film').locator('.link-live-bar strong').click();
     await press(page, 'film');

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 import { type Locator, type Page } from '@playwright/test';
-import { cleanup, object, project, startHost } from '../helpers';
+import { hostHeaders, cleanup, object, project, startHost } from '../helpers';
 import { board, node, saved } from './canvas';
 import { guestPage, joinGuest, startSharedHost } from './shared-host';
 
@@ -15,10 +15,10 @@ const conversation = (page: Page, title: string) => list(page).getByRole('button
 /** A board with three notes, each with a conversation of one message, written by the Host. */
 async function seed(page: Page, url: string, extra: unknown[] = []) {
   await page.goto(url); await saved(page);
-  const { id } = await board(page, url);
+  const { id } = await board(page, new URL('/', url).href);
   const notes = titles.map((text, i) => ({ type: 'create', object: { ...object('note' + i), content: { text }, geometry: { x: 100 + i * 300, y: 100, width: 240, height: 180, rotation: 0 } } }));
   const talk = titles.map((text, i) => ({ type: 'discuss', discussion: { id: 'talk' + i, objectId: 'note' + i, message: { id: 'm' + i, text: `About ${text}`, mentions: [] } } }));
-  const response = await page.request.post(url + 'api/commands', { data: { id: crypto.randomUUID(), commands: [...notes, ...talk, ...extra] }, headers: { 'X-Frames-Board': id } });
+  const response = await page.request.post(new URL('api/commands', url).href, { data: { id: crypto.randomUUID(), commands: [...notes, ...talk, ...extra] }, headers: { ...hostHeaders(url), 'X-Frames-Board': id } });
   expect(response.status()).toBe(200);
   await page.reload(); await saved(page);
 }
@@ -41,7 +41,7 @@ async function dragTo(page: Page, from: Locator, to: Locator) {
 test('a folder is named where it appears, renamed, and deleted without losing its conversations', async ({ page }) => {
   const folder = await project('Folders '), host = await startHost(folder);
   try {
-    await seed(page, host.url);
+    await seed(page, host.browserUrl);
     await openDiscussions(page).click();
     await list(page).getByRole('button', { name: 'New folder' }).click();
     const input = list(page).getByRole('textbox', { name: 'Folder name' });
@@ -81,7 +81,7 @@ test('a folder is named where it appears, renamed, and deleted without losing it
 test('dragging a conversation onto a folder files it, and dragging it back to the list takes it out', async ({ page }) => {
   const folder = await project('Folder drag '), host = await startHost(folder);
   try {
-    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
+    await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
     await openDiscussions(page).click();
     const row = conversation(page, 'Logo sketch');
     await dragTo(page, row, toggleOf(page, 'Website'));
@@ -112,7 +112,7 @@ test('dragging a conversation onto a folder files it, and dragging it back to th
 test('Move to folder works by keyboard alone, including making a folder from its menu', async ({ page }) => {
   const folder = await project('Folder keys '), host = await startHost(folder);
   try {
-    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
+    await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
     await openDiscussions(page).click();
     await conversation(page, 'Homepage copy').focus(); await page.keyboard.press('Enter');
     const move = panel(page).getByRole('button', { name: 'Move to folder' });
@@ -150,7 +150,7 @@ test('Move to folder works by keyboard alone, including making a folder from its
 test('folders open and close for one person only, and a folder is hidden from the list when closed', async ({ page }) => {
   const folder = await project('Folder state '), host = await startHost(folder);
   try {
-    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
+    await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
     await openDiscussions(page).click();
     const toggle = toggleOf(page, 'Website');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -167,7 +167,7 @@ test('folders open and close for one person only, and a folder is hidden from th
 test('two people on one board see the same folders and files, and a folder deleted under a move leaves nothing broken', async ({ page: first, browser }) => {
   const folder = await project('Folders shared '), host = await startSharedHost(folder), second = await guestPage(browser);
   try {
-    await seed(first, host.url);
+    await seed(first, host.browserUrl);
     await joinGuest(second, host.publicUrl);
     await openDiscussions(first).click(); await openDiscussions(second).click();
     await newFolder(first, 'Website');
@@ -207,7 +207,7 @@ for (const [name, size] of [['narrow', { width: 520, height: 820 }], ['phone', {
     const folder = await project('Folders narrow '), host = await startHost(folder);
     try {
       await page.setViewportSize(size);
-      await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
+      await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
       await openDiscussions(page).click();
       await expect(list(page)).toBeHidden();
       await panel(page).getByRole('button', { name: 'Object discussions' }).click();
@@ -235,7 +235,7 @@ for (const [name, size] of [['narrow', { width: 520, height: 820 }], ['phone', {
 test('renaming keeps focus on the folder, a pasted tab becomes a space, and leaving the name field keeps what was typed', async ({ page }) => {
   const folder = await project('Folder naming '), host = await startHost(folder);
   try {
-    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
+    await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }]);
     await openDiscussions(page).click();
     const rename = async (finish: 'Enter' | 'Escape', name: string) => {
       await list(page).getByRole('button', { name: /options$/ }).click();
@@ -262,7 +262,7 @@ test('renaming keeps focus on the folder, a pasted tab becomes a space, and leav
 test('a conversation in a closed folder shows when it is opened from the board', async ({ page }) => {
   const folder = await project('Folder current '), host = await startHost(folder);
   try {
-    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
+    await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
     await openDiscussions(page).click();
     await toggleOf(page, 'Website').click();
     await expect(conversation(page, 'Logo sketch')).toHaveCount(0);
@@ -275,7 +275,7 @@ test('a conversation in a closed folder shows when it is opened from the board',
 test('a drop on the Board row, a cancelled drag, and a stray release take nothing out of a folder or open nothing', async ({ page }) => {
   const folder = await project('Folder drops '), host = await startHost(folder);
   try {
-    await seed(page, host.url, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
+    await seed(page, host.browserUrl, [{ type: 'create-folder', folder: { id: 'work', name: 'Website' } }, { type: 'move-discussion', discussionId: 'talk1', folderId: 'work' }]);
     await openDiscussions(page).click();
     const inside = folderRow(page, 'Website').getByRole('button', { name: /Logo sketch/ });
     await dragTo(page, inside, list(page).getByRole('button', { name: 'Board discussion' }));

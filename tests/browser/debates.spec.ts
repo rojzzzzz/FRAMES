@@ -45,7 +45,7 @@ async function serve(script: Script) {
   if (!address || typeof address === 'string') throw new Error('No fixture host address');
   const stop = async () => { server.close(); await store.idle(); await cleanup(folder); };
   sharing.publicOrigin = `http://localhost:${address.port}`;
-  return { url: `http://127.0.0.1:${address.port}/`, publicUrl: sharing.publicOrigin + '/', store, stop };
+  return { browserUrl: server.browserUrl(`http://127.0.0.1:${address.port}/`), url: `http://127.0.0.1:${address.port}/`, publicUrl: sharing.publicOrigin + '/', store, stop };
 }
 
 /** No note outgrows its box and no two notes in the section cover each other. */
@@ -66,11 +66,11 @@ async function expectTidy(page: Page, store: ProjectStore) {
 }
 
 test('a joke debate plays out, two people vote and the asker ends it with a crown', async ({ browser }) => {
-  const { url, publicUrl, store, stop } = await serve(jokeScript);
+  const { browserUrl, publicUrl, store, stop } = await serve(jokeScript);
   const guest = await (await guestContext(browser)).newPage();
   const host = await (await browser.newContext()).newPage();
   try {
-    await host.goto(url);
+    await host.goto(browserUrl);
     await joinGuest(guest, publicUrl, 'Guest');
     await start(host, 'What came first, the egg or the chicken? for fun');
     await expect(frame(host).getByRole('button', { name: 'Vote egg' })).toBeVisible({ timeout: 30_000 });
@@ -112,10 +112,10 @@ test('a serious debate ends with a check mark and no crown, in a narrow dark win
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const slow: Script = async (agent, d) => { if (d.turn === 2) await gate; return seriousScript(agent, d); };
-  const { url, store, stop } = await serve(slow);
+  const { browserUrl, store, stop } = await serve(slow);
   const page = await (await browser.newContext({ colorScheme: 'dark', reducedMotion: 'reduce', viewport: { width: 390, height: 800 } })).newPage();
   try {
-    await page.goto(url);
+    await page.goto(browserUrl);
     await start(page, 'Launch in March or May? seriously');
     await expect(frame(page)).toBeAttached({ timeout: 20_000 });
     await expect(page.locator('.react-flow__node-boardObject').filter({ hasText: 'Nine people asked' })).toBeAttached({ timeout: 20_000 });
@@ -136,10 +136,10 @@ test('the asker can stop a debate that is still running', async ({ browser }) =>
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const slow: Script = async (agent, d) => { if (d.turn === 1) await gate; return d.turn === 1 ? done({ say: ['a', 'b'] }) : jokeScript(agent, d); };
-  const { url, stop } = await serve(slow);
+  const { browserUrl, stop } = await serve(slow);
   const page = await (await browser.newContext()).newPage();
   try {
-    await page.goto(url);
+    await page.goto(browserUrl);
     await start(page, 'Egg or chicken? for fun');
     await frame(page).getByRole('button', { name: 'Stop' }).click();
     await expect(frame(page).getByRole('status')).toContainText('stopped the debate');

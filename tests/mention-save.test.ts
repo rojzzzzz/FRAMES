@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { createBoardServer } from '../src/server/http';
 import { callAgentTool } from '../src/server/agent';
 import { ProjectStore } from '../src/server/store';
-import { must, cleanup, project  } from './helpers';
+import { hostHeaders, must, cleanup, project  } from './helpers';
 
 test('saving a mention returns and exposes its task while document context is still loading', async () => {
   const folder = await project('Slow mention ');
@@ -31,7 +31,7 @@ test('saving a mention returns and exposes its task while document context is st
     await expect.poll(() => Object.values(store.read().participants).some(p => p.name === 'Codex')).toBe(true);
     const board = await (await fetch(url + 'api/board')).json();
     const agent = Object.values(board.participants).find((p: any) => p.name === 'Codex') as { id: string };
-    const save = fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Codex read', mentions: [agent.id], selection: [doc] } } }] }) });
+    const save = fetch(url + 'api/commands', { method: 'POST', headers: { ...hostHeaders(server), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'save', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Codex read', mentions: [agent.id], selection: [doc] } } }] }) });
     let saved = false;
     void save.then(() => { saved = true; }).catch(() => { /* A failing save is asserted elsewhere; here only whether it finished matters. */ });
     await expect.poll(() => saved, { timeout: 1000 }).toBe(true);

@@ -9,7 +9,7 @@ import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import { HostLog } from '../src/server/host-log';
 import { versionOf } from '../src/domain/board';
-import { cleanup, object, project } from './helpers';
+import { hostHeaders, cleanup, object, project } from './helpers';
 
 const publicOrigin = 'https://board.example.ts.net';
 const json = 'application/json';
@@ -37,7 +37,7 @@ async function serve(log = new HostLog()) {
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stops.push(async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); await cleanup(folder); });
-  const local = { Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
+  const local = { ...hostHeaders(server), Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
   const asset = (await send(url + '/api/assets', { method: 'POST', headers: { ...local, 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'poll.html' }, body: '<h1>Poll</h1>' })).body as { id: string };
   const created = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'poll', commands: [
     { type: 'asset', asset }, { type: 'create', object: { ...object('poll-card', 'document'), content: { text: 'poll.html', assetId: asset.id } } },
@@ -152,7 +152,7 @@ it.each(['{"keys":', '{"revision":2,"keys":{},"owned":[]}'])('runs a card again 
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   stops.unshift(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; });
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const headers = { ...local, Host: new URL(origin).host, Origin: origin };
+  const headers = { ...local, ...hostHeaders(server), Host: new URL(origin).host, Origin: origin };
   const card = await send(origin + path, { headers });
   expect(card.status).toBe(200);
   expect(card.text).toContain('Poll');

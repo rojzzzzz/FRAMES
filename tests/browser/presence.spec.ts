@@ -34,7 +34,7 @@ test('the top bar shows who has the board open, and follows them as they leave a
   await seeded.idle();
   let host = await startSharedHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     // Alone on the board, the bar says nothing.
     await expect(page.locator('.presence')).toBeHidden();
 
@@ -170,7 +170,7 @@ test('an agent joins the row while it works, ringed, and leaves when its run end
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     await server.agentsConnected();
-    await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
+    await page.goto(server.browserUrl(`http://127.0.0.1:${(server.address() as { port: number }).port}/`));
     await saved(page);
     await expect(page.locator('.presence')).toBeHidden();
 

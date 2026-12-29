@@ -1,3 +1,4 @@
+import { boardFetch } from './host-access';
 import { ASSET_TYPES, HTML_TYPE, MARKDOWN_TYPE, OBJECT_SIZE_LIMITS, type Board, type BoardObject, type NewAsset } from '../domain/board';
 
 // Pictures chosen in this browser show at once; other viewers load the saved file from the host.
@@ -23,7 +24,7 @@ const extensionTypes: Record<string, string> = Object.fromEntries(Object.entries
 export const fileType = (file: File) => Object.hasOwn(ASSET_TYPES, file.type) ? file.type : extensionTypes[file.name.split('.').pop()?.toLowerCase() ?? ''] ?? file.type;
 export const isBoardFile = (file: File) => Object.hasOwn(ASSET_TYPES, fileType(file));
 export async function uploadAsset(file: File): Promise<NewAsset> {
-  const response = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file, signal: AbortSignal.timeout(30000) });
+  const response = await boardFetch('/api/assets', { method: 'POST', headers: { 'Content-Type': fileType(file), 'X-Frames-Asset-Name': encodeURIComponent(file.name) }, body: file, signal: AbortSignal.timeout(30000) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `${file.name} could not be uploaded. Try again.`);
   return body as NewAsset;

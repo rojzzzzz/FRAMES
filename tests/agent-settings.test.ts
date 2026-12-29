@@ -4,7 +4,7 @@ import { openAgentSettings, type AgentCatalog, type AgentKind, type RunSettings 
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import type { AgentAdapter } from '../src/server/agent-sessions';
-import { must, cleanup, project  } from './helpers';
+import { must, cleanup, hostHeaders, project } from './helpers';
 
 /** Two agents whose adapters remember the run settings FRAMES gives them. */
 function catalog() {
@@ -74,7 +74,7 @@ test.each([false, true])('a guest cannot start a renamed Codex adapter with Web 
   try {
     let starts = 0;
     const { agents: kinds } = catalog();
-    kinds.codex!.adapter = () => ({ async open() {
+    kinds['codex']!.adapter = () => ({ async open() {
       starts++;
       return { async run() { return { status: 'completed', explanation: 'Hello.' }; } };
     } });
@@ -121,7 +121,7 @@ test('the host turns agents on, off and renames them from the board page, and me
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   await server.agentsConnected();
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const board = { Origin: url, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
+  const board = { ...hostHeaders(server), Origin: url, 'X-Frames-Board': store.boardId, 'Content-Type': 'application/json' };
   const change = (agents: unknown[]) => fetch(url + '/api/agent-settings', { method: 'PUT', headers: board, body: JSON.stringify({ agents }) });
   let count = 0;
   const mention = async (name: string) => {

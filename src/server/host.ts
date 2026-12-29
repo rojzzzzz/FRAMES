@@ -50,7 +50,7 @@ export async function launch(projectPath: string, options: {
   };
   if (owned.reused) {
     const info = await (await fetch(owned.url + 'api/host', { signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })).json() as { publicUrl?: string };
-    await browser(owned.url); return { url: owned.url, publicUrl: info.publicUrl, reused: true, stop: async () => {} };
+    await browser(owned.url); return { url: owned.url, browserUrl: owned.url, publicUrl: info.publicUrl, reused: true, stop: async () => {} };
   }
   let drain: (() => Promise<void>) | undefined;
   try {
@@ -130,7 +130,8 @@ export async function launch(projectPath: string, options: {
       await drainServer();
       await owned.release();
     })();
-    await browser(url); return { url, publicUrl: funnel?.publicUrl, reused: false, stop };
+    // The credential stays in the launching terminal. A browser process can retain its opening command line.
+    await browser(url); return { url, browserUrl: server.browserUrl(url), publicUrl: funnel?.publicUrl, reused: false, stop };
   } catch (error) {
     log.error('starting the host', error);
     await drain?.();

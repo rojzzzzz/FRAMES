@@ -16,7 +16,7 @@ function screenEndpoints(path: Locator) {
 test('one Pen drag previews a vector stroke and saves one board object on release', async ({ page }) => {
   const folder = await project('Pen drawing '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.getByRole('button', { name: 'Pen', exact: true }).click();
     await zoomIn(page, 2);
     await page.mouse.click(250, 280);
@@ -46,7 +46,7 @@ test('a Pen stroke can be edited, copied, deleted and reopened after a host rest
   const folder = await project('Saved Pen drawing ');
   let host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.keyboard.press('p');
     await page.mouse.move(400, 420); await page.mouse.down();
     await page.mouse.move(500, 320, { steps: 8 });
@@ -79,7 +79,7 @@ test('a Pen stroke can be edited, copied, deleted and reopened after a host rest
     expect(must(copy, 'copy').id).not.toBe(must(edited, 'edited').id);
 
     await host.stop(); host = await startHost(folder);
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     expect((await board(page, host.url)).objects).toEqual([edited, copy]);
     await expect(curve).toHaveAttribute('stroke', '#a23c2c');
     await expect(node(page, must(copy, 'copy').id).locator('svg path[stroke-linecap="round"]')).toHaveAttribute('d', resizedPath!);
@@ -92,7 +92,7 @@ test('Pen appearance applies to new strokes and remains editable after drawing',
   const folder = await project('Pen formatting ');
   let host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.keyboard.press('p');
     const options = page.getByRole('group', { name: 'Pen formatting' });
     const pattern = options.getByRole('combobox', { name: 'Style' });
@@ -133,7 +133,7 @@ test('Pen appearance applies to new strokes and remains editable after drawing',
     await saved(page);
 
     await host.stop(); host = await startHost(folder);
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const path = node(page, must(stroke, 'stroke').id).locator('.stroke-outline path');
     await expect(path).toHaveAttribute('stroke-width', '8');
     await expect(path).toHaveAttribute('stroke-dasharray', '0 16');
