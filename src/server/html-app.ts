@@ -135,11 +135,25 @@ function storageFile({ project, boardId, participantId, objectId, incarnation, a
   return join(project, '.frames', 'app-storage', participantId, card + '.json');
 }
 
-async function readSnapshot(file: string): Promise<SavedStorage | undefined> {
-  return readFile(file, 'utf8').then(text => JSON.parse(text) as SavedStorage).catch((error: NodeJS.ErrnoException) => {
+async function readStorageFile(file: string): Promise<string | undefined> {
+  return readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return undefined;
     throw error;
   });
+}
+
+async function readSnapshot(file: string): Promise<SavedStorage | undefined> {
+  const text = await readStorageFile(file);
+  return text === undefined ? undefined : JSON.parse(text) as SavedStorage;
+}
+
+function parseForTransfer(text: string | undefined): SavedStorage | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const saved = JSON.parse(text) as SavedStorage | null;
+    if (typeof saved?.entries === 'string' && Number.isSafeInteger(saved.revision)) return saved;
+  } catch { /* A damaged snapshot still belongs to its card, never to the whole board. */ }
+  return undefined;
 }
 
 export async function readAppStorage(scope: StorageScope): Promise<string> {
@@ -174,11 +188,15 @@ export async function copyAppStorage(project: string, from: string, to: string):
   for (const card of cards.sort()) {
     if (!/^[a-f0-9]{64}\.json$/.test(card)) continue;
     const target = join(root, to, card);
-    const existing = await readSnapshot(target);
-    if (existing && existing.copiedFrom !== from) continue;
-    const source = await readSnapshot(join(root, from, card));
+    const destination = await readStorageFile(target);
+    const existing = parseForTransfer(destination);
+    if (destination !== undefined && existing?.copiedFrom !== from) continue;
+    const original = await readStorageFile(join(root, from, card));
+    const source = parseForTransfer(original);
     if (source && (!existing || source.revision > existing.revision)) {
       await writeFileAtomic(target, JSON.stringify({ ...source, copiedFrom: from }));
+    } else if (original !== undefined && destination === undefined) {
+      await writeFileAtomic(target, original);
     }
   }
 }

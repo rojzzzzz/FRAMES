@@ -124,6 +124,20 @@ it('brings over the latest card data after a partial identity merge fails', asyn
   expect(recovered.text).toContain('Compass');
 });
 
+it('a damaged personal card file cannot lock the old Host out of the board', async () => {
+  const { url, path, folder, local, who, store } = await serve();
+  const save = await send(url + path, { method: 'PUT', headers: { ...who.ann.headers, 'Content-Type': json, 'X-Frames-App-Revision': '1' },
+    body: '[ ["favorite", "Atlas"] ]' });
+  expect(save.status).toBe(204);
+  const data = join(folder, '.frames', 'app-storage');
+  const [file] = await readdir(join(data, who.ann.id));
+  await writeFile(join(data, who.ann.id, file!), '{"entries":');
+  const board = await send(url + '/api/board', { headers: { ...local, Cookie: who.ann.headers.Cookie! } });
+  expect(board.status).toBe(200);
+  expect(board.body.participants[store.ownerId].name).toBe('Ann');
+  expect(board.body.participants[who.ann.id]).toBeUndefined();
+});
+
 it.each(['{"keys":', '{"revision":2,"keys":{},"owned":[]}'])('runs a card again after its shared data is damaged (%s)', async damaged => {
   const log = new HostLog();
   const { path, folder, local, who, post, card: object } = await serve(log);
