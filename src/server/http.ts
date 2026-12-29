@@ -19,6 +19,7 @@ import { RunRecords } from './run-records.ts';
 import { HostError, HostLog } from './host-log.ts';
 import { fetchLinkPreview, type LinkFetchOptions } from './link-preview.ts';
 import { isLinkAddress } from '../domain/link.ts';
+import { ICON_TOO_LARGE, iconAssetProblem } from '../domain/participant-icons.ts';
 import { EMBED_ORIGINS } from '../domain/link-embed.ts';
 
 /** Reads a request body, or returns undefined once it exceeds `maxBytes`. */
@@ -89,9 +90,10 @@ export function createBoardServer(
       const cookie = (name: string) => cookies.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
       const token = [cookie(boardCookie), cookie(BROWSER_COOKIE)].find(value => value && browserToken.test(value));
       const browserId = token && `browser-${digest(token)}`;
-      // Whoever opens the local address is the host and saves as the Host participant, with or without a cookie. A browser that
-      // saved under its own identity before is folded into Host once. A guest is only ever the participant its cookie names.
-      if (host && browserId) await store.adoptHostBrowser(browserId);
+      // The local address saves as Host. Keep a browser's earlier participant when a debate needs it to identify an asker or voter.
+      if (host && browserId && Object.hasOwn(store.participants, browserId) && !tasks?.debates.keepsParticipant(browserId)) {
+        await store.adoptHostBrowser(browserId);
+      }
       const participantId = host ? store.ownerId : browserId !== store.ownerId ? browserId : undefined;
       const joined = !remote || (participantId !== undefined && Object.hasOwn(store.read().participants, participantId));
       const boardHeader = request.headers['x-frames-board'];
@@ -243,7 +245,8 @@ export function createBoardServer(
         }
         case 'export': {
           const board = store.read();
-          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file, join(store.project, '.frames', 'shared-state'));
+          const archive = await exportBoard(board, asset => store.registeredAsset(asset.id)!.file,
+            store.project, () => ({ id: store.boardId, revision: store.revision }));
           response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': attachment(archiveName(board.title)), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           // A file that goes missing mid-download ends the connection, so the browser reports a failed download instead of keeping a cut-short archive.
           return pipeline(Readable.from(archive), response).catch((error: unknown) => { log.error('exporting the board', error); });
@@ -263,11 +266,15 @@ export function createBoardServer(
           return reply(200, saved.board);
         }
         case 'assets-add': {
-          const bytes = await readRequestBody(request, route.body!);
-          if (!bytes) return reply(413, { error: 'Files can be up to 25 MB.' });
+          const bytes = await readRequestBody(request, joined ? route.body! : route.unjoinedBody!);
+          if (!bytes) return reply(413, { error: joined ? 'Files can be up to 25 MB.' : ICON_TOO_LARGE });
+          const mediaType = (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase();
+          // Until a guest joins, the only file they need is their icon.
+          const problem = joined ? undefined : iconAssetProblem({ mediaType, size: bytes.length });
+          if (problem) return reply(415, { error: problem });
           let name = 'file';
           try { name = decodeURIComponent(String(request.headers['x-frames-asset-name'] ?? 'file')); } catch { /* Keep the default name. */ }
-          return reply(201, await store.addAsset(bytes, (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase(), name));
+          return reply(201, await (joined ? store.addAsset(bytes, mediaType, name) : store.addJoinIcon(participantId!, bytes, mediaType, name)));
         }
         case 'html-app':
         case 'html-app-save':

@@ -11,6 +11,7 @@ import { isRecord } from '../domain/validation.ts';
 import { agentId } from './agent.ts';
 import type { AgentOutcome } from './agent-sessions.ts';
 import { composeTurn, debatePrefix, sectionCommand, sectionIdOf } from './debate-board.ts';
+import { debateRecordName } from './debate-record.ts';
 import type { DebatePayload } from './debate-prompt.ts';
 import { HostLog } from './host-log.ts';
 import { writeFileAtomic } from './replace-file.ts';
@@ -60,7 +61,7 @@ export class Debates {
     }
   }
 
-  private fileOf = (id: string) => join(this.folder, `${hashOf(`${this.store.boardId}\n${id}`).slice(0, 32)}.json`);
+  private fileOf = (id: string) => join(this.folder, debateRecordName(this.store.boardId, id));
   private serial<T>(run: () => Promise<T>): Promise<T> {
     const operation = this.chain.then(run);
     this.chain = operation.catch(() => { /* The caller sees the error; this only orders the next change. */ });
@@ -96,6 +97,13 @@ export class Debates {
   /** Whether a debate is still taking turns. */
   busy() { return this.working.size > 0; }
   has(id: string) { return this.debates.has(id); }
+  /** Keep an original participant available to attribute their ballot or request. */
+  keepsParticipant(id: string): boolean {
+    for (const debate of this.debates.values()) {
+      if (debate.askerId === id || (isRecord(debate.votes) && Object.hasOwn(debate.votes, id))) return true;
+    }
+    return false;
+  }
 
   /** Picks the debates out of messages a change just saved, starts each, and returns the IDs of those messages: they are not ordinary mentions. */
   dispatch(board: Board, messages: readonly CreatedMessage[]): Set<string> {

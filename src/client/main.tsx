@@ -30,7 +30,7 @@ import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
 import { ShareButton } from './share-button';
-import { openShortcuts, pressed, SHORTCUTS } from './shortcuts';
+import { dialogOwnsInput, openShortcuts, pressed, SHORTCUTS } from './shortcuts';
 import { ShortcutsList } from './shortcuts-list';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
@@ -332,10 +332,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     // Editable fields keep the browser's own copy and paste.
     const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
     const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
-    // Until the guest has joined, the Join board menu owns the keyboard and the clipboard: no shortcut or paste may reach the board.
-    const joining = !myself;
+    const boardInputBlocked = (target: EventTarget | null) => !myself || dialogOwnsInput(target);
     const copy = (e: ClipboardEvent) => {
-      if (joining) return;
+      if (boardInputBlocked(e.target)) return;
       // Text highlighted on the page keeps the browser's copy.
       if (typing(e.target) || !live.length || !e.clipboardData || !window.getSelection()?.isCollapsed) return;
       const clip = copyObjects(board, live); e.preventDefault(); pastes.current = 0; lastClip.current = clip;
@@ -343,7 +342,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       e.clipboardData.setData('text/plain', clip.objects.map(o => o.content.text).filter(Boolean).join('\n'));
     };
     const paste = (e: ClipboardEvent) => {
-      if (joining || typing(e.target)) return;
+      if (boardInputBlocked(e.target) || typing(e.target)) return;
       const clip = readClip(e.clipboardData?.getData(CLIP_TYPE) ?? '');
       if (clip) { e.preventDefault(); place(clip, ++pastes.current); return; }
       const files = [...e.clipboardData?.files ?? []].filter(isBoardFile);
@@ -352,9 +351,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       if (address) { e.preventDefault(); void addLink(address); }
     };
     const removeSelection = (e: KeyboardEvent) => {
-      if (joining) return;
-      // A key pressed while in a dialog or reading a discussion is not about the board's selection.
-      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || editableText(e.target) || (e.target as HTMLElement | null)?.closest?.('dialog, .bar-popover, .discussion-panel') || boardPointers.current.size) return;
+      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat) return;
+      if (boardInputBlocked(e.target) || editableText(e.target) || boardPointers.current.size) return;
+      if (e.target instanceof Element && e.target.closest('.discussion-panel')) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);
@@ -362,15 +361,14 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       else if (edge) { editor.disconnect(edge); selectEdge(null); }
     };
     const keys = (e: KeyboardEvent) => {
-      if (joining) return;
+      if (boardInputBlocked(e.target)) return;
       if (pressed(SHORTCUTS.save, e)) {
         e.preventDefault();
         const { status, connected, conflict } = editor.getSnapshot();
         if (connected && !conflict && status !== 'saved' && status !== 'saving') void editor.save();
         return;
       }
-      // Nor is one pressed in a panel the top bar opened.
-      if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target instanceof Element && e.target.closest('.bar-popover'))) return;
+      if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
       if (pressed(SHORTCUTS.duplicate, e) && live.length) {
         e.preventDefault(); place(copyObjects(board, live), 1);
       } else if (!e.repeat && !boardPointers.current.size) {
