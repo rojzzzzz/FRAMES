@@ -30,7 +30,7 @@ import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
 import { ShareButton } from './share-button';
-import { openShortcuts, pressed, SHORTCUTS } from './shortcuts';
+import { dialogOwnsInput, openShortcuts, pressed, SHORTCUTS } from './shortcuts';
 import { ShortcutsList } from './shortcuts-list';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
 import { DEFAULT_STROKE, PenDrawing, PenFormatting, strokeAppearance, type StrokeAppearance } from './pen';
@@ -332,9 +332,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     // Editable fields keep the browser's own copy and paste.
     const editableText = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input:not([readonly],[type=color]), textarea:not([readonly]), [contenteditable]:not([contenteditable=false])');
     const typing = (target: EventTarget | null) => editableText(target) || !!(target as HTMLElement | null)?.closest?.('select, input[type=color]');
-    // A modal still owns the keyboard when disabling a focused control sends focus to the page.
-    const boardInputBlocked = (target: EventTarget | null) => !myself ||
-      (target instanceof Element && !!target.closest('dialog, [role="dialog"]')) || !!document.querySelector('dialog:modal');
+    const boardInputBlocked = (target: EventTarget | null) => !myself || dialogOwnsInput(target);
     const copy = (e: ClipboardEvent) => {
       if (boardInputBlocked(e.target)) return;
       // Text highlighted on the page keeps the browser's copy.
@@ -353,7 +351,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       if (address) { e.preventDefault(); void addLink(address); }
     };
     const removeSelection = (e: KeyboardEvent) => {
-      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat || boardInputBlocked(e.target) || editableText(e.target) || (e.target instanceof Element && e.target.closest('.discussion-panel')) || boardPointers.current.size) return;
+      if (!pressed(SHORTCUTS.remove, e) || e.defaultPrevented || e.isComposing || e.repeat) return;
+      if (boardInputBlocked(e.target) || editableText(e.target) || boardPointers.current.size) return;
+      if (e.target instanceof Element && e.target.closest('.discussion-panel')) return;
       if (!live.length && !edge) return;
       e.preventDefault();
       setMenu(null);

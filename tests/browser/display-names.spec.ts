@@ -124,14 +124,12 @@ test('Edit name and icon keeps board shortcuts off through a failed save', async
 
     await dialog.getByRole('textbox', { name: 'Your name' }).fill('River');
     await dialog.getByRole('button', { name: 'Next' }).click();
-    const attempted = page.waitForRequest('**/api/commands');
     await page.route('**/api/commands', async route => {
       await held;
       await route.fulfill({ status: 409 });
     });
     const save = dialog.getByRole('button', { name: 'Save' });
-    await save.click();
-    await attempted;
+    await Promise.all([page.waitForRequest('**/api/commands'), save.click()]);
     await expect(save).toBeDisabled();
     await pressBoardKeys('while saving');
 
@@ -141,7 +139,40 @@ test('Edit name and icon keeps board shortcuts off through a failed save', async
     await page.unroute('**/api/commands');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await page.keyboard.press('n');
+    await page.keyboard.press('Control+v');
     await expect(notes).toHaveCount(2);
+    await page.keyboard.press('n');
+    await expect(notes).toHaveCount(3);
+  } finally { refuse(); await host.stop(); await cleanup(folder); }
+});
+
+test('Escape in Edit name and icon leaves circling active when Save loses focus', async ({ page }) => {
+  const folder = await project('Edit name and circle '), host = await startHost(folder);
+  let refuse = () => {};
+  const held = new Promise<void>(resolve => { refuse = resolve; });
+  try {
+    await page.goto(host.url);
+    await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
+    const circle = panel(page).getByRole('button', { name: 'Circle part of the board' });
+    await circle.click();
+    await expect(circle).toHaveAttribute('aria-pressed', 'true');
+
+    await avatar(page).click();
+    const dialog = card(page), save = dialog.getByRole('button', { name: 'Save' });
+    await dialog.getByRole('textbox', { name: 'Your name' }).fill('River');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await page.route('**/api/commands', async route => { await held; await route.fulfill({ status: 409 }); });
+    await Promise.all([page.waitForRequest('**/api/commands'), save.click()]);
+    await expect(save).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+
+    refuse();
+    await expect(save).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(circle).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(circle).toHaveAttribute('aria-pressed', 'false');
   } finally { refuse(); await host.stop(); await cleanup(folder); }
 });

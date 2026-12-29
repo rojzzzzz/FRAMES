@@ -3,7 +3,7 @@ import { useViewport, type ReactFlowInstance } from '@xyflow/react';
 import type { Area, Board, StrokePoint } from '../domain/board';
 import { areaOf } from '../domain/board-area';
 import { usePointerPath } from './pen';
-import { pressed, SHORTCUTS } from './shortcuts';
+import { dialogOwnsInput, pressed, SHORTCUTS } from './shortcuts';
 
 /** How long a loop that caught nothing takes to shake and fade, and how long a sent area stays when shown again. */
 const MISS_MS = 800, SHOW_MS = 2000;
@@ -27,7 +27,7 @@ export function useCircleArea(board: Board, conversation: string | null | undefi
     // Before any other Escape handler: ending the circling leaves the discussion open.
     const cancel = (e: KeyboardEvent) => {
       // An open dialog or menu closes first.
-      if (!pressed(SHORTCUTS.cancelCircle, e) || (e.target as Element).closest('dialog, [role="dialog"], [role="menu"]')) return;
+      if (!pressed(SHORTCUTS.cancelCircle, e) || dialogOwnsInput(e.target) || (e.target instanceof Element && e.target.closest('[role="menu"]'))) return;
       e.preventDefault(); e.stopPropagation();
       setCircling(false);
     };
