@@ -284,7 +284,13 @@ test('a drop on the Board row, a cancelled drag, and a stray release take nothin
     expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
 
     await dragTo(page, inside, inside);
-    await page.keyboard.press('Escape'); await page.mouse.up();
+    const ghost = page.locator('.discussion-ghost');
+    await expect(ghost).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(ghost).toHaveCount(0);
+    // The pointer can stay down for a while after Escape cancels the drag.
+    await page.waitForTimeout(100);
+    await page.mouse.up();
     await expect(page.getByRole('heading', { name: 'Board discussion' })).toBeVisible();
     await expect(inside).not.toHaveAttribute('aria-current', 'page');
 
@@ -295,5 +301,7 @@ test('a drop on the Board row, a cancelled drag, and a stray release take nothin
     await expect(page.locator('.discussion-ghost')).toHaveCount(0);
     await page.mouse.up();
     expect(await filed(page, host.url)).toEqual({ talk0: null, talk1: 'work', talk2: null });
+    await inside.click();
+    await expect(inside).toHaveAttribute('aria-current', 'page');
   } finally { await host.stop(); await cleanup(folder); }
 });

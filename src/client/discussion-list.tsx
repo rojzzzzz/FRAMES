@@ -45,7 +45,7 @@ export function DiscussionList(props: ListProps) {
   const [menu, setMenu] = useState<{ folder: Folder; at: { x: number; y: number } }>();
   const [drag, setDrag] = useState<Dragging>(), [over, setOver] = useState<string | null>(null);
   const press = useRef<{ objectId: string; x: number; y: number; started: boolean } | null>(null);
-  const settle = useRef(false), latest = useRef({ ...props, hidden });
+  const suppressPointerClick = useRef(false), latest = useRef({ ...props, hidden });
   latest.current = { ...props, hidden };
 
   useEffect(() => {
@@ -57,18 +57,15 @@ export function DiscussionList(props: ListProps) {
       return element.closest<HTMLElement>('[data-folder]')?.dataset['folder'] ?? 'list';
     }
     function cancel() { press.current = null; setDrag(undefined); setOver(null); }
-    /** Ends a drag without moving anything; the release that follows must not open the conversation. */
-    function abandon() {
-      if (press.current?.started) { settle.current = true; setTimeout(() => { settle.current = false; }, 0); }
-      cancel();
-    }
     function move(e: PointerEvent) {
       const gesture = press.current;
       if (!gesture) return;
-      if (e.buttons === 0) { abandon(); return; }
+      if (e.buttons === 0) { cancel(); return; }
       if (!gesture.started) {
         if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < DRAG_DISTANCE) return;
         gesture.started = true;
+        // A release can produce a click even long after Escape or blur cancelled the drag.
+        suppressPointerClick.current = true;
       }
       const { board, name } = latest.current, object = board.objects.find(o => o.id === gesture.objectId);
       const { title } = originOf(board, gesture.objectId, discussionsOf(board, gesture.objectId), name);
@@ -80,20 +77,18 @@ export function DiscussionList(props: ListProps) {
       if (!gesture?.started) { press.current = null; return; }
       const target = targetAt(e.clientX, e.clientY);
       cancel();
-      // The click that follows a drag must not open the conversation.
-      settle.current = true; setTimeout(() => { settle.current = false; }, 0);
       if (target === null) return;
       latest.current.onMove(gesture.objectId, target === 'list' ? null : target);
     }
-    function escape(e: KeyboardEvent) { if (e.key === 'Escape' && press.current?.started) { e.stopPropagation(); abandon(); } }
+    function escape(e: KeyboardEvent) { if (e.key === 'Escape' && press.current?.started) { e.stopPropagation(); cancel(); } }
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', cancel);
-    window.addEventListener('blur', abandon);
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', escape, true);
     return () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', abandon);
+      window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape, true);
     };
   }, []);
@@ -108,8 +103,12 @@ export function DiscussionList(props: ListProps) {
     const discussions = discussionsOf(board, objectId), { removal, title } = originOf(board, objectId, discussions, name);
     const object = board.objects.find(o => o.id === objectId), settled = removal !== undefined || discussions.every(d => d.archived);
     return <li key={objectId} data-conversation={objectId} className={drag?.objectId === objectId ? 'lifted' : undefined}
-      onPointerDown={e => { if (joined && !settled && e.button === 0 && e.pointerType !== 'touch') press.current = { objectId, x: e.clientX, y: e.clientY, started: false }; }}>
-      <button aria-current={current === objectId ? 'page' : undefined} onClick={() => { if (!settle.current) onOpen(objectId); }}>
+      onPointerDown={e => {
+        if (e.button !== 0) return;
+        suppressPointerClick.current = false;
+        if (joined && !settled && e.pointerType !== 'touch') press.current = { objectId, x: e.clientX, y: e.clientY, started: false };
+      }}>
+      <button aria-current={current === objectId ? 'page' : undefined} onClick={e => { if (e.detail === 0 || !suppressPointerClick.current) onOpen(objectId); }}>
         <span className="discussion-swatch" style={{ backgroundColor: object && boardPaint(object.style.fill, 'fill') }}/>
         <span className="discussion-origin"><strong>{title}</strong></span>
         <span className="discussion-count">{removal ? 'Removed · ' : ''}{messageCount(board, objectId, hidden)}</span>
