@@ -313,11 +313,12 @@ test('the bar and the button keep their size when the board zooms, and the bar f
     const noteBefore = await note();
     await page.mouse.move(900, 600); await page.mouse.wheel(0, 500);
     await expect.poll(async () => (await note()).width).toBeLessThan(noteBefore.width * 0.8);
+    // The button's transform is transitioned, so it settles a moment after the board has zoomed.
+    await expect.poll(async () => Math.abs((await askButton(page, 'plan').boundingBox())!.width - 26 * 1.18)).toBeLessThan(2);
     const after = await size();
     expect(Math.round(after.bar!.width)).toBe(350);
     expect(Math.round(open.bar!.height)).toBe(66);
     expect(Math.round(after.bar!.height)).toBe(66);
-    expect(Math.abs(after.button.width - 26 * 1.18)).toBeLessThan(2);
     const shape = await note();
     expect(Math.abs(after.bar!.x - (shape.x - 13))).toBeLessThan(40);
     await page.mouse.move(900, 600);
