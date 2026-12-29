@@ -37,8 +37,8 @@ node scripts/agent-example.mjs "<project folder>"
 
 Each run adds a Delivery diagram and a Markdown card to that board. The client updates one shape, verifies that a stale edit is rejected, and reads back the shape and document. It prints the board, participant, task, request, object and asset IDs as JSON. It uses only Node.js built-ins and the public HTTP contract.
 
-1. Read `.frames/server.lock` for `url`, then check that `GET <url>api/host` returns the same `instanceId`.
-2. Read the secret from `.frames/agent-secret`.
+1. Read the secret from `.frames/agent-secret` when connecting to a host. Each new host replaces it.
+2. Read `.frames/server.lock` for `url` and check that `GET <url>api/host` returns the same `instanceId`.
 3. Send every request with `Authorization: Bearer <secret>` and `X-Frames-Agent: <URL-encoded name>`.
 
 | Request | Result |
@@ -46,7 +46,7 @@ Each run adds a Delivery diagram and a Markdown card to that board. The client u
 | `GET /api/agent/tools` | `{ "tools": [{ "name", "description", "inputSchema" }] }` |
 | `POST /api/agent/call` with `{ "requestId", "taskId"?, "tool", "arguments" }` | `200` with the tool's result, or an error status with the [error object](#errors) |
 
-`requestId` is required and unique per change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. `taskId` uses the same characters. Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for its own retries, both when a reply from the running board is lost and when a restarted host serves the same board.
+`requestId` is required and unique per change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. `taskId` uses the same characters. Sending the same `requestId` again returns the original result without repeating the change, so a lost response can be retried safely. `frames mcp` creates one per tool call and reuses it for retries on the same host. After a restart, connect to the board again.
 
 `taskId` is optional. It attributes changes and held-back proposals to the originating task. MCP callers pass it as a `taskId` argument on any write tool.
 
@@ -446,6 +446,8 @@ Every error has the same shape:
 | `debate_refused` | 403 | `start_debate` was called outside a person's message task this agent is running now, for another task, for a message another agent wrote, or from inside a debate turn | |
 | `suggestion_refused` | 403 | `suggest_replies` was called outside a mention task this agent is running now, or for another task | |
 | `host_unavailable` | — | No running board for the project (`frames mcp` only) | `project` |
+| `host_restarted` | — | The MCP connection belongs to an earlier host |
+| `debate_save_failed` | 503 | The host could not save the debate, so it did not start |
 | `host_error` | 503 | The host could not complete the request, for example when a write could not be saved. From `frames mcp`, also when the board stopped replying: read the board before repeating a write | |
 | `unknown_endpoint` | 404 | No agent endpoint at that address for that method | |
 | `unknown_tool` | 404 | No tool with that name | |

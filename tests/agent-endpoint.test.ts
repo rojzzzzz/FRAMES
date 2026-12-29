@@ -255,18 +255,30 @@ it('returns the original result when an agent retries a call, without repeating 
   expect((await (await fetch(board.url + 'api/board')).json()).revision).toBe(1);
 });
 
-it('keeps one owner-only, git-ignored agent secret across restarts', async () => {
+it('renews the owner-only, git-ignored agent secret and refuses late writes with or without a debate turn ID', async () => {
   const folder = await project('Agent project ');
   folders.push(folder);
   const first = await launch(folder, { noOpen: true });
-  const secret = (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
+  hosts.push(first);
+  const file = join(folder, '.frames', 'agent-secret');
+  const secret = (await readFile(file, 'utf8')).trim();
+  const reused = await launch(folder, { noOpen: true });
+  expect(reused.reused).toBe(true);
+  expect((await readFile(file, 'utf8')).trim()).toBe(secret);
   await first.stop();
-  hosts.push(await launch(folder, { noOpen: true }));
-  const board = { folder, secret };
-
-  const file = join(board.folder, '.frames', 'agent-secret');
-  expect((await readFile(file, 'utf8')).trim()).toBe(board.secret);
-  expect((await readFile(join(board.folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toEqual(expect.arrayContaining(['agent-secret', 'server.lock', 'renders/', 'runs/', '*.tmp']));
+  const restarted = await launch(folder, { noOpen: true });
+  hosts.push(restarted);
+  const current = (await readFile(file, 'utf8')).trim();
+  const call = { requestId: 'late', tool: 'add_objects', arguments: { basedOn: 0, objects: [{ type: 'note', text: 'Late', x: 1, y: 1 }] } };
+  for (const task of [{}, { taskId: 'ask-t0' }]) {
+    expect(await callTool({ url: restarted.url, secret }, 'Planner', { ...call, ...task })).toEqual({ status: 401, body: {
+      error: { code: 'unauthorized', message: 'Use the current agent secret in .frames/agent-secret.' },
+    } });
+  }
+  expect((await (await fetch(restarted.url + 'api/board')).json()).objects).toEqual([]);
+  expect(current).not.toBe(secret);
+  expect((await callTool({ url: restarted.url, secret: current }, 'Planner', call)).status).toBe(200);
+  expect((await readFile(join(folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toEqual(expect.arrayContaining(['agent-secret', 'server.lock', 'renders/', 'runs/', '*.tmp']));
   if (process.platform === 'win32') {
     const { stdout } = await promisify(execFile)('icacls', [file]);
     const entries = stdout.split(/\r?\n/).map(line => line.replace(file, '').trim()).filter(line => line.includes(':('));

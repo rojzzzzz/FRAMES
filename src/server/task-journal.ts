@@ -50,23 +50,26 @@ export class TaskJournal {
     return records;
   }
 
-  /** Saves the record, after the writes already waiting. A failure is logged: a record never decides whether the task runs. */
-  save(task: TaskRecord): Promise<void> {
+  /** Saves the record after the writes already waiting, returning whether it reached disk. */
+  save(task: TaskRecord): Promise<boolean> {
     return this.queue(async () => {
       await mkdir(this.folder, { recursive: true });
       await writeFileAtomic(this.file(task.requestId), JSON.stringify(task, null, 2) + '\n');
     }, 'saving a task record');
   }
 
-  remove(requestId: string): Promise<void> {
+  remove(requestId: string): Promise<boolean> {
     return this.queue(() => unlink(this.file(requestId)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; }), 'removing a task record');
   }
 
   idle(): Promise<void> { return this.writes; }
 
-  private queue(write: () => Promise<void>, doing: string): Promise<void> {
-    const done = this.writes.then(write).catch((error: unknown) => { this.log?.error(doing, error); });
-    this.writes = done;
+  private queue(write: () => Promise<void>, doing: string): Promise<boolean> {
+    const done = this.writes.then(write).then(() => true, (error: unknown) => {
+      this.log?.error(doing, error);
+      return false;
+    });
+    this.writes = done.then(() => {});
     return done;
   }
 }

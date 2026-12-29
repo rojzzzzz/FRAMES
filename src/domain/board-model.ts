@@ -179,7 +179,7 @@ export type Message = {
   suggestions?: string[];
   authorId: string; createdAt: string;
 };
-export type NewMessage = Pick<Message, 'id' | 'text' | 'mentions' | 'selection' | 'area' | 'replyTo' | 'suggestions'>;
+export type NewMessage = Pick<Message, 'id' | 'text' | 'selection' | 'area' | 'replyTo' | 'suggestions'> & { mentions?: string[] };
 
 export const BOARD_DISCUSSION_ORIGIN = Object.freeze({ objectId: null, incarnation: 0, type: 'board' } as const);
 /** A board-wide conversation or one that retains its origin object?s identity after removal. */

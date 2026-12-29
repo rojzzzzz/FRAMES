@@ -129,7 +129,7 @@ export function validSuggestions(v: unknown): v is string[] {
 function checkNewMessage(v: unknown, b: Board, actorId?: string): asserts v is NewMessage {
   if (!record(v) || !id(v['id'])) throw new BoardError(discussionIdentity);
   if (!messageText(v['text'])) throw new BoardError(`Write a message of up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`);
-  if (!mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
+  if (v['mentions'] !== undefined && !mentions(v['mentions'], b)) throw new BoardError('Mentions must name a participant on this board.');
   if (v['replyTo'] !== undefined && !id(v['replyTo'])) throw new BoardError('Invalid reply message ID.');
   if (!selection(v['selection'])) throw new BoardError(`A message selection must list up to ${MAX_MESSAGE_SELECTION} board object IDs.`);
   if (!area(v['area'])) throw new BoardError(areaRule);
