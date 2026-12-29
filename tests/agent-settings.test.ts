@@ -46,7 +46,7 @@ test('the host enables, renames and picks a model for an agent, which runs with 
     expect(must(runs['codex'], 'runs.codex')()).toEqual({ model: 'gpt-6.2-astra' });
     expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({});
     const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'ada' });
-    expect(await session.run({}, { requestId: 'r', taskId: 't', call: async () => ({ status: 200, body: {} }) })).toEqual({ status: 'completed', explanation: 'codex' });
+    expect(await session.run({}, { requester: 'host', requestId: 'r', taskId: 't', call: async () => ({ status: 200, body: {} }) })).toEqual({ status: 'completed', explanation: 'codex' });
 
     const restarted = await openAgentSettings(folder, catalog().agents);
     expect(restarted.agents).toEqual(['Ada']);
@@ -66,6 +66,30 @@ test('a disabled agent can no longer be opened, and choosing the default model r
     expect(agents.agents).toEqual([]);
     expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({});
     await expect(agents.open({ boardId: 'board', agentId: 'agent', name: 'Claude Code' })).rejects.toThrow();
+  } finally { await cleanup(folder); }
+});
+
+test.each([false, true])('a guest cannot start a renamed Codex adapter with Web for guests set to %s', async guestWeb => {
+  const folder = await project();
+  try {
+    let starts = 0;
+    const { agents: kinds } = catalog();
+    kinds.codex!.adapter = () => ({ async open() {
+      starts++;
+      return { async run() { return { status: 'completed', explanation: 'Hello.' }; } };
+    } });
+    const agents = await openAgentSettings(folder, kinds);
+    await agents.settings!.update({ agents: [{ id: 'codex', enabled: true, name: 'Ada', model: 'default', guestWeb }] });
+    const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'Ada' });
+    const context = { requestId: 'request', taskId: 'task', call: async () => ({ status: 200, body: {} }) };
+
+    expect(await session.run({}, { ...context, requester: 'guest' })).toEqual({
+      status: 'failed', code: 'guest_codex_unavailable',
+      explanation: 'Codex is available only to the host.',
+    });
+    expect(starts).toBe(0);
+    expect(await session.run({}, { ...context, requester: 'host' })).toEqual({ status: 'completed', explanation: 'Hello.' });
+    expect(starts).toBe(1);
   } finally { await cleanup(folder); }
 });
 
