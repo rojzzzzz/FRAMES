@@ -20,6 +20,25 @@ export function useMedia(query: string): boolean {
 const PHONE = '(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px)';
 export const usePhone = () => useMedia(PHONE);
 
+/** Keeps the app in the part of the page a phone's keyboard leaves visible, which the page itself is not told about. */
+export function useKeyboardRoom(phone: boolean) {
+  useEffect(() => {
+    const visible = window.visualViewport, { style } = document.documentElement;
+    if (!phone || !visible) return;
+    function fit() {
+      // Zoomed in, the visible part is a piece of the page the person picked, not what a keyboard left.
+      if (visible!.scale > 1.01) return;
+      style.setProperty('--visible-height', `${visible!.height}px`); style.setProperty('--visible-top', `${visible!.offsetTop}px`);
+    }
+    fit();
+    visible.addEventListener('resize', fit); visible.addEventListener('scroll', fit);
+    return () => {
+      visible.removeEventListener('resize', fit); visible.removeEventListener('scroll', fit);
+      style.removeProperty('--visible-height'); style.removeProperty('--visible-top');
+    };
+  }, [phone]);
+}
+
 /** Finger travel before a press on the selected object becomes a move, so a tap stays a tap. */
 const MOVE_DISTANCE = 8;
 /**

@@ -17,7 +17,7 @@ import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-def
 import { snapPosition } from './geometry';
 import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
-import { sectionsToRead, usePhone, usePhoneView, useTouchMove } from './phone';
+import { sectionsToRead, useKeyboardRoom, usePhone, usePhoneView, useTouchMove } from './phone';
 import { PhonePeople, PhonePlaces } from './phone-top';
 import { PhoneBar, type ObjectCommands, type PhoneTray } from './phone-bar';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
@@ -131,11 +131,12 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
-  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[] } | null>(null);
+  const [discussionView, setDiscussionView] = useState<{ objectId: string | null; requestId?: string | undefined; revealKey?: string; selection?: string[]; listed?: 'open' | 'behind' | undefined } | null>(null);
   const [compactDiscussions, setCompactDiscussions] = useState(false);
   const circle = useCircleArea(board, discussionView?.objectId);
   // While circling, a drag on the canvas draws the loop instead of moving or selecting what is under it.
   const canSelect = isSelecting && !circle.circling;
+  useKeyboardRoom(phone);
   const phoneView = usePhoneView({ surface, flow, editor, duration: viewportTransition });
   useTouchMove({ surface, flow, editor, movable: phone && canSelect && !editing && live.length === 1 ? live[0] : undefined });
   // A conversation someone else deleted while it was open leads back to the list.
@@ -161,8 +162,12 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     fitDiscussion();
     return () => { observer.disconnect(); panel.style.removeProperty('--options-clearance'); };
   }, [discussionView, mode, menu, openPicker]);
-  const openDiscussion = useCallback((objectId: string | null, requestId?: string) => { setMenu(null); setDiscussionView({ objectId, requestId, revealKey: crypto.randomUUID() }); }, []);
+  const openDiscussion = useCallback((objectId: string | null, requestId?: string) => {
+    setMenu(null); setDiscussionView(view => ({ objectId, requestId, revealKey: crypto.randomUUID(), listed: view?.listed && 'behind' }));
+  }, []);
   useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
+  /** The phone bar's choices belong to what the bar is for, so they go when that changes. */
+  const trayOf = (ids: string[]) => ids.join();
   const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() }); };
@@ -530,7 +535,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     e.preventDefault();
     startTyping(null); closePicker();
     const ids = live.includes(id) ? live : [id];
-    choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
+    choose(ids);
+    if (phone) { setOpenTray({ tray: 'more', of: trayOf(ids) }); return; }
+    setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
   /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
   function objectMenu(ids: string[], cell?: [number, number], origin = ids[0] ?? null) {
@@ -606,17 +613,15 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
     void flow.current?.fitBounds(bounds(objects), { padding: clearOfBars(matchMedia('(max-width: 600px)').matches ? 0.08 : 0.14), duration: animate ? viewportTransition() : 0 });
   }
-  /** The bar's choices belong to what the bar is for, so they go when that changes. */
-  const trayOf = `${mode}:${editing ?? ''}:${edge ?? ''}:${live.join()}`;
   const phoneBar = () => {
     const connector = board.connections.find(c => c.id === edge), hidden = hiddenMessages(board, cleared);
     const counted = selectedObject ? messageCount(board, selectedObject.id, hidden) : live.length ? 0 : board.discussions.flatMap(d => d.messages).filter(m => !hidden.has(m.id)).length;
     return <PhoneBar board={board} selected={live} connector={live.length ? undefined : connector} typing={board.objects.find(o => o.id === editing)}
       drawing={mode === 'pen' ? { appearance: pen, onChange: patch => setPen(current => ({ ...current, ...patch })) } : undefined}
-      tray={openTray?.of === trayOf ? openTray.tray : null} onTray={tray => setOpenTray(tray && { tray, of: trayOf })}
+      tray={openTray?.of === (edge ?? trayOf(live)) ? openTray.tray : null} onTray={tray => setOpenTray(tray && { tray, of: edge ?? trayOf(live) })}
       count={commentCounts ? counted : 0} fills={FILLS} strokes={STROKES} objects={commands}
       connectors={{ restyle: (id, style) => editor.updateConnection(id, 'style', style), label: (id, label) => editor.updateConnection(id, 'label', label), remove: id => { editor.disconnect(id); selectEdge(null); } }}
-      on={{ discussions: () => openDiscussion(null), draw: () => setBoardMode('pen'), stopDrawing: () => setBoardMode('select'), fit: () => fit(),
+      on={{ discussions: () => setDiscussionView({ objectId: null, listed: 'open' }), draw: () => setBoardMode('pen'), stopDrawing: () => setBoardMode('select'), fit: () => fit(),
         undo: () => reverse('undo'), redo: () => reverse('redo'), canUndo: editor.canUndo, canRedo: editor.canRedo,
         add: kind => {
           if (kind !== 'text') { runTool(kind); return; }
@@ -683,8 +688,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
-        onEdgeContextMenu={(e, link) => { e.preventDefault(); selectEdge(link.id); select([]); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'connector', id: link.id } }); }}
-        onPaneContextMenu={e => { if (!lastClip.current) return; e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'canvas' } }); }}
+        onEdgeContextMenu={(e, link) => { e.preventDefault(); selectEdge(link.id); select([]); if (!phone) setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'connector', id: link.id } }); }}
+        onPaneContextMenu={e => { if (phone) e.preventDefault(); if (!lastClip.current || phone) return; e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'canvas' } }); }}
         onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { editor.settle(dragged.map(n => n.id)); editor.endGesture(); }}
         onPaneClick={() => { select([]); selectEdge(null); }}
         onNodesChange={changes => {
@@ -740,7 +745,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         if (files.length) { setBoardMode('select'); void addFiles(files); }
       }}/>
       {renaming && board.objects.some(o => o.id === renaming) && <ObjectRename key={renaming} object={board.objects.find(o => o.id === renaming)!} onClose={() => setRenaming(null)} onSave={value => { editor.update(renaming, 'name', value); setRenaming(null); }}/>}
-      {discussionView && !openGone && <DiscussionPanel compact={compactDiscussions} onCompact={setCompactDiscussions}
+      {discussionView && !openGone && <DiscussionPanel phone={phone} listed={discussionView.listed} onList={() => setDiscussionView({ objectId: null, listed: 'open' })} compact={compactDiscussions} onCompact={setCompactDiscussions}
         onOpen={objectId => {
           openDiscussion(objectId);
           if (objectId && board.objects.some(o => o.id === objectId)) choose([objectId]);
@@ -763,7 +768,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           area: circle.area, label: circle.area && areaLabel(board, circle.area), onRemove: circle.remove }}
         cleared={cleared} onClear={async ids => { await clearMessages(ids); setDiscussionView(view => view ? { ...view, requestId: undefined } : view); }}
         onResolve={(key, choice) => editor.resolve(key, choice)}
-        onReveal={reveal}/>}
+        onReveal={id => { if (phone) setDiscussionView(null); reveal(id); }}/>}
       {menu && <ContextMenu at={menu.at} label={menu.target.type === 'connector' ? 'Connector' : menu.target.type === 'canvas' ? 'Canvas' : 'Objects'} onClose={() => setMenu(null)}>
         {menu.target.type === 'objects' ? objectMenu(menu.target.ids, menu.target.cell, menu.target.origin) : menu.target.type === 'connector' ? connectorMenu(menu.target.id) :
           <MenuItem onSelect={() => { if (lastClip.current) place(lastClip.current, ++pastes.current); setMenu(null); }}>Paste</MenuItem>}

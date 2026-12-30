@@ -27,7 +27,7 @@
 .phone-color:is([aria-pressed="true"], [data-selected]) .phone-swatch { box-shadow: 0 0 0 3px var(--toolbar), 0 0 0 5px var(--focus); }
 .phone-color input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; }
 
-.phone-tray { max-height: calc(100dvh - 170px); overflow: auto; padding: 5px; border-bottom: 1px solid var(--toolbar-line); animation: phone-tray var(--reveal); }
+.phone-tray { max-height: calc(var(--visible-height, 100dvh) - 170px); overflow: auto; padding: 5px; border-bottom: 1px solid var(--toolbar-line); animation: phone-tray var(--reveal); }
 @keyframes phone-tray { from { opacity: 0; translate: 0 12px; } }
 .phone-list { display: grid; grid-template-columns: 1fr 1fr; }
 .phone-bar .phone-choice { justify-content: flex-start; gap: 12px; min-width: 0; height: 50px; padding: 0 12px; font-size: 15px; font-weight: 600; text-align: start; }
@@ -47,10 +47,10 @@
 .phone-entry input { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border: 1px solid var(--boundary); border-radius: var(--radius-toolbar); background: var(--surface); font-size: 16px; }
 .phone-bar .phone-entry button { flex: none; width: 48px; height: 48px; }
 
-.app-shell.phone { --shell-inset: 12px; --island-height: 48px; --above-docks: 84px; }
+.app-shell.phone { position: fixed; inset: var(--visible-top, 0) 0 auto; height: var(--visible-height, 100dvh); --shell-inset: 12px; --island-height: 48px; --above-docks: 84px; }
 .phone-side { display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: none; }
 .phone-side > * { pointer-events: auto; }
-.phone-side:last-of-type { flex: none; }
+.phone-side + .phone-side { flex: none; }
 .phone-pill { position: relative; min-width: 48px; height: 48px; padding: 0 10px; border-radius: 14px; box-shadow: var(--shadow-dock); }
 .phone-place { min-width: 0; font-size: 15px; font-weight: 650; }
 .phone-place > span, .phone-menu span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -61,10 +61,10 @@
 .phone-people .presence-more { min-width: 30px; height: 30px; }
 .phone-people .bar-badge { top: -5px; right: -5px; }
 .phone .bar-retry { min-height: 48px; height: 48px; padding: 0 12px; border-radius: 14px; }
-.phone .bar-popover { max-height: calc(100dvh - 160px); overflow-y: auto; }
+.phone .bar-popover { max-height: calc(var(--visible-height, 100dvh) - 160px); overflow-y: auto; }
 .phone .phone-menu { width: 260px; max-width: 100%; padding: 6px; border-radius: 16px; }
-.phone .phone-side:first-child .phone-menu { left: 0; right: auto; }
-.phone .phone-side:last-of-type .phone-menu { left: auto; right: 0; }
+.phone .phone-place + .phone-menu { left: 0; right: auto; }
+.phone .phone-people + .phone-menu { left: auto; right: 0; }
 .phone-menu button, .phone-menu li { display: flex; flex: none; justify-content: flex-start; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: var(--radius-toolbar); background: transparent; font-size: 15px; font-weight: 600; text-align: start; }
 .phone-menu li:has(> button) { padding: 0; }
 .phone-menu ul { margin: 6px 0 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--line); }
@@ -82,3 +82,50 @@
 .phone .save-error .icon-button { width: 44px; height: 44px; margin: -6px; }
 .phone .rename-object button, .phone .clear-discussion button { min-height: 48px; padding-inline: 18px; font-size: 15px; }
 .phone .rename-object input { width: 100%; height: 48px; font-size: 16px; }
+/* A phone's keyboard covers the lower half, so a dialog with a field stays in the upper one. */
+.phone dialog:has(.rename-object) { margin-top: 72px; }
+
+/* Handles keep their size for the finger whatever the zoom, and make way while the object is typed in. */
+.phone .resize { width: 44px; height: 44px; transform: translate(-50%, -50%) scale(var(--inverse)); }
+.phone .resize::after { width: 14px; height: 14px; border-width: 2px; }
+.phone .rotate { top: auto; bottom: 100%; width: 44px; min-height: 44px; height: 44px; margin-bottom: 14px; padding: 0; transform-origin: bottom; transform: translateX(-50%) scale(var(--inverse)); }
+.phone .rotate svg { width: 20px; height: 20px; }
+.phone .canvas-object.is-typed > :is(.resize, .rotate), .phone .react-flow__node:has(> .is-typed) .connector-handle { display: none; }
+/* Reached outward from the edge, so a drag inside the object moves it. */
+.phone .react-flow__node.selected .connector-handle::after { content: ""; position: absolute; inset: -17px; }
+.phone .react-flow__handle-top::after { translate: 0 -12px; }
+.phone .react-flow__handle-bottom::after { translate: 0 12px; }
+.phone .react-flow__handle-left::after { translate: -12px 0; }
+.phone .react-flow__handle-right::after { translate: 12px 0; }
+/* The count on an object is only read: Discuss in the bar opens it. */
+.phone .discussion-badge { pointer-events: none; }
+
+/* A discussion is a page of its own. */
+.phone .discussion-panel { inset: 0; z-index: 35; width: auto; max-width: none; height: auto; border: 0; border-radius: 0; box-shadow: none; }
+.phone .discussion-panel .discussion-sidebar { display: none; border: 0; }
+.phone .discussion-panel.browsing .discussion-sidebar { display: flex; width: 100%; background: var(--surface); }
+.phone .discussion-panel.browsing .discussion-chat, .phone .discussion-edge { display: none; }
+.phone .discussion-panel.yield { inset-block-start: auto; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: var(--shadow-float); }
+.phone .discussion-panel.yield .discussion-messages { flex: none; height: 0; padding-block: 0; overflow: hidden; }
+.phone :is(.discussion-header, .discussion-sidebar > header) { gap: 8px; min-height: 60px; padding: 8px; border-bottom: 1px solid var(--line); }
+.phone .discussion-header h2, .phone .discussion-sidebar h2 { display: block; font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
+.phone .discussion-panel :is(.icon-button, .folder-options) { width: 44px; min-height: 44px; height: 44px; }
+.phone .discussion-lists button { min-height: 52px; padding-inline: 12px; font-size: 15px; }
+.phone .discussion-archive > summary { min-height: 52px; font-size: 15px; }
+.phone .discussion-lists .folder-options { min-height: 44px; padding: 0; }
+.phone .discussion-folder-row input { height: 44px; font-size: 16px; }
+.phone .discussion-messages p { font-size: 16px; }
+.phone .discussion-messages article { padding-left: 16px; }
+.phone .discussion-messages article > header { padding-left: 34px; }
+.phone .discussion-messages time { font-size: 12px; }
+.phone .message-reaction button { min-width: 44px; min-height: 44px; }
+.phone .message-reaction-picker button { width: 44px; min-height: 44px; }
+.phone .discussion-messages .quick-replies button, .phone .conflict footer button { min-height: 44px; font-size: 15px; }
+.phone .conflict-toggle button { min-height: 44px; font-size: 14px; }
+.phone .area-chip { min-height: 44px; }
+.phone .discussion-composer textarea { min-height: 44px; padding: 10px 8px; font-size: 16px; }
+.phone .discussion-composer .primary { min-height: 44px; padding-inline: 16px; font-size: 15px; }
+.phone .mention-options li { min-height: 48px; font-size: 16px; }
+.phone .context-menu { min-width: 220px; border-radius: 16px; }
+.phone .context-menu :is([role="menuitem"], .menu-choice) { min-height: 48px; padding-inline: 14px; border-radius: var(--radius-toolbar); font-size: 15px; font-weight: 600; }
+.phone .discussion-lists button[aria-current] { background: none; box-shadow: none; }

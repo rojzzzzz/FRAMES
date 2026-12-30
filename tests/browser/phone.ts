@@ -1,6 +1,8 @@
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import type { Browser, Page } from '@playwright/test';
 import { ProjectStore } from '../../src/server/store';
-import { launch } from '../../src/server/host';
+import { createBoardServer } from '../../src/server/http';
 import { cleanup, object, project } from '../helpers';
 import { expect } from './fixtures';
 
@@ -23,11 +25,12 @@ const BOARD: Create[] = [
 /** A host on the phone board, or on `commands`. */
 export async function phoneBoard(commands: unknown[] = BOARD) {
   const folder = await project('Phone ');
-  const seed = await ProjectStore.open(folder);
-  if (commands.length) await seed.change({ id: 'seed', commands: commands as never });
-  await seed.idle();
-  const host = await launch(folder, { noOpen: true });
-  return { url: host.url, folder, stop: async () => { await host.stop(); await cleanup(folder); } };
+  const store = await ProjectStore.open(folder), server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret');
+  if (commands.length) await store.change({ id: 'seed', commands: commands as never });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { store, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    stop: async () => { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
 }
 /** Opens the board in a phone's browser and waits for the view to rest. */
 export async function openPhone(browser: Browser, url: string, options: Parameters<Browser['newContext']>[0] = {}) {

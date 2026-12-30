@@ -15,7 +15,7 @@ type ListProps = {
   naming: Naming | null; onNaming: (naming: Naming | null) => void; onName: (naming: Naming, name: string | null) => void;
   onDeleteFolder: (folderId: string) => void; onMove: (objectId: string, folderId: string | null) => void;
   isOpen: (folderId: string) => boolean; setOpen: (folderId: string, open: boolean) => void;
-  addButton: RefObject<HTMLButtonElement | null>;
+  addButton: RefObject<HTMLButtonElement | null>; phone: boolean;
 };
 type Dragging = { objectId: string; title: string; swatch: string | undefined; x: number; y: number };
 /** Pointer distance before a press on a conversation becomes a drag, so a click still opens it. */
@@ -39,7 +39,7 @@ function NameInput({ initial, onDone }: { initial: string; onDone: (name: string
 
 /** Every discussion on the board: the board's own, folders with their conversations, the loose ones, and the settled ones last. */
 export function DiscussionList(props: ListProps) {
-  const { board, cleared, name, current, joined, onOpen, onBack, naming, onNaming, onName, onDeleteFolder, onMove, isOpen, setOpen, addButton } = props;
+  const { board, cleared, name, current, joined, onOpen, onBack, naming, onNaming, onName, onDeleteFolder, onMove, isOpen, setOpen, addButton, phone } = props;
   const hidden = hiddenMessages(board, cleared), { folders, loose, archived } = discussionIndex(board);
   const list = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ folder: Folder; at: { x: number; y: number } }>();
@@ -156,10 +156,10 @@ export function DiscussionList(props: ListProps) {
   };
   const newFolder = naming?.folderId === null;
   return <nav className="discussion-sidebar" aria-label="Discussions">
-    <header><h2>Discussions</h2>
+    <header>{phone && <button className="icon-button" aria-label="Back" onClick={onBack}><Icon name="back"/></button>}<h2>Discussions</h2>
       <button className="icon-button discussion-new-folder" ref={addButton} aria-label="New folder" title="New folder" disabled={!joined || newFolder}
         onClick={() => onNaming({ folderId: null })}><Icon name="folder-plus"/></button>
-      <button className="icon-button discussion-browse" aria-label="Back to discussion" onClick={onBack}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      {!phone && <button className="icon-button discussion-browse" aria-label="Back to discussion" onClick={onBack}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
     </header>
     <div className="discussion-lists" ref={list} data-dragging={drag ? 'true' : undefined}>
       <button className="discussion-board" aria-label="Board discussion" aria-current={current === null ? 'page' : undefined} onClick={() => onOpen(null)}>

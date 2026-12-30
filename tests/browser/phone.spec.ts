@@ -317,3 +317,119 @@ test('the other pill holds the link, mentions, preferences and who is here', asy
     await page.context().close();
   } finally { await host.stop(); }
 });
+
+const talk = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
+const LONG_NAME = 'Guest checkout comes first, before anyone is asked to make an account';
+/** The phone board with a discussion about a note whose name takes more than one line. */
+async function talkingBoard() {
+  const host = await phoneBoard(), store = host.store;
+  const guest = must(store.read().objects.find(o => o.id === 'guest'), 'the guest note');
+  await store.change({ id: 'talk', commands: [
+    { type: 'set', objectId: 'guest', field: 'text', value: LONG_NAME, expected: guest.versions.text, incarnation: guest.incarnation },
+    { type: 'discuss', discussion: { id: 'about-guest', objectId: 'guest', message: { id: 'first', text: 'Is this for everyone?', mentions: [] } } },
+  ] });
+  return host;
+}
+
+test('a discussion is a page of its own: its whole name, one options button, and the way back', async ({ browser }) => {
+  const host = await talkingBoard();
+  try {
+    const page = await openPhone(browser, host.url);
+    await expect(tool(page, 'Discuss, 1 message')).toBeVisible();
+    await node(page, 'guest').tap();
+    await rested(page);
+    await tool(page, 'Discuss, 1 message').tap();
+    await expect.poll(() => talk(page).boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    await expect(page.getByRole('toolbar')).toHaveCount(0);
+    const heading = talk(page).getByRole('heading', { name: LONG_NAME });
+    expect(await heading.evaluate(h => h.scrollWidth <= h.clientWidth && h.clientHeight > 30)).toBe(true);
+    await expect(talk(page).locator('.discussion-header').getByRole('button')).toHaveCount(2);
+    await expectRoomForFingers(page);
+    expect(await talk(page).getByRole('combobox', { name: 'Message' }).evaluate(field => getComputedStyle(field).fontSize)).toBe('16px');
+
+    await talk(page).getByRole('button', { name: 'Discussion options' }).tap();
+    await expect(page.getByRole('menuitem')).toHaveText(['Rename', 'Move to folder', 'Archive', 'Delete']);
+    await expectRoomForFingers(page);
+    await page.getByRole('menuitem', { name: 'Move to folder' }).tap();
+    await expect(page.getByRole('menuitem', { name: 'New folder' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await talk(page).getByRole('combobox', { name: 'Message' }).fill('Yes, everyone');
+    await talk(page).getByRole('button', { name: 'Send' }).tap();
+    await expect(talk(page).getByText('Yes, everyone')).toBeVisible();
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(talk(page)).toHaveCount(0);
+    await expect(tool(page, 'Discuss, 2 messages')).toBeVisible();
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('Discuss with nothing selected lists every discussion, and back leads through the list to the board', async ({ browser }) => {
+  const host = await talkingBoard();
+  try {
+    const page = await openPhone(browser, host.url), list = page.getByRole('navigation', { name: 'Discussions' });
+    await tool(page, 'Discuss, 1 message').tap();
+    await expect(list.getByRole('button', { name: 'Board discussion' })).toBeVisible();
+    await expectRoomForFingers(page);
+    await list.getByRole('button', { name: /^Guest checkout comes first/ }).tap();
+    await expect(talk(page).getByText('Is this for everyone?')).toBeVisible();
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await list.getByRole('button', { name: 'Board discussion' }).tap();
+    await expect(talk(page).getByRole('heading', { name: 'Board discussion' })).toBeVisible();
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(list).toBeVisible();
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(talk(page)).toHaveCount(0);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('what is typed stays above the phone keyboard', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url);
+    // A phone's keyboard shrinks the visible part of the page and leaves the page itself as it was.
+    const keyboard = (top: number) => page.evaluate(top => { Object.defineProperty(visualViewport!, 'height', { configurable: true, value: top }); visualViewport!.dispatchEvent(new Event('resize')); }, top);
+    await tool(page, 'Discuss').tap();
+    await page.getByRole('navigation', { name: 'Discussions' }).getByRole('button', { name: 'Board discussion' }).tap();
+    await keyboard(508);
+    const send = async () => { const box = must(await talk(page).getByRole('button', { name: 'Send' }).boundingBox() ?? undefined, 'Send'); return box.y + box.height; };
+    await expect.poll(send).toBeLessThanOrEqual(508);
+    await keyboard(844);
+    await expect.poll(send).toBeGreaterThan(740);
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await tool(page, 'Add').tap(); await tool(page, 'Note').tap(); await keyboard(508);
+    await expect.poll(async () => { const box = must(await tool(page, 'Done').boundingBox() ?? undefined, 'Done'); return box.y + box.height; }).toBeLessThanOrEqual(508);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('the handles of a selected object fit a finger at any zoom and make way while typing', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), corner = node(page, 'price').getByRole('button', { name: 'Resize right bottom' }), turn = node(page, 'price').getByRole('button', { name: 'Rotate object' });
+    const size = async (handle: typeof corner) => { const box = must(await handle.boundingBox() ?? undefined, 'the handle'); return [Math.round(box.width), Math.round(box.height)]; };
+    await node(page, 'price').tap();
+    await rested(page);
+    expect([await size(corner), await size(turn)]).toEqual([[44, 44], [44, 44]]);
+    await fingers(page, [{ x: 120, y: 620 }, { x: 160, y: 620 }], [{ x: 280, y: 620 }, { x: 240, y: 620 }]);
+    expect((await rested(page)).zoom).toBeLessThan(0.7);
+    expect([await size(corner), await size(turn)]).toEqual([[44, 44], [44, 44]]);
+    await tool(page, 'Edit').tap();
+    await expect(corner).toBeHidden();
+    await expect(turn).toBeHidden();
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('a long press on an object opens its actions in the bar', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url);
+    await node(page, 'mail').dispatchEvent('contextmenu');
+    await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
+    await expect(page.locator('.phone-tray').getByRole('button', { name: 'Duplicate' })).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.context().close();
+  } finally { await host.stop(); }
+});

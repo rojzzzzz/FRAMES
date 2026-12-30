@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { DEFAULT_FOLDER_NAME, hasReaction, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, hasReaction, objectName, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { agentResultText, areaLabel, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
 import { DiscussionList, type Naming } from './discussion-list';
@@ -9,6 +9,7 @@ import { ConflictReview, type Resolve } from './conflict-review';
 import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
 import { Icon } from './icon';
+import { boardPaint } from './theme';
 import { ObjectLinks } from './object-links';
 import { mentionPresence, mentionSuggestions } from './past-members-text';
 import { useOnlineIds, usePastIds } from './poll-ids';
@@ -70,6 +71,8 @@ type DiscussionProps = {
   onResolve: Resolve; onReveal: (objectId: string) => void;
   cleared: ReadonlySet<string>; onClear: (messageIds: string[]) => Promise<void>;
   circle: ComposerCircle;
+  /** On a phone the panel is a page of its own with one way back: through the list when `listed` says it was opened from there. */
+  phone: boolean; listed: 'open' | 'behind' | undefined; onList: () => void;
 };
 /** Circling part of the board for the message being written. */
 type ComposerCircle = {
@@ -98,20 +101,21 @@ export function DiscussionPanel(props: DiscussionProps) {
 }
 
 function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, circle, draft, remember }: DiscussionProps & {
+  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, circle, phone, listed, onList, draft, remember }: DiscussionProps & {
   draft: Draft | undefined; remember: (draft?: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();
   const { roots, messages, clearable, running } = discussionThread(board, objectId, { cleared, progress, requestId });
   const discussions = discussionsOf(board, objectId);
   const { removal, title } = originOf(board, objectId, discussions, name), list = useRef<HTMLOListElement>(null);
+  const object = board.objects.find(o => o.id === objectId);
   const field = useRef<HTMLTextAreaElement>(null), revealSent = useRef(false);
   const replyId = draft?.replyId;
   const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
   const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
   const replyTarget = replyId ? messages.find(message => message.id === replyId) : undefined;
-  const [browsing, setBrowsing] = useState(false), [naming, setNaming] = useState<Naming | null>(null), [moving, setMoving] = useState<{ x: number; y: number }>();
+  const [browsing, setBrowsing] = useState(listed === 'open'), [naming, setNaming] = useState<Naming | null>(null), [moving, setMoving] = useState<{ x: number; y: number }>(), [options, setOptions] = useState<{ x: number; y: number }>();
   const listTrigger = useRef<HTMLButtonElement>(null), addFolder = useRef<HTMLButtonElement>(null), moveTrigger = useRef<HTMLButtonElement>(null);
   const { isOpen, setOpen } = useClosedFolders(board.id, board.folders.map(f => f.id));
   const folderId = objectId === null ? undefined : discussions.findLast(d => d.folderId !== undefined)?.folderId;
@@ -123,10 +127,14 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     setBrowsing(show);
     if (!show) listTrigger.current?.focus();
   }
+  /** Out of the list: back to the conversation it was opened over, or off the page when the list is where it started. */
+  function leaveList() {
+    if (listed) onClose(); else browse(false);
+  }
   /** Brings the folder list into view, which the narrow layout and a collapsed panel keep out of sight. */
   function showList() {
     if (compact) onCompact(false);
-    if (matchMedia('(max-width: 840px)').matches) setBrowsing(true);
+    if (phone || matchMedia('(max-width: 840px)').matches) setBrowsing(true);
   }
   /** Closes the Move to folder menu, handing focus back to its button unless something else takes it. */
   function closeMove(refocus = true) {
@@ -220,18 +228,24 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
   return <aside className={`discussion-panel${compact ? ' compact' : ''}${browsing ? ' browsing' : ''}${circle.circling || circle.showing ? ' yield' : ''}`} aria-label="Discussion" style={style} onKeyDown={e => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
-    if (browsing) browse(false);
+    if (browsing) leaveList();
     else if (circle.label !== undefined && e.target === field.current) circle.onRemove();
     else if (replyTarget) selectReply();
     else onClose();
   }}>
     {edge}
-    <DiscussionList board={board} cleared={cleared} name={name} current={objectId} joined={joined} onBack={() => browse(false)}
+    <DiscussionList board={board} cleared={cleared} name={name} current={objectId} joined={joined} onBack={leaveList} phone={phone}
       onOpen={id => { browse(false); if (id !== objectId) onOpen(id); }} naming={naming} onNaming={setNaming} onName={chooseName} addButton={addFolder}
       onDeleteFolder={onDeleteFolder} isOpen={isOpen} setOpen={setOpen}
       onMove={(id, folder) => { onMove(id, folder); if (folder !== null) setOpen(folder, true); }}/>
     <div className="discussion-chat">
-    <header className="discussion-header">
+    {phone ? <header className="discussion-header">
+      <button className="icon-button" ref={listTrigger} aria-label="Back" onClick={() => { if (!listed) onClose(); else if (objectId === null) browse(true); else onList(); }}><Icon name="back"/></button>
+      {object && <span className="discussion-swatch" style={{ backgroundColor: boardPaint(object.style.fill, 'fill') }}/>}
+      <h2>{object ? objectName(board, object, 160) : title}</h2>
+      {objectId !== null && (discussions.length > 0 || !removal) && <button className="icon-button" ref={moveTrigger} aria-label="Discussion options" aria-haspopup="menu" aria-expanded={!!options}
+        onClick={e => { const box = e.currentTarget.getBoundingClientRect(); setOptions({ x: box.right - 208, y: box.bottom + 4 }); }}><Icon name="more"/></button>}
+    </header> : <header className="discussion-header">
       <button className="icon-button discussion-toggle" aria-label={toggle} aria-expanded={!compact} title={toggle} onClick={() => onCompact(!compact)}>
         <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
           <path d="M3 4h18v16H3zM9 4v16"/><path d={compact ? 'm14 9 3 3-3 3' : 'm17 9-3 3 3 3'}/>
@@ -249,7 +263,14 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
         <button className="icon-button" aria-label="Delete discussion" title="Delete discussion" disabled={running} onClick={() => setDeleting(true)}>{deleteIcon}</button>
       </>}
       <button className="icon-button" aria-label="Close discussion" onClick={onClose}>{closeIcon}</button>
-    </header>
+    </header>}
+    {options && <ContextMenu at={options} label="Discussion options" onClose={() => setOptions(undefined)}>
+      {!removal && <MenuItem onSelect={() => { setOptions(undefined); onRename(); }}>Rename</MenuItem>}
+      {movable && joined && <MenuItem onSelect={() => { setOptions(undefined); setMoving(options); }}>Move to folder</MenuItem>}
+      {discussions.length > 0 && !removal && <MenuItem onSelect={() => { setOptions(undefined); onArchive(!archived); }}>{archived ? 'Restore' : 'Archive'}</MenuItem>}
+      {/* A running request answers into this discussion, so it stays until the request ends. */}
+      {discussions.length > 0 && <MenuItem danger disabled={running} onSelect={() => { setOptions(undefined); setDeleting(true); }}>Delete</MenuItem>}
+    </ContextMenu>}
     {!removal && archived && <p className="discussion-archived">Archived by <ParticipantIcon actor={board.participants[archived.by]}/>{who(archived.by)} · <time dateTime={archived.at}>{when(archived.at)}</time></p>}
     {removal && <p className="discussion-removed">{removal.by ? <>Removed by <ParticipantIcon actor={board.participants[removal.by]}/>{who(removal.by)} · <time dateTime={removal.at}>{when(removal.at)}</time></> : 'Removed'}</p>}
     <ol ref={list} className="discussion-messages">
