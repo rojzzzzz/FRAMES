@@ -34,7 +34,7 @@ test('the top bar shows who has the board open, and follows them as they leave a
   await seeded.idle();
   let host = await startSharedHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     // Alone on the board, the bar says nothing.
     await expect(page.locator('.presence')).toBeHidden();
 
@@ -153,6 +153,8 @@ test('the top bar shows who has the board open, and follows them as they leave a
     await expect(page.getByRole('banner').getByRole('button', { name: 'Notifications', exact: true })).toBeFocused();
     await page.unroute('**/api/host');
     host = await startSharedHost(folder, undefined, port);
+    // The new start has a new credential, which the Host's open tab picks up from the link `frames` opens.
+    await (await page.context().newPage()).goto(host.browserUrl);
     await expect(row(page)).toHaveAccessibleName(/^Online now: (Ana|Bruno|Carla|Diego)(, (Ana|Bruno|Carla|Diego)){3}$/, { timeout: 25_000 });
 
     for (const guest of [ana, bruno, carla, diego]) await guest.context.close();
@@ -170,7 +172,7 @@ test('an agent joins the row while it works, ringed, and leaves when its run end
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     await server.agentsConnected();
-    await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
+    await page.goto(server.hostLink(`http://127.0.0.1:${(server.address() as { port: number }).port}/`));
     await saved(page);
     await expect(page.locator('.presence')).toBeHidden();
 

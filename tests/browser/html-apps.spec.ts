@@ -30,7 +30,7 @@ test('collaborators run the same HTML card independently and restore their own s
   let host = await startSharedHost(folder);
   const peer = await (await guestContext(browser)).newPage();
   try {
-    await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl)]);
+    await Promise.all([page.goto(host.browserUrl), joinGuest(peer, host.publicUrl)]);
     await upload(page, 'counter.html', counter);
     const savedBoard = await board(page, host.url);
     const { id } = must(savedBoard.objects[0], 'savedBoard.objects[0]');
@@ -61,7 +61,7 @@ test('collaborators run the same HTML card independently and restore their own s
     await host.stop();
     host = await startSharedHost(folder);
     expect(host.url).not.toBe(originalUrl);
-    await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl)]);
+    await Promise.all([page.goto(host.browserUrl), joinGuest(peer, host.publicUrl)]);
     await expect(await run(page)).toHaveText('Count: 1');
     await expect(await run(peer)).toHaveText('Count: 2');
     expect(await board(page, host.url)).toEqual(savedBoard);
@@ -102,7 +102,7 @@ test('a running app has an opaque origin and sends no requests from the document
       requests.push(route.request().url());
       return route.fulfill({ status: 204 });
     });
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await upload(page, 'offline.html', source);
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const card = node(page, id), app = card.frameLocator('iframe');
@@ -129,7 +129,7 @@ test('a browser without enforced Connection Allowlist only shows the availabilit
       delete headers['connection-allowlist'];
       await route.fulfill({ response, headers });
     });
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await upload(page, 'counter.html', counter);
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const card = node(page, id), app = card.frameLocator('iframe');
@@ -149,7 +149,7 @@ test('reloading during a burst of app writes restores the latest state', async (
   let resume!: () => void;
   const release = new Promise<void>(resolve => { resume = resolve; });
   try {
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await upload(page, 'counter.html', counter);
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');
     const card = node(page, id), app = card.frameLocator('iframe');

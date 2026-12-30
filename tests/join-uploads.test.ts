@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import { agentSecret } from '../src/server/agent-secret';
-import { cleanup, project } from './helpers';
+import { hostHeaders, cleanup, project } from './helpers';
 
 const publicOrigin = 'https://board.example.ts.net';
 let stops: (() => Promise<void>)[] = [];
@@ -46,7 +46,7 @@ async function host() {
     send(url + '/api/assets', { method: 'POST', headers: { ...headers, 'Content-Type': type, 'X-Frames-Asset-Name': 'icon.png' }, body: bytes });
   const save = (headers: Record<string, string>, commands: unknown[]) =>
     send(url + '/api/commands', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
-  return { folder, store, url, guest, upload, save, local: { Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId } };
+  return { folder, store, url, guest, upload, save, local: { ...hostHeaders(server), Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId } };
 }
 
 it('takes an icon-sized image from a guest who has not joined, and nothing larger', async () => {

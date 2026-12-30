@@ -26,7 +26,7 @@ async function open() {
   await store.change({ id: 'seed', commands: seed.map(create => ({ type: 'create' as const, object: create })) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
   const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
-  return { url: `http://127.0.0.1:${address.port}/`, store, payloads, async stop() {
+  return { get browserUrl() { return server.hostLink(`http://127.0.0.1:${address.port}/`); }, url: `http://127.0.0.1:${address.port}/`, store, payloads, async stop() {
     const closed = once(server, 'close');
     server.close(); server.closeAllConnections(); await closed; await server.idleAgentTasks(); await store.idle(); await cleanup(folder);
   } };
@@ -75,7 +75,7 @@ async function expectOutlined(page: Page, ids: string[]) {
 test('the circle button turns circling on, stays pressed, and a second press or Escape cancels', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     const button = circleButton(page);
     await expect(button).toHaveAttribute('title', 'Circle part of the board');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -93,7 +93,7 @@ test('the circle button turns circling on, stays pressed, and a second press or 
 test('a loop catches the objects mostly inside it, pen drawings too, and attaches them as a chip', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, CLUSTER);
     // Circling ends on its own, and the message box takes the focus back.
     await expect(circleButton(page)).toHaveAttribute('aria-pressed', 'false');
@@ -116,7 +116,7 @@ test('a loop catches the objects mostly inside it, pen drawings too, and attache
 test('one object gives the chip its name, and Escape in the message box removes it', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, ['price'], 12);
     await expect(chipOf(page)).toHaveText('Price list');
     await expectOutlined(page, ['price']);
@@ -131,7 +131,7 @@ test('one object gives the chip its name, and Escape in the message box removes 
 test('a loop that catches nothing disappears and circling goes on; Escape in mid-drag cancels', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circleButton(page).click();
     await draw(page, [{ x: 40, y: 120 }, { x: 140, y: 120 }, { x: 140, y: 180 }, { x: 40, y: 180 }]);
     await expect(page.locator('.area-loop.missed')).toHaveCount(1);
@@ -153,7 +153,7 @@ test('a loop that catches nothing disappears and circling goes on; Escape in mid
 test('circling again starts over, and dragging over objects neither moves nor selects them', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, ['price'], 12);
     await expect(chipOf(page)).toHaveText('Price list');
     const before = (await board(page, host.url)).objects.map(o => o.geometry);
@@ -184,7 +184,7 @@ async function send(page: Page, text: string) { await messageField(page).fill(te
 test('sending posts the area in the open conversation, and the agent gets what is in it', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, CLUSTER);
     await ask(page, 'which of these fit together?');
     await expect(sentChip(page, '4 objects')).toHaveText('4 objects');
@@ -218,7 +218,7 @@ test('sending posts the area in the open conversation, and the agent gets what i
 test('the chip on a sent message shows the area again, moving the view to it when it is off screen, even after a reload', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, CLUSTER);
     await send(page, 'Keep an eye on these');
     await saved(page);
@@ -254,7 +254,7 @@ test('the chip on a sent message shows the area again, moving the view to it whe
 test('closing the panel drops the attached area, as it drops the unsent text', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await send(page, 'First thought');
     await circle(page, ['price'], 12);
     await panelOf(page).getByRole('button', { name: 'Close discussion', exact: true }).click();
@@ -286,7 +286,7 @@ test(`on a narrow touch screen in ${colorScheme}, one finger draws the loop and 
   const host = await open(), context = await browser.newContext({ hasTouch: true, colorScheme, viewport: { width: 390, height: 844 } });
   try {
     const page = await context.newPage();
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     const panel = panelOf(page), height = async () => (await panel.boundingBox())!.height;
     const open = await height();
     await circleButton(page).tap();
@@ -321,7 +321,7 @@ test(`on a narrow touch screen in ${colorScheme}, one finger draws the loop and 
 test('while circling, neither a double-click nor a drag with Space held moves the view', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circleButton(page).click();
     // Focus leaves the button, where Space would press it.
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -341,7 +341,7 @@ test('while circling, neither a double-click nor a drag with Space held moves th
 test('typing in a circled object keeps the keys there, though the chip is named after it', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, ['price'], 12);
     await node(page, 'price').dblclick();
     await page.keyboard.press('End');
@@ -354,7 +354,7 @@ test('typing in a circled object keeps the keys there, though the chip is named 
 test('Escape closes the mention list first, and leaves a dialog to close itself while circling', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, CLUSTER);
     await messageField(page).pressSequentially('@Cod');
     const option = panelOf(page).getByRole('option', { name: 'Codex' });
@@ -384,7 +384,7 @@ test('a quick reply leaves the area with the message being written, and a reply 
     await host.store.changeAgent(agentId(host.store.boardId, 'Codex'), async () => ({ result: undefined, profile: { name: 'Codex', kind: 'agent' }, request: {
       id: 'answer', taskId: 'request', commands: [{ type: 'reply', discussionId: 'thread', message: { id: 'answer', text: 'Which direction?', mentions: [], suggestions: ['Punchier', 'Shorter'], replyTo: 'request' } }],
     } }));
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, ['price'], 12);
     await panelOf(page).getByRole('group', { name: 'Quick replies' }).getByRole('button', { name: 'Punchier' }).click();
     await saved(page);
@@ -405,7 +405,7 @@ test('a quick reply leaves the area with the message being written, and a reply 
 test('each conversation keeps the area of its own unsent message', async ({ page }) => {
   const host = await open();
   try {
-    await discuss(page, host.url);
+    await discuss(page, host.browserUrl);
     await circle(page, CLUSTER);
     // The speech bubble on an object opens its own conversation.
     await node(page, 'a').click({ button: 'right' });

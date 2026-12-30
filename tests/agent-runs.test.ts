@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { connectAgents, AgentSessions, type AgentAdapter, type AgentOutcome } from '../src/server/agent-sessions';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { hostHeaders, cleanup, object, project } from './helpers';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const run of cleanups.splice(0)) await run(); });
@@ -32,7 +32,7 @@ async function open(agents: Record<string, AgentAdapter>) {
   await server.agentsConnected();
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
   cleanups.push(async () => { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); });
-  return { store, url };
+  return { store, url, headers: hostHeaders(server) };
 }
 /** What the board poll tells a browser about agents, decoded the way the browser reads it. */
 async function agentsHeader(url: string, boardId: string, after: number) {
@@ -41,16 +41,17 @@ async function agentsHeader(url: string, boardId: string, after: number) {
   return header === null ? null : JSON.parse(decodeURIComponent(header)) as
     { agents: string[]; runs?: { id: string; agent: string; status: string; activity?: string }[]; badges?: { agent: string; object: string }[] };
 }
-async function ask(url: string, agent: string, messageId = 'ask-1') {
+async function ask({ url, headers }: Awaited<ReturnType<typeof open>>, agent: string, messageId = 'ask-1') {
   const { participants } = await (await fetch(url + 'api/board')).json() as { participants: Record<string, { id: string; name: string }> };
   const mention = Object.values(participants).find(actor => actor.name === agent)!;
-  return fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: JSON.stringify({ id: 'save-' + messageId, commands: [
+  return fetch(url + 'api/commands', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: JSON.stringify({ id: 'save-' + messageId, commands: [
     { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: messageId, text: `@${agent} Explain this in plain words, in a short note in free space beside it`, mentions: [mention.id], selection: [] } } }] }) });
 }
 
 test('the board poll names the agents people can mention, and nothing about runs while the board is idle', async () => {
   const { adapter } = gated();
-  const { store, url } = await open({ 'Claude Code': adapter, Codex: adapter });
+  const running = await open({ 'Claude Code': adapter, Codex: adapter });
+  const { store, url } = running;
   const header = await agentsHeader(url, store.boardId, -1);
   expect(header).toEqual({ agents: ['Claude Code', 'Codex'] });
   expect(await agentsHeader(url, store.boardId, store.revision)).toEqual({ agents: ['Claude Code', 'Codex'] });
@@ -68,8 +69,9 @@ test('a board with no agents connected sends no agent header', async () => {
 
 test('a task that is queued or working is listed with what the agent is doing, and leaves the list when it completes', async () => {
   const { adapter, release } = gated();
-  const { store, url } = await open({ 'Claude Code': adapter });
-  const saved = await ask(url, 'Claude Code');
+  const running = await open({ 'Claude Code': adapter });
+  const { store, url } = running;
+  const saved = await ask(running, 'Claude Code');
   expect(saved.status).toBe(200);
   await expect.poll(async () => (await agentsHeader(url, store.boardId, -1))?.runs).toEqual([{ id: 'ask-1', agent: 'Claude Code', status: 'active', activity: 'Working…' }]);
   await release('ask-1');
@@ -78,8 +80,9 @@ test('a task that is queued or working is listed with what the agent is doing, a
 
 test('a task that failed stays listed so everyone can see it failed', async () => {
   const { adapter, release } = gated();
-  const { store, url } = await open({ Codex: adapter });
-  await ask(url, 'Codex');
+  const running = await open({ Codex: adapter });
+  const { store, url } = running;
+  await ask(running, 'Codex');
   await release('ask-1', { status: 'failed', code: 'runtime_error', explanation: 'Codex could not finish.' });
   await expect.poll(async () => (await agentsHeader(url, store.boardId, -1))?.runs).toEqual([{ id: 'ask-1', agent: 'Codex', status: 'failed' }]);
 });
@@ -107,8 +110,9 @@ test('the board poll tells every browser which object each working agent is on, 
     await call('read_objects', { ids: ['origin'] });
     return new Promise<AgentOutcome>(resolve => { release = resolve; });
   } }; } };
-  const { store, url } = await open({ 'Claude Code': reading });
-  await ask(url, 'Claude Code');
+  const running = await open({ 'Claude Code': reading });
+  const { store, url } = running;
+  await ask(running, 'Claude Code');
   const participants = store.read().participants;
   const claude = Object.values(participants).find(actor => actor.name === 'Claude Code')!.id;
   await expect.poll(async () => (await agentsHeader(url, store.boardId, -1))?.badges).toEqual([{ agent: claude, object: 'origin' }]);

@@ -8,8 +8,8 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the object palette a
   const other = await browser.newPage();
   try {
     await page.emulateMedia({ colorScheme });
-    await page.goto(host.url); await saved(page);
-    await other.goto(host.url); await saved(other);
+    await page.goto(host.browserUrl); await saved(page);
+    await other.goto(host.browserUrl); await saved(other);
     await page.getByRole('button', { name: 'Section', exact: true }).click(); await saved(page);
     const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
     await node(page, id).click({ button: 'right', position: { x: 40, y: 60 } });
@@ -29,7 +29,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the object palette a
     expect(must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').style).toMatchObject({ fill: '#197ac9', fillTransparency: 35 });
     await expect.poll(async () => (await board(other, host.url)).objects[0]?.style.fill).toBe('#197ac9');
     await host.stop(); host = await startHost(folder);
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await node(page, id).click({ button: 'right', position: { x: 40, y: 60 } });
     await expect(custom).toHaveValue('#197ac9');
     await menu.getByRole('menuitemradio', { name: 'Rose', exact: true }).click();
@@ -44,7 +44,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the object palette a
 test('keyboard navigation moves into and past the custom color picker', async ({ page }) => {
   const folder = await project('Palette keyboard '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click(); await saved(page);
     const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
     await node(page, id).focus(); await page.keyboard.press('Shift+F10');

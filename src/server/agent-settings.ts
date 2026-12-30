@@ -130,15 +130,20 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     async open(binding) {
       const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
       if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);
-      const session = await adapters.get(enabled.id)!.open(binding);
+      const adapter = adapters.get(enabled.id)!;
+      let session = enabled.id === 'codex' ? undefined : Promise.resolve(await adapter.open(binding));
       return { async run(payload, context) {
+        if (enabled.id === 'codex' && context.requester !== 'host') {
+          return { status: 'failed', code: 'guest_codex_unavailable', explanation: 'Codex is available only to the host.' };
+        }
+        session ??= adapter.open(binding).catch((error: unknown) => { session = undefined; throw error; });
         const current = signature(choice(enabled.id));
         const feedback = new AgentFeedback(context.run);
         // Only a mention uses connectors; the smoke tests and a board with connectors off ask nothing of the agent.
         const connectors = isMentionPayload(payload) ? await connectorUse(enabled.id, context.requester ?? 'guest') : undefined;
         // Read last, so the switch as it is when the agent is launched decides.
         const web = context.requester === 'host' || choice(enabled.id).guestWeb;
-        const outcome = await session.run(payload, { ...context, run: feedback.run, web, ...(connectors ? { connectors } : {}) });
+        const outcome = await (await session).run(payload, { ...context, run: feedback.run, web, ...(connectors ? { connectors } : {}) });
         const problems = feedback.settingProblems();
         reported.set(enabled.id, { choice: current, problems });
         const warnings = Object.values(problems).join('\n');

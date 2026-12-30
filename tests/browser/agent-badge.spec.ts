@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { connectAgents, type AgentAdapter, type AgentOutcome } from '../../src/server/agent-sessions';
-import { cleanup, object, project } from '../helpers';
+import { hostHeaders, cleanup, object, project } from '../helpers';
 import { node } from './canvas';
 import { boardWithProviders, link, open } from './live-embed';
 
@@ -32,13 +32,13 @@ async function openBoard(agents = ['Claude Code', 'Codex']) {
   async function mention(agent: string, words = 'check the plan') {
     runs.delete(agent);
     const id = `ask-${store.revision}`, mentioned = Object.values(store.read().participants).find(actor => actor.name === agent)!.id;
-    const response = await fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: JSON.stringify({ id: 'save-' + id, commands: [
+    const response = await fetch(url + 'api/commands', { method: 'POST', headers: { ...hostHeaders(server), 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: JSON.stringify({ id: 'save-' + id, commands: [
       { type: 'discuss', discussion: { id: 'thread-' + id, objectId: 'plan', message: { id, text: `@${agent} ${words}`, mentions: [mentioned], selection: [] } } }] }) });
     expect(response.status).toBe(200);
     await expect.poll(() => runs.has(agent)).toBe(true);
     return runs.get(agent)!;
   }
-  return { url, mention, stop: async () => { for (const run of runs.values()) run.end({ status: 'completed', explanation: 'Done.' }); server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
+  return { get browserUrl() { return server.hostLink(url); }, url, mention, stop: async () => { for (const run of runs.values()) run.end({ status: 'completed', explanation: 'Done.' }); server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
 }
 async function ready(page: Page, url: string) {
   await page.goto(url);
@@ -53,8 +53,8 @@ test('the badge follows the agent from object to object in every browser and goe
   const host = await openBoard();
   const other = await (await browser.newContext()).newPage();
   try {
-    await ready(page, host.url);
-    await ready(other, host.url);
+    await ready(page, host.browserUrl);
+    await ready(other, host.browserUrl);
     const run = await host.mention('Claude Code');
     for (const id of ['plan', 'budget', 'smile']) {
       await run.read(id);
@@ -75,7 +75,7 @@ test('the badge follows the agent from object to object in every browser and goe
 test('the badge sits on the bottom right corner, clear of the other corner controls, and takes no click', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     const run = await host.mention('Claude Code');
     await run.read('budget');
     const mark = badge(node(page, 'budget'));
@@ -104,7 +104,7 @@ test('two agents on one object show side by side, and the badge does not hop wit
   const host = await openBoard();
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     const claude = await host.mention('Claude Code'), codex = await host.mention('Codex');
     await claude.read('budget');
     await codex.read('budget');
@@ -122,7 +122,7 @@ test('two agents on one object show side by side, and the badge does not hop wit
 test('the badge shows beside what a ⚡ button run says in the top corner, working or failed', async ({ page }) => {
   const host = await openBoard(['Claude Code']);
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     const fromButton = await host.mention('Claude Code', 'Explain this in plain words, in a short note in free space beside it');
     const pill = node(page, 'plan').getByRole('status');
     await expect(pill).toBeVisible();
@@ -147,7 +147,7 @@ test('on a live card the badge stays outside the card, so it hides no part of th
     // Deselected, the card's badge sits on its corner, half over the card's face.
     await page.locator('.react-flow__pane').click({ position: { x: 5, y: 500 } });
     await expect(node(page, 'film')).not.toHaveClass(/selected/);
-    const me = (await (await page.request.get(board.host.url + 'api/me')).json() as { id: string }).id;
+    const me = (await (await page.request.get(board.host.url + 'api/me', { headers: board.host.headers })).json() as { id: string }).id;
     // What the host's poll says while an agent works on the card.
     await page.route('**/api/board?*', async route => {
       const response = await route.fetch();

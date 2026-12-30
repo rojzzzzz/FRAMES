@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { access } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
 
 async function load(module) {
   const entry = new URL('../dist/server/' + module + '.js', import.meta.url);
@@ -42,7 +43,7 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
     } else if (args[0] === 'export' || args[0] === 'import') {
       await archive(args[0], args.slice(1));
     } else if (args.includes('--help') || args.includes('-h')) {
-      console.log('frames [project-folder] [--port number] [--no-open] [--local]\nframes mcp [--project path] [--name name]\nframes export [project-folder] [--out file.frames]\nframes import <archive> [project-folder]\n\nStarts the project board and opens your browser. Run from your project folder.\n--no-open keeps the server running without opening a browser.\n--local starts without public sharing.\nTurn agents on from the Agents step of your join menu.');
+      console.log('frames [project-folder] [--port number] [--no-open] [--local]\nframes mcp [--project path] [--name name]\nframes export [project-folder] [--out file.frames]\nframes import <archive> [project-folder]\n\nStarts the project board and opens your browser on it as Host. Run from your project folder.\nPress Enter in this terminal for a new host link; each link works once.\n--no-open prints the host link instead of opening a browser.\n--local starts without public sharing.\nTurn agents on from the Agents step of your join menu.');
     } else {
       for (let index = 0; index < args.length; index++) {
         const value = args[index];
@@ -56,10 +57,15 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
       }
       const { launch } = await load('host');
       const host = await launch(project, { noOpen, port, share });
-      console.log(`FRAMES ${host.url}${host.reused ? ' (already running)' : ''}`);
+      // With no browser opened, the printed line is the only way in, so it carries a host link.
+      console.log(host.reused ? `FRAMES ${host.url} (already running). Press Enter in its terminal for a new host link.` : `FRAMES ${host.opened ? host.url : host.hostLink()}`);
       if (host.publicUrl) console.log(`Share ${host.publicUrl}`);
       if (!host.reused) {
-        const stop = () => { void host.stop().catch(error => { console.error(error.message); process.exitCode = 1; }); };
+        // A host link works once, so the terminal hands out another whenever asked.
+        const enter = createInterface({ input: process.stdin });
+        enter.on('line', () => console.log(`FRAMES ${host.hostLink()}`));
+        console.log('Press Enter for a new host link.');
+        const stop = () => { enter.close(); process.stdin.destroy(); void host.stop().catch(error => { console.error(error.message); process.exitCode = 1; }); };
         process.once('SIGINT', stop); process.once('SIGTERM', stop);
       }
     }

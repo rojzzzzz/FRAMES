@@ -6,7 +6,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`right-clicking secti
   const folder = await project('Object menus '), host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme });
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click();
     await page.keyboard.press('Escape'); await saved(page);
     const section = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
@@ -35,7 +35,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`right-clicking secti
 for (const kind of ['Section', 'Shape'] as const) test(`${kind} text formatting stays usable during editing and yields to the object menu`, async ({ page }) => {
   const folder = await project('Edit object text '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.getByRole('button', { name: kind, exact: true }).click();
     if (kind === 'Shape') await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
     const text = page.getByRole('textbox', { name: kind === 'Section' ? 'Section title' : 'Shape text', exact: true });

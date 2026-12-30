@@ -33,7 +33,7 @@ test('late public tool writes preserve newer browser work and replay their confl
       { id: shared, text: 'Late draft', x: 160 }, { id: removed, text: 'Late deleted draft' },
     ] };
     const text = (page: typeof first, id: string) => node(page, id).getByRole('textbox', { name: 'Note text' });
-    await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    await Promise.all([first.goto(host.browserUrl), second.goto(host.browserUrl)]);
     await node(first, shared).dblclick();
     await text(first, shared).fill('Newer human text');
     await first.keyboard.press('Escape');
@@ -68,7 +68,7 @@ test('late public tool writes preserve newer browser work and replay their confl
 
     await host.stop();
     host = await startHost(folder);
-    await Promise.all([first.goto(host.url), second.goto(host.url)]);
+    await Promise.all([first.goto(host.browserUrl), second.goto(host.browserUrl)]);
     // Each start has its own secret, so a caller from before the restart is refused until it reads the new one.
     expect(await call('late', 'update_objects', proposal)).toMatchObject({ status: 401, body: { error: { code: 'unauthorized' } } });
     secret = await readSecret();
@@ -96,7 +96,7 @@ test('a standalone HTTP client publishes an attributed diagram and Markdown docu
   let host: Awaited<ReturnType<typeof startHost>> | undefined;
   try {
     host = await startHost(folder);
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     const initial = await board(page, host.url);
     const { stdout } = await promisify(execFile)(process.execPath, [
       join(repository, 'scripts', 'agent-example.mjs'), folder,
@@ -130,7 +130,7 @@ test('a browser watching the board receives an agent diagram and HTML attachment
   const folder = await project('Agent writes ');
   const host = await startHost(folder);
   try {
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     const secret = (await readFile(join(folder, '.frames', 'agent-secret'), 'utf8')).trim();
     async function call(tool: string, args: object) {
       const response = await fetch(host.url + 'api/agent/call', {

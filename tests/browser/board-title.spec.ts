@@ -7,8 +7,8 @@ test('board title saves with attribution, reaches other participants and survive
   let host = await startHost(folder);
   const other = await browser.newPage();
   try {
-    await page.goto(host.url); await saved(page);
-    await other.goto(host.url); await saved(other);
+    await page.goto(host.browserUrl); await saved(page);
+    await other.goto(host.browserUrl); await saved(other);
     const original = (await board(page, host.url)).title;
     await page.getByRole('button', { name: /^Rename board:/ }).click();
     const title = page.getByRole('textbox', { name: 'Board name', exact: true });
@@ -19,10 +19,10 @@ test('board title saves with attribution, reaches other participants and survive
     await title.fill('Design review'); await title.press('Enter'); await saved(page);
     await expect(other.getByRole('heading', { level: 1 })).toHaveText('Design review');
     const result = await board(page, host.url);
-    const me = await page.evaluate(async () => (await (await fetch('/api/me')).json()).id as string);
+    const me = (await (await page.request.get(host.url + 'api/me', { headers: host.headers })).json()).id as string;
     expect(result.history.at(-1)).toMatchObject({ actorId: me, effects: [{ target: 'title', before: { value: original }, after: { value: 'Design review' } }] });
     await host.stop(); host = await startHost(folder);
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design review');
   } finally { await other.close(); await host.stop(); await cleanup(folder); }
 });
@@ -30,10 +30,10 @@ test('board title saves with attribution, reaches other participants and survive
 test('board naming rejects stale and invalid writes and supports undo', async ({ page }) => {
   const folder = await project('Board title commands '), host = await startHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const original = await board(page, host.url);
     const post = (commands: unknown[], extra = {}) => page.request.post(host.url + 'api/commands', {
-      data: { id: crypto.randomUUID(), commands, ...extra }, headers: { 'X-Frames-Board': original.id },
+      data: { id: crypto.randomUUID(), commands, ...extra }, headers: { ...host.headers, 'X-Frames-Board': original.id },
     });
     const renamed = await post([{ type: 'set-title', title: 'Planning', expected: 0 }]);
     expect(renamed.status()).toBe(200);
@@ -55,8 +55,8 @@ test('a title drafted before someone else renames the board cannot overwrite the
   const folder = await project('Concurrent board names '), host = await startHost(folder);
   const other = await browser.newPage();
   try {
-    await page.goto(host.url); await saved(page);
-    await other.goto(host.url); await saved(other);
+    await page.goto(host.browserUrl); await saved(page);
+    await other.goto(host.browserUrl); await saved(other);
     await page.getByRole('button', { name: /^Rename board:/ }).click();
     const title = page.getByRole('textbox', { name: 'Board name', exact: true });
     await title.fill('Old draft');
@@ -74,7 +74,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`board name keeps key
   const folder = await project('Board title focus '), host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme });
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const before = await board(page, host.url);
     const heading = page.getByRole('heading', { name: before.title, exact: true });
     const rename = page.getByRole('button', { name: `Rename board: ${before.title}`, exact: true });

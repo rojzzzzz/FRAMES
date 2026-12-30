@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,8 @@ import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { archiveName, exportBoard } from './archive.ts';
 import { BoardError, HTML_TYPE, MARKDOWN_TYPE, objectName } from '../domain/board.ts';
-import { authorizedAgent, decide, joinRefusal, whereFrom } from './access.ts';
+import { authorizedAgent, credentialMatches, decide, joinRefusal, whereFrom } from './access.ts';
+import { HOST_LINK_NEEDED, predatesHostIdentity } from '../domain/host-identity.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { sharedPayload } from './shared-state.ts';
 import { addMarks, readMarks } from './message-marks.ts';
@@ -56,10 +57,17 @@ export function createBoardServer(
   store: ProjectStore, instanceId: string, directory = clientDirectory, agentSecret?: string, adapter?: AgentAdapter,
   sharing: { publicOrigin?: string | undefined } = {}, log = new HostLog(), links: LinkFetchOptions = {},
 ) {
+  const hostCredential = randomBytes(32).toString('base64url');
+  log.hide(hostCredential);
+  // When the code of each host link not used yet stops working, by the code's digest. A browser keeps the address it opened
+  // in its history, where an agent's command can read it, so a link holds only a code that is worth nothing once traded.
+  const hostLinks = new Map<string, number>();
+  const navigationKey = (pathname: string, browser: string, expires: string) =>
+    createHmac('sha256', hostCredential).update(JSON.stringify([pathname, browser, expires])).digest('base64url');
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
   // every board; the board-specific cookie that earlier versions set still wins, so people who joined keep their identity.
   const boardCookie = `frames_${digest(store.boardId)}`;
-  const tasks = adapter && new AgentSessions(store, adapter, log, new RunRecords(store.project, { log, secrets: agentSecret ? [agentSecret] : [] }));
+  const tasks = adapter && new AgentSessions(store, adapter, log, new RunRecords(store.project, { log, secrets: agentSecret ? [agentSecret, hostCredential] : [hostCredential] }));
   /** The pictures a card attached for its HTML, read as `data:` addresses for the page that shows it. */
   const cardImages = async (objectId: string, assetId: string): Promise<InlineImages> => {
     const images: InlineImages = new Map();
@@ -83,29 +91,48 @@ export function createBoardServer(
       const where = whereFrom(request.headers, localOrigin, sharing.publicOrigin);
       if ('status' in where) return reply(where.status, where.body);
       const { remote, origin } = where;
-      const host = !remote;
       const url = URL.parse(request.url ?? '/', origin);
       if (!url) return reply(404, { error: 'Not found.' });
       const cookies = request.headers.cookie?.split(';').map(cookie => cookie.trim()) ?? [];
       const cookie = (name: string) => cookies.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
       const token = [cookie(boardCookie), cookie(BROWSER_COOKIE)].find(value => value && browserToken.test(value));
       const browserId = token && `browser-${digest(token)}`;
-      // The local address saves as Host. Keep a browser's earlier participant when a debate needs it to identify an asker or voter.
-      if (host && browserId && Object.hasOwn(store.participants, browserId)) {
-        await store.adoptHostBrowser(browserId, () => !tasks?.debates.keepsParticipant(browserId));
+      const header = request.headers['x-frames-host'];
+      const sameOrigin = request.headers.origin === undefined || request.headers.origin === origin;
+      const host = !remote && sameOrigin && credentialMatches(typeof header === 'string' ? header : undefined, hostCredential);
+      // Deleting the code as it is checked means two requests cannot both trade it.
+      const code = request.headers['x-frames-link'];
+      let link = false;
+      if (!remote && sameOrigin && request.method === 'POST' && url.pathname === '/api/host-session' && typeof code === 'string') {
+        const spent = digest(code);
+        link = (hostLinks.get(spent) ?? 0) >= Date.now();
+        hostLinks.delete(spent);
       }
-      const participantId = host ? store.ownerId : browserId !== store.ownerId ? browserId : undefined;
-      const joined = !remote || (participantId !== undefined && Object.hasOwn(store.read().participants, participantId));
+      // Navigation cannot send a custom header. A pass from the board page permits one kind of read at one path.
+      const navigable = request.method === 'GET' && (url.pathname === '/api/export' || /^\/api\/html-apps\/[^/]+\/\d+\/[0-9a-f]{64}$/.test(url.pathname));
+      const expires = url.searchParams.get('expires');
+      const hostNavigation = Boolean(!remote && sameOrigin && navigable && token && expires && Number(expires) >= Date.now()
+        && credentialMatches(url.searchParams.get('pass') ?? undefined, navigationKey(url.pathname, token, expires)));
+      if (host && browserId && Object.hasOwn(store.participants, browserId)) {
+        await store.adoptHostBrowser(browserId, () => predatesHostIdentity(store.read(), browserId) && !tasks?.debates.keepsParticipant(browserId));
+      }
+      const participantId = host || hostNavigation ? store.ownerId : remote && browserId !== store.ownerId ? browserId : undefined;
+      const joined = host || hostNavigation || (participantId !== undefined && Object.hasOwn(store.read().participants, participantId));
       const boardHeader = request.headers['x-frames-board'];
       // Who may call this address, and from where, is decided in access.ts; below, a route only does its work.
       const decision = decide(
         { method: request.method ?? 'GET', pathname: url.pathname, origin: request.headers.origin, boardHeader: typeof boardHeader === 'string' ? boardHeader : undefined, contentType: request.headers['content-type'], ownOrigin: origin, boardId: store.boardId },
-        { remote, host, participantId, joined, agent: authorizedAgent(request.headers.authorization, agentSecret) },
+        { remote, host: host || hostNavigation, participantId, joined, agent: authorizedAgent(request.headers.authorization, agentSecret), link },
       );
       if ('status' in decision) return reply(decision.status, decision.body);
       const { route, match } = decision;
       routeId = route.id;
+      if (navigable && host && url.searchParams.has('open') && token) {
+        const expires = String(Date.now() + 30_000);
+        return reply(200, { url: `${url.pathname}?expires=${expires}&pass=${navigationKey(url.pathname, token, expires)}` });
+      }
       switch (route.id) {
+        case 'host-session': return reply(200, { credential: hostCredential });
         case 'effects':
         case 'html-app-effect': {
           const cardId = match?.at(1);
@@ -221,6 +248,9 @@ export function createBoardServer(
           return reply(200, { ...outcome, ...store.members.view(store.read()) });
         }
         case 'board': {
+          if (!remote && !host && header !== undefined && url.searchParams.has('after')) {
+            return reply(403, { error: HOST_LINK_NEEDED });
+          }
           // The poll every open board already makes says who is connected. Whoever removed them, a guest whose board asks again is a member again.
           if (remote && participantId && Object.hasOwn(store.participants, participantId)) store.members.polled(participantId);
           // Only an open board says which board and revision it has: a script reading the board is not the Host looking at it.
@@ -377,5 +407,16 @@ export function createBoardServer(
       reply(503, { error: error instanceof HostError ? error.message : 'The FRAMES host could not complete the request.' });
     }
   });
-  return Object.assign(server, { idleAgentTasks: () => tasks?.idle(), agentsConnected: () => connected });
+  return Object.assign(server, {
+    idleAgentTasks: () => tasks?.idle(),
+    agentsConnected: () => connected,
+    hostCredential,
+    /** A link that makes the browser opening it the host, once, within `lifetime` milliseconds. */
+    hostLink: (url: string, lifetime = Infinity) => {
+      const code = randomBytes(32).toString('base64url');
+      log.hide(code);
+      hostLinks.set(digest(code), Date.now() + lifetime);
+      return new URL(`/#host=${code}`, url).href;
+    },
+  });
 }

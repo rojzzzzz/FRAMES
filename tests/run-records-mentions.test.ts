@@ -12,7 +12,7 @@ import { noRun, type Usage } from '../src/server/run-records';
 import { createBoardServer } from '../src/server/http';
 import { connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
 import { ProjectStore } from '../src/server/store';
-import { must, cleanup, object, project  } from './helpers';
+import { hostHeaders, must, cleanup, object, project  } from './helpers';
 
 const folders: string[] = [];
 afterEach(async () => { for (const folder of folders.splice(0)) await cleanup(folder); });
@@ -48,7 +48,7 @@ async function mention(folder: string, name: string, adapter: (tools: { hostFile
     await server.agentsConnected();
     const agent = Object.values(store.read().participants).find(actor => actor.kind === 'agent')!;
     const message = { id: 'ask', text: `@${name} ${text}`, mentions: [agent.id], selection: [] };
-    const saved = await fetch(url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message } }] }) });
+    const saved = await fetch(url + 'api/commands', { method: 'POST', headers: { ...hostHeaders(server), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: 'plan', message } }] }) });
     expect(saved.status).toBe(200);
     await server.idleAgentTasks();
     await store.idle();

@@ -8,7 +8,7 @@ import { ProjectStore, writeAtomic } from '../src/server/store';
 import { acquireHostLock } from '../src/server/host-lock';
 import { fileSink, HostLog, type HostLogLine } from '../src/server/host-log';
 import { launch } from '../src/server/host';
-import { must, cleanup, object, project  } from './helpers';
+import { hostHeaders, must, cleanup, object, project  } from './helpers';
 
 const lines = () => { const seen: HostLogLine[] = []; return { seen, log: new HostLog(line => { seen.push(line); }) }; };
 const json = { 'Content-Type': 'application/json' };
@@ -27,7 +27,7 @@ async function serve(options: { failSaves?: Error; open?: () => Promise<never>; 
   await server.agentsConnected().catch(() => undefined);
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stops.push(async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await server.idleAgentTasks(); await store.idle(); await cleanup(folder); });
-  return { url, store, folder, headers: { Origin: url, 'X-Frames-Board': store.boardId } };
+  return { url, store, folder, headers: { ...hostHeaders(server), Origin: url, 'X-Frames-Board': store.boardId } };
 }
 
 it('writes one JSON line per error with time, level, what was being done and the code', () => {
@@ -76,7 +76,7 @@ it('logs a failed save, counts it, and reports both on /api/health', async () =>
   const saved = await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, ...json }, body: JSON.stringify({ id: 'c1', commands: [{ type: 'create', object: object('n') }] }) });
   expect(saved.status).toBe(503);
   expect(seen.at(-1)).toMatchObject({ level: 'error', doing: 'saving the board', code: 'EBUSY' });
-  const health = await (await fetch(url + '/api/health')).json();
+  const health = await (await fetch(url + '/api/health', { headers })).json();
   expect(health).toMatchObject({ failedSaves: 1, agentQueue: { queued: 0, active: 0 }, lastError: { doing: 'saving the board', code: 'EBUSY' } });
 });
 
@@ -105,15 +105,15 @@ it('logs an agent that fails to start and an agent task that fails', async () =>
 
 it('logs a failed connection of an agent to the board', async () => {
   const { seen, log } = lines();
-  const { url } = await serve({ log, open: () => Promise.reject(new Error('unused')), failSaves: new Error('read-only folder') });
+  const { url, headers } = await serve({ log, open: () => Promise.reject(new Error('unused')), failSaves: new Error('read-only folder') });
   expect(seen.at(-1)).toMatchObject({ level: 'error', doing: 'connecting the agents to the board', message: 'Could not save .frames/board.json. Check folder permissions and available disk space, then retry.' });
-  expect((await (await fetch(url + '/api/health')).json()).lastError.doing).toBe('connecting the agents to the board');
+  expect((await (await fetch(url + '/api/health', { headers })).json()).lastError.doing).toBe('connecting the agents to the board');
 });
 
 it('reports no error on a quiet host', async () => {
   const { log } = lines();
-  const { url } = await serve({ log });
-  expect(await (await fetch(url + '/api/health')).json()).toEqual({ lastError: null, failedSaves: 0, agentQueue: { queued: 0, active: 0 } });
+  const { url, headers } = await serve({ log });
+  expect(await (await fetch(url + '/api/health', { headers })).json()).toEqual({ lastError: null, failedSaves: 0, agentQueue: { queued: 0, active: 0 } });
 });
 
 it('logs a lock error with what was being done', async () => {
@@ -184,10 +184,10 @@ it('never lets card text quoted by an agent error reach the log or /api/health',
 it('never shows the agent secret on /api/health, even in a logged error', async () => {
   const { log } = lines();
   log.hide('secret');
-  const { url } = await serve({ log, failSaves: new Error('write failed with Authorization: Bearer secret and secret') });
-  await fetch(url + '/api/commands', { method: 'POST', headers: { Origin: url, ...json }, body: '{"id":"x","commands":[{"type":"create","object":{"id":"a"}}]}' });
+  const { url, headers } = await serve({ log, failSaves: new Error('write failed with Authorization: Bearer secret and secret') });
+  await fetch(url + '/api/commands', { method: 'POST', headers: { ...headers, Origin: url, ...json }, body: '{"id":"x","commands":[{"type":"create","object":{"id":"a"}}]}' });
   log.error('x', new Error('the agent secret is secret'));
-  expect(await (await fetch(url + '/api/health')).text()).not.toMatch(/Bearer secret|is secret/);
+  expect(await (await fetch(url + '/api/health', { headers })).text()).not.toMatch(/Bearer secret|is secret/);
 });
 
 it('logs a failed publish and a failed release of the host lock', async () => {

@@ -34,12 +34,12 @@ test('Claude Code delivers fixed requests to the board with native permissions',
       ] }),
     });
     expect(seed.status).toBe(200);
-    await page.goto(host.url);
+    await page.goto(host.browserUrl);
     await node(page, 'origin').getByRole('button', { name: 'Discussion, 4 messages' }).click();
     const panel = page.getByRole('complementary', { name: 'Discussion' });
     const dispatch = async (index: number) => {
       const response = await fetch(host!.url + 'api/agent/tasks', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + secret, 'X-Frames-Agent': 'Claude Code' },
+        method: 'POST', headers: { ...host!.headers, Authorization: 'Bearer ' + secret, 'X-Frames-Agent': 'Claude Code' },
         body: JSON.stringify({ discussionId: 'thread', requestId: 'request-' + index, payload: { scenario: must(cases[index], 'cases[index]').scenario } }),
       });
       expect(response.status).toBe(202);

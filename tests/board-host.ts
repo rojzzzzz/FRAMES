@@ -1,4 +1,4 @@
-import { must } from './helpers';
+import { hostHeaders, must } from './helpers';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -38,12 +38,12 @@ export async function host(folder: string, log = new HostLog()) {
     };
   };
   /** The host's board page: it reads and removes past members with the headers a same-origin page sends. */
-  const page = { 'X-Frames-Board': store.boardId, Origin: local, 'Content-Type': 'application/json' };
-  const members = async () => (await fetch(local + '/api/members', { headers: { 'X-Frames-Board': store.boardId } })).json();
+  const page = { ...hostHeaders(server), 'X-Frames-Board': store.boardId, Origin: local, 'Content-Type': 'application/json' };
+  const members = async () => (await fetch(local + '/api/members', { headers: { ...hostHeaders(server), 'X-Frames-Board': store.boardId } })).json();
   const remove = (ids: string[]) => fetch(local + '/api/members/remove', { method: 'POST', headers: page, body: JSON.stringify({ ids }) });
   /** The removed members a guest's board is told of when it polls. */
-  const removedOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board')).headers.get('x-frames-past') ?? '[]')) as string[];
+  const removedOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board', { headers: hostHeaders(server) })).headers.get('x-frames-past') ?? '[]')) as string[];
   /** Who a board is told is online when it asks for the board. */
-  const onlineOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board')).headers.get('x-frames-online') ?? '[]')) as string[];
-  return { join: join_, stop, members, remove, removedOnPoll, onlineOnPoll, local, store };
+  const onlineOnPoll = async () => JSON.parse(decodeURIComponent((await fetch(local + '/api/board', { headers: hostHeaders(server) })).headers.get('x-frames-online') ?? '[]')) as string[];
+  return { headers: hostHeaders(server), join: join_, stop, members, remove, removedOnPoll, onlineOnPoll, local, store };
 }

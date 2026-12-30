@@ -39,7 +39,7 @@ test('the Host removes past members, who keep their work and come back as themse
   test.setTimeout(180_000);
   const folder = await project('Past members '), host = await startSharedHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const ana = await join(browser, host.publicUrl, 'Ana');
     const bruno = await join(browser, host.publicUrl, 'Bruno');
     const carla = await join(browser, host.publicUrl, 'Carla');

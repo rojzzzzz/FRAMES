@@ -18,7 +18,7 @@ test('the bell counts new mentions without a reload, lists them and opens each a
   const folder = await project('Notifications '), host = await startSharedHost(folder);
   const luis = await guestPage(browser);
   try {
-    await ana.goto(host.url);
+    await ana.goto(host.browserUrl);
     await ana.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await ana.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await saved(ana);

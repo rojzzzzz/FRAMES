@@ -46,7 +46,8 @@ async function openBoard({ agents = ['Claude Code', 'Codex'], extra }: Options =
     await expect.poll(() => gates.has(request.id)).toBe(true);
     gates.get(request.id)!(outcome);
   };
-  return { folder, store, url, asked, release, stop: async () => { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
+  return { folder, store, get browserUrl() { return server.hostLink(url); }, url, asked, release,
+    stop: async () => { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
 }
 /** Fits the board in view the way a person opens it, then waits for the view to settle. */
 async function ready(page: Page, url: string) {
@@ -58,7 +59,7 @@ async function ready(page: Page, url: string) {
 test('the mini button shows on hover, on selection and on keyboard focus, and not otherwise', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await expect(askButton(page, 'plan')).toHaveCount(0);
     await node(page, 'plan').hover();
     await expect(askButton(page, 'plan')).toBeVisible();
@@ -82,7 +83,7 @@ const option = (page: Page, name: string) => bar(page).getByRole('button', { nam
 test('with one agent connected, an option is the whole choice and starts exactly one run', async ({ page }) => {
   const host = await openBoard({ agents: ['Codex'] });
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').hover();
     await askButton(page, 'plan').click();
     await expect(bar(page)).toBeVisible();
@@ -104,7 +105,7 @@ test('with one agent connected, an option is the whole choice and starts exactly
 test('Translate still asks for its language with one agent, and the language is remembered in this browser', async ({ page }) => {
   const host = await openBoard({ agents: ['Claude Code'] });
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').hover();
     await askButton(page, 'plan').click();
     await option(page, 'Translate').click();
@@ -126,7 +127,7 @@ test('Translate still asks for its language with one agent, and the language is 
 test('with two agents the second step picks one; Escape goes back a step, then closes and returns focus to the button', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').hover();
     await askButton(page, 'plan').click();
     await expect(askButton(page, 'plan')).toHaveAttribute('aria-expanded', 'true');
@@ -161,7 +162,7 @@ test('with two agents the second step picks one; Escape goes back a step, then c
 test('clicking elsewhere closes the bar and sends nothing', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').hover();
     await askButton(page, 'plan').click();
     await option(page, 'Draw').click();
@@ -175,13 +176,13 @@ test('clicking elsewhere closes the bar and sends nothing', async ({ page }) => 
 test('with no agent connected there is no button, and an object with nothing to act on has none either', async ({ page }) => {
   const none = await openBoard({ agents: [] });
   try {
-    await ready(page, none.url);
+    await ready(page, none.browserUrl);
     await node(page, 'plan').hover(); await node(page, 'plan').click();
     await expect(page.locator('.object-corner')).toHaveCount(0);
   } finally { await none.stop(); }
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'empty').hover();
     await expect(page.locator('.object-corner')).toHaveCount(0);
     await node(page, 'smile').hover();
@@ -194,7 +195,7 @@ test('everyone sees what the agent is doing, and a reload keeps showing it', asy
   const host = await openBoard();
   const other = await (await browser.newContext()).newPage();
   try {
-    await ready(page, host.url); await ready(other, host.url);
+    await ready(page, host.browserUrl); await ready(other, host.browserUrl);
     await node(page, 'plan').hover();
     await askButton(page, 'plan').click();
     await option(page, 'Research').click();
@@ -215,7 +216,7 @@ test('everyone sees what the agent is doing, and a reload keeps showing it', asy
 test('a failed run says so in the corner, and clicking it opens the discussion and brings the button back', async ({ page }) => {
   const host = await openBoard({ agents: ['Codex'] });
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').hover();
     await askButton(page, 'plan').click();
     await option(page, 'Explain').click();
@@ -236,7 +237,7 @@ test('two people choosing at the same moment each get exactly one run', async ({
   const host = await openBoard();
   const other = await (await browser.newContext()).newPage();
   try {
-    await ready(page, host.url); await ready(other, host.url);
+    await ready(page, host.browserUrl); await ready(other, host.browserUrl);
     const choose = async (p: Page, name: string, agent: string) => { await node(p, 'plan').hover(); await askButton(p, 'plan').click(); await option(p, name).click(); await bar(p).getByRole('button', { name: agent }).click(); };
     await Promise.all([choose(page, 'Draw', 'Claude Code'), choose(other, 'Explain', 'Codex')]);
     await expect.poll(() => texts(host).sort()).toEqual([
@@ -249,7 +250,7 @@ test('two people choosing at the same moment each get exactly one run', async ({
 test('undoing the message does not run it a second time, and a pasted copy shows no run', async ({ page }) => {
   const host = await openBoard({ agents: ['Codex'] });
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').click();
     await askButton(page, 'plan').click();
     await option(page, 'Research').click();
@@ -285,7 +286,7 @@ for (const view of [{ width: 1100, height: 700 }, { width: 700, height: 520 }, {
     const host = await openBoard({ extra: edges });
     try {
       await page.setViewportSize(view);
-      await ready(page, host.url);
+      await ready(page, host.browserUrl);
       for (const id of ['top', 'left', 'right', 'plan']) {
         // The zoom controls can sit over an object's middle at this size, so point at its upper left.
         await node(page, id).hover({ position: { x: 14, y: 14 } });
@@ -305,7 +306,7 @@ test('the bar and the button keep their size when the board zooms, and the bar f
   try {
     // The bar and the button animate, so a size read on the way is not the size they keep.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').hover();
     const size = async () => ({ button: (await askButton(page, 'plan').boundingBox())!, bar: await bar(page).boundingBox() });
     await expect.poll(async () => Math.round((await askButton(page, 'plan').boundingBox())!.width)).toBe(26);
@@ -334,7 +335,7 @@ test('the bar and the button keep their size when the board zooms, and the bar f
 test('the button leaves resizing, rotating, dragging, double-click editing and a multiple selection alone', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     const box = async () => (await node(page, 'plan').boundingBox())!;
     await node(page, 'plan').click();
     await expect(askButton(page, 'plan')).toBeVisible();
@@ -374,7 +375,7 @@ test('the button leaves resizing, rotating, dragging, double-click editing and a
 test('a small object keeps the button outside it, so the object can still be grabbed', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await page.mouse.move(900, 600);
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500);
     await expect.poll(async () => (await node(page, 'smile').boundingBox())!.width).toBeLessThan(56);
@@ -392,7 +393,7 @@ test('an idle board makes no extra requests, and pointing across hundreds of obj
     await store.change({ id: 'crowd', commands: Array.from({ length: 300 }, (_, i) => ({ type: 'create' as const, object: { ...object(`n${i}`), content: { text: `Crowd note number ${i} with enough words` }, geometry: { x: (i % 20) * 260, y: 700 + Math.floor(i / 20) * 200, width: 240, height: 160, rotation: 0 } } })) });
   } });
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     const urls: string[] = [];
     page.on('request', request => urls.push(new URL(request.url()).pathname));
     await page.evaluate(() => {
@@ -427,7 +428,7 @@ test('a section, an object inside it, and a link card each offer what fits them'
     ] });
   } });
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     for (const [id, names] of [['sec', ['🔍Research', '💡Explain']], ['kid', ['🔍Research', '🎨Draw', '🌐Translate', '💡Explain']], ['page', ['🔍Research', '💡Explain']]] as const) {
       await node(page, id).hover({ position: { x: 20, y: 20 } });
       await askButton(page, id).click();
@@ -441,7 +442,7 @@ test('tapping an object shows the button, and the bar works by touch', async ({ 
   const host = await openBoard();
   const page = await (await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } })).newPage();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').tap({ position: { x: 100, y: 60 } });
     await expect(askButton(page, 'plan')).toBeVisible();
     await askButton(page, 'plan').tap();
@@ -457,7 +458,7 @@ test('with reduced motion the bar and the button appear without animation, in li
   try {
     for (const colorScheme of ['light', 'dark'] as const) {
       const page = await (await browser.newContext({ reducedMotion: 'reduce', colorScheme })).newPage();
-      await ready(page, host.url);
+      await ready(page, host.browserUrl);
       await node(page, 'plan').hover();
       await expect(askButton(page, 'plan')).toHaveCSS('animation-name', 'none');
       await askButton(page, 'plan').click();
@@ -471,7 +472,7 @@ test('with reduced motion the bar and the button appear without animation, in li
 test('no button appears while the pen or hand tool is in use', async ({ page }) => {
   const host = await openBoard();
   try {
-    await ready(page, host.url);
+    await ready(page, host.browserUrl);
     await node(page, 'plan').click();
     await page.keyboard.press('p');
     await node(page, 'plan').hover({ force: true });

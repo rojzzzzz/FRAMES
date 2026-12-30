@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { hostHeaders, cleanup, object, project } from './helpers';
 
 let folder: string;
 let server: ReturnType<typeof createBoardServer> | undefined;
@@ -50,7 +50,7 @@ it.each(['/assets/', '/assets', '/index.html/missing'])('returns Not found when 
 it('delivers a clear response for a save over 4,000,000 bytes', async () => {
   const response = await fetch(origin + '/api/commands', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...hostHeaders(server!), 'Content-Type': 'application/json' },
     body: ' '.repeat(4_000_001),
   });
 
@@ -65,7 +65,7 @@ it('delivers a 413 for a chunked save and keeps the connection usable', async ()
       agent,
       signal: AbortSignal.timeout(5_000),
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...hostHeaders(server!), 'Content-Type': 'application/json' },
     });
     const responseReceived = once(rejected, 'response');
     rejected.write(' '.repeat(3_999_999) + 'é');
@@ -95,7 +95,7 @@ it('accepts a valid save at exactly 4,000,000 bytes', async () => {
   const body = JSON.stringify({ id: 'save-at-limit', commands: [{ type: 'create', object: note }] });
   const response = await fetch(origin + '/api/commands', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...hostHeaders(server!), 'Content-Type': 'application/json' },
     body: ' '.repeat(4_000_000 - Buffer.byteLength(body)) + body,
   });
 

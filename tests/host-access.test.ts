@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { connectAgents } from '../src/server/agent-sessions';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, project } from './helpers';
+import { cleanup, hostHeaders, project } from './helpers';
 
 const publicOrigin = 'https://board.example.ts.net';
 const guest = { Host: 'board.example.ts.net', Origin: publicOrigin, 'X-Forwarded-For': '203.0.113.7' };
@@ -29,8 +29,65 @@ async function host() {
   await server.agentsConnected();
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stop = async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); };
-  return { url, local: { Host: new URL(url).host } };
+  const bare = { Host: new URL(url).host };
+  return { url, server, bare, local: { ...bare, ...hostHeaders(server) } };
 }
+
+it('requires a browser credential for local settings and board writes, even with an agent credential', async () => {
+  const { url, bare } = await host();
+  const board = (await send(url + '/api/board', { headers: bare })).body;
+  const headers = { ...bare, Origin: url, 'X-Frames-Board': board.id, 'Content-Type': 'application/json' };
+  const change = (path: string, method: string, body: unknown, extra: Record<string, string> = {}) =>
+    send(url + path, { method, headers: { ...headers, ...extra }, body: JSON.stringify(body) });
+
+  for (const extra of [{}, { Authorization: 'Bearer secret' }, { 'X-Frames-Host': 'invalid' }]) {
+    expect((await change('/api/agent-settings', 'PUT', { agents: [] }, extra)).status).toBe(403);
+    expect((await change('/api/commands', 'POST', { id: 'local-write', commands: [{ type: 'discuss', discussion: {
+      id: 'thread', objectId: null, message: { id: 'local-message', text: 'Hello.', mentions: [] },
+    } }] }, extra)).status).toBe(403);
+    expect((await send(url + '/api/me', { headers: { ...headers, ...extra } })).body).toEqual({ id: null, host: false });
+  }
+  expect((await send(url + '/api/board', { headers: bare })).body).toEqual(board);
+});
+
+const linkCode = (link: string) => new URLSearchParams(new URL(link).hash.slice(1)).get('host')!;
+const usedUp = { error: 'Press Enter in the FRAMES terminal, then open the new link.' };
+
+// A browser keeps the address it was opened with in its history, where an agent's command can read it.
+it('takes each host link once, for a credential that was never in an address', async () => {
+  const { url, server, bare } = await host();
+  const link = server.hostLink(url + '/');
+  const exchange = () => send(url + '/api/host-session', { method: 'POST', headers: { ...bare, Origin: url, 'X-Frames-Link': linkCode(link) } });
+  const asHost = async (credential: string) => (await send(url + '/api/me', { headers: { ...bare, 'X-Frames-Host': credential } })).body.host;
+
+  expect(await asHost(linkCode(link))).toBe(false);
+  const first = await exchange();
+  expect(first.status).toBe(200);
+  expect(await asHost(first.body.credential)).toBe(true);
+  expect(link).not.toContain(first.body.credential);
+  expect(await exchange()).toEqual({ status: 403, body: usedUp });
+  expect(server.hostLink(url + '/')).not.toBe(link);
+});
+
+it('keeps a host link unused when another page or a Share-link request tries it', async () => {
+  const { url, server, bare } = await host();
+  const code = linkCode(server.hostLink(url + '/'));
+  const exchange = (headers: Record<string, string>) => send(url + '/api/host-session', { method: 'POST', headers: { ...headers, 'X-Frames-Link': code } });
+
+  expect((await exchange({ ...bare, Origin: 'https://evil.example' })).status).toBe(403);
+  expect((await exchange(guest)).status).toBe(403);
+  expect((await exchange({ ...bare, Origin: url, 'X-Forwarded-For': '203.0.113.7' })).status).toBe(403);
+  expect((await exchange({ ...bare, Origin: url })).status).toBe(200);
+});
+
+it('keeps direct task dispatch for the host even when the agent credential can list tools', async () => {
+  const { url, bare, local } = await host();
+  const change = (headers: Record<string, string>) => send(url + '/api/agent/tasks', {
+    method: 'POST', headers: { ...headers, Authorization: 'Bearer secret' }, body: '{}',
+  });
+  expect((await change(bare)).body).toEqual({ error: { code: 'host_required', message: 'Only the host can dispatch agent tasks directly.' } });
+  expect((await change(local)).status).toBe(400);
+});
 
 it('tells the browser on the local address that it is the host, and a Share-link guest that it is not', async () => {
   const { url, local } = await host();
@@ -108,7 +165,7 @@ it('refuses agent setting changes that another page in the host browser sends to
   for (const headers of <Record<string, string>[]>[{ Origin: 'https://evil.example', 'X-Frames-Board': boardId }, { 'X-Frames-Board': boardId }, { Origin: url }, { Origin: url, 'X-Frames-Board': 'another-board' }]) {
     const response = await change(headers);
     expect(response.status, JSON.stringify(headers)).toBe(403);
-    expect(response.body).toEqual({ error: 'Changes must come from this board.' });
+    expect(response.body).toEqual({ error: headers['Origin'] === 'https://evil.example' ? 'Only the host can manage agents.' : 'Changes must come from this board.' });
   }
   expect((await change({ Origin: url, 'X-Frames-Board': boardId })).status).toBe(405);
 });
@@ -122,7 +179,7 @@ it('starts no sandbox check for another page in the host browser, and only for a
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stop = async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); };
-  const local = { Host: new URL(url).host };
+  const local = { Host: new URL(url).host, ...hostHeaders(server) };
   const boardId = (await send(url + '/api/board', { headers: local })).body.id;
   const check = (headers: Record<string, string>, method = 'GET') => send(url + '/api/agent-settings/check?agent=codex', { method, headers: { ...local, ...headers } });
 

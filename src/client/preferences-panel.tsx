@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Actor } from '../domain/board';
 import { Icon } from './icon';
 import { usePastMembers } from './past-members';
 import { usePopover } from './popover';
 import { setPreference, usePreferences } from './preferences';
 import { keyCap, openShortcuts, SHORTCUTS } from './shortcuts';
+import { boardNavigation } from './host-access';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className="preference-row"><span>{label}</span>{children}</div>;
@@ -22,12 +23,22 @@ export function usePreferencesMenu(host: boolean, boardId: string, participants:
   const menu = usePopover();
   const members = usePastMembers({ host, open: !menu.panel.hidden, boardId, participants, dismiss: menu.dismiss });
   const prefs = usePreferences();
+  const [exportError, setExportError] = useState(false);
   const trigger = <button {...menu.trigger} className="bar-button bar-menu" aria-label="Preferences"><Icon name="sliders"/><Icon name="chevron"/></button>;
   const listKey = SHORTCUTS.shortcuts.keys[0];
   // Focus goes back to Preferences first, so closing the list returns there rather than to a hidden row.
   const showShortcuts = () => { menu.dismiss(); openShortcuts(); };
   /** The host's board as one .frames archive; the browser saves it under the name the host gives it. */
-  const exportBoard = () => { menu.dismiss(); const link = document.createElement('a'); link.href = '/api/export'; link.download = ''; link.click(); };
+  const exportBoard = async () => {
+    setExportError(false);
+    try {
+      const link = document.createElement('a');
+      link.href = await boardNavigation('/api/export');
+      link.download = '';
+      link.click();
+      menu.dismiss();
+    } catch { setExportError(true); }
+  };
   const popover = <div {...menu.panel} className="bar-popover preferences" aria-label="Preferences">
     <Row label="Theme"><Segmented label="Theme" value={prefs.theme} onChange={value => setPreference('theme', value)} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
@@ -37,7 +48,8 @@ export function usePreferencesMenu(host: boolean, boardId: string, participants:
     <Row label="Snap to grid"><Switch label="Snap to grid" checked={prefs.snapToGrid} onChange={value => setPreference('snapToGrid', value)}/></Row>
     <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
       <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>
-    {host && <button type="button" className="preference-link" onClick={exportBoard}><span><Icon name="file"/>Export board</span></button>}
+    {host && <button type="button" className="preference-link" onClick={() => { void exportBoard(); }}><span><Icon name="file"/>Export board</span></button>}
+    {host && exportError && <p role="alert">Could not export the board.</p>}
     {members.row}
   </div>;
   return { trigger, popover, overlays: members.overlays };

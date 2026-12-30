@@ -26,7 +26,7 @@ test('the agents menu shows why Fast was not applied in both themes', async ({ p
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No test address');
   try {
-    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
     const menu = page.getByRole('dialog', { name: 'Edit name and icon' });
     await menu.getByRole('button', { name: 'Next' }).click();

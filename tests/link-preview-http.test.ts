@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
 import { isBlockedAddress } from '../src/server/link-preview';
 import { ProjectStore } from '../src/server/store';
-import { cleanup, project } from './helpers';
+import { hostHeaders, cleanup, project } from './helpers';
 
 let stops: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const stop of stops) await stop(); stops = []; });
@@ -23,7 +23,7 @@ async function host(links?: Parameters<typeof createBoardServer>[7]) {
   const store = await ProjectStore.open(folder), server = createBoardServer(store, 'links', client, undefined, undefined, {}, undefined, links);
   stops.push(async () => { await store.idle(); await cleanup(folder); });
   const port = await listen(server), origin = `http://127.0.0.1:${port}`;
-  const ask = (body: unknown) => fetch(origin + '/api/link-preview', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, 'X-Frames-Board': store.boardId }, body: JSON.stringify(body) });
+  const ask = (body: unknown) => fetch(origin + '/api/link-preview', { method: 'POST', headers: { ...hostHeaders(server), 'Content-Type': 'application/json', Origin: origin, 'X-Frames-Board': store.boardId }, body: JSON.stringify(body) });
   return { ask, origin };
 }
 

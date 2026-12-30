@@ -24,7 +24,7 @@ Run this inside any existing project folder:
 frames
 ```
 
-The local server starts and opens the board in your default browser. Run it again to reopen the same board. While the original host is running, another invocation opens that host instead of starting a second writer.
+The board opens in your default browser with you as Host, and reloads and new tabs keep that access. A few minutes after you close the last board tab, after a browser restart, and in a second browser, the page asks for a new link: press **Enter** in the `frames` terminal and open the link it prints. Each link works once.
 
 From a source checkout without global installation:
 
@@ -38,7 +38,7 @@ Run that command with your terminal's current directory set to the project you w
 frames "C:\Projects\My project"
 ```
 
-The terminal prints the local URL. Keep that terminal running; **Ctrl+C** stops the host. A free local port is chosen automatically. `frames --port 5300` requests a fixed port, and `frames --no-open` starts without opening a browser.
+Keep the terminal running; **Ctrl+C** stops the host. A free local port is chosen automatically. `frames --port 5300` requests a fixed port, and `frames --no-open` prints the host link instead of opening a browser.
 
 ## Share the board
 
@@ -50,12 +50,12 @@ FRAMES chooses an unused Funnel port (443, 8443, then 10000) and leaves other se
 
 The link grants access to the board and attached files, with no project directory browser. Only share boards whose content may be public.
 
-With an agent enabled, a guest with the link can also start agent runs on your PC:
+With Claude Code enabled, a guest with the link can start a run on your PC. Codex is available only to the host.
 
-- **A guest can** mention an enabled agent in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools and whatever its own settings already allow without asking, but it cannot search the web, open a page, run a command or change your files. It can still read your project files (Claude Code), which it may quote or attach where guests see them.
+- **A guest can** mention Claude Code in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools and whatever its own settings already allow without asking, but it cannot search the web, open a page, run a command or change your files. It can still read your project files (Claude Code), which it may quote or attach where guests see them.
 - **A guest cannot** call the agent tools or connect `frames mcp` through the link, start an agent you did not enable, or approve a permission request. A step that needs approval fails.
-- **A guest can use the web only if you allow it.** Each agent's **Web for guests** switch in the host menu is off by default. With it on, a guest's request can search the web, open pages, and run the commands and edit the files your settings allow, so it, or a page it reads, could try to send project content to an outside site. With it off, the agent says why it cannot. Codex reads files only by running commands, so with the switch off it cannot read your project for a guest; its patch tool still opens Windows network paths (`\\server\share`), which can tell that server something.
-- **A guest can use connectors only if you allow it.** Each agent's **Guests** switch in the host menu is off by default. With it on, a guest's request acts through your account on the connectors you ticked, such as Google Docs, with no confirmation; the agent's reply links every outside change. With it off, the agent says what is missing and that you can enable it.
+- **A guest can use the web only if you allow it.** Claude Code's **Web for guests** switch in the host menu is off by default. With it on, a guest's request can search the web, open pages, and run the commands and edit the files your settings allow, so it, or a page it reads, could try to send project content to an outside site. With it off, the agent says why it cannot.
+- **A guest can use connectors only if you allow it.** Claude Code's **Guests** switch in the host menu is off by default. With it on, a guest's request acts through your account on the connectors you ticked, such as Google Docs, with no confirmation; the agent's reply links every outside change. With it off, the agent says what is missing and that you can enable it.
 
 Enable an agent on a shared board only if you trust everyone who has the link, or add `--local` to skip sharing.
 
@@ -74,7 +74,6 @@ Enable an agent on a shared board only if you trust everyone who has the link, o
 - Select your avatar at the top right to change your name and icon. The host also chooses agents there.
 - **Link** (L) takes a web address and adds a link card at the center of the view. You can also paste an address on the canvas or drop one on it. The host fetches the page once, when the link is added, and saves its title, site, description, picture and icon with the board, so guests see the card without their browsers fetching anything. A page that needs sign-in shows its kind, such as **Google Doc**, with a lock. A page that cannot be read shows its host and address. The host never fetches loopback, link-local or private-network addresses, and gives up after a few seconds. Right-click a link card to **Refresh** the preview or **Open link**.
 - Press **?** to list every keyboard shortcut.
-- Whoever opens the local address is the **Host**, with or without a cookie, including after a restart and in a second browser on the host PC.
 - A guest opens the **Share** link and picks a name and icon in the join menu. The menu stays until the board accepts the name, which must be free (case and Unicode form ignored). Until then a guest can't edit. A guest whose browser blocks cookies sees "Enable cookies to open this board."
 - The board cookie remembers a guest: returning skips the menu. After clearing cookies, join again with a free name.
 - Agents join under their own name, shown as "Name (agent)" or "Name (agent 2)" when taken.

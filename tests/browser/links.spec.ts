@@ -51,7 +51,7 @@ async function paste(page: Page, text: string) {
 test('the Link tool takes an address in a panel, keys included, and places the card at the centre of the view', async ({ page }) => {
   const site = await website(), folder = await project('Link tool '), host = await startSharedHost(folder, site.links);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const tool = toolbar(page).getByRole('button', { name: 'Link', exact: true });
     expect(await toolbar(page).getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(
       ['Select', 'Hand', 'Text', 'Section', 'Note', 'Pen', 'Shape', 'Stickers', 'File', 'Link', 'Discussion']);
@@ -92,7 +92,7 @@ test('pasting or dropping an address adds a card the host fetched once, and a gu
   const site = await website(), folder = await project('Link paste '), host = await startSharedHost(folder, site.links);
   const guest = await (await guestContext(browser)).newPage();
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await paste(page, 'just some words'); await expect(links(page)).toHaveCount(0);
     const firstPicture = page.waitForResponse(response => response.url().includes('/api/assets/'));
     await paste(page, site.roadmap);
@@ -121,7 +121,7 @@ test('pasting or dropping an address adds a card the host fetched once, and a gu
 test('a private Google Doc shows as a Google Doc that needs sign-in, and a private-network address is never fetched', async ({ page }) => {
   const site = await website(), folder = await project('Link states '), host = await startSharedHost(folder, site.links);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await paste(page, `http://docs.google.com:${site.port}/document/d/1Qx/edit`);
     const doc = links(page).filter({ hasText: 'Google Doc' });
     await expect(doc.getByText('Google Doc', { exact: true })).toBeVisible();
@@ -142,7 +142,7 @@ test('a private Google Doc shows as a Google Doc that needs sign-in, and a priva
 test('Refresh in the right-click menu fetches the page again, and Open link opens it', async ({ page, context }) => {
   const site = await website(), folder = await project('Link refresh '), host = await startSharedHost(folder, site.links);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await paste(page, site.reachable);
     await expect(links(page).getByText('Q3 roadmap', { exact: true })).toBeVisible();
     site.title.text = 'Q4 roadmap';
@@ -162,7 +162,7 @@ test('Refresh in the right-click menu fetches the page again, and Open link open
 test('the card rests still on its cloud, rises and bobs on hover, stays down when selected, and only lifts when motion is reduced', async ({ page }) => {
   const site = await website(), folder = await project('Link cloud '), host = await startSharedHost(folder, site.links);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await paste(page, site.roadmap);
     const card = links(page), lift = card.locator('.link-lift');
     await expect(card.getByText('Q3 roadmap', { exact: true })).toBeVisible();
@@ -187,7 +187,7 @@ test('the card rests still on its cloud, rises and bobs on hover, stays down whe
 test('the cloud and card follow the theme: a white cloud in light mode, a dark grey cloud with a lilac edge in dark', async ({ page }) => {
   const site = await website(), folder = await project('Link theme '), host = await startSharedHost(folder, site.links);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await paste(page, site.roadmap);
     await expect(links(page).getByText('Q3 roadmap', { exact: true })).toBeVisible();
     // The cloud is one picture per theme, not an SVG in the card: its gradient stops are read from the picture the card shows.
@@ -209,7 +209,7 @@ test('a YouTube link shows its saved video details and opens the video in the bo
     return route.fulfill({ contentType: 'text/html', body: '<p>Video player</p>' });
   });
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await paste(page, `http://www.youtube.com:${site.port}/watch?v=Z2d9kRYwPqQ&t=1m30s`);
     const card = links(page), play = card.getByRole('button', { name: 'Play on the board' });
     await expect(card.getByText('Painting a Sunset in Layers')).toBeVisible();
@@ -258,9 +258,9 @@ test('a YouTube link shows its saved video details and opens the video in the bo
 test('an older YouTube card uses a branded fallback and can be compacted, moved, resized and expanded', async ({ page }) => {
   const folder = await project('Old YouTube card '), host = await startSharedHost(folder);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     const address = 'https://youtu.be/Z2d9kRYwPqQ?t=4';
-    const added = await page.request.post(`${host.url}api/commands`, { data: { id: 'seed-youtube', commands: [{ type: 'create', object: {
+    const added = await page.request.post(`${host.url}api/commands`, { headers: host.headers, data: { id: 'seed-youtube', commands: [{ type: 'create', object: {
       id: 'old-video', type: 'link', content: { url: address, text: 'youtu.be', preview: { status: 'unavailable', site: 'youtu.be' } },
       geometry: { x: 300, y: 300, width: 240, height: 264, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' },
     } }] } });
@@ -308,7 +308,7 @@ test('a live view keeps its page, typed text and focus while the board pans away
   await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
     body: '<title>embed</title><input aria-label="Note"><script>window.loadId = Math.random()</script>' }));
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
     await page.reload(); await saved(page);
     const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, `http://www.youtube.com:${site.port}/watch?v=dQw4w9WgXcQ`);
@@ -345,7 +345,7 @@ test('with three or more live views on screen, moving the board rests their page
   await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html',
     body: '<title>embed</title><input aria-label="Note"><script>window.loadId = Math.random()</script>' }));
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
     await page.reload(); await saved(page);
     for (const [clip, x] of [['number1', 150], ['number2', 700], ['number3', 1250]] as const) {
@@ -391,7 +391,7 @@ test('with three or more live views on screen, moving the board rests their page
 test('while the board moves, link cards spread over the board share compositor layers instead of one layer each', async ({ page }) => {
   const site = await website(), folder = await project('Link layers '), host = await startSharedHost(folder, site.links);
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
     await page.reload(); await saved(page);
     // Sixteen cards in a grid with gaps between them: the browser keeps chunks of paint that are far apart in separate layers unless something spans them.
@@ -426,7 +426,7 @@ test('the box across the board waits while a live page keeps painting, and comes
   const site = await website(), folder = await project('Link layers live '), host = await startSharedHost(folder, site.links);
   await page.context().route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>embed</title><input aria-label="Note">' }));
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     await page.evaluate(() => localStorage.setItem('frames.preferences', JSON.stringify({ wheel: 'pan' })));
     await page.reload(); await saved(page);
     for (const [clip, x] of [['number1', 150], ['number2', 700], ['number3', 1250]] as const) {
@@ -460,7 +460,7 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
   for (const context of [page.context(), guest.context()]) await context.route(/^https:\/\/(www\.youtube\.com|docs\.google\.com)\//, route =>
     route.fulfill({ contentType: 'text/html', body: '<title>embed</title><p>The provider\'s own page</p>' }));
   try {
-    await page.goto(host.url); await saved(page);
+    await page.goto(host.browserUrl); await saved(page);
     for (const [address, x] of [[`http://www.youtube.com:${site.port}/watch?v=dQw4w9WgXcQ`, 200], [`http://docs.google.com:${site.port}/document/d/1Qx/edit`, 800], [site.reachable, 1200]] as const) {
       const data = await page.evaluateHandle(address => { const data = new DataTransfer(); data.setData('text/uri-list', address); return data; }, address);
       await page.locator('.board-surface').dispatchEvent('drop', { dataTransfer: data, clientX: x, clientY: 300 });
@@ -533,11 +533,11 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
 });
 
 /** Two links made straight on the board: a YouTube card and a Figma file, each too small to play in without growing. */
-async function seedLiveCards(page: Page, url: string) {
+async function seedLiveCards(page: Page, url: string, headers: Record<string, string>) {
   const link = (id: string, address: string, text: string, geometry: { x: number; y: number; width: number; height: number }) => ({ type: 'create', object: {
     id, type: 'link', content: { url: address, text, preview: { status: 'unavailable', site: new URL(address).hostname } },
     geometry: { ...geometry, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' } } });
-  const added = await page.request.post(`${url}api/commands`, { data: { id: 'seed-live', commands: [
+  const added = await page.request.post(new URL('api/commands', url).href, { headers, data: { id: 'seed-live', commands: [
     link('tube', 'https://youtu.be/Z2d9kRYwPqQ', 'A clip', { x: 100, y: 200, width: 332, height: 254 }),
     link('plan', 'https://www.figma.com/design/abc123/Plan', 'Plan', { x: 470, y: 200, width: 240, height: 300 })] } });
   expect(added.ok()).toBe(true);
@@ -560,8 +560,8 @@ test('a live link is one box: its frame, handles and card agree, resizing keeps 
   const guest = await (await guestContext(browser)).newPage();
   for (const context of [page.context(), guest.context()]) await context.route(/^https:\/\/(www\.youtube\.com|embed\.figma\.com)\//, route => route.fulfill({ contentType: 'text/html', body: embedPage }));
   try {
-    await page.goto(host.url); await saved(page);
-    await seedLiveCards(page, host.url); await zoomOut(page, 3);
+    await page.goto(host.browserUrl); await saved(page);
+    await seedLiveCards(page, host.url, host.headers); await zoomOut(page, 3);
     const tube = node(page, 'tube'), plan = node(page, 'plan');
     await tube.getByRole('button', { name: 'Play on the board' }).click();
     await plan.getByRole('button', { name: 'Open live' }).click();
@@ -644,8 +644,8 @@ test('a live card that is not in use is dragged from anywhere on it, and a click
   const folder = await project('Link cover '), host = await startSharedHost(folder);
   await page.context().route(/^https:\/\/(www\.youtube\.com|embed\.figma\.com)\//, route => route.fulfill({ contentType: 'text/html', body: embedPage }));
   try {
-    await page.goto(host.url); await saved(page);
-    await seedLiveCards(page, host.url);
+    await page.goto(host.browserUrl); await saved(page);
+    await seedLiveCards(page, host.url, host.headers);
     const tube = node(page, 'tube'), cover = tube.locator('.link-live-cover'), frame = tube.locator('iframe');
     await tube.getByRole('button', { name: 'Play on the board' }).click();
     await frame.evaluate(el => el.setAttribute('data-mark', 'same element'));

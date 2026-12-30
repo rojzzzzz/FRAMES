@@ -10,9 +10,9 @@ const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('he
 
 type Host = Awaited<ReturnType<typeof startHost>>;
 const save = (host: Host, id: string, commands: unknown[]) =>
-  fetch(host.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, commands }) });
+  fetch(host.url + 'api/commands', { method: 'POST', headers: { ...host.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id, commands }) });
 const upload = (host: Host, bytes: Uint8Array<ArrayBuffer>, name: string) =>
-  fetch(host.url + 'api/assets', { method: 'POST', headers: { 'Content-Type': 'image/png', 'X-Frames-Asset-Name': encodeURIComponent(name) }, body: new Blob([bytes]) });
+  fetch(host.url + 'api/assets', { method: 'POST', headers: { ...host.headers, 'Content-Type': 'image/png', 'X-Frames-Asset-Name': encodeURIComponent(name) }, body: new Blob([bytes]) });
 async function leftovers(folder: string) {
   const names = [...await readdir(join(folder, '.frames')), ...(await readdir(join(folder, '.frames', 'assets')).catch(() => []))];
   return names.filter(name => name.endsWith('.tmp'));

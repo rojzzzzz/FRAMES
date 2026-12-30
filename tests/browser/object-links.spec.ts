@@ -22,7 +22,7 @@ test(`an agent reply links to a board object by chip (${width}, ${colorScheme}, 
       { type: 'create', object: { ...object('other', 'shape'), geometry: { x: 1800, y: 100, width: 240, height: 180, rotation: 0 } } }] });
     server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
     const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
-    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const panel = page.getByRole('complementary', { name: 'Discussion' });
     const field = panel.getByRole('combobox', { name: 'Message' });
