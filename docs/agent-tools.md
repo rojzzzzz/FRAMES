@@ -399,7 +399,7 @@ Send the saved human mention's `taskId` and the current `basedOn`, like other wr
 
 ### `suggest_replies`
 
-Offers quick replies as buttons under your answer, for a question to the requester that has a few clear answers, such as "Shorter", "Punchier" or "More playful". It changes no board data: FRAMES saves the options as `suggestions` on the answer message it posts when your task ends, so a task that fails or is interrupted offers none. A person's click posts the option as their own message, in reply to your answer and mentioning you, so it reaches you as an ordinary mention. The buttons disappear once anyone replies in that thread.
+Offers quick replies as buttons under your answer, for a question to the requester that has a few clear answers, such as "Shorter", "Punchier" or "More playful". It changes no board data: FRAMES saves the options as `suggestions` on the answer message it posts when your task ends, so a task that fails or is interrupted offers none. A person's click posts the option as their own message, in reply to your answer and mentioning you, so it reaches you as an ordinary mention. The buttons disappear once anyone replies in that thread, and while you are turned off or go by another name, since nobody would get the reply.
 
 | Input | Meaning |
 | --- | --- |

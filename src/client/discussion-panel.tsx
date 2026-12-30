@@ -10,8 +10,10 @@ import { ParticipantIcon } from './participant-icon';
 import { usePanelWidth } from './panel-edge';
 import { Icon } from './icon';
 import { ObjectLinks } from './object-links';
-import { mentionPresence, mentionSuggestions } from './past-members-text';
+import { mentionPresence, mentionSuggestions, unansweredText } from './past-members-text';
 import { useOnlineIds, usePastIds } from './poll-ids';
+import { useAgentNames } from './object-actions';
+import { boardAgents } from './object-runs';
 
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** Message text with each mention highlighted. */
@@ -110,6 +112,8 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
   const [clearing, setClearing] = useState<string[]>(), [deleting, setDeleting] = useState(false);
   const archived = discussions.find(d => d.archived)?.archived;
   const who = (id: string) => id === PENDING_AUTHOR ? 'You' : board.participants[id]?.name ?? 'Someone';
+  // The agents on now: one renamed or turned off stays a participant for what it wrote, and nothing new is sent to it.
+  const agentsOn = new Set(boardAgents(board, useAgentNames()).map(actor => actor.id));
   const replyTarget = replyId ? messages.find(message => message.id === replyId) : undefined;
   const [browsing, setBrowsing] = useState(false), [naming, setNaming] = useState<Naming | null>(null), [moving, setMoving] = useState<{ x: number; y: number }>();
   const listTrigger = useRef<HTMLButtonElement>(null), addFolder = useRef<HTMLButtonElement>(null), moveTrigger = useRef<HTMLButtonElement>(null);
@@ -195,7 +199,7 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
         {(result || task?.error) && <p><ObjectLinks text={agentResultText(result?.text ?? task?.error?.message ?? '')} board={board} onPreview={onPreviewObject} onReveal={onFollowObject}/></p>}
         {answer?.stopped && <p className="discussion-notice" role="note">{handoffStopped}</p>}
         {result && reactions(result)}
-        {result?.suggestions && !hasReply(board, result.id) && <QuickReplies options={result.suggestions} disabled={!joined}
+        {result?.suggestions && agentsOn.has(result.authorId) && !hasReply(board, result.id) && <QuickReplies options={result.suggestions} disabled={!joined}
           onPick={option => { revealSent.current = true; onSend(`${option} @${agent}`, result.id); field.current?.focus(); }}/>}
       </section>
       {answer && renderTask(answer)}
@@ -256,7 +260,7 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
       {roots.map(renderMessage)}
     </ol>
-    <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
+    <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} agents={agentsOn} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id, true); remember(); }}
       onClear={() => { if (clearable.length) setClearing(clearable); }} circle={circle}/>
@@ -386,9 +390,10 @@ function useHeld<T>(value: T, key: number | undefined): T {
   return value;
 }
 
-function Composer({ value, setValue, participants, onSend, onClear, autoFocus, field, reply, circle }: {
+function Composer({ value, setValue, participants, agents, onSend, onClear, autoFocus, field, reply, circle }: {
   value: string; setValue: (text: string) => void;
-  participants: Record<string, Actor>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean; field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode; circle: ComposerCircle;
+  participants: Record<string, Actor>; agents: ReadonlySet<string>; onSend: (text: string) => void; onClear: () => void; autoFocus: boolean;
+  field: RefObject<HTMLTextAreaElement | null>; reply?: ReactNode; circle: ComposerCircle;
 }) {
   const [caret, setCaret] = useState(value.length), [active, setActive] = useState(0);
   const typed = mentionQuery(value, caret);
@@ -397,7 +402,8 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
   const past = usePastIds(), online = useOnlineIds();
   // The list keeps the order it opened with: someone coming or going would otherwise move another name under Enter.
   const ordering = useHeld(online, typed?.start);
-  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past, ordering) : [];
+  const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past, ordering, agents) : [];
+  const unanswered = unansweredText(value, participants, agents, options.length ? { start: typed!.start, end: caret } : undefined);
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
@@ -458,6 +464,8 @@ function Composer({ value, setValue, participants, onSend, onClear, autoFocus, f
         setValue(next); setCaret(selectionStart); setActive(0);
         if (!mentionQuery(next, selectionStart)) setDismissed(undefined);
       }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
+    {/* Always there, so a screen reader hears the words arrive. */}
+    <p className="discussion-notice composer-notice" aria-live="polite">{unanswered}</p>
     <div className="composer-tools">
       <button type="button" className="icon-button circle-button" aria-label="Circle part of the board" title="Circle part of the board" aria-pressed={circle.circling} onClick={circle.onToggle}>{circleIcon}</button>
       <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>

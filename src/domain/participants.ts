@@ -71,11 +71,15 @@ export function mentionAt(text: string, at: number, actors: Actor[]): Actor | un
     .find(a => text.startsWith(a.name, at + 1) && !nameContinues.test(text[at + 1 + a.name.length] ?? ''));
 }
 
-/** Participants a text addresses as `@Name`, in the order they appear. An `@` that follows a letter or digit, as in an address, addresses no one. */
-export function mentionsIn(text: string, participants: Record<string, Actor>): string[] {
+/**
+ * Participants a text addresses as `@Name`, in the order they appear. An `@` that follows a letter or digit, as in an address, addresses no one.
+ * A mention is case-sensitive; those in `anyCase` are also found in other letter cases where no one matches exactly.
+ */
+export function mentionsIn(text: string, participants: Record<string, Actor>, anyCase: readonly Actor[] = []): string[] {
   const actors = Object.values(participants), found: string[] = [];
   for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
-    const actor = nameContinues.test(text[at - 1] ?? '') ? undefined : mentionAt(text, at, actors);
+    const typed = () => anyCase.map(a => ({ ...a, name: text.slice(at + 1, at + 1 + a.name.length) })).filter((a, i) => sameName(a.name, anyCase[i]!.name));
+    const actor = nameContinues.test(text[at - 1] ?? '') ? undefined : mentionAt(text, at, actors) ?? mentionAt(text, at, typed());
     if (actor && !found.includes(actor.id)) found.push(actor.id);
   }
   return found;
