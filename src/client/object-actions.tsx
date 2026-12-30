@@ -5,6 +5,7 @@ import type { Actor, Board, BoardObject, Geometry } from '../domain/board';
 import { sameName } from '../domain/participants';
 import { ACTION_LABELS, actionsFor, LANGUAGES, requestText, type ObjectAction } from '../domain/object-actions';
 import { Icon } from './icon';
+import { usePhone } from './phone';
 import { ParticipantIcon } from './participant-icon';
 import { placeBar } from './bar-place';
 import { boardAgents, CornerStore, parseAgentsHeader, type CornerRun, type CornerView } from './object-runs';
@@ -58,15 +59,29 @@ export function useCorner(id: string): CornerView {
 export function useAgentsOn(id: string): readonly string[] {
   return useSyncExternalStore(useCallback(listener => corners.subscribe(`badge:${id}`, listener), [id]), () => corners.badgesOn(id));
 }
+/** Asks an agent to do something with an object, in the object's own discussion. */
+export function askAgent(objectId: string, action: ObjectAction, agent: string, language?: string) {
+  if (!corners.begin(objectId, { agent, action, ...language ? { language } : {} })) return;
+  if (language) corners.rememberLanguage(language);
+  corners.session.post(objectId, requestText(agent, action, language));
+}
 const useBoardState = <T,>(read: () => T) => useSyncExternalStore(useCallback(listener => corners.subscribe('*', listener), []), read);
+
+/** What agents can be asked to do with an object now, and which agents; no options when nobody can answer. */
+export function useAskable(object: BoardObject | undefined, mediaType?: string): { options: ObjectAction[]; agents: readonly Actor[] } {
+  const session = useBoardState(() => corners.session);
+  const available = object && session.joined && session.connected && session.agents.length > 0;
+  return { options: available ? actionsFor(object, mediaType) : [], agents: session.agents };
+}
 
 /** The mini button on an object's top left corner, or the agent's icon and what it is doing while a run started from it works. */
 export function ObjectCorner({ object, mediaType, box, selected, run }: { object: BoardObject; mediaType: string | undefined; box: Geometry; selected: boolean; run: CornerRun | undefined }) {
   const viewport = useViewport(), { zoom } = viewport, session = useBoardState(() => corners.session);
   const open = useBoardState(() => corners.open === object.id);
   const button = useRef<HTMLButtonElement>(null);
-  const options = actionsFor(object, mediaType);
-  const available = session.joined && session.connected && session.agents.length > 0 && options.length > 0;
+  const options = actionsFor(object, mediaType), phone = usePhone();
+  // The phone's bar offers the same choices.
+  const available = !phone && session.joined && session.connected && session.agents.length > 0 && options.length > 0;
   useEffect(() => { if (open && !available) corners.openFor(null); }, [open, available]);
   // A selected object shows resize handles on this corner, and a small one has no room: the button moves out and leaves them free.
   const outward = selected || Math.min(box.width, box.height) * zoom < 56;
@@ -151,10 +166,7 @@ function ActionBar({ object, options, agents, button }: { object: BoardObject; o
   function start(action: ObjectAction, agent: Actor) {
     const chosen = action === 'translate' ? language : undefined;
     const node = button.current?.closest<HTMLElement>('.react-flow__node');
-    if (corners.begin(object.id, { agent: agent.name, action, ...chosen ? { language: chosen } : {} })) {
-      if (chosen) corners.rememberLanguage(chosen);
-      corners.session.post(object.id, requestText(agent.name, action, chosen));
-    }
+    askAgent(object.id, action, agent.name, chosen);
     corners.openFor(null);
     node?.focus({ preventScroll: true });
   }

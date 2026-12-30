@@ -1,4 +1,4 @@
-export type IconName = 'copy' | 'paste' | 'duplicate' | 'info' | 'layers' | 'plus' | 'check' | 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard' | 'bolt' | 'back' | 'folder' | 'folder-plus' | 'folder-move' | 'more' | 'caret' | 'user-minus';
+export type IconName = 'copy' | 'paste' | 'duplicate' | 'info' | 'layers' | 'plus' | 'check' | 'discussion' | 'select' | 'hand' | 'pen' | 'stickers' | 'note' | 'text' | 'shape' | 'image' | 'file' | 'section' | 'group' | 'ungroup' | 'fit' | 'close' | 'delete' | 'forward' | 'backward' | 'rotate' | 'undo' | 'redo' | 'link' | 'bell' | 'sliders' | 'chevron' | 'keyboard' | 'bolt' | 'back' | 'folder' | 'folder-plus' | 'folder-move' | 'more' | 'caret' | 'user-minus' | 'color';
 export function Icon({ name }: { name: IconName }) {
   const paths = {
     copy: <path d="M9 9h11v12H9z M15 6V3H4v12h2"/>,
@@ -41,6 +41,7 @@ export function Icon({ name }: { name: IconName }) {
     more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3"/>,
     caret: <path d="m8 4 9 8-9 8"/>,
     'user-minus': <><circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 11h5"/></>,
+    color: <><path d="M12 3c4 4.6 6 7.8 6 10.8a6 6 0 0 1-12 0C6 10.8 8 7.6 12 3z"/><path d="M9 14.5a3 3 0 0 0 3 2.7"/></>,
     keyboard: <><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></>
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;

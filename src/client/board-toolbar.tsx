@@ -23,10 +23,10 @@ export type BoardMode = Extract<BoardTool, 'select' | 'hand' | 'pen' | 'text'>;
 export type BoardPicker = Extract<BoardTool, 'shape' | 'stickers' | 'link'>;
 const nativeToolbarFocus = 'focusGroup' in HTMLElement.prototype;
 const MENU_COLUMNS = 5;
-const SHAPE_OPTIONS = SHAPE_PICKER.map(kind => ({
+export const SHAPE_OPTIONS = SHAPE_PICKER.map(kind => ({
   value: kind.id, name: kind.name, icon: <ShapeSvg kind={kind.id} {...kind.icon} fill="none" stroke="currentColor" strokeWidth={1.4}/>,
 }));
-const STICKER_PICKER = ([
+export const STICKER_PICKER = ([
   ['😀', 'Grinning face'], ['😂', 'Tears of joy'], ['😍', 'Heart eyes'], ['🤔', 'Thinking face'], ['😎', 'Sunglasses'],
   ['👍', 'Thumbs up'], ['👏', 'Clapping hands'], ['🙌', 'Raised hands'], ['🎉', 'Party popper'], ['❤️', 'Red heart'],
   ['⭐', 'Star'], ['🔥', 'Fire'], ['💡', 'Light bulb'], ['🚀', 'Rocket'], ['✅', 'Check mark'],

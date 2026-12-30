@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useCallback, useRef, useState, type ChangeEvent, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
+import { createContext, useContext, useEffect, useCallback, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import { Handle as FlowHandle, Position, useReactFlow, useViewport, type Node, type NodeProps } from '@xyflow/react';
 import { clone, CONTAINER_TYPES, HTML_TYPE, MARKDOWN_TYPE, objectTypeName, shapeKind, type BoardObject, type Geometry, type Handle } from '../domain/board';
 import type { Editor } from './editor';
@@ -51,19 +51,19 @@ function Resize({ object, box, rule, sx, sy }: { object: BoardObject; box: Geome
     const step = e.shiftKey ? 100 : 20, { dx, dy } = keyDrag(box, by[0] * step, by[1] * step, sx, sy, rule);
     editor.beginGesture(); editor.update(object.id, 'geometry', resizeGeometry(clone(box), dx, dy, sx, sy, snapToGrid, rule)); editor.endGesture();
   }
-  return <button className={`resize nodrag nopan ${sx > 0 ? 'east' : 'west'} ${sy > 0 ? 'south' : 'north'}`} aria-label={`Resize ${sx > 0 ? 'right' : 'left'} ${sy > 0 ? 'bottom' : 'top'}`}
+  return <button style={{ '--inverse': 1 / zoom } as CSSProperties} className={`resize nodrag nopan ${sx > 0 ? 'east' : 'west'} ${sy > 0 ? 'south' : 'north'}`} aria-label={`Resize ${sx > 0 ? 'right' : 'left'} ${sy > 0 ? 'bottom' : 'top'}`}
     onPointerDown={down} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={key}
     onPointerMove={e => { const g = gesture.current; if (g) editor.update(object.id, 'geometry', resizeGeometry(g.start, (e.clientX - g.x) / g.zoom, (e.clientY - g.y) / g.zoom, sx, sy, snapToGrid, rule)); }}/>;
 }
 function Rotate({ object, box }: { object: BoardObject; box: Geometry }) {
-  const editor = useContext(EditorContext), flow = useReactFlow();
+  const editor = useContext(EditorContext), flow = useReactFlow(), { zoom } = useViewport();
   const gesture = useRef<{ geometry: Geometry; center: { x: number; y: number }; angle: number } | null>(null);
   const angle = (x: number, y: number, c: { x: number; y: number }) => Math.atan2(y - c.y, x - c.x) * 180 / Math.PI;
   function end(e: ReactPointerEvent<HTMLButtonElement>) {
     if (!gesture.current) return;
     gesture.current = null; editor.endGesture(); holding(e.currentTarget, false); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   }
-  return <button className="rotate nodrag nopan" aria-label="Rotate object" onPointerDown={e => {
+  return <button style={{ '--inverse': 1 / zoom } as CSSProperties} className="rotate nodrag nopan" aria-label="Rotate object" onPointerDown={e => {
     e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); holding(e.currentTarget, true);
     const g = editor.absolute(object.id), center = flow.flowToScreenPosition({ x: g.x + box.width / 2, y: g.y + box.height / 2 });
     gesture.current = { geometry: clone(object.geometry), center, angle: angle(e.clientX, e.clientY, center) }; editor.beginGesture();
@@ -114,7 +114,7 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   const hasBackground = !outlined && object.type !== 'stroke';
   const badged = working.flatMap(id => editor.getSnapshot().board.participants[id] ?? []);
   return <>
-    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}`} data-shape={kind} data-run={corner.run?.state} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ ...!data.live || object.geometry.rotation ? { transform: `rotate(${object.geometry.rotation}deg)` } : {}, color: boardPaint(object.style.color, 'ink', data.overImage), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style, data.overImage), borderColor: boardPaint(object.style.stroke, 'outline', data.overImage) } : {} }}>
+    <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}${editing ? ' is-typed' : ''}`} data-shape={kind} data-run={corner.run?.state} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ ...!data.live || object.geometry.rotation ? { transform: `rotate(${object.geometry.rotation}deg)` } : {}, color: boardPaint(object.style.color, 'ink', data.overImage), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style, data.overImage), borderColor: boardPaint(object.style.stroke, 'outline', data.overImage) } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style, data.overImage)} stroke={boardPaint(object.style.stroke, 'outline', data.overImage)} strokeWidth={1.5}/>}
       {body}
       {data.pulseKey !== undefined && <span key={data.pulseKey} className="object-link-target" aria-hidden="true"/>}

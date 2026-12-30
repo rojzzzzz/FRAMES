@@ -122,12 +122,12 @@ export function referencedObject(board: Board, id: string): BoardObject | undefi
   }
 }
 /** The same readable reference for people and agents, including older saved objects. */
-export function objectName(board: Board, object: BoardObject): string {
+export function objectName(board: Board, object: BoardObject, longest = 40): string {
   if (object.name) return object.name;
   const file = board.assets[String(object.content.assetId)];
   const firstLine = isAssetObjectType(object.type) && file ? file.name : object.content.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]!;
   const text = firstLine.replace(/\s+/g, ' ').trim();
-  if (text) return text.length > 40 ? text.slice(0, 39) + '\u2026' : text;
+  if (text) return text.length > longest ? text.slice(0, longest - 1) + '\u2026' : text;
   const kind = object.type === 'shape' ? shapeKind(object).replace(/-/g, ' ') : objectTypeName(object.type);
   return `${kind.slice(0, 1).toUpperCase() + kind.slice(1)} ${object.nameNumber ?? objectIds(board).indexOf(object.id) + 1}`;
 }

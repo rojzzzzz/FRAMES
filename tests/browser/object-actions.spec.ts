@@ -7,6 +7,7 @@ import { connectAgents, type AgentAdapter, type AgentOutcome } from '../../src/s
 import type { MentionPayload } from '../../src/server/mention-context';
 import { cleanup, object, project } from '../helpers';
 import { node } from './canvas';
+import { openPhone, rested } from './phone';
 
 const LONG = 'Our team meets every Monday for a whole hour to plan the week, and most people say it could be much shorter, or maybe just every two weeks.';
 const askButton = (page: Page, id: string) => node(page, id).getByRole('button', { name: 'Ask an agent', exact: true });
@@ -437,11 +438,12 @@ test('a section, an object inside it, and a link card each offer what fits them'
   } finally { await host.stop(); }
 });
 
-test('tapping an object shows the button, and the bar works by touch', async ({ browser }) => {
+test('on a tablet, tapping an object shows the button, and the bar works by touch', async ({ browser }) => {
   const host = await openBoard();
-  const page = await (await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } })).newPage();
+  const page = await (await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } })).newPage();
   try {
     await ready(page, host.url);
+    await expect(page.locator('.phone-bar')).toHaveCount(0);
     await node(page, 'plan').tap({ position: { x: 100, y: 60 } });
     await expect(askButton(page, 'plan')).toBeVisible();
     await askButton(page, 'plan').tap();
@@ -449,7 +451,38 @@ test('tapping an object shows the button, and the bar works by touch', async ({ 
     await bar(page).getByRole('button', { name: 'Codex' }).tap();
     await expect.poll(() => texts(host)).toEqual(['@Codex Explain this in plain words, in a short note in free space beside it']);
     await expect(pill(page, 'plan')).toBeVisible();
-  } finally { await page.close(); await host.stop(); }
+  } finally { await page.context().close(); await host.stop(); }
+});
+
+test('on a phone the bar asks an agent about the tapped object, and the board shows it at work', async ({ browser }) => {
+  const host = await openBoard();
+  const page = await openPhone(browser, host.url), tools = page.getByRole('toolbar'), choices = page.locator('.phone-tray');
+  try {
+    await node(page, 'plan').tap({ position: { x: 60, y: 40 } });
+    await rested(page);
+    await expect(askButton(page, 'plan')).toHaveCount(0);
+    await tools.getByRole('button', { name: 'Ask', exact: true }).tap();
+    await expect(choices.getByRole('button', { name: 'Claude Code' })).toHaveAttribute('aria-pressed', 'true');
+    await choices.getByRole('button', { name: 'Codex' }).tap();
+    await choices.getByRole('button', { name: 'Explain' }).tap();
+    await expect.poll(() => texts(host)).toEqual(['@Codex Explain this in plain words, in a short note in free space beside it']);
+    await expect(pill(page, 'plan')).toBeVisible();
+    await expect(choices).toHaveCount(0);
+  } finally { await page.context().close(); await host.stop(); }
+});
+
+test('on a phone Translate asks for the language before it asks the agent', async ({ browser }) => {
+  const host = await openBoard({ agents: ['Codex'] });
+  const page = await openPhone(browser, host.url), tools = page.getByRole('toolbar'), choices = page.locator('.phone-tray');
+  try {
+    await node(page, 'plan').tap({ position: { x: 60, y: 40 } });
+    await rested(page);
+    await tools.getByRole('button', { name: 'Ask', exact: true }).tap();
+    await choices.getByRole('button', { name: 'Translate' }).tap();
+    expect(texts(host)).toEqual([]);
+    await choices.getByRole('button', { name: 'Spanish' }).tap();
+    await expect.poll(() => texts(host)).toEqual(['@Codex Translate this to Spanish and add it as a note in free space beside it']);
+  } finally { await page.context().close(); await host.stop(); }
 });
 
 test('with reduced motion the bar and the button appear without animation, in light and dark', async ({ browser }) => {
@@ -474,6 +507,8 @@ test('no button appears while the pen or hand tool is in use', async ({ page }) 
     await ready(page, host.url);
     await node(page, 'plan').click();
     await page.keyboard.press('p');
+    // The pen draws over objects, so they take no part in what the pointer does.
+    await expect(node(page, 'plan')).toHaveCSS('pointer-events', 'none');
     await node(page, 'plan').hover({ force: true });
     await expect(page.locator('.object-corner')).toHaveCount(0);
   } finally { await host.stop(); }

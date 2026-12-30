@@ -119,7 +119,7 @@ Use Archivo Black for brand headings. Use Segoe UI for section titles, controls,
 
 ## Layout
 
-Use the spacing scale for new layouts and a quiet grid at 20 px intervals on the board. Keep the canvas visually dominant, with tools grouped by action. Size toolbar targets at 44 px where space allows. The top bar floats over the canvas as two separate islands: board identity on the left and collaboration and account controls on the right. Keep the canvas visible and interactive between them; do not join them with a full-width header surface. On narrow screens, compact the islands by hiding the board title, wordmark text, and Share text while retaining the icons and accessible control names.
+Use the spacing scale for new layouts and a quiet grid at 20 px intervals on the board. Keep the canvas visually dominant, with tools grouped by action. Size toolbar targets at 44 px where space allows. The top bar floats over the canvas as two separate islands: board identity on the left and collaboration and account controls on the right. Keep the canvas visible and interactive between them; do not join them with a full-width header surface. In a narrow window, compact the islands by hiding the board title, wordmark text, and Share text while retaining the icons and accessible control names.
 
 ## Elevation & Depth
 
@@ -135,7 +135,8 @@ For brand graphics, use the [horizontal logo](docs/brand/frames-logo.png) on whi
 
 - **Board.** Use the themed canvas, a subtle grid, labeled sections, and flat note fills. Keep connectors legible where they cross section and canvas surfaces.
 - **Top bar.** Keep the brand mark and board title in the left island. Group presence, problem status, Share, Notifications, Preferences, and the participant icon in the right island. Offer Retry for a connected save error when there is no conflict. Keep status text readable when shown.
-- **Toolbar.** Use one rounded dock with consistent icon strokes. Use subtle vertical rules to group Select and Hand and separate Discussion on wide screens. On narrow screens, wrap the dock into two rows and hide the rules. Use the active tool treatment for open pickers. Center a rounded pill above the dock for contextual options. Match the edit bar and options to the toolbar surface.
+- **Toolbar.** Use one rounded dock with consistent icon strokes. Use subtle vertical rules to group Select and Hand and separate Discussion on wide screens. In a narrow window, wrap the dock into two rows and hide the rules. Use the active tool treatment for open pickers. Center a rounded pill above the dock for contextual options. Match the edit bar and options to the toolbar surface.
+- **Phone.** A touch screen up to 600 px wide or 500 px high gets its own layout (`src/client/phone*`): two pills at the top, for the board's places and for people, and one bar at the bottom. The bar holds what can be done now: with the board, the selected object, the typed text, or the pen. Give each tool in it an icon and a word, except the plus, the check, and the pen's own tools, and open its choices inside the bar, never in a second one. Keep every target at least 44 px and typed text at least 16 px. A finger moves the board; it moves an object only once a tap has selected it. Open the board on something readable, not on all of it. Show a discussion as a page of its own.
 - **Controls.** Keep default, hover, pressed, and keyboard-focus states visible. Use 120–160 ms transitions for feedback and honor `prefers-reduced-motion`.
 
 ## Do's and Don'ts
