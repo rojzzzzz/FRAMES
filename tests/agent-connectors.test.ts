@@ -6,7 +6,7 @@ import type { Connector } from '../src/domain/connectors';
 import { openAgentSettings, type AgentCatalog } from '../src/server/agent-settings';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { hostHeaders, cleanup, project } from './helpers';
+import { cleanup, project } from './helpers';
 
 const docs: Connector = { id: 'https://docs.example/mcp', name: 'Google Docs', available: true };
 const drive: Connector = { id: 'https://drive.example/mcp', name: 'Google Drive', available: true };
@@ -138,7 +138,7 @@ test('the host lists an agent’s connectors over HTTP, refreshing on demand, an
   const server = createBoardServer(store, 'connectors-test', folder, 'secret', await openAgentSettings(folder, agents(async () => { listed++; if (failing) throw new Error('boom'); return [docs, monid]; })));
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const get = async (query: string) => { const response = await fetch(`${url}/api/agent-settings/connectors?${query}`, { headers: { ...hostHeaders(server), 'X-Frames-Board': store.boardId } }); return { status: response.status, body: await response.json() }; };
+  const get = async (query: string) => { const response = await fetch(`${url}/api/agent-settings/connectors?${query}`, { headers: { 'X-Frames-Board': store.boardId } }); return { status: response.status, body: await response.json() }; };
   try {
     expect(await get('agent=claude-code')).toEqual({ status: 200, body: { connectors: [docs, monid] } });
     await get('agent=claude-code');

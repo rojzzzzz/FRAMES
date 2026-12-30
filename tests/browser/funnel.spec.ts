@@ -24,7 +24,7 @@ test('public Funnel participants edit, poll over time, disconnect and recover af
     const remote = await browser.newPage(), local = await browser.newPage();
     for (const page of [remote, local]) await page.context().addInitScript(preJoin);
     await local.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    await local.goto(host.hostLink());
+    await local.goto(host.url);
     await local.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(local.getByText('Copied', { exact: true })).toBeVisible();
     const copiedUrl = await local.evaluate(() => navigator.clipboard.readText());

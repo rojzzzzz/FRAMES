@@ -38,7 +38,7 @@ test('copy, paste and duplicate keep contents, connectors and the same picture t
   await writeFile(join(folder, '.frames', 'board.json'), serializeBoard(seed));
   let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
 
     await node(page, 'section').locator('.section-heading').click();
     await page.keyboard.press('Control+C'); await page.keyboard.press('Control+V'); await saved(page);
@@ -73,7 +73,7 @@ test('copy, paste and duplicate keep contents, connectors and the same picture t
     await expect.poll(async () => Object.keys((await board(page, host.url)).assets).length).toBe(2); await saved(page);
 
     const confirmed = await board(page, host.url);
-    await host.stop(); host = await startHost(folder); await page.goto(host.browserUrl); await saved(page);
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     await expect(page.locator('.react-flow__edge')).toHaveCount(2);
     expect(errors).toEqual([]);

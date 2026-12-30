@@ -1,4 +1,3 @@
-import { boardFetch } from './host-access';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { DebateView, Side } from '../domain/debate';
 
@@ -10,7 +9,7 @@ const publish = (next: readonly DebateView[]) => { debates = next; for (const li
 
 async function refresh() {
   try {
-    const response = await boardFetch('/api/debates', { cache: 'no-store' });
+    const response = await fetch('/api/debates', { cache: 'no-store' });
     if (response.ok) publish(((await response.json()) as { debates: DebateView[] }).debates);
   } catch { /* The next change of the host's signature asks again. */ }
 }
@@ -30,7 +29,7 @@ export function useDebates(): readonly DebateView[] | undefined {
 /** Votes, ends the vote, or stops a debate. The host decides who may; a refusal comes back as words to show. */
 export async function actOnDebate(boardId: string, id: string, action: 'vote' | 'end' | 'stop', side?: Side): Promise<string | undefined> {
   try {
-    const response = await boardFetch(`/api/debates/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' },
+    const response = await fetch(`/api/debates/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' },
       body: JSON.stringify(side === undefined ? {} : { side }), signal: AbortSignal.timeout(10000) });
     if (!response.ok) {
       const refusal = await response.json().catch(() => ({})) as { error?: string };

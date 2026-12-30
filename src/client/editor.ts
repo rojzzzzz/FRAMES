@@ -1,4 +1,3 @@
-import { boardFetch } from './host-access';
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
 import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Area, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
@@ -86,7 +85,7 @@ export class Editor {
   private savedDocumentVersions = new Map<string, number>();
   private transport: Transport;
   constructor(board: Board, transport: Transport = async request => {
-    const response = await boardFetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id }, body: JSON.stringify(request), signal: AbortSignal.timeout(10000) });
+    const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id }, body: JSON.stringify(request), signal: AbortSignal.timeout(10000) });
     if (!response.ok) {
       let message = rejectedStatuses.has(response.status) ? 'The host rejected this change. Correct it and save again.' : retryMessage;
       try {

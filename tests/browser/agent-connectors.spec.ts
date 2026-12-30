@@ -4,14 +4,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { openAgentSettings } from '../../src/server/agent-settings';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
-import { hostHeaders, cleanup, project } from '../helpers';
+import { cleanup, project } from '../helpers';
 
 const found = [
   { id: 'https://docs.example/mcp', name: 'Google Docs', available: true },
   { id: 'https://drive.example/mcp', name: 'Google Drive', available: true },
   { id: 'https://monid.example/mcp', name: 'Monid MCP', available: false },
 ];
-const settings = async (page: Page, headers: Record<string, string>) => (await (await page.request.get(new URL('/api/agent-settings', page.url()).href, { headers })).json()).agents as { id: string; connectors: unknown; guestConnectors: unknown; guestWeb: boolean }[];
+const settings = (page: Page) => page.evaluate(async () => (await (await fetch('/api/agent-settings')).json()).agents as { id: string; connectors: unknown; guestConnectors: unknown; guestWeb: boolean }[]);
 
 test('the host sets both connector switches with the keyboard, in both themes, and they are saved', async ({ page }) => {
   const folder = await project('Connector settings ');
@@ -29,7 +29,7 @@ test('the host sets both connector switches with the keyboard, in both themes, a
   if (!address || typeof address === 'string') throw new Error('No test address');
   const screenshots = process.env['FRAMES_SCREENSHOT'];
   try {
-    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
+    await page.goto(`http://127.0.0.1:${address.port}/`);
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
     const menu = page.getByRole('dialog', { name: 'Edit name and icon' });
     await menu.getByRole('button', { name: 'Next' }).click();
@@ -74,7 +74,7 @@ test('the host sets both connector switches with the keyboard, in both themes, a
 
     await menu.getByRole('button', { name: 'Save' }).click();
     await expect(menu).toBeHidden();
-    expect(await settings(page, hostHeaders(server))).toMatchObject([
+    expect(await settings(page)).toMatchObject([
       { id: 'claude-code', connectors: { mode: 'choose', ids: [found[0]!.id] }, guestConnectors: { mode: 'choose', ids: [found[0]!.id] } },
       { id: 'codex', connectors: { mode: 'off' }, guestConnectors: { mode: 'off' } },
     ]);
@@ -100,7 +100,7 @@ test('the host turns web for guests on beside Guests with the keyboard; it start
   if (!address || typeof address === 'string') throw new Error('No test address');
   const screenshots = process.env['FRAMES_SCREENSHOT'];
   try {
-    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
+    await page.goto(`http://127.0.0.1:${address.port}/`);
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
     const menu = page.getByRole('dialog', { name: 'Edit name and icon' });
     await menu.getByRole('button', { name: 'Next' }).click();
@@ -108,7 +108,7 @@ test('the host turns web for guests on beside Guests with the keyboard; it start
     const web = tile.getByRole('switch', { name: 'Web for guests' });
     await expect(tile.getByText('Web for guests', { exact: true })).toBeVisible();
     await expect(web).toHaveAttribute('aria-checked', 'false');
-    await expect(menu.getByRole('group', { name: 'Codex' }).getByRole('switch', { name: 'Web for guests' })).toHaveCount(0);
+    await expect(menu.getByRole('group', { name: 'Codex' }).getByRole('switch', { name: 'Web for guests' })).toBeDisabled();
 
     await web.focus();
     await page.keyboard.press('Space');
@@ -119,7 +119,7 @@ test('the host turns web for guests on beside Guests with the keyboard; it start
 
     await menu.getByRole('button', { name: 'Save' }).click();
     await expect(menu).toBeHidden();
-    expect(await settings(page, hostHeaders(server))).toMatchObject([{ id: 'claude-code', guestWeb: true }, { id: 'codex', guestWeb: false }]);
+    expect(await settings(page)).toMatchObject([{ id: 'claude-code', guestWeb: true }, { id: 'codex', guestWeb: false }]);
   } finally {
     server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder);
   }

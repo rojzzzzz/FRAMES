@@ -4,7 +4,7 @@ import { board, menuItem, node, saved } from './canvas';
 test('renames from the menu and discussion header, clears names and reloads', async ({ page }) => {
  const folder = await project('Object names '); const host = await startHost(folder);
  try {
-  await page.goto(host.browserUrl);
+  await page.goto(host.url);
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   await saved(page);
   const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
@@ -27,7 +27,7 @@ test('renames from the menu and discussion header, clears names and reloads', as
 test('the rename dialog closes with Save and with Cancel, from the menu and the discussion header', async ({ page }) => {
  const folder = await project('Rename buttons '); const host = await startHost(folder);
  try {
-  await page.goto(host.browserUrl);
+  await page.goto(host.url);
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   await saved(page);
   const id = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]').id;
@@ -54,7 +54,7 @@ test('the rename dialog closes with Save and with Cancel, from the menu and the 
 test('board shortcuts wait until Rename object closes', async ({ page }) => {
  const folder = await project('Rename keys '); const host = await startHost(folder);
  try {
-  await page.goto(host.browserUrl);
+  await page.goto(host.url);
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   const notes = page.locator('.react-flow__node');
   await menuItem(page, notes.first(), 'Rename');

@@ -23,11 +23,11 @@ test('opening and closing live views and running and stopping an HTML card again
   await page.context().route(url => ['www.youtube.com', 'player.vimeo.com', 'embed.figma.com'].includes(url.hostname),
     route => route.fulfill({ contentType: 'text/html', headers: { 'Cache-Control': 'no-store' }, body: livePage }));
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const link = (id: string, url: string, x: number) => ({ type: 'create', object: {
       id, type: 'link', content: { url, text: id, preview: { status: 'unavailable', site: new URL(url).hostname } },
       geometry: { x, y: 100, width: 332, height: 254, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' } } });
-    const added = await page.request.post(`${host.url}api/commands`, { headers: host.headers, data: { id: 'seed-cycles', commands: [
+    const added = await page.request.post(`${host.url}api/commands`, { data: { id: 'seed-cycles', commands: [
       link('tube', 'https://youtu.be/Z2d9kRYwPqQ', 100), link('film', 'https://vimeo.com/76979871', 480), link('plan', 'https://www.figma.com/design/abc123/Plan', 860)] } });
     expect(added.ok()).toBe(true);
     const chooser = page.waitForEvent('filechooser');

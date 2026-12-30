@@ -7,7 +7,7 @@ import { ProjectStore } from '../src/server/store';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROUTES, type RouteId } from '../src/server/access';
-import { hostHeaders, cleanup, object, project } from './helpers';
+import { cleanup, object, project } from './helpers';
 
 /**
  * Every address the host serves, called by every kind of caller. The answers are what the host gives today, so this stays
@@ -44,20 +44,20 @@ async function serve(sharing: { publicOrigin?: string }) {
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stops.push(async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); await cleanup(folder); });
   // A card holding an HTML page, so the routes that serve one have something to serve.
-  const local = { ...hostHeaders(server), Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
+  const local = { Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
   const asset = (await send(url + '/api/assets', { method: 'POST', headers: { ...local, 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'page.html' }, body: '<h1>Page</h1>' })).body as { id: string };
   await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'page', commands: [
     { type: 'asset', asset }, { type: 'create', object: { ...object('page-card', 'document'), content: { text: 'page.html', assetId: asset.id } } },
   ] }) });
   const card = (store.read().objects.find(item => item.id === 'page-card')!);
-  return { url, browser: hostHeaders(server), boardId: store.boardId, page: { asset: asset.id, app: `/api/html-apps/page-card/${card.incarnation}/${asset.id}` } };
+  return { url, boardId: store.boardId, page: { asset: asset.id, app: `/api/html-apps/page-card/${card.incarnation}/${asset.id}` } };
 }
 
 /** What a caller sends with every call; `page` is what the board page itself adds. */
 interface Caller { name: string; headers: () => Promise<Record<string, string>> }
 const pagesOwn = (origin: string, boardId: string) => ({ Origin: origin, 'X-Frames-Board': boardId });
 
-async function callers(url: string, boardId: string, browser: Record<string, string>): Promise<Caller[]> {
+async function callers(url: string, boardId: string): Promise<Caller[]> {
   const local = { Host: new URL(url).host };
   const guest = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7' };
   const freshCookie = async () => (await send(url + '/', { headers: guest })).setCookie!;
@@ -67,7 +67,7 @@ async function callers(url: string, boardId: string, browser: Record<string, str
     body: JSON.stringify({ id: 'join-' + me.id, commands: [{ type: 'rename', participantId: me.id, name: 'Joined guest' }] }) });
   const asGuest = { ...guest, ...pagesOwn(publicOrigin, boardId) };
   return [
-    { name: 'host', headers: async () => ({ ...local, ...browser, ...pagesOwn(url, boardId) }) },
+    { name: 'host', headers: async () => ({ ...local, ...pagesOwn(url, boardId) }) },
     // A command-line tool or script on the host's PC: no Origin, no board header.
     { name: 'host-bare', headers: async () => local },
     // Another website open in the host's browser: it can send to the local address but cannot pose as the board.
@@ -83,7 +83,6 @@ async function callers(url: string, boardId: string, browser: Record<string, str
 interface Probe { route?: RouteId; method: string; path: string; body?: (me: string) => unknown; type?: string; bytes?: Buffer; noOrigin?: boolean; extra?: Record<string, string> }
 const unique = () => crypto.randomUUID();
 const probes = (boardId: string, page: { asset: string; app: string }): Record<string, Probe> => ({
-  'POST /api/host-session': { route: 'host-session', method: 'POST', path: '/api/host-session' },
   'POST /api/effects': { route: 'effects', method: 'POST', path: '/api/effects', type: json, body: () => ({ kind: 'confetti' }) },
   'POST /api/html-apps/:card/:n/:id/effect': { route: 'html-app-effect', method: 'POST', path: page.app + '/effect', type: json, body: () => ({ kind: 'rain' }) },
   'GET /api/debates': { route: 'debates', method: 'GET', path: '/api/debates' },
@@ -133,8 +132,8 @@ const probes = (boardId: string, page: { asset: string; app: string }): Record<s
   'HEAD /api/board': { method: 'HEAD', path: '/api/board' },
 });
 
-async function matrix(url: string, boardId: string, browser: Record<string, string>, page: { asset: string; app: string }) {
-  const all = await callers(url, boardId, browser);
+async function matrix(url: string, boardId: string, page: { asset: string; app: string }) {
+  const all = await callers(url, boardId);
   const table: Record<string, number[]> = {};
   for (const [name, probe] of Object.entries(probes(boardId, page))) {
     table[name] = [];
@@ -155,7 +154,6 @@ async function matrix(url: string, boardId: string, browser: Record<string, stri
 
 /** One line per probe: the status each caller gets, in the order host, host-bare, other-page, guest-no-cookie, guest-not-joined, guest-joined, agent, agent-wrong-token. */
 const expected: Record<string, number[]> = {
-  'POST /api/host-session': [403, 403, 403, 403, 403, 403, 403, 403],
   'POST /api/effects': [200, 403, 403, 403, 403, 200, 403, 403],
   'POST /api/html-apps/:card/:n/:id/effect': [200, 403, 403, 403, 403, 200, 403, 403],
   'GET /api/debates': [200, 200, 200, 200, 200, 200, 200, 200],
@@ -164,27 +162,27 @@ const expected: Record<string, number[]> = {
   'GET /': [200, 200, 200, 200, 200, 200, 200, 200],
   'GET /missing.js': [404, 404, 404, 404, 404, 404, 404, 404],
   'GET /api/host': [200, 200, 200, 200, 200, 200, 200, 200],
-  'GET /api/health': [200, 403, 403, 403, 403, 403, 403, 403],
+  'GET /api/health': [200, 200, 403, 403, 403, 403, 200, 200],
   'GET /api/me': [200, 200, 200, 200, 200, 200, 200, 200],
   'GET /api/board': [200, 200, 200, 200, 200, 200, 200, 200],
-  'GET /api/export': [200, 403, 403, 403, 403, 403, 403, 403],
+  'GET /api/export': [200, 200, 403, 403, 403, 403, 200, 200],
   'GET /api/agent-task-progress': [200, 200, 200, 200, 200, 200, 200, 200],
-  'GET /api/agent-settings': [200, 403, 403, 403, 403, 403, 403, 403],
+  'GET /api/agent-settings': [200, 200, 200, 403, 403, 403, 200, 200],
   'PUT /api/agent-settings': [200, 403, 403, 403, 403, 403, 403, 403],
   'POST /api/agent-settings': [405, 403, 403, 403, 403, 403, 403, 403],
-  'GET /api/agent-settings/check': [200, 403, 403, 403, 403, 403, 403, 403],
+  'GET /api/agent-settings/check': [200, 200, 403, 403, 403, 403, 200, 200],
   'POST /api/agent-settings/check': [405, 403, 403, 403, 403, 403, 403, 403],
-  'GET /api/agent-settings/connectors': [200, 403, 403, 403, 403, 403, 403, 403],
+  'GET /api/agent-settings/connectors': [200, 200, 403, 403, 403, 403, 200, 200],
   'POST /api/agent-settings/connectors': [405, 403, 403, 403, 403, 403, 403, 403],
   'GET /api/cleared': [200, 200, 200, 200, 200, 200, 200, 200],
   'POST /api/cleared': [200, 403, 403, 403, 403, 200, 403, 403],
   'GET /api/read-mentions': [200, 200, 200, 200, 200, 200, 200, 200],
   'POST /api/read-mentions': [200, 403, 403, 403, 403, 200, 403, 403],
-  'POST /api/commands (create)': [200, 403, 403, 403, 403, 200, 403, 403],
-  'POST /api/commands (rename self)': [200, 403, 403, 403, 200, 200, 403, 403],
-  'POST /api/commands (text)': [415, 403, 403, 403, 415, 415, 403, 403],
-  'POST /api/assets (markdown)': [201, 403, 403, 403, 403, 201, 403, 403],
-  'POST /api/assets (image)': [201, 403, 403, 403, 201, 201, 403, 403],
+  'POST /api/commands (create)': [200, 200, 403, 403, 403, 200, 200, 200],
+  'POST /api/commands (rename self)': [200, 200, 403, 403, 200, 200, 200, 200],
+  'POST /api/commands (text)': [415, 415, 403, 403, 415, 415, 415, 415],
+  'POST /api/assets (markdown)': [201, 201, 403, 403, 403, 201, 201, 201],
+  'POST /api/assets (image)': [201, 201, 403, 403, 201, 201, 201, 201],
   'GET /api/assets/:id': [200, 200, 200, 200, 200, 200, 200, 200],
   'GET /api/assets/:id/preview': [200, 200, 200, 200, 200, 200, 200, 200],
   'GET /api/assets/:unknown': [404, 404, 404, 404, 404, 404, 404, 404],
@@ -193,11 +191,11 @@ const expected: Record<string, number[]> = {
   'POST /api/html-apps/:card/:n/:id/shared': [200, 403, 403, 403, 403, 200, 403, 403],
   'PUT /api/html-apps/:card/:n/:id': [400, 403, 403, 403, 403, 400, 403, 403],
   'GET /api/html-apps/:unknown': [404, 404, 404, 404, 404, 404, 404, 404],
-  'GET /api/members': [200, 403, 403, 403, 403, 403, 403, 403],
+  'GET /api/members': [200, 200, 403, 403, 403, 403, 200, 200],
   'POST /api/members/remove': [200, 403, 403, 403, 403, 403, 403, 403],
   'GET /api/agent/tools': [401, 401, 401, 403, 403, 403, 200, 401],
   'POST /api/agent/call': [401, 401, 401, 403, 403, 403, 400, 401],
-  'POST /api/agent/tasks': [401, 401, 401, 403, 403, 403, 403, 401],
+  'POST /api/agent/tasks': [401, 401, 401, 403, 403, 403, 400, 401],
   'GET /api/agent/other': [401, 401, 401, 403, 403, 403, 404, 401],
   'GET /api/nothing': [404, 404, 404, 404, 404, 404, 404, 404],
   'POST /api/nothing': [404, 404, 404, 403, 403, 404, 404, 404],
@@ -206,8 +204,8 @@ const expected: Record<string, number[]> = {
 };
 
 it('answers every route for every kind of caller as it does today', async () => {
-  const { url, boardId, browser, page } = await serve({ publicOrigin });
-  const { callers: names, table } = await matrix(url, boardId, browser, page);
+  const { url, boardId, page } = await serve({ publicOrigin });
+  const { callers: names, table } = await matrix(url, boardId, page);
   if (process.env['PRINT_ACCESS']) console.log(names.join(' '), '\n' + Object.entries(table).map(([name, statuses]) => `  '${name}': [${statuses.join(', ')}],`).join('\n'));
   expect(table).toEqual(expected);
 });
@@ -225,8 +223,8 @@ it('refuses every route to a forwarded request when the board is not shared', as
 });
 
 it('treats a forwarded request that names the local address as a guest, never as the host or an agent', async () => {
-  const { url, boardId, browser } = await serve({ publicOrigin });
-  const headers = { ...browser, Host: new URL(url).host, 'X-Forwarded-For': '203.0.113.7', Authorization: 'Bearer ' + secret, ...pagesOwn(url, boardId) };
+  const { url, boardId } = await serve({ publicOrigin });
+  const headers = { Host: new URL(url).host, 'X-Forwarded-For': '203.0.113.7', Authorization: 'Bearer ' + secret, ...pagesOwn(url, boardId) };
   expect((await send(url + '/api/me', { headers })).body).toEqual({ id: null, host: false });
   expect((await send(url + '/api/agent/tools', { headers })).status).toBe(403);
   expect((await send(url + '/api/agent-settings', { headers })).status).toBe(403);
@@ -240,8 +238,8 @@ it('has a probe for every route in the table, and for calls that match none', as
 });
 
 it('stops reading a body at the limit its route declares', async () => {
-  const { url, boardId, browser, page } = await serve({ publicOrigin });
-  const host = { ...browser, Host: new URL(url).host, ...pagesOwn(url, boardId), Authorization: 'Bearer ' + secret };
+  const { url, boardId, page } = await serve({ publicOrigin });
+  const host = { Host: new URL(url).host, ...pagesOwn(url, boardId), Authorization: 'Bearer ' + secret };
   for (const route of ROUTES.filter(route => route.body)) {
     const [name, probe] = Object.entries(probes(boardId, page)).find(([, probe]) => probe.route === route.id)!;
     const headers = { ...host, ...(probe.type ? { 'Content-Type': probe.type } : {}), ...probe.extra };

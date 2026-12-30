@@ -1,4 +1,3 @@
-import { boardFetch } from './host-access';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -16,7 +15,7 @@ export function useMessageMarks(endpoint: '/api/cleared' | '/api/read-mentions',
     return () => channel.close();
   }, [endpoint, boardId]);
   async function mark(ids: string[]) {
-    const response = await boardFetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId }, body: JSON.stringify(ids), signal: AbortSignal.timeout(30000) });
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId }, body: JSON.stringify(ids), signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error('Not marked.');
     const all = await response.json() as string[];
     merge(all);

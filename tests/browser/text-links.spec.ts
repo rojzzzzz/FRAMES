@@ -35,7 +35,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme }); await offline(context);
     const folder = await seeded('Text links '), host = await startHost(folder);
     try {
-      await page.goto(host.browserUrl); await ready(page);
+      await page.goto(host.url); await ready(page);
       const before = (await board(page, host.url)).objects.map(o => o.geometry);
       for (const [id, name, href] of [['note', 'https://example.test/note', 'https://example.test/note'], ['shape', 'https://example.test/shape', 'https://example.test/shape'],
         ['text', 'https://example.test/text', 'https://example.test/text']] as const) {
@@ -64,7 +64,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('other schemes and code stay plain text', async ({ page }) => {
   const folder = await seeded('Text links plain '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await ready(page);
+    await page.goto(host.url); await ready(page);
     await expect(node(page, 'plain').getByRole('link')).toHaveCount(0);
     await expect(node(page, 'plain').getByRole('textbox', { name: 'Note text' })).toHaveValue('javascript:alert(1) and `https://example.test/code`');
     await expect(node(page, 'note').getByRole('link')).toHaveCount(1);
@@ -74,7 +74,7 @@ test('other schemes and code stay plain text', async ({ page }) => {
 test('the Hand tool pans over a link instead of opening it', async ({ page, context }) => {
   const folder = await seeded('Text links hand '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await ready(page);
+    await page.goto(host.url); await ready(page);
     let tabs = 0; context.on('page', () => { tabs++; });
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Hand', exact: true }).click();
     // The link no longer takes the pointer, so Playwright's own click would wait for it; press where it is.
@@ -88,7 +88,7 @@ test('a double-click on a link edits the note and opens nothing', async ({ page,
   await offline(context);
   const folder = await seeded('Text links edit '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await ready(page);
+    await page.goto(host.url); await ready(page);
     let tabs = 0; context.on('page', () => { tabs++; });
     const field = node(page, 'note').getByRole('textbox', { name: 'Note text' }), link = node(page, 'note').getByRole('link');
     await link.dblclick();
@@ -110,7 +110,7 @@ test('a link is reached by keyboard from its object and opens with Enter', async
   await offline(context);
   const folder = await seeded('Text links keys '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await ready(page);
+    await page.goto(host.url); await ready(page);
     await node(page, 'note').focus();
     await page.keyboard.press('Tab');
     const link = node(page, 'note').getByRole('link'); await expect(link).toBeFocused();

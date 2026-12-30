@@ -26,7 +26,7 @@ export function preJoin() {
     const response = await original(input, init);
     const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
     if (response.status !== 200 || (path !== '/api/board' && path !== '/api/commands')) return response;
-    me ??= original('/api/me', { headers: new Headers(init?.headers) }).then(async reply => (await reply.json()).id as string);
+    me ??= original('/api/me').then(async reply => (await reply.json()).id as string);
     const board = await response.json() as { participants: Participants };
     present(board.participants, await me);
     return new Response(JSON.stringify(board), { status: response.status, statusText: response.statusText, headers: response.headers });

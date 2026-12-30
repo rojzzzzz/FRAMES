@@ -1,5 +1,5 @@
 // Runs one scenario against a throwaway board in headless Edge: `npm run verify:board -- scenario.mjs`. Needs a build in dist.
-// The scenario gets { page, url, project, send, shot }: the open board, its address and temporary project,
+// The scenario's default export gets { page, url, send, shot }: the Playwright page on the open board, its address,
 // send(...commands) for POST api/commands, and shot(path) for a screenshot. Throwing, a page error, Ctrl+C or running past the deadline fails the run.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
@@ -32,15 +32,15 @@ try {
   page.setDefaultTimeout(10_000);
   page.on('pageerror', error => { console.log(`PAGE ERROR ${error.message}`); process.exitCode = 1; });
   page.on('console', message => { if (message.type() === 'error') console.log(`CONSOLE ERROR ${message.text()}`); });
-  await page.goto(host.hostLink());
+  await page.goto(url);
   await page.getByRole('button', { name: 'Select', exact: true }).waitFor();
   const send = async (...commands) => {
-    const response = await fetch(`${url}api/commands`, { method: 'POST', headers: { 'X-Frames-Host': host.credential, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
+    const response = await fetch(`${url}api/commands`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
     return { status: response.status, body: await response.json().catch(() => undefined) };
   };
   const shot = async path => { await page.screenshot({ path }); console.log(`SCREENSHOT ${resolve(path)}`); };
   const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`The scenario did not finish in ${deadline / 1000} seconds.`)), deadline); });
-  await Promise.race([scenario({ page, url, project: folder, send, shot }), late, stopped]);
+  await Promise.race([scenario({ page, url, send, shot }), late, stopped]);
 } catch (error) { fail(error); }
 clearTimeout(timer);
 // Every step runs even when an earlier one fails, so no host, browser or folder is left behind.

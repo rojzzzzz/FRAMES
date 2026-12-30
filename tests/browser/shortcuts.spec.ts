@@ -18,7 +18,7 @@ const README = [
 test('? lists every shortcut the README teaches, grouped by action', async ({ page }) => {
   const folder = await project('Shortcuts list '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await page.keyboard.press('?');
     await expect(list(page)).toBeVisible();
     for (const group of ['Tools', 'Edit', 'Objects', 'Text box', 'Canvas']) await expect(list(page).getByRole('heading', { name: group, exact: true })).toBeVisible();
@@ -30,7 +30,7 @@ test('? lists every shortcut the README teaches, grouped by action', async ({ pa
 test('? types itself in a field instead of opening the list', async ({ page }) => {
   const folder = await project('Shortcuts typing '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const field = page.locator('.canvas-object textarea, .canvas-object [contenteditable=true]').first();
     await expect(field).toBeFocused();
@@ -43,7 +43,7 @@ test('? types itself in a field instead of opening the list', async ({ page }) =
 test('the list closes with Escape, its close button or an outside click and puts focus back', async ({ page }) => {
   const folder = await project('Shortcuts close '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const note = page.getByRole('button', { name: 'Note', exact: true });
     const close = [
       () => page.keyboard.press('Escape'),
@@ -65,7 +65,7 @@ test('the list closes with Escape, its close button or an outside click and puts
 test('Keyboard shortcuts in Preferences opens the list and focus returns to Preferences', async ({ page }) => {
   const folder = await project('Shortcuts preferences '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const preferences = page.getByRole('banner').getByRole('button', { name: 'Preferences', exact: true });
     await preferences.click();
     const item = page.getByRole('dialog', { name: 'Preferences' }).getByRole('button', { name: 'Keyboard shortcuts' });
@@ -83,7 +83,7 @@ test('the list fits a phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const folder = await project('Shortcuts narrow '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await page.keyboard.press('?');
     const box = (await list(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

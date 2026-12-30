@@ -1,4 +1,3 @@
-import { boardFetch } from './host-access';
 import { useEffect, useRef, useState } from 'react';
 import type { Actor } from '../domain/board';
 import type { MemberView, Removal } from '../domain/members';
@@ -15,9 +14,9 @@ async function answered<T>(response: Response): Promise<T> {
   const { error } = await response.json() as { error?: unknown };
   throw new Error(typeof error === 'string' ? error : response.statusText);
 }
-const listMembers = async (boardId: string) => answered<MemberView>(await boardFetch('/api/members', { headers: { 'X-Frames-Board': boardId }, cache: 'no-store' }));
+const listMembers = async (boardId: string) => answered<MemberView>(await fetch('/api/members', { headers: { 'X-Frames-Board': boardId }, cache: 'no-store' }));
 const removeMembers = async (boardId: string, ids: string[]) =>
-  answered<Removal>(await boardFetch('/api/members/remove', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId }, body: JSON.stringify({ ids }) }));
+  answered<Removal>(await fetch('/api/members/remove', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId }, body: JSON.stringify({ ids }) }));
 
 /** The people an answer names who are on this board. */
 const onBoard = <T extends { id: string }>(members: T[], participants: Participants) =>

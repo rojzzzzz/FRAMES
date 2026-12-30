@@ -11,7 +11,7 @@ import { ProjectStore } from '../src/server/store';
 import { exportBoard, exportProject, importArchive } from '../src/server/archive';
 import { acquireHostLock } from '../src/server/host-lock';
 import { createBoard, type Board } from '../src/domain/board';
-import { hostHeaders, cleanup, must, object, project, repository } from './helpers';
+import { cleanup, must, object, project, repository } from './helpers';
 import { collect, entriesOf, lying, rebuilt, zipOf } from './archive-helpers';
 
 vi.mock('../src/server/host-lock', async original => {
@@ -404,7 +404,7 @@ describe('the Export board address of a running host', () => {
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/export`;
-      const answer = await fetch(url, { headers: hostHeaders(server) });
+      const answer = await fetch(url);
       expect(answer.status).toBe(200);
       expect(answer.headers.get('content-type')).toBe('application/zip');
       expect(answer.headers.get('content-disposition')).toBe('attachment; filename="Research board.frames"; filename*=UTF-8\'\'Research%20board.frames');

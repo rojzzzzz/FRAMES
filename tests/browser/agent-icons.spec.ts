@@ -16,7 +16,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`agents show their lo
   const host = await launch(folder, { noOpen: true });
   try {
     await page.emulateMedia({ colorScheme });
-    await page.goto(host.hostLink());
+    await page.goto(host.url);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await page.keyboard.press('Escape');

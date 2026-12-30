@@ -28,7 +28,7 @@ test('two sessions running the same poll see each other\'s votes live, and a gue
   const peer = await (await guestContext(browser)).newPage();
   const visitor = await (await guestContext(browser)).newPage();
   try {
-    await Promise.all([page.goto(host.browserUrl), joinGuest(peer, host.publicUrl, 'Grace')]);
+    await Promise.all([page.goto(host.url), joinGuest(peer, host.publicUrl, 'Grace')]);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles({ name: 'poll.html', mimeType: 'text/html', buffer: poll });

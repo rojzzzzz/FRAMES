@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
 import { HostLog } from '../src/server/host-log';
 import { versionOf } from '../src/domain/board';
-import { hostHeaders, cleanup, object, project } from './helpers';
+import { cleanup, object, project } from './helpers';
 
 const publicOrigin = 'https://board.example.ts.net';
 const json = 'application/json';
@@ -29,12 +29,6 @@ async function send(url: string, options: { method?: string; headers?: Record<st
   return { status: res.statusCode!, headers: res.headers, setCookie: res.headers['set-cookie']?.[0]?.split(';')[0], text, body: body as any };
 }
 
-/** A board whose people joined before the local address acted as Host, when its browser made a participant of its own. */
-async function serveOlderBoard() {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T10:00:00.000Z') });
-  try { return await serve(); } finally { vi.useRealTimers(); }
-}
-
 async function serve(log = new HostLog()) {
   const folder = await project();
   await writeFile(join(folder, 'index.html'), '<!doctype html><title>FRAMES</title>');
@@ -43,7 +37,7 @@ async function serve(log = new HostLog()) {
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stops.push(async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await store.idle(); await cleanup(folder); });
-  const local = { ...hostHeaders(server), Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
+  const local = { Host: new URL(url).host, Origin: url, 'X-Frames-Board': store.boardId };
   const asset = (await send(url + '/api/assets', { method: 'POST', headers: { ...local, 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'poll.html' }, body: '<h1>Poll</h1>' })).body as { id: string };
   const created = await send(url + '/api/commands', { method: 'POST', headers: { ...local, 'Content-Type': json }, body: JSON.stringify({ id: 'poll', commands: [
     { type: 'asset', asset }, { type: 'create', object: { ...object('poll-card', 'document'), content: { text: 'poll.html', assetId: asset.id } } },
@@ -87,7 +81,7 @@ it('lets joined collaborators write keys and their own value and shows every one
 });
 
 it('retries merging the old Host identity when its HTML card data cannot be transferred', async () => {
-  const { url, path, folder, local, who, store } = await serveOlderBoard();
+  const { url, path, folder, local, who, store } = await serve();
   const saved = await send(url + path, { method: 'PUT', headers: { ...who.ann.headers, 'Content-Type': json, 'X-Frames-App-Revision': '1' },
     body: JSON.stringify([['favorite', 'Atlas']]) });
   expect(saved.status).toBe(204);
@@ -105,7 +99,7 @@ it('retries merging the old Host identity when its HTML card data cannot be tran
 });
 
 it('brings over the latest card data after a partial identity merge fails', async () => {
-  const { url, path, folder, local, who, store, asset } = await serveOlderBoard();
+  const { url, path, folder, local, who, store, asset } = await serve();
   await store.change({ id: 'second-card', commands: [{ type: 'create', object: { ...object('second', 'document'), content: { text: 'Another poll', assetId: asset } } }] });
   const second = store.read().objects.find(item => item.id === 'second')!;
   const secondPath = `/api/html-apps/second/${second.incarnation}/${asset}`;
@@ -131,7 +125,7 @@ it('brings over the latest card data after a partial identity merge fails', asyn
 });
 
 it('a damaged personal card file cannot lock the old Host out of the board', async () => {
-  const { url, path, folder, local, who, store } = await serveOlderBoard();
+  const { url, path, folder, local, who, store } = await serve();
   const save = await send(url + path, { method: 'PUT', headers: { ...who.ann.headers, 'Content-Type': json, 'X-Frames-App-Revision': '1' },
     body: '[ ["favorite", "Atlas"] ]' });
   expect(save.status).toBe(204);
@@ -158,7 +152,7 @@ it.each(['{"keys":', '{"revision":2,"keys":{},"owned":[]}'])('runs a card again 
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   stops.unshift(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; });
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const headers = { ...local, ...hostHeaders(server), Host: new URL(origin).host, Origin: origin };
+  const headers = { ...local, Host: new URL(origin).host, Origin: origin };
   const card = await send(origin + path, { headers });
   expect(card.status).toBe(200);
   expect(card.text).toContain('Poll');

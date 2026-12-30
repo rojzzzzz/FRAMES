@@ -6,7 +6,7 @@ for (const key of ['Delete', 'Backspace']) {
   test(`${key} removes a selected sticker and remains a typing key in editable text`, async ({ page }) => {
     const folder = await project('Delete key '), host = await startHost(folder);
     try {
-      await page.goto(host.browserUrl);
+      await page.goto(host.url);
       await saved(page);
       await page.getByRole('button', { name: 'Stickers' }).click();
       await page.getByRole('menuitem').first().click();
@@ -39,7 +39,7 @@ test('dark mode keeps the section title, frame and text readable beside the boar
   await page.emulateMedia({ colorScheme: 'dark' });
   const folder = await project('Dark board '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await page.getByRole('button', { name: 'Section', exact: true }).click();
     await saved(page);
@@ -56,7 +56,7 @@ test('drawing a text box sets its bounds and the side panel formats it across a 
   const folder = await project('Text formatting ');
   let host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     const tool = page.getByRole('button', { name: 'Text', exact: true });
     await tool.click();
@@ -87,7 +87,7 @@ test('drawing a text box sets its bounds and the side panel formats it across a 
 
     await host.stop();
     host = await startHost(folder);
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await expect(text).toHaveValue('Formatted writing');
     await expect(text).toHaveCSS('font-weight', '700');
@@ -104,7 +104,7 @@ test('drawing a text box sets its bounds and the side panel formats it across a 
 test('Delete works after using formatting controls while the object stays selected', async ({ page }) => {
   const folder = await project('Delete formatted object '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await page.getByRole('button', { name: 'Text', exact: true }).click();
     await drag(page, { x: 520, y: 280 }, { x: 860, y: 410 });

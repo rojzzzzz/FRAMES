@@ -19,8 +19,8 @@ export async function boardWithProviders(page: Page, commands: unknown[] = [link
     (window as unknown as { heard: string[] }).heard = [];
     addEventListener('message', event => { if (event.data?.clicked) (window as unknown as { heard: string[] }).heard.push(event.data.clicked); });
   });
-  await page.goto(host.browserUrl); await saved(page);
-  const added = await page.request.post(`${host.url}api/commands`, { headers: host.headers, data: { id: 'seed-clicks', commands } });
+  await page.goto(host.url); await saved(page);
+  const added = await page.request.post(`${host.url}api/commands`, { data: { id: 'seed-clicks', commands } });
   expect(added.ok()).toBe(true);
   await page.reload(); await saved(page);
   await page.getByRole('button', { name: 'Fit board' }).click();

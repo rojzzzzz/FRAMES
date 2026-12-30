@@ -18,7 +18,7 @@ test('live Codex summarizes the original card and opens review', async ({ page }
   await enableAgents(folder, 'codex');
   const host = await launch(folder, { noOpen: true });
   try {
-    await page.goto(host.hostLink());
+    await page.goto(host.url);
     await menuItem(page, node(page, 'plan'), 'Discuss');
     const panel = page.getByRole('complementary', { name: 'Discussion' });
     const field = panel.getByRole('combobox', { name: 'Message' });

@@ -7,7 +7,7 @@ import { connectAgents } from '../src/server/agent-sessions';
 import type { MentionPayload } from '../src/server/mention-context';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { hostHeaders, must, cleanup, object, project  } from './helpers';
+import { must, cleanup, object, project  } from './helpers';
 
 function recordingAgent(runs: MentionPayload[]) {
   return connectAgents({ Codex: { async open() { return { async run(payload) { runs.push(payload as MentionPayload); return { status: 'completed', explanation: 'Done.' }; } }; } } });
@@ -89,7 +89,7 @@ it('treats a Share-link browser without a cookie as nobody, and refuses every wr
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const headers = { Host: 'board.example.ts.net', Origin: 'https://board.example.ts.net', 'X-Frames-Board': store.boardId };
-  const local = { ...hostHeaders(server), Host: new URL(url).host };
+  const local = { Host: new URL(url).host };
   try {
     expect(await (await fetch(url + '/api/me', { headers })).json()).toEqual({ id: null, host: false });
     expect((await (await fetch(url + '/api/me', { headers: local })).json())).toEqual({ id: store.ownerId, host: true });

@@ -40,7 +40,7 @@ async function seeded(name: string) {
 test('every object moves by dragging its body, and images leave and rejoin a section', async ({ page }) => {
   const folder = await seeded('Move by body '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page); await settled(page);
+    await page.goto(host.url); await saved(page); await settled(page);
     await expect(page.locator('.object-grip')).toHaveCount(0);
     // Group and section bodies are pressed away from the objects they hold.
     const grab: Record<string, (box: { x: number; y: number; width: number; height: number }) => { x: number; y: number }> = {
@@ -68,7 +68,7 @@ test('every object moves by dragging its body, and images leave and rejoin a sec
 test('text is edited only after a double-click, and Escape or clicking away ends editing', async ({ page }) => {
   const folder = await seeded('Edit on double-click '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page); await settled(page);
+    await page.goto(host.url); await saved(page); await settled(page);
     for (const [id, name] of [['note', 'Note text'], ['shape', 'Shape text'], ['text', 'Text text']] satisfies [string, string][]) {
       const box = node(page, must(id, 'id')).getByRole('textbox', { name, exact: true });
       await node(page, must(id, 'id')).click(); await page.keyboard.type('ignored');

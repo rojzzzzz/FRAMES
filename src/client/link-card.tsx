@@ -1,4 +1,3 @@
-import { boardFetch } from './host-access';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { BoardObject, Geometry } from '../domain/board';
 import { linkEmbedUrl, linkOpenUrl, youtubeLink } from '../domain/link-embed';
@@ -12,7 +11,7 @@ import { renewLiveHitTest } from './link-live-navigation';
 
 /** Asks the host to fetch a link's preview. It answers a card even when the page could not be read. */
 export async function requestLinkPreview(address: string, boardId: string): Promise<LinkPreviewResult> {
-  const response = await boardFetch('/api/link-preview', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId },
+  const response = await fetch('/api/link-preview', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': boardId },
     body: JSON.stringify({ url: address }), signal: AbortSignal.timeout(30000) });
   const body = await response.json().catch(() => ({})) as LinkPreviewResult & { error?: unknown };
   if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'The link could not be added. Try again.');

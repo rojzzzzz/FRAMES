@@ -46,9 +46,6 @@ it('counts the Host while their open board polls, not a script reading the board
 
   at(1);
   await fetch(`${board.local}/api/board?board=${board.store.boardId}&after=0`);
-  expect(await board.onlineOnPoll()).toEqual([bruno.id]);
-
-  await fetch(`${board.local}/api/board?board=${board.store.boardId}&after=0`, { headers: board.headers });
 
   expect(await board.onlineOnPoll()).toEqual([board.store.ownerId, bruno.id]);
 });

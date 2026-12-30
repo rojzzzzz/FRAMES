@@ -5,7 +5,7 @@ import { board, center, drag, saved } from './canvas';
 test('Select box-selects and Hand pans without moving the note', async ({ page }) => {
   const folder = await project('Toolbar gestures '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     const select = toolbar.getByRole('button', { name: 'Select', exact: true });
@@ -46,7 +46,7 @@ test('the bottom toolbar exposes the tools in order and shares their actions wit
   const folder = await project('Toolbar shortcuts '), host = await startHost(folder);
   try {
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     const tool = (name: string) => toolbar.getByRole('button', { name, exact: true });
@@ -137,7 +137,7 @@ test('zoom stays clickable beside the toolbar and a shortcut cannot interrupt a 
   const folder = await project('Toolbar and canvas controls '), host = await startHost(folder);
   try {
     await page.setViewportSize({ width: 820, height: 720 });
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     const edit = page.getByRole('toolbar', { name: 'Edit actions' });
@@ -179,7 +179,7 @@ test('zoom stays clickable beside the toolbar and a shortcut cannot interrupt a 
 test('the edit bar deletes a selection and can undo and redo it', async ({ page }) => {
   const folder = await project('Toolbar history '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const actions = page.getByRole('toolbar', { name: 'Edit actions' });
     const undo = actions.getByRole('button', { name: 'Undo' });
     const redo = actions.getByRole('button', { name: 'Redo' });
@@ -201,7 +201,7 @@ test('the edit bar deletes a selection and can undo and redo it', async ({ page 
 test('zoom and fit remain clickable beside the edit bar on a narrow screen', async ({ page }) => {
   const folder = await project('Narrow controls '), host = await startHost(folder);
   try {
-    await page.setViewportSize({ width: 320, height: 720 }); await page.goto(host.browserUrl); await saved(page);
+    await page.setViewportSize({ width: 320, height: 720 }); await page.goto(host.url); await saved(page);
     const actions = page.getByRole('toolbar', { name: 'Edit actions' });
     const fit = page.getByRole('button', { name: 'Fit board' });
     const bar = (await actions.boundingBox())!, control = (await fit.boundingBox())!;

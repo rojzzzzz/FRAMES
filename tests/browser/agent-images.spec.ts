@@ -46,7 +46,7 @@ test('@Codex adds a hero image to an HTML page and the card shows it', async ({ 
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     await server.agentsConnected();
-    await page.goto(server.hostLink(`http://127.0.0.1:${(server.address() as { port: number }).port}/`));
+    await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
     const htmlCard = node(page, 'page');
     // The file name opens the card menu. The HTML preview handles clicks inside its own frame.
     await menuItem(page, htmlCard.getByText('page.html', { exact: true }), 'Discuss');
