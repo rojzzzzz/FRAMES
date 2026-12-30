@@ -510,7 +510,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   /** What the object menu and the phone's bar do to objects. */
   const commands: ObjectCommands = {
     edit: id => { choose([id]); startTyping(id); if (phone) phoneView.bringUp(id, true); },
-    stopEditing: () => { (document.activeElement as HTMLElement | null)?.blur(); startTyping(null); },
+    stopEditing: () => { (document.activeElement as HTMLElement | null)?.blur(); startTyping(null); if (phone && editing) phoneView.bringUp(editing); },
     discuss: (ids, origin = ids[0] ?? null) => { if (ids.length > 1) setDiscussionView({ objectId: origin, selection: ids.filter(id => id !== origin) }); else openDiscussion(origin); },
     rename: setRenaming,
     copy: ids => { lastClip.current = copyObjects(board, ids); pastes.current = 0; document.execCommand('copy'); },
@@ -641,7 +641,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         {!phone && <PresenceRow board={board} me={me}/>}
         <span className="board-status" role="status" data-state={connected ? saveStatus : 'disconnected'}>{!connected ? 'Disconnected' : saveStatus === 'error' ? 'Not saved' : ''}</span>
         {connected && saveStatus === 'error' && !state.conflict && <button className="bar-retry" onClick={() => void editor.save()}>Retry</button>}
-        {phone ? <PhonePeople board={board} me={me} unread={notifications.unread} onMentions={notifications.show} onPreferences={preferencesMenu.show} onMe={() => setEditingMe(true)} onError={setNotice}/> : <>
+        {phone ? <PhonePeople board={board} me={me} unread={notifications.unread} onMentions={notifications.show} onPreferences={preferencesMenu.show}
+          onMe={() => setEditingMe(true)} onError={setNotice}/> : <>
         <ShareButton onError={setNotice}/>
         {notifications.trigger}
         {preferencesMenu.trigger}

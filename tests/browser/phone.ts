@@ -7,7 +7,7 @@ import { cleanup, object, project } from '../helpers';
 import { expect } from './fixtures';
 
 /** The phone the layout is checked on. A touch screen this narrow gets the phone layout; a narrow desktop window does not. */
-export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
 type Point = { x: number; y: number };
 type Create = { type: 'create'; object: ReturnType<typeof object> & { parent?: string | null } };
 

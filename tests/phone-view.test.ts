@@ -53,9 +53,13 @@ describe('an object on a phone', () => {
 
 describe('whether an object already shows well', () => {
   test('takes full size and the whole object between the bars', () => {
-    expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 100, zoom: 1.05 })).toBe(true);
-    expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 100, zoom: 0.6 })).toBe(false);
+    expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 120, zoom: 1.05 })).toBe(true);
+    expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 120, zoom: 0.6 })).toBe(false);
     expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 40, zoom: 1.05 })).toBe(false);
-    expect(showsWell(box(0, 0, 240, 180), stage, { x: 200, y: 100, zoom: 1.05 })).toBe(false);
+    expect(showsWell(box(0, 0, 240, 180), stage, { x: 200, y: 120, zoom: 1.05 })).toBe(false);
+  });
+  test('needs room above for the handle that turns the object, unless it is too tall to have any', () => {
+    expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 84, zoom: 1.05 })).toBe(false);
+    expect(showsWell(box(0, 0, 240, 620), stage, { x: 27, y: 91, zoom: 1.05 })).toBe(true);
   });
 });

@@ -3,6 +3,8 @@ import type { Geometry } from '../domain/board';
 
 /** The room the phone's bars take from the canvas, and the space kept beside an object. */
 const TOP = 84, BOTTOM = 96, EDGE = 12, SIDE = 24;
+/** The top of an object whose rotate handle stays clear of the pills. */
+const TURNED = 118;
 /** The space a section's title takes above its frame. */
 const TITLE = 36;
 /** The smallest zoom that leaves board text readable on a phone, and the one an object is brought up to. */
@@ -48,7 +50,7 @@ export function objectView(box: Box, stage: Stage, current: number, typing = fal
 
 /** Whether an object is already at reading size and in full view, so a tap leaves the board where it is. */
 export function showsWell(box: Box, stage: Stage, { x, y, zoom }: Viewport): boolean {
-  const left = x + box.x * zoom, top = y + box.y * zoom;
-  return zoom >= Math.min(1, objectView(box, stage, zoom).zoom) && left >= 0 && left + box.width * zoom <= stage.width
-    && top >= TOP - EDGE && top + box.height * zoom <= stage.height - BOTTOM;
+  const left = x + box.x * zoom, top = y + box.y * zoom, best = objectView(box, stage, zoom);
+  return zoom >= Math.min(1, best.zoom) && left >= 0 && left + box.width * zoom <= stage.width
+    && top >= Math.min(TURNED, best.y + box.y * best.zoom) - 1 && top + box.height * zoom <= stage.height - BOTTOM;
 }

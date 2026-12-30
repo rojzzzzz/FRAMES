@@ -4,6 +4,7 @@ import { expect, test } from './fixtures';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { connectAgents, type AgentAdapter } from '../../src/server/agent-sessions';
+import { openPhone } from './phone';
 import { cleanup, object, project } from '../helpers';
 import { agentId } from '../../src/server/agent';
 import { board, node, saved } from './canvas';
@@ -282,11 +283,11 @@ async function fingerDraw(page: Page, points: { x: number; y: number }[]) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-test(`on a narrow touch screen in ${colorScheme}, one finger draws the loop and the panel makes way for it`, async ({ browser }) => {
-  const host = await open(), context = await browser.newContext({ hasTouch: true, colorScheme, viewport: { width: 390, height: 844 } });
+test(`on a phone in ${colorScheme}, one finger draws the loop and the discussion makes way for it`, async ({ browser }) => {
+  const host = await open(), page = await openPhone(browser, host.url, { colorScheme });
   try {
-    const page = await context.newPage();
-    await discuss(page, host.url);
+    await page.getByRole('toolbar').getByRole('button', { name: 'Discuss', exact: true }).tap();
+    await panelOf(page).getByRole('button', { name: 'Board discussion', exact: true }).tap();
     const panel = panelOf(page), height = async () => (await panel.boundingBox())!.height;
     const open = await height();
     await circleButton(page).tap();
@@ -314,7 +315,7 @@ test(`on a narrow touch screen in ${colorScheme}, one finger draws the loop and 
     await expect.poll(height, { timeout: 4000 }).toBeCloseTo(open, 0);
     // Nothing is cut off sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  } finally { await context.close(); await host.stop(); }
+  } finally { await page.context().close(); await host.stop(); }
 });
 }
 

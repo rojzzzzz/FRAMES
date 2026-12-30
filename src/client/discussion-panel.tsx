@@ -101,7 +101,8 @@ export function DiscussionPanel(props: DiscussionProps) {
 }
 
 function Conversation({ board, me, joined, objectId, requestId, revealKey, cleared, name, onSend, onClear, onReact, onClose, onOpen, compact, onCompact,
-  onResolve, onReveal, onPreviewObject, onFollowObject, onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, circle, phone, listed, onList, draft, remember }: DiscussionProps & {
+  onResolve, onReveal, onPreviewObject, onFollowObject,
+  onRename, onArchive, onDelete, onCreateFolder, onRenameFolder, onDeleteFolder, onMove, circle, phone, listed, onList, draft, remember }: DiscussionProps & {
   draft: Draft | undefined; remember: (draft?: Draft) => void;
 }) {
   const progress = useAgentProgress(board.id, objectId), { style, edge } = usePanelWidth();

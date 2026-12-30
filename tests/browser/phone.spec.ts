@@ -117,10 +117,10 @@ async function expectRoomForFingers(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
-for (const width of [390, 320]) test(`one bar offers everything the board can do, each with a word, at ${width} px`, async ({ browser }) => {
+for (const [width, height] of [[390, 700], [320, 640], [740, 360]] as const) test(`one bar offers everything the board can do, each with a word, at ${width} × ${height}`, async ({ browser }) => {
   const host = await phoneBoard();
   try {
-    const page = await openPhone(browser, host.url, { viewport: { width, height: 700 } });
+    const page = await openPhone(browser, host.url, { viewport: { width, height } });
     await expect(page.getByRole('toolbar')).toHaveCount(1);
     await expect(tools(page, 'Board tools').getByRole('button')).toHaveText(['Discuss', 'Draw', '', 'Undo', 'All']);
     await expectRoomForFingers(page);
@@ -133,7 +133,7 @@ for (const width of [390, 320]) test(`one bar offers everything the board can do
       await tool(page, 'Back').tap();
     }
     // Touching the board puts the choices away.
-    await page.touchscreen.tap(width / 2, 90);
+    await page.touchscreen.tap(5, 200);
     await expect(page.locator('.phone-tray')).toHaveCount(0);
     await tool(page, 'All').tap();
     await rested(page);
@@ -162,6 +162,10 @@ test('a new note opens at reading size with typing started, and the bar becomes 
     await page.keyboard.type(' today');
     await tool(page, 'Done').tap();
     await expect(tools(page, 'Object tools')).toBeVisible();
+    // With the keyboard gone the note moves down, clear of the title.
+    await rested(page);
+    const turn = must(await typed.getByRole('button', { name: 'Rotate object' }).boundingBox() ?? undefined, 'the rotate handle');
+    expect(turn.y).toBeGreaterThanOrEqual(60);
     await saved(page);
     const added = (await board(page, host.url)).objects.find(o => o.content.text === 'Ask Ana about refunds today');
     expect(added).toMatchObject({ type: 'note', style: { textSize: 24 } });
