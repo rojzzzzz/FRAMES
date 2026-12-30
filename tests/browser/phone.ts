@@ -43,7 +43,8 @@ export async function openPhone(browser: Browser, url: string, options: Paramete
 const style = (page: Page) => page.locator('.react-flow__viewport').getAttribute('style');
 /** Waits until the canvas stops moving, then returns its view. */
 export async function rested(page: Page) {
-  await expect.poll(async () => { const first = await style(page); await page.waitForTimeout(150); return first === await style(page); }).toBe(true);
+  // On a busy computer the browser can leave a page without a frame for seconds, so one that has yet to move looks at rest. A screenshot draws one.
+  await expect.poll(async () => { const first = await style(page); await page.waitForTimeout(150); await page.screenshot(); return first === await style(page); }).toBe(true);
   const [, x, y, zoom] = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(await style(page) ?? '') ?? [];
   return { x: Number(x), y: Number(y), zoom: Number(zoom) };
 }
