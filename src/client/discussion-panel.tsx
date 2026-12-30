@@ -403,8 +403,7 @@ function Composer({ value, setValue, participants, agents, onSend, onClear, auto
   // The list keeps the order it opened with: someone coming or going would otherwise move another name under Enter.
   const ordering = useHeld(online, typed?.start);
   const options = typed && typed.start !== dismissed ? mentionSuggestions(participants, typed.query, past, ordering, agents) : [];
-  // A name still being picked from the list is not judged yet: an old name may be the start of a current one.
-  const unanswered = unansweredText(options.length ? value.slice(0, typed!.start) + value.slice(caret) : value, participants, agents);
+  const unanswered = unansweredText(value, participants, agents, options.length ? { start: typed!.start, end: caret } : undefined);
   const listbox = useRef(`mentions-${crypto.randomUUID()}`).current;
   // After the menu that opened the panel hands focus back, a new discussion starts in the message box.
   useEffect(() => { if (autoFocus) requestAnimationFrame(() => field.current?.focus()); }, [autoFocus, field]);
@@ -465,7 +464,8 @@ function Composer({ value, setValue, participants, agents, onSend, onClear, auto
         setValue(next); setCaret(selectionStart); setActive(0);
         if (!mentionQuery(next, selectionStart)) setDismissed(undefined);
       }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}/>
-    {unanswered && <p className="discussion-notice composer-notice" role="status">{unanswered}</p>}
+    {/* Always there, so a screen reader hears the words arrive. */}
+    <p className="discussion-notice composer-notice" aria-live="polite">{unanswered}</p>
     <div className="composer-tools">
       <button type="button" className="icon-button circle-button" aria-label="Circle part of the board" title="Circle part of the board" aria-pressed={circle.circling} onClick={circle.onToggle}>{circleIcon}</button>
       <button type="button" className="icon-button mention-button" aria-label="Mention" title="Mention" onClick={mention}>@</button>

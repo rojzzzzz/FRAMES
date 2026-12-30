@@ -55,13 +55,21 @@ test('renamed and turned-off agents leave the @ list, keep their old messages an
     await expect(panel.locator('.mention')).toHaveText('@Codex');
     await expect(quick).toHaveCount(0);
 
-    const notice = panel.getByRole('status').filter({ hasText: 'will answer' });
+    const notice = panel.getByText(/^No agent will answer/);
     await field.fill('@Codex are you there');
     await expect(notice).toHaveText('No agent will answer @Codex.');
     await field.fill('@Claude Code and you');
     await expect(notice).toHaveText('No agent will answer @Claude Code.');
     await field.fill('@Claude over to you');
     await expect(notice).toHaveCount(0);
+    // The longest names wrap inside the box, so who will not answer can always be read.
+    const long = 'Unbroken'.repeat(5);
+    await change('Claude', long, true);
+    await change('Claude', long, false);
+    await field.fill(`@Claude Code, @Codex, @Chatgpt and @${long}`);
+    await expect(notice).toHaveText(`No agent will answer @Claude Code, @Codex, @Chatgpt or @${long}.`);
+    expect(await notice.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    expect(await notice.evaluate(element => element.getBoundingClientRect().right <= element.closest('form')!.getBoundingClientRect().right)).toBe(true);
 
     await joinGuest(guest, sharing.publicOrigin, 'Guest');
     await openDiscussion(guest);
@@ -69,6 +77,6 @@ test('renamed and turned-off agents leave the @ list, keep their old messages an
     await theirs.pressSequentially('@Cl');
     await expect(panelOf(guest).getByRole('option')).toHaveText(['Claude']);
     await theirs.fill('@Chatgpt and @Codex hello');
-    await expect(panelOf(guest).getByRole('status').filter({ hasText: 'will answer' })).toHaveText('No agent will answer @Chatgpt or @Codex.');
+    await expect(panelOf(guest).getByText(/^No agent will answer/)).toHaveText('No agent will answer @Chatgpt or @Codex.');
   } finally { await guest.context().close(); server.close(); await store.idle(); await cleanup(folder); }
 });

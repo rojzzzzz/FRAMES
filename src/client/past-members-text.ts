@@ -1,5 +1,5 @@
 import type { Actor } from '../domain/board';
-import { mentionsIn, nameKey } from '../domain/participants';
+import { mentionsIn, nameKey, sameName } from '../domain/participants';
 
 /** Each unit in seconds, largest first; months and years are calendar averages. */
 const UNITS: readonly [string, number][] = [['year', 31_557_600], ['month', 2_629_800], ['week', 604_800], ['day', 86_400], ['hour', 3_600], ['minute', 60]];
@@ -14,14 +14,17 @@ export function lastSeenText(lastSeen: string | undefined, now: number): string 
   return `${count} ${name}${count === 1 ? '' : 's'} ago`;
 }
 
+/** `names` as they are read out: "A, B and C". */
+const listed = (names: readonly string[], joiner: 'and' | 'or') =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} ${joiner} ${names.at(-1)!}` : names[0] ?? '';
+
 const pastMembers = (count: number) => `${count} past member${count === 1 ? '' : 's'}`;
 export const confirmQuestion = (count: number) => `Remove ${pastMembers(count)}?`;
 export const removedText = (count: number) => `Removed ${pastMembers(count)}`;
 
 /** Who was not removed because they reconnected before the removal ran. */
 export function keptText(names: readonly string[]): string {
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}` : names[0] ?? '';
-  return `${list} came back online and ${names.length > 1 ? 'were' : 'was'} kept`;
+  return `${listed(names, 'and')} came back online and ${names.length > 1 ? 'were' : 'was'} kept`;
 }
 
 /**
@@ -37,13 +40,15 @@ export function mentionSuggestions(participants: Record<string, Actor>, query: s
 
 /**
  * What the message box says while it holds a mention of an agent that will not answer, one renamed or turned off.
- * `agents` are the participant IDs of the agents on now.
+ * `agents` are the participant IDs of the agents on now. `picking` is where the @ list is completing a name: that much is
+ * judged only once it is a whole old name, since it may be on its way to a longer current one.
  */
-export function unansweredText(text: string, participants: Record<string, Actor>, agents: ReadonlySet<string>): string | undefined {
-  const names = mentionsIn(text, participants).filter(id => participants[id]!.kind === 'agent' && !agents.has(id)).map(id => `@${participants[id]!.name}`);
-  if (!names.length) return undefined;
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)!}` : names[0]!;
-  return `No agent will answer ${list}.`;
+export function unansweredText(text: string, participants: Record<string, Actor>, agents: ReadonlySet<string>, picking?: { start: number; end: number }): string | undefined {
+  const off = Object.values(participants).filter(p => p.kind === 'agent' && !agents.has(p.id));
+  const whole = picking && off.some(p => sameName(p.name, text.slice(picking.start + 1, picking.end).trimEnd()));
+  const judged = picking && !whole ? text.slice(0, picking.start) + text.slice(picking.end) : text;
+  const names = mentionsIn(judged, participants, off).flatMap(id => off.filter(p => p.id === id).map(p => `@${p.name}`));
+  return names.length ? `No agent will answer ${listed(names, 'or')}.` : undefined;
 }
 
 /** How one @ option shows whether that person is here, and what it is then called. An empty `online` means nobody knows. */

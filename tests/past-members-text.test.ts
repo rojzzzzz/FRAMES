@@ -81,3 +81,25 @@ it('says that no agent will answer a mention of an agent that is renamed or turn
   // An agent on now, a person, a name nobody has and an address are left alone.
   expect(said('@Claude and @Ana, ask @Nobody or mail me@Chatgpt')).toBeUndefined();
 });
+
+it('says so for an old name typed in another letter case, but not over a current name it starts with', () => {
+  const agent = (id: string, name: string) => ({ id, name, kind: 'agent' as const });
+  const board = { now: agent('now', 'Claude'), old: agent('old', 'Claude Code'), off: agent('off', 'Codex') };
+  const said = (text: string) => unansweredText(text, board, new Set(['now']));
+
+  expect(said('@codex are you there')).toBe('No agent will answer @Codex.');
+  expect(said('@claude code, hi')).toBe('No agent will answer @Claude Code.');
+  expect(said('@Claude code review please')).toBeUndefined();
+  expect(said('@codexes and me@codex')).toBeUndefined();
+});
+
+it('holds back while the list is still completing a longer current name, not once the old name is all that was typed', () => {
+  const agent = (id: string, name: string) => ({ id, name, kind: 'agent' as const });
+  const board = { old: agent('old', 'Claude'), now: agent('now', 'Claude Code') };
+  /** The box holds `text` with the list open for what follows its first `@`. */
+  const said = (text: string) => unansweredText(text, board, new Set(['now']), { start: text.indexOf('@'), end: text.length });
+
+  expect(said('hey @Claude')).toBe('No agent will answer @Claude.');
+  expect(said('hey @Claude ')).toBe('No agent will answer @Claude.');
+  expect(said('hey @Claude C')).toBeUndefined();
+});

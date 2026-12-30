@@ -77,3 +77,16 @@ test('an agent whose name a person already uses is offered under the name the bo
     expect(seen.picker).toEqual(['Codex (agent)']);
   } finally { await close(); }
 });
+
+test('a rename that only changes letter case shows under the new spelling, on the same participant', async () => {
+  const { change, poll, close } = await host();
+  try {
+    await change([['codex', 'Chatgpt', true]]);
+    await change([['codex', 'ChatGPT', true]]);
+    expect((await poll()).offered).toEqual(['ChatGPT']);
+    await change([['codex', 'Chatgpt', true]]);
+    const seen = await poll();
+    expect(seen.offered).toEqual(['Chatgpt']);
+    expect(Object.values(seen.board.participants).filter(actor => actor.kind === 'agent')).toHaveLength(1);
+  } finally { await close(); }
+});
