@@ -11,7 +11,7 @@ for (const theme of [
     const folder = await project('Visual identity ');
     const host = await startHost(folder);
     try {
-      await page.goto(host.browserUrl);
+      await page.goto(host.url);
       await saved(page);
       await expect(page.locator('.react-flow__attribution')).toHaveCount(0);
       const header = page.getByRole('banner');
@@ -80,7 +80,7 @@ test('new notes are mint, select in lilac, and keep their stored color across th
   const host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const note = page.locator('.canvas-object.note');
@@ -98,7 +98,7 @@ test('new notes are mint, select in lilac, and keep their stored color across th
 test('note and section colors can be changed above the dock', async ({ page }) => {
   const folder = await project('Tool options '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     const toolbar = page.getByRole('toolbar', { name: 'Board tools' });
     await toolbar.getByRole('button', { name: 'Note', exact: true }).click();
@@ -122,7 +122,7 @@ test('compact boards keep the canvas, name edit, tools and discussion reachable'
   const folder = await project('Quarterly launch ');
   const host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     const header = page.getByRole('banner');
     const islands = await Promise.all((await header.locator('.island').all()).map(island => island.boundingBox()));
@@ -154,7 +154,7 @@ test('the discussion composer remains usable in a short mobile viewport', async 
   const folder = await project('Landscape board ');
   const host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const discussion = page.getByRole('complementary', { name: 'Discussion', exact: true });
@@ -168,7 +168,7 @@ test('discussion drafts stay open without covering drawing options', async ({ pa
   const folder = await project('Discussion and drawing '), host = await startHost(folder);
   try {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const tools = page.getByRole('toolbar', { name: 'Board tools' });
     await tools.getByRole('button', { name: 'Discussion' }).click();
     const chat = page.getByRole('complementary', { name: 'Discussion' });

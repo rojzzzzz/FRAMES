@@ -8,7 +8,7 @@ test('each participant shows their own icon next to their name on objects and me
   let host = await startSharedHost(folder);
   const second = await guestPage(browser);
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await first.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await node(first, id).click({ button: 'right' });

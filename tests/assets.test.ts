@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import { hostHeaders, cleanup, object, project } from './helpers';
+import { cleanup, object, project } from './helpers';
 
 let folder: string, origin: string, server: ReturnType<typeof createBoardServer>;
 async function serve() {
@@ -19,9 +19,9 @@ beforeAll(async () => { folder = await project('Assets '); await serve(); });
 afterAll(async () => { if (server.listening) await stop(); await cleanup(folder); });
 
 const upload = (bytes: Uint8Array<ArrayBuffer>, type: string, name = 'diagram.png') =>
-  fetch(origin + '/api/assets', { method: 'POST', headers: { ...hostHeaders(server), 'Content-Type': type, 'X-Frames-Asset-Name': encodeURIComponent(name) }, body: new Blob([bytes]) });
+  fetch(origin + '/api/assets', { method: 'POST', headers: { 'Content-Type': type, 'X-Frames-Asset-Name': encodeURIComponent(name) }, body: new Blob([bytes]) });
 const save = (commands: unknown[]) =>
-  fetch(origin + '/api/commands', { method: 'POST', headers: { ...hostHeaders(server), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
+  fetch(origin + '/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
 // Bytes that line-ending or text conversion would change.
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x0a, 0x0d, 0x0a, 0xff, 0xfe, 0x7f]);
 

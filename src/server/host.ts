@@ -22,23 +22,18 @@ import { waitForVisualCleanup } from './agent-visual.ts';
 import type { LinkFetchOptions } from './link-preview.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
-// Ample for a browser to start. A page that never traded its code leaves it in the browser's history until then.
-const OPENED_LINK_MS = 2 * 60_000;
-
-/** Answers whether a browser was asked to open `url`. */
-export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<boolean> {
-  if (process.env['FRAMES_OPEN_BROWSER'] === '0') return false;
+export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<void> {
+  if (process.env['FRAMES_OPEN_BROWSER'] === '0') return;
   const executable = process.platform === 'win32' ? 'rundll32.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
   const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', url] : [url];
   await new Promise<void>((resolve, reject) => {
     const child = spawnProcess(executable, args, { detached: true, stdio: 'ignore', windowsHide: true });
     child.once('error', reject); child.once('spawn', () => { child.unref(); resolve(); });
   });
-  return true;
 }
 export async function launch(projectPath: string, options: {
   port?: number; noOpen?: boolean; share?: boolean; funnel?: typeof startFunnel;
-  opener?: (url: string) => Promise<unknown>; warn?: (message: string) => void;
+  opener?: (url: string) => Promise<void>; warn?: (message: string) => void;
   processStartedAt?: (pid: number) => Promise<number | undefined>;
   /** How the host fetches link previews; tests point it at a server on this PC. */
   links?: LinkFetchOptions;
@@ -48,16 +43,14 @@ export async function launch(projectPath: string, options: {
   if (!(await stat(project)).isDirectory()) throw new Error('Choose an existing project folder.');
   const log = new HostLog(fileSink(project));
   const owned = await acquireHostLock(project, { log, ...(options.processStartedAt && { processStartedAt: options.processStartedAt }) });
-  const browser = async (address: () => string) => {
-    if (options.noOpen) return false;
-    try { return await (options.opener ?? openBrowser)(address()) !== false; }
-    catch (error) { log.error('opening the browser', error); (options.warn ?? console.error)('Could not open your browser.'); return false; }
+  const browser = async (url: string) => {
+    if (options.noOpen) return;
+    try { await (options.opener ?? openBrowser)(url); }
+    catch (error) { log.error('opening the browser', error); (options.warn ?? console.error)(`Could not open your browser. Open ${url}`); }
   };
   if (owned.reused) {
     const info = await (await fetch(owned.url + 'api/host', { signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })).json() as { publicUrl?: string };
-    // Only the host that is running can make a host link, and it prints them in its own terminal.
-    const opened = await browser(() => owned.url);
-    return { url: owned.url, credential: '', hostLink: () => owned.url, opened, publicUrl: info.publicUrl, reused: true, stop: async () => {} };
+    await browser(owned.url); return { url: owned.url, publicUrl: info.publicUrl, reused: true, stop: async () => {} };
   }
   let drain: (() => Promise<void>) | undefined;
   try {
@@ -137,9 +130,7 @@ export async function launch(projectPath: string, options: {
       await drainServer();
       await owned.release();
     })();
-    // The link's code is spent as the page loads, so the command line and history that keep it give an agent nothing.
-    const opened = await browser(() => server.hostLink(url, OPENED_LINK_MS));
-    return { url, credential: server.hostCredential, hostLink: () => server.hostLink(url), opened, publicUrl: funnel?.publicUrl, reused: false, stop };
+    await browser(url); return { url, publicUrl: funnel?.publicUrl, reused: false, stop };
   } catch (error) {
     log.error('starting the host', error);
     await drain?.();

@@ -11,7 +11,7 @@ import { createBoardServer } from '../src/server/http';
 import { agentReviews } from '../src/domain/agent-review';
 import { ProjectStore } from '../src/server/store';
 import type { AgentAdapter } from '../src/server/agent-sessions';
-import { hostHeaders, must, cleanup, enableAgents, object, project  } from './helpers';
+import { must, cleanup, enableAgents, object, project  } from './helpers';
 
 const hosts: { stop: () => Promise<void> }[] = [];
 const folders: string[] = [];
@@ -28,7 +28,7 @@ async function openBoard(adapter?: AgentAdapter) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   hosts.push({ stop: async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; } });
-  return { folder, headers: hostHeaders(server), url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, secret };
+  return { folder, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, secret };
 }
 
 it('refuses agent calls without the board secret', async () => {
@@ -106,7 +106,7 @@ async function reactionBoard() {
   } });
   const saved = await (await fetch(board.url + 'api/board')).json();
   const agent = saved.objects[0].provenance.createdBy as string;
-  const response = await fetch(board.url + 'api/commands', { method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({
+  const response = await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     id: 'discussions', commands: [
       { type: 'discuss', discussion: { id: 'ours', objectId: null, message: { id: 'ask', text: '@Planner we shipped', mentions: [agent] } } },
       { type: 'reply', discussionId: 'ours', message: { id: 'joke', text: 'A joke', mentions: [] } },
@@ -152,8 +152,8 @@ it('refuses reactions outside the saved human mention, including borrowed tasks 
 
 it('lets an agent celebrate a shipped message with 🎉 without changing another participant’s reaction', async () => {
   const board = await reactionBoard();
-  const { id: human } = await (await fetch(board.url + 'api/me', { headers: board.headers })).json();
-  await fetch(board.url + 'api/commands', { method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({
+  const { id: human } = await (await fetch(board.url + 'api/me')).json();
+  await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     id: 'human-celebration', commands: [{ type: 'react', messageId: 'ask', participantId: human, emoji: '🎉', active: true }],
   }) });
   const before = await (await fetch(board.url + 'api/board')).json();
@@ -186,7 +186,7 @@ it('saves a fake agent’s celebratory answer without reacting on its behalf', a
   await expect.poll(async () => Object.values((await (await fetch(board.url + 'api/board')).json()).participants).some((item: any) => item.kind === 'agent')).toBe(true);
   const before = await (await fetch(board.url + 'api/board')).json();
   const agent = Object.values(before.participants).find((item: any) => item.kind === 'agent') as { id: string };
-  const response = await fetch(board.url + 'api/commands', { method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({
+  const response = await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'launch', objectId: null, message: { id: 'shipped', text: '@Planner we shipped', mentions: [agent.id] } } }],
   }) });
   expect(response.status).toBe(200);
@@ -233,7 +233,7 @@ it('records an agent edit under the agent name, with its request and task', asyn
 it('gives an agent a marked name when a person already uses that name', async () => {
   const board = await openBoard();
   const host = (await (await fetch(board.url + 'api/board')).json()).ownerId;
-  await fetch(board.url + 'api/commands', { method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'rename-host', commands: [{ type: 'rename', participantId: host, name: 'Planner' }] }) });
+  await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'rename-host', commands: [{ type: 'rename', participantId: host, name: 'Planner' }] }) });
 
   const result = await callTool(board, 'planner', { requestId: 'agent-request', tool: 'apply_changes', arguments: { basedOn: 1, commands: [{ type: 'create', object: object() }] } });
 
@@ -293,13 +293,13 @@ it('offers Claude Code and Codex to the host of a launch, enabling only those sa
   folders.push(folder);
   await enableAgents(folder, 'codex');
   const first = await launch(folder, { noOpen: true });
-  const listed = async ({ url, credential }: { url: string; credential: string }) => (await (await fetch(new URL('api/agent-settings', url), { headers: hostHeaders(credential) })).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
-  expect(await listed(first)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
+  const listed = async (url: string) => (await (await fetch(url + 'api/agent-settings')).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
+  expect(await listed(first.url)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
   await first.stop();
 
   const plain = await launch(folder, { noOpen: true });
   hosts.push(plain);
-  expect(await listed(plain)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
+  expect(await listed(plain.url)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
   expect((await readFile(join(folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toContain('agents.json');
 });
 
@@ -317,7 +317,7 @@ it('lists the tools an agent can call', async () => {
 it('ignores a task ID on a browser save, so only agents add changes to a task', async () => {
   const board = await openBoard();
 
-  await fetch(board.url + 'api/commands', { method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'browser-save', taskId: 'task-7', commands: [{ type: 'create', object: object() }] }) });
+  await fetch(board.url + 'api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'browser-save', taskId: 'task-7', commands: [{ type: 'create', object: object() }] }) });
 
   const saved = await (await fetch(board.url + 'api/board')).json();
   expect(saved.history[0]).not.toHaveProperty('taskId');
@@ -399,12 +399,12 @@ it('finds literal case-insensitive matches in notes and beyond the document read
   const board = await openBoard();
   const source = 'a'.repeat(100_010) + '\nA [SHIP] checklist';
   const upload = await fetch(board.url + 'api/assets', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'release.md' }, body: source,
+    method: 'POST', headers: { 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'release.md' }, body: source,
   });
   expect(upload.status).toBe(201);
   const asset = await upload.json();
   const saved = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       id: 'seed-search', commands: [
         { type: 'asset', asset },
@@ -467,12 +467,12 @@ it('accepts queries containing up to 200 Unicode characters', async () => {
 it('reports unavailable document source while searching the rest of the board', async () => {
   const board = await openBoard();
   const upload = await fetch(board.url + 'api/assets', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'release.md' }, body: 'Checklist',
+    method: 'POST', headers: { 'Content-Type': 'text/markdown', 'X-Frames-Asset-Name': 'release.md' }, body: 'Checklist',
   });
   expect(upload.status).toBe(201);
   const asset = await upload.json();
   const saved = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       id: 'seed-damaged-board', commands: [
         { type: 'asset', asset },
@@ -543,7 +543,7 @@ it('adds referenced objects and safely merges updates against browser changes', 
   }] });
   expect(seeded.status).toBe(200);
   const browser = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'human-edit', commands: [{ type: 'set', objectId: 'extension', field: 'text', expected: 2, incarnation: 2, value: 'Human edit' }] }),
   });
   expect(browser.status).toBe(200);
@@ -589,7 +589,7 @@ it('keeps a connector with its object when a delayed removal conflicts', async (
   const { a, b } = added.body.created;
   const connector = added.body.connectors[0];
   const human = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'human-edit', commands: [{
       type: 'set', objectId: a, field: 'text', expected: 1, incarnation: 1, value: 'Keep this note',
     }] }),
@@ -652,11 +652,11 @@ it('copies Markdown and its local images, and replaces an attachment without rep
 it('replaces the source of an older HTML card whose image map is absent', async () => {
   const board = await openBoard();
   const upload = await fetch(board.url + 'api/assets', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'old.html' }, body: '<h1>Old</h1>',
+    method: 'POST', headers: { 'Content-Type': 'text/html', 'X-Frames-Asset-Name': 'old.html' }, body: '<h1>Old</h1>',
   });
   const asset = await upload.json();
   const seeded = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'legacy-card', commands: [
       { type: 'asset', asset },
       { type: 'create', object: { ...object('legacy', 'document'), content: { text: '', assetId: asset.id } } },
@@ -707,7 +707,7 @@ it('fits explicit negative and nested positions in a diagram section', async () 
 it('answers an unknown agent address or method with the documented error object', async () => {
   const board = await openBoard();
   for (const [path, method] of [['api/agent/call', 'GET'], ['api/agent/nothing', 'POST'], ['api/agent/tasks', 'POST']] satisfies [string, string][]) {
-    const response = await fetch(board.url + path, { method, headers: { ...board.headers, Authorization: `Bearer ${board.secret}` }, ...(method === 'POST' ? { body: '{}' } : {}) });
+    const response = await fetch(board.url + path, { method, headers: { Authorization: `Bearer ${board.secret}` }, ...(method === 'POST' ? { body: '{}' } : {}) });
     expect(response.status).toBe(404);
     expect((await response.json()).error.code).toBe('unknown_endpoint');
   }
@@ -777,7 +777,7 @@ it('holds a stale attachment replacement without offering to apply its source al
   const conflict = must(agentReviews(saved).filter(review => review.sourceTaskId === 'task-attachment')[0], 'agentReviews(saved).filter(review => review.sourceTaskId === \'task-attachment\')[0]');
   expect(conflict.applicable).toBe(false);
   const decision = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'apply-source-alone',
       resolve: { taskId: 'task-attachment', revision: conflict.revision, id: objectId, field: 'assetId', choice: 'apply', against: conflict.against },
       commands: [{ type: 'set', objectId, field: 'assetId', value: conflict.proposed, expected: conflict.against, incarnation: 1 }],
@@ -796,7 +796,7 @@ it('records separate decisions for rewires that propose the same removed endpoin
   const { removed } = added.body.created;
   const [left, right] = added.body.connectors;
   const deleted = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'remove-endpoint', commands: [{ type: 'delete', objectId: removed, expected: 1, incarnation: 1 }] }),
   });
   expect(deleted.status).toBe(200);
@@ -809,7 +809,7 @@ it('records separate decisions for rewires that propose the same removed endpoin
   const conflicts = agentReviews(saved).filter(review => review.sourceTaskId === 'task-rewire');
   expect(conflicts.map(conflict => [conflict.id, conflict.field])).toEqual([[left, 'ends'], [right, 'ends']]);
   const decision = await fetch(board.url + 'api/commands', {
-    method: 'POST', headers: { ...board.headers, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: 'keep-left', commands: [],
       resolve: { taskId: 'task-rewire', revision: must(conflicts[0], 'conflicts[0]').revision, id: left, field: 'ends', choice: 'keep', against: must(conflicts[0], 'conflicts[0]').against },
     }),

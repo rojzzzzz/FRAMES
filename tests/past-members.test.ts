@@ -164,7 +164,7 @@ it('takes the last change someone made as when they were last seen, when no poll
 });
 
 it('refuses a list that is not a list of members', async () => {
-  const response = await fetch(board.local + '/api/members/remove', { method: 'POST', headers: { ...board.headers, 'X-Frames-Board': board.store.boardId, Origin: board.local }, body: '{"ids":"everyone"}' });
+  const response = await fetch(board.local + '/api/members/remove', { method: 'POST', headers: { 'X-Frames-Board': board.store.boardId, Origin: board.local }, body: '{"ids":"everyone"}' });
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: 'List the members to remove.' });
 });

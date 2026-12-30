@@ -55,7 +55,7 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
     const suppliedAt = '2000-01-01T00:00:00.000Z';
     const note = { ...object(), provenance: { createdBy: 'client', createdAt: suppliedAt, updatedBy: 'client', updatedAt: suppliedAt } };
     const beforeCreate = Date.now();
-    await submit(host, { id: 'create-note', commands: [{ type: 'create', object: note }] });
+    await submit(host.url, { id: 'create-note', commands: [{ type: 'create', object: note }] });
     const created = await readBoard(host.url);
     const [createdNote] = created.objects;
     const { createdAt } = must(createdNote, 'createdNote').provenance;
@@ -67,7 +67,7 @@ it.skipIf(!windows)('attributes object creation and edits in the board served by
 
     await expect.poll(() => Date.now()).toBeGreaterThan(Date.parse(createdAt) + CLOCK_SKEW_MS);
     const beforeEdit = Date.now();
-    await submit(host, { id: 'edit-note', commands: [{
+    await submit(host.url, { id: 'edit-note', commands: [{
       type: 'set', objectId: note.id, field: 'text', value: 'Edited after creation',
       expected: must(createdNote, 'createdNote').versions.text, incarnation: must(createdNote, 'createdNote').incarnation,
     }] });
@@ -97,9 +97,9 @@ async function readBoard(url: string): Promise<Board> {
   return response.json();
 }
 
-async function submit({ url, headers }: { url: string; headers: Record<string, string> }, request: ChangeRequest) {
+async function submit(url: string, request: ChangeRequest) {
   const response = await fetch(new URL('api/commands', url), {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
     signal: AbortSignal.timeout(5_000),
   });
   expect(response.status, await response.text()).toBe(200);
@@ -129,7 +129,7 @@ function windowsCommand(folder: string, startOnly = false) {
 
 function startWindowsHost(folder: string) {
   const { shell, args, options } = windowsCommand(folder, true);
-  const child = spawn(shell, args, { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(shell, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
   return waitForHost(child, async () => {
     // This invocation uses --no-open, so its process tree belongs to this test.
     await killWindowsTree(child);

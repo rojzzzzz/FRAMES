@@ -16,7 +16,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
   let host = await startSharedHost(folder);
   const second = await guestPage(browser);
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
     const selected = first.locator('.react-flow__node.selected');
     await selected.getByRole('textbox', { name: 'Note text' }).fill('Launch plan');
@@ -53,7 +53,7 @@ test('collaborators discuss an object live, address each other, and keep the dis
     const beforeRestart = (await board(first, host.url)).discussions;
     await host.stop();
     host = await startSharedHost(folder);
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
     await moveTo(first, host.url, id, { x: 520 });
     await node(first, id).getByRole('button', { name: 'Discussion, 3 messages' }).click();
@@ -83,7 +83,7 @@ test('the sidebar switches between board and object threads without closing', as
   const folder = await project('Discussion back ');
   const host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await page.keyboard.press('Escape');
@@ -122,7 +122,7 @@ test('on a narrow board the discussion list replaces the thread and returns to i
   const folder = await project('Discussion path ');
   const host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const id = (await page.locator('.react-flow__node.selected').getAttribute('data-id'))!;
     await page.keyboard.press('Escape');
@@ -144,7 +144,7 @@ test('the discussion panel widens by its edge and keeps that width when it opens
   const host = await startHost(folder);
   try {
     await page.setViewportSize({ width: 1400, height: 900 });
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     const open = () => page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const width = async () => (await panel(page).boundingBox())!.width;
     await open();
@@ -176,7 +176,7 @@ test('collaborators reply and react live in the board discussion and keep both a
     await expect(panel(page).getByRole('combobox', { name: 'Message' })).toBeFocused();
   };
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     await joinGuest(second, host.publicUrl);
     await open(first);
     await open(second);
@@ -217,7 +217,7 @@ test('collaborators reply and react live in the board discussion and keep both a
 
     await host.stop();
     host = await startSharedHost(folder);
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     expect((await board(first, host.url)).discussions).toEqual(beforeRestart);
     await open(first);
     await expect(messages(first)).toHaveCount(3);
@@ -231,7 +231,7 @@ test('reply branches collapse by keyboard and receive nested replies live', asyn
   const folder = await project('Thread branches '), host = await startHost(folder);
   const second = await browser.newPage();
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     await first.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await send(first, 'Opening message');
     await messages(first).filter({ hasText: 'Opening message' }).hover();
@@ -247,7 +247,7 @@ test('reply branches collapse by keyboard and receive nested replies live', asyn
     await first.keyboard.press('Enter');
     await expect(first.locator('p').filter({ hasText: /^First reply$/ })).toBeHidden();
     await expect(first.locator('p').filter({ hasText: /^Opening message$/ })).toBeVisible();
-    await second.goto(host.browserUrl);
+    await second.goto(host.url);
     await second.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     await messages(second).filter({ has: second.locator('p').filter({ hasText: /^First reply$/ }) }).hover();
     await messages(second).filter({ has: second.locator('p').filter({ hasText: /^First reply$/ }) }).getByRole('button', { name: 'Reply', exact: true }).click();
@@ -281,10 +281,10 @@ test('/clear empties a discussion for the person who confirms it and nobody else
     await field.pressSequentially('/clear'); await field.press('Enter');
   }
   try {
-    await first.goto(host.browserUrl);
-    await second.goto(host.browserUrl);
+    await first.goto(host.url);
+    await second.goto(host.url);
     const tab = await first.context().newPage();
-    await tab.goto(host.browserUrl);
+    await tab.goto(host.url);
     for (const page of [first, second, tab]) await open(page);
     await send(first, 'Ready to launch?');
     await send(second, 'Checking now');
@@ -314,7 +314,7 @@ test('/clear empties a discussion for the person who confirms it and nobody else
 
     await host.stop();
     host = await startHost(folder);
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     await open(first);
     await expect(messages(first)).toHaveCount(1);
     await expect(messages(first)).toContainText('Yes, ship it');
@@ -325,7 +325,7 @@ test('an object whose discussion someone cleared counts only the messages they s
   const folder = await project('Clear object '), host = await startHost(folder);
   const second = await browser.newPage();
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     await first.getByRole('button', { name: 'Note', exact: true }).click();
     const selected = first.locator('.react-flow__node.selected');
     await selected.getByRole('textbox', { name: 'Note text' }).fill('Launch plan');
@@ -333,7 +333,7 @@ test('an object whose discussion someone cleared counts only the messages they s
     await moveTo(first, host.url, id, { x: 200 });
     await menuItem(first, node(first, id), 'Discuss');
     await send(first, 'Who owns this?');
-    await second.goto(host.browserUrl);
+    await second.goto(host.url);
     await expect(node(second, id).getByRole('button', { name: 'Discussion, 1 message' })).toBeVisible();
 
     const field = panel(first).getByRole('combobox', { name: 'Message' });
@@ -355,7 +355,7 @@ test('the board takes no keys while the /clear question saves or after it fails'
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const folder = await project('Clear keys '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const selected = page.locator('.react-flow__node.selected');
     await selected.getByRole('textbox', { name: 'Note text' }).fill('Launch plan');
@@ -426,9 +426,9 @@ test('collaborators archive, restore and delete object discussions live, and kee
     return id;
   }
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     const launch = await addNote('Launch plan'), budget = await addNote('Budget');
-    await second.goto(host.browserUrl);
+    await second.goto(host.url);
     await openList(second);
     await expect(list(second).getByRole('button', { name: /Note/ })).toHaveCount(2);
     await expect(archived(second)).toHaveCount(0);
@@ -447,7 +447,7 @@ test('collaborators archive, restore and delete object discussions live, and kee
 
     await host.stop();
     host = await startHost(folder);
-    for (const page of [first, second]) await page.goto(host.browserUrl);
+    for (const page of [first, second]) await page.goto(host.url);
     expect((await board(first, host.url)).discussions.find(d => d.origin.objectId === launch)?.archived).toBeDefined();
     await openList(first);
     await expect(list(first).getByRole('button', { name: /Note 1/ })).toBeHidden();
@@ -470,7 +470,7 @@ test('collaborators archive, restore and delete object discussions live, and kee
     await saved(first);
     await expect(list(first).getByRole('button', { name: /Note/ })).toHaveCount(1);
     await expect(node(first, budget).getByRole('button', { name: /Discussion/ })).toHaveCount(0);
-    await second.goto(host.browserUrl);
+    await second.goto(host.url);
     await openList(second);
     await expect(list(second).getByRole('button', { name: /Note/ })).toHaveCount(1);
 
@@ -492,7 +492,7 @@ test('collaborators archive, restore and delete object discussions live, and kee
 test('the sidebar gives space back to the canvas without losing a draft', async ({ page }) => {
   const folder = await project('Discussion sidebar '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion' }).click();
     const chat = panel(page), sidebar = chat.getByRole('navigation', { name: 'Discussions' });
     await expect(sidebar.getByRole('button', { name: 'Board discussion' })).toHaveAttribute('aria-current', 'page');

@@ -490,7 +490,7 @@ remain in board history if a later step fails.
 
 The lifecycle fixture registers the deterministic adapter directly on the
 host. With an adapter registered, a local caller can send
-`POST /api/agent/tasks` using the agent secret, agent-name header and the host credential in `X-Frames-Host`.
+`POST /api/agent/tasks` using the existing agent secret and agent-name header.
 The JSON body contains `discussionId`, `requestId` (the ID of a saved
 collaborator message) and an explicit `payload`. Each message addresses one
 task in this fixture, so its ID is also the task ID in board history. The
@@ -565,20 +565,44 @@ out of Git so that cloning a project never turns agents on:
 
 #### Web for guests
 
-Claude Code has a **Web for guests** switch, `guestWeb` in the file, which
-defaults to off. The host's own requests may use the web. Guest requests can
-use it when the host turns the switch on. The host determines the requester
-when starting the run, as it does for [connectors](#connectors).
+Each agent has a **Web for guests** switch, `guestWeb` in the file: off unless it
+is `true`. The host's own requests may always search the web and open pages; a
+guest's may only while the switch is on. The requester is decided by the host as
+for [connectors](#connectors), when it launches the agent. Only the host can
+change the switch.
 
-With the switch off, Claude Code only has its read tools and approved board
-tools. Host requests, guest requests with web access and guest requests
-without web access use separate Claude Code sessions. Connector access has
-its own settings.
+A request without the web runs like this:
 
-Codex runs for the host. A guest's Codex request stops before startup because
-Codex can open Windows network paths through its patch tool. See the
-[LK-22 measurements](measurements/lk-22.md) and
-[host browser credential decision](adr/0011-host-browser-credential.md).
+- **Claude Code** is not approved for `WebSearch` or `WebFetch`, and they are
+  denied together with `Bash`, `PowerShell` and `Monitor`, since a command can
+  open a page and the project's own permission rules may approve one. It is also
+  denied `Edit`, `Write`, `NotebookEdit`, `SavePlugin` and `EnterWorktree`: a
+  file in the project can load a hook or turn this switch on. Its only built-in
+  tools are `Read`, `Glob`, `Grep`, `Skill` and `ToolSearch` (`--tools`), so it
+  still reads project files.
+- **Codex** gets `web_search: "disabled"` and no shell (`features.shell_tool`,
+  `unified_exec`), apps (unless a connector is allowed to guests), plugins,
+  browser, computer use or image viewer (`view_image`). Every MCP server in the host's Codex config is turned
+  off; FRAMES reads their names with `config/read` and does not run the request
+  if it cannot. The turn's sandbox is read-only and has no network, whatever the
+  host's is. Codex reads files only with a shell or the image viewer, so such a
+  request cannot read project files. No setting turns off its patch tool: it
+  cannot write, but it still opens Windows network paths (`\\server\share`)
+  ([measurement](measurements/lk-22.md)).
+
+The shell goes too because Codex's Windows sandbox lets commands reach addresses
+on this PC, the board's own local address among them, where any caller counts as
+the host ([measurement](measurements/lk-22.md)).
+
+The prompt tells the agent it has no web and no shell and cannot change files,
+and why, so it says so instead of guessing.
+
+The host's requests, a guest's with the web and a guest's without it each keep
+their own session, so a guest's words are never in the memory of the host's.
+Sessions kept by an earlier version are not resumed, as they may hold them.
+
+Connectors allowed to guests are separate: a connector that reads web pages does
+so whatever this switch says.
 
 #### Connectors
 
@@ -789,17 +813,11 @@ each test request. From PowerShell in the project folder, use the local URL
 printed by FRAMES to look up the IDs in `(Invoke-RestMethod "${url}api/board").discussions`
 and submit the chosen message:
 
-Press Enter in the FRAMES terminal for an unused host link; the script trades
-it for the host credential:
-
 ```powershell
-$link = [Uri](Read-Host 'Host link from the FRAMES terminal')
-$url = $link.GetLeftPart([UriPartial]::Authority) + '/'
-$hostCredential = (Invoke-RestMethod "${url}api/host-session" -Method Post `
-  -Headers @{ 'X-Frames-Link' = $link.Fragment.Substring('#host='.Length) }).credential
+$url = 'http://127.0.0.1:PORT/'
 $secret = (Get-Content .frames/agent-secret -Raw).Trim()
 Invoke-RestMethod "${url}api/agent/tasks" -Method Post -ContentType 'application/json' `
-  -Headers @{ Authorization = "Bearer $secret"; 'X-Frames-Agent' = 'Claude Code'; 'X-Frames-Host' = $hostCredential } `
+  -Headers @{ Authorization = "Bearer $secret"; 'X-Frames-Agent' = 'Claude Code' } `
   -Body (@{
     discussionId = 'SAVED_DISCUSSION_ID'
     requestId = 'SAVED_MESSAGE_ID'

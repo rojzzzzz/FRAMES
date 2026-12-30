@@ -17,7 +17,7 @@ for (const [layout, viewport] of Object.entries({ desktop: { width: 1440, height
     const folder = await project('Titled section '), host = await startHost(folder);
     try {
       await page.setViewportSize(viewport);
-      await page.goto(host.browserUrl);
+      await page.goto(host.url);
       await saved(page);
       await page.getByRole('button', { name: 'Section', exact: true }).click();
       await saved(page);
@@ -49,7 +49,7 @@ test('renaming and moving a titled section keeps its contents after reopening', 
   const folder = await project('Reopen titled section ');
   let host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await wrapNote(page);
 
     const initial = await board(page, host.url);
@@ -91,7 +91,7 @@ test('renaming and moving a titled section keeps its contents after reopening', 
 
     await host.stop();
     host = await startHost(folder);
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await expect(title).toHaveValue('Roadmap');
     await expect(child.getByRole('textbox', { name: 'Note text' })).toHaveValue('First milestone');

@@ -25,7 +25,7 @@ test('photo annotations keep their saved ink, fill and arrow colours across them
   await store.idle();
   const host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const label = node(page, must(created['label'], 'label')).locator('.canvas-object');
     const circle = node(page, must(created['circle'], 'circle')).locator('.shape-outline');
     const arrow = node(page, must(arrows[0], 'arrow')).locator('.stroke-outline path');
@@ -57,7 +57,7 @@ test('text beside a rotated photo still uses the canvas theme, outside the actua
   const host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await expect(node(page, 'beside').locator('.canvas-object')).not.toHaveCSS('color', 'rgb(20, 36, 60)');
   } finally { await host.stop(); await cleanup(folder); }
 });
@@ -75,7 +75,7 @@ test('empty margins inside an image card keep canvas contrast while text over it
   const host = await startHost(folder);
   try {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await expect(node(page, 'pixels').locator('.canvas-object')).toHaveCSS('color', 'rgb(22, 23, 26)');
     await expect(node(page, 'margin').locator('.canvas-object')).toHaveCSS('color', 'rgb(244, 243, 247)');
   } finally { await host.stop(); await cleanup(folder); }

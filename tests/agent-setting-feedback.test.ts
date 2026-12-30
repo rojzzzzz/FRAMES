@@ -54,6 +54,6 @@ test.each([
     } });
     await agents.settings.update({ agents: [{ id: 'codex', name: 'Codex', enabled: true, model: 'gpt-test', effort: 'high', speed: 'fast' }] });
     const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'Codex' });
-    expect(await session.run({}, { requester: 'host', requestId: 'r', taskId: 't', call: async () => ({ status: 200, body: {} }) })).toEqual({ status: 'completed', explanation: expected });
+    expect(await session.run({}, { requestId: 'r', taskId: 't', call: async () => ({ status: 200, body: {} }) })).toEqual({ status: 'completed', explanation: expected });
   } finally { await cleanup(folder); }
 });

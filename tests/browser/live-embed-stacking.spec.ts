@@ -10,7 +10,7 @@ const film = (rotation: number, parent?: string, x = 100) => {
 };
 const spare = [0, 1, 2, 3, 4].map(i => note('spare' + i, 'note', 1200, i * 140, 100, 100));
 const section = note('plan', 'section', 50, 0, 700, 600);
-const post = (page: import('@playwright/test').Page, headers: Record<string, string>, id: string, command: unknown) => page.request.post(new URL(page.url()).origin + '/api/commands', { headers, data: { id, commands: [command] } });
+const post = (page: import('@playwright/test').Page, id: string, command: unknown) => page.request.post(new URL(page.url()).origin + '/api/commands', { data: { id, commands: [command] } });
 
 /** Which card, by its id, is on top at the middle of each part of the live card. */
 const topmost = (page: import('@playwright/test').Page) => page.evaluate(() => {
@@ -31,7 +31,7 @@ test('the discussion badge of a live card inside a section stays in front of the
   const board = await boardWithProviders(page, [...spare, section, film(0, 'plan', 60)]);
   try {
     await open(page, 'film');
-    expect((await post(page, board.host.headers, 'talk', { type: 'discuss', discussion: { id: 'd1', objectId: 'film', message: { id: 'm1', text: 'hello', mentions: [] } } })).ok()).toBe(true);
+    expect((await post(page, 'talk', { type: 'discuss', discussion: { id: 'd1', objectId: 'film', message: { id: 'm1', text: 'hello', mentions: [] } } })).ok()).toBe(true);
     await expect(node(page, 'film').locator('.discussion-badge')).toBeVisible();
     expect((await topmost(page)).badge).toBe('film');
     // Selecting the card shows its handles; the top right one must not cover the badge.
@@ -52,7 +52,7 @@ test('a connector to the card stacked next in front of a live card is drawn over
   try {
     await open(page, 'film');
     const connect = { type: 'connect', connection: { id: 'c1', ends: { source: { objectId: 'film', handle: 'left' }, target: { objectId: 'next', handle: 'left' } }, label: '', style: { stroke: '#ff0000', arrow: 'end' } } };
-    expect((await post(page, board.host.headers, 'link', connect)).ok()).toBe(true);
+    expect((await post(page, 'link', connect)).ok()).toBe(true);
     await expect(page.locator('.react-flow__edge')).toHaveCount(1);
     const levels = await page.evaluate(() => {
       const level = (element: Element | null) => { for (let at = element; at; at = at.parentElement) { const z = getComputedStyle(at).zIndex; if (z !== 'auto') return Number(z); } return 0; };

@@ -18,7 +18,7 @@ test('an MCP client discovers the board tools and adds a note seen in the browse
   let host: Awaited<ReturnType<typeof startHost>> | undefined;
   try {
     host = await startHost(folder);
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await client.connect(transport);
     const { tools } = await client.listTools();
     expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['board_info', 'add_objects']));
@@ -117,7 +117,7 @@ test('an MCP agent finds, reads and edits one line of a 270 KB HTML app, and the
   };
   try {
     host = await startHost(folder);
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await client.connect(transport);
     const rows = Array.from({ length: 3400 }, (_, i) => `<p class="row">Row ${i} ${'x'.repeat(60)}</p>`);
     rows[1500] = '<h1 id="logo" style="margin:0">Acme Logo</h1>';

@@ -9,7 +9,7 @@ const invalidLength = 200_001;
 test('recovers from a rejected save and a temporary failure without reloading or dropping later edits', async ({ page }) => {
   const folder = await project('Save recovery '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved');
+    await page.goto(host.url); await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saved');
     await page.getByRole('button', { name: 'Note', exact: true }).click();
     const note = page.locator('.react-flow__node.selected'), id = (await note.getAttribute('data-id'))!;
     const input = note.getByRole('textbox', { name: 'Note text' });

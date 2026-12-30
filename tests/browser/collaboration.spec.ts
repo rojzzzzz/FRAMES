@@ -31,7 +31,7 @@ test('two browsers edit immediately and converge with distinct attribution that 
   let host = await startSharedHost(folder);
   const second = await guestPage(browser);
   try {
-    await Promise.all([first.goto(host.browserUrl), joinGuest(second, host.publicUrl)]);
+    await Promise.all([first.goto(host.url), joinGuest(second, host.publicUrl)]);
     await Promise.all([expect(status(first)).toHaveAttribute('data-state', 'saved'), expect(status(second)).toHaveAttribute('data-state', 'saved')]);
     // One after the other: both notes start in the middle of the view, and each browser moves its own note out of the way.
     const firstId = await addNote(first, host.url, 'First browser', 130), secondId = await addNote(second, host.url, 'Second browser', 470);
@@ -47,7 +47,7 @@ test('two browsers edit immediately and converge with distinct attribution that 
 
     await host.stop();
     host = await startSharedHost(folder);
-    await Promise.all([first.goto(host.browserUrl), joinGuest(second, host.publicUrl)]);
+    await Promise.all([first.goto(host.url), joinGuest(second, host.publicUrl)]);
     expect(await readBoard(first, host.url)).toEqual(created);
     await write(second, firstId, 'Edited after restart');
     await save(second);
@@ -78,10 +78,10 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
   let disconnected = false;
   const attempts: string[] = [];
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     const id = await addNote(first, host.url, 'Before interruption', 130);
     await expect(status(first)).toHaveAttribute('data-state', 'saved');
-    await second.goto(host.browserUrl);
+    await second.goto(host.url);
     await expect(text(second, id)).toHaveValue('Before interruption');
 
     await first.route(/\/api\/board\?/, route => disconnected ? route.abort() : route.continue());
@@ -102,7 +102,7 @@ test('a disconnected browser retries a lost acknowledgement once and converges w
     await write(first, id, 'Draft during interruption');
 
     const current = (await readBoard(second, host.url)).objects.find(object => object.id === id)!;
-    const remote = await request.post(host.url + 'api/commands', { headers: host.headers, data: {
+    const remote = await request.post(host.url + 'api/commands', { data: {
       id: 'synthetic-move', commands: [{
         type: 'set', objectId: id, field: 'geometry', value: { x: 330 },
         expected: current.versions.geometry, incarnation: current.incarnation,
@@ -137,10 +137,10 @@ test('a newer remote edit survives a local draft made while another field is sav
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   try {
-    await first.goto(host.browserUrl);
+    await first.goto(host.url);
     const id = await addNote(first, host.url, 'Shared baseline', 130);
     await expect(status(first)).toHaveAttribute('data-state', 'saved');
-    await second.goto(host.browserUrl);
+    await second.goto(host.url);
     await expect(text(second, id)).toHaveValue('Shared baseline');
 
     await first.route('**/api/commands', async route => { await held; await route.continue(); });
@@ -179,7 +179,7 @@ test('a host restart retries a save whose acknowledgement fails after the connec
   const committed = new Promise<void>(resolve => { markAccepted = resolve; });
   let attempts = 0;
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     const id = await addNote(page, host.url, 'Before the interrupted save', 130);
     await expect(status(page)).toHaveAttribute('data-state', 'saved');
     const polling = /\/api\/board\?/;
@@ -197,7 +197,6 @@ test('a host restart retries a save whose acknowledgement fails after the connec
     await host.stop();
     await expect(status(page)).toHaveText('Disconnected');
     host = await startHost(folder, ['--port', port]);
-    await page.goto(host.browserUrl);
     await expect(status(page)).toHaveAttribute('data-state', 'saving');
     await page.waitForResponse(response => polling.test(response.url()) && response.ok());
     release();

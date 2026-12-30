@@ -32,7 +32,7 @@ test('a collaborator resolves held-back agent changes from the agent task, choos
       { ref: 'timeline', type: 'note', text: 'Timeline', x: 400, y: 40 },
     ] });
     const { plan, timeline } = seed.body.created;
-    await Promise.all([first.goto(host.browserUrl), second.goto(host.browserUrl)]);
+    await Promise.all([first.goto(host.url), second.goto(host.url)]);
     await menuItem(first, node(first, plan), 'Discuss');
     const field = panel(first).getByRole('combobox', { name: 'Message' });
     await field.fill('@Planner tighten this'); await field.press('Enter'); await saved(first);

@@ -22,7 +22,7 @@ test('resizes a saved 64 by 48 object from its actual dimensions', async ({ page
         const board: Board = await (await page.request.get(host.url + 'api/board')).json();
         return must(board.objects[0], 'board.objects[0]').geometry;
       };
-      await page.goto(host.browserUrl);
+      await page.goto(host.url);
       const canvasObject = page.locator(`.react-flow__node[data-id="${note.id}"]`);
       await canvasObject.click();
       const drawn = async () => { const b = (await canvasObject.locator('.canvas-object').boundingBox())!; return [Math.round(b.width / 2.5), Math.round(b.height / 2.5)]; };

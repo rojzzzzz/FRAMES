@@ -5,7 +5,7 @@ import { board, menuItem, moveTo, node, resizeTo, rotateTo, saved } from './canv
 test('choosing an emoji places a selected sticker on the board', async ({ page }) => {
   const folder = await project('Sticker placement '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await page.getByRole('button', { name: 'Stickers' }).click();
     const picker = page.getByRole('menu', { name: 'Stickers' });
@@ -29,7 +29,7 @@ test('moving, scaling, rotating, copying and deleting stickers survives a host r
   const folder = await project('Sticker restart ');
   let host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await page.keyboard.press('e');
     const picker = page.getByRole('menu', { name: 'Stickers' });
@@ -68,7 +68,7 @@ test('moving, scaling, rotating, copying and deleting stickers survives a host r
 
     await host.stop();
     host = await startHost(folder);
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     await saved(page);
     await expect(glyph).toBeVisible();
     expect(await fontSize()).toBeGreaterThan(initialFontSize);

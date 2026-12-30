@@ -20,7 +20,7 @@ async function add(page: Page, type: 'Note' | 'Text' | 'Shape', text: string) {
 test('create, edit, move, resize, rotate and layer survive a full Windows host restart', async ({ page, browser }) => {
   const folder = await project('Product café '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(host.browserUrl); await saved(page); await page.screenshot({ path: test.info().outputPath('empty-desktop.png') });
+    await page.goto(host.url); await saved(page); await page.screenshot({ path: test.info().outputPath('empty-desktop.png') });
     const note = await add(page, 'Note', 'Decisions stay with the project.\nCafé · 日本語'); await moveTo(page, host.url, note, { x: 100, y: 100 });
     const text = await add(page, 'Text', 'A shared place to think'); await moveTo(page, host.url, text, { x: 470, y: 110 }); await resizeTo(page, host.url, text, 410, 130);
     const shape = await add(page, 'Shape', 'Preserve content, layout and history'); await moveTo(page, host.url, shape, { x: 360, y: 390 }); await resizeTo(page, host.url, shape, 280, 180);
@@ -43,7 +43,7 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
     await menuItem(page, node(page, note), 'Bring forward'); await saved(page);
     const confirmed = await board(page, host.url); expect(confirmed.order).toEqual([text, note, shape]);
     expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'))).toEqual(confirmed);
-    await host.stop(); host = await startHost(folder); await page.goto(host.browserUrl); await saved(page);
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     await expect(node(page, note).getByRole('textbox')).toHaveValue('Decisions stay with the project.\nCafé · 日本語');
     let previousLayer = -Infinity;
@@ -55,7 +55,7 @@ test('create, edit, move, resize, rotate and layer survive a full Windows host r
     await node(page, shape).click(); await page.screenshot({ path: test.info().outputPath('board-desktop.png') });
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
-      await mobile.goto(host.browserUrl); await saved(mobile); await node(mobile, note).click();
+      await mobile.goto(host.url); await saved(mobile); await node(mobile, note).click();
       expect(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       for (const name of ['Note', 'Text', 'Shape']) await expect(mobile.getByRole('button', { name, exact: true })).toBeVisible();
       await node(mobile, note).click({ button: 'right' });
@@ -72,7 +72,7 @@ test('distinguishes unsaved, saving and confirmed state and retains local work t
   const folder = await project('Save state '), host = await startHost(folder); let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; }); let held = true;
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await page.route('**/api/commands', async route => { if (held) { held = false; await gate; } await route.continue(); });
     const id = await add(page, 'Note', 'Waiting for confirmation'); await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'unsaved');
     await page.keyboard.press('Control+s'); await expect(page.locator('.board-status')).toHaveAttribute('data-state', 'saving');
@@ -98,13 +98,13 @@ test('preserves unfamiliar metadata through running-product edits and restart', 
   const seed = applyRequest(base, { id: 'seed', commands: [{ type: 'create', object: note }] }, actor.id); await writeFile(join(folder, '.frames', 'board.json'), serializeBoard(seed));
   let host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page); await node(page, note.id).click();
+    await page.goto(host.url); await saved(page); await node(page, note.id).click();
     await node(page, note.id).dblclick(); await node(page, note.id).getByRole('textbox').fill('Updated without flattening'); await resizeTo(page, host.url, note.id, 330, 180);
     const confirmed = await board(page, host.url), result = must(confirmed.objects[0], 'confirmed.objects[0]');
     expect(confirmed.extensions).toEqual(seed.extensions); expect(confirmed).toHaveProperty('unknownRoot', base.unknownRoot); expect(confirmed.participants[actor.id]).toEqual({ ...seed.participants[actor.id], icon: 'stamps/star' });
     expect(result.content).toHaveProperty('future', note.content.future);
     expect(result.geometry).toHaveProperty('future', note.geometry.future); expect(result.style).toHaveProperty('future', note.style.future);
     expect(result.provenance).toHaveProperty('future', { authorTrail: ['x'] });
-    await host.stop(); host = await startHost(folder); await page.goto(host.browserUrl); await saved(page); expect(await board(page, host.url)).toEqual(confirmed);
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page); expect(await board(page, host.url)).toEqual(confirmed);
   } finally { await host.stop(); await cleanup(folder); }
 });

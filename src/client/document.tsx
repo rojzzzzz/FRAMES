@@ -1,4 +1,3 @@
-import { boardFetch, boardNavigation } from './host-access';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoardError, MARKDOWN_TYPE, portableName, type BoardObject, type NewAsset } from '../domain/board';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app';
@@ -14,7 +13,7 @@ export const rememberSource = (assetId: string, source: string) => { sources.set
 export async function markdownSource(assetId: string, url: string): Promise<string> {
   const known = sources.get(assetId);
   if (known !== undefined) return known;
-  const response = await boardFetch(url);
+  const response = await fetch(url);
   if (!response.ok) throw new Error('This document could not be read from the host. Reload to try again.');
   const text = await response.text();
   sources.set(assetId, text);
@@ -30,14 +29,14 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
   const writes = useRef(Promise.resolve());
   const pending = useRef<AppStorageSnapshot | undefined>(undefined);
   const lastRevision = useRef(0);
-  const [running, setRunning] = useState<string>();
+  const [running, setRunning] = useState(false);
   const [storageFailed, setStorageFailed] = useState(false);
   const savePending = useCallback(() => {
     writes.current = writes.current.then(async () => {
       const snapshot = pending.current;
       if (!snapshot) return;
       try {
-        const response = await boardFetch(appUrl, { method: 'PUT', body: snapshot.entries, keepalive: true, headers: {
+        const response = await fetch(appUrl, { method: 'PUT', body: snapshot.entries, keepalive: true, headers: {
           'X-Frames-Board': boardId, 'X-Frames-App-Revision': String(snapshot.revision), 'Content-Type': 'application/json',
         } });
         // A guest who has not joined is refused every save; there is nothing to keep for them, and nothing to keep trying.
@@ -73,7 +72,7 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
   const refresh = useCallback(async () => {
     try {
       const after = sharedTag.current;
-      const response = await boardFetch(after === undefined ? sharedUrl : `${sharedUrl}?after=${after}`);
+      const response = await fetch(after === undefined ? sharedUrl : `${sharedUrl}?after=${after}`);
       if (response.status === 204) return;
       if (response.status !== 200) throw new Error('The host did not answer.');
       const payload = await response.json() as { tag?: string };
@@ -90,7 +89,7 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
     const effect = (event: MessageEvent) => {
       if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || event.data?.type !== 'frames-html-effect') return;
       if (event.data.kind !== 'confetti' && event.data.kind !== 'rain') return;
-      void boardFetch(appUrl + '/effect', { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: event.data.kind }) }).catch(() => { /* Effects are transient; retrying might play one twice. */ });
+      void fetch(appUrl + '/effect', { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: event.data.kind }) }).catch(() => { /* Effects are transient; retrying might play one twice. */ });
     };
     window.addEventListener('message', effect);
     sharedTag.current = undefined;
@@ -99,7 +98,7 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
       const { data } = event as { data?: { type?: unknown; id?: unknown; body?: unknown } };
       if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || data?.type !== 'frames-html-shared-write') return;
       try {
-        const response = await boardFetch(sharedUrl, { method: 'POST', body: JSON.stringify(data.body), headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' } });
+        const response = await fetch(sharedUrl, { method: 'POST', body: JSON.stringify(data.body), headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' } });
         const answer = await response.json().catch(() => ({})) as { revision?: number; error?: string };
         if (response.ok) learn(answer as { tag?: string });
         tell({ type: 'frames-html-shared-result', id: data.id, ok: response.ok, payload: answer, error: answer.error ?? 'The host could not save this change.', status: response.status });
@@ -117,22 +116,20 @@ export function HtmlDocumentBody({ object, assetId, boardId, me, ready }: { obje
       try { pending.current = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null') ?? undefined; } catch { /* No pending save. */ }
     }
     await savePending();
-    if (!pending.current) {
-      try { setRunning(await boardNavigation(appUrl)); } catch { setStorageFailed(true); }
-    }
+    if (!pending.current) setRunning(true);
   }
   return <>
     <div className="html-document-header">
       <div className="html-document-title" title={name}>{name}</div>
       {ready && <button type="button" className="html-document-run nodrag nopan" onClick={() => {
-        if (running) setRunning(undefined);
+        if (running) setRunning(false);
         else void run();
       }}>{running ? 'Stop' : 'Run'}</button>}
     </div>
     {storageFailed && <div className="document-error" role="alert">Couldn’t save app state.</div>}
     {ready && (running
       ? <iframe key="app" ref={frame} className="html-document-preview nodrag nopan nowheel" sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer" title={name} src={running} onLoad={() => { void refresh(); }}/>
+          referrerPolicy="no-referrer" title={name} src={appUrl} onLoad={() => { void refresh(); }}/>
       : <iframe key="preview" className="html-document-preview" loading="lazy" sandbox="" referrerPolicy="no-referrer"
           title={name} src={`/api/assets/${assetId}/preview?card=${encodeURIComponent(object.id)}&images=${imagesKey}`}/>)}
   </>;
@@ -166,7 +163,7 @@ export function DocumentBody({ object, url, editing, editor, upload, onClose }: 
   useEffect(() => {
     if (sources.has(assetId)) return;
     const controller = new AbortController();
-    boardFetch(url(assetId), { signal: controller.signal }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.text(); })
+    fetch(url(assetId), { signal: controller.signal }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.text(); })
       .then(text => { sources.set(assetId, text); setLoad({ id: assetId, source: text }); },
         () => { if (!controller.signal.aborted) setLoad({ id: assetId }); });
     return () => controller.abort();

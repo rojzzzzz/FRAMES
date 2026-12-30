@@ -1,4 +1,3 @@
-import { accessRequired, boardFetch, keepBoardOpen } from './host-access';
 import { announceShared } from './shared-channel';
 import { announceAgents, useObjectActions } from './object-actions';
 import { announceDebates, useDebates } from './debates';
@@ -279,7 +278,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       let reachable = false, online: string | null = null;
       try {
         const query = new URLSearchParams({ board: id, after: String(revision) });
-        const response = await boardFetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
         if (response.status === 200 || response.status === 204) {
           announceAgents(response.headers.get('X-Frames-Agents'));
           announcePast(response.headers.get('X-Frames-Past'));
@@ -724,15 +723,13 @@ const root = createRoot(document.getElementById('root')!);
 root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
-  boardFetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announcePast(response.headers.get('X-Frames-Past')); announceOnline(response.headers.get('X-Frames-Online')); return parseBoard(await response.text()); }),
-  boardFetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as { id: string | null; host: boolean }; }),
-  boardFetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
-  boardFetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
-]).then(([board, { id: me, host }, cleared, read]) => {
-  if (me === null) return root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{accessRequired}<button onClick={() => location.reload()}>Retry</button></div></main></div>);
-  keepBoardOpen();
-  root.render(<App editor={new Editor(board)} me={me} host={host} savedCleared={cleared} savedRead={read}/>);
-})
+  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announcePast(response.headers.get('X-Frames-Past')); announceOnline(response.headers.get('X-Frames-Online')); return parseBoard(await response.text()); }),
+  fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as { id: string | null; host: boolean }; }),
+  fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
+  fetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
+]).then(([board, { id: me, host }, cleared, read]) => me === null
+  ? root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">Enable cookies to open this board.<button onClick={() => location.reload()}>Retry</button></div></main></div>)
+  : root.render(<App editor={new Editor(board)} me={me} host={host} savedCleared={cleared} savedRead={read}/>))
   .catch(error => root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
 
 function ObjectRename({ object, onClose, onSave }: { object: BoardObject; onClose: () => void; onSave: (name: string) => void }) {

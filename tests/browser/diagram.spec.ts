@@ -25,7 +25,7 @@ async function add(page: Page, url: string, type: 'Note' | 'Shape', text: string
 test('an image, nested groups and bound connectors survive edits and a host restart', async ({ page }) => {
   const folder = await project('Diagram café '); let host = await startHost(folder); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles({ name: 'architecture.svg', mimeType: 'image/svg+xml', buffer: svg });
@@ -68,7 +68,7 @@ test('an image, nested groups and bound connectors survive edits and a host rest
     expect(confirmed.objects.find(o => o.id === image)!.geometry.width).toBeCloseTo(400, -1);
     expect(JSON.parse(await readFile(join(folder, '.frames', 'board.json'), 'utf8'))).toEqual(confirmed);
 
-    await host.stop(); host = await startHost(folder); await page.goto(host.browserUrl); await saved(page);
+    await host.stop(); host = await startHost(folder); await page.goto(host.url); await saved(page);
     expect(await board(page, host.url)).toEqual(confirmed);
     expect(Buffer.from(await (await page.request.get(`${host.url}api/assets/${sha}`)).body()).equals(svg)).toBe(true);
     expect((await readFile(join(folder, '.frames', 'assets', `${sha}.svg`))).equals(svg)).toBe(true);
@@ -96,7 +96,7 @@ test('rich objects keep unfamiliar fields and attribution through browser edits'
   await writeFile(join(folder, '.frames', 'board.json'), serializeBoard(seed));
   const host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     await moveTo(page, host.url, 'section', { x: 140 });
     await page.locator('.react-flow__edge-textbg').click({ button: 'right' });
     await page.getByRole('menu').getByRole('menuitemradio', { name: 'Both' }).click(); await page.keyboard.press('Escape'); await saved(page);

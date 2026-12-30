@@ -28,7 +28,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`the participant icon
   }
   try {
     await page.emulateMedia({ colorScheme });
-    await page.goto(host.browserUrl);
+    await page.goto(host.url);
     const kept = await addNote(200);
 
     const first = panel(page).getByRole('article').filter({ hasText: 'Note at 200' });

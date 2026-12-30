@@ -1,5 +1,4 @@
-﻿import { boardFetch } from './host-access';
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import type { BoardEffect } from '../domain/board-effect';
 
 const watchers = new Set<(effect: BoardEffect) => void>();
@@ -15,7 +14,7 @@ export function announceEffect(header: string | null) {
   } catch { /* A malformed announcement must not interrupt the board poll. */ }
 }
 export async function triggerEffect(boardId: string, kind: BoardEffect['kind']) {
-  await boardFetch('/api/effects', { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }) }).catch(() => { /* Transient effects are best effort and never retried. */ });
+  await fetch('/api/effects', { method: 'POST', headers: { 'X-Frames-Board': boardId, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }) }).catch(() => { /* Transient effects are best effort and never retried. */ });
 }
 export function BoardEffectOverlay() {
   const [effect, setEffect] = useState<BoardEffect>();

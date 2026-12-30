@@ -18,7 +18,7 @@ async function board(page: Page, url: string, wheelMode: 'pan' | 'zoom') {
 test('panning moves the dots with a transform and does not redraw them; zooming redraws them', async ({ page }) => {
   const folder = await project('Grid pan '), host = await startHost(folder);
   try {
-    await board(page, host.browserUrl, 'pan');
+    await board(page, host.url, 'pan');
     const rest = await drawing(page), before = await dots(page).evaluate(box => box.style.transform), view = await viewport(page);
     expect(Number.parseFloat(rest.tile)).toBeCloseTo(20 * view.zoom, 3);
     await wheel(page, { deltaX: 7, deltaY: 3 });
@@ -45,7 +45,7 @@ test('panning moves the dots with a transform and does not redraw them; zooming 
 test('the dots lie half a cell from the board origin at any pan, and only there', async ({ page }) => {
   const folder = await project('Grid place '), host = await startHost(folder);
   try {
-    await board(page, host.browserUrl, 'pan');
+    await board(page, host.url, 'pan');
     for (const [dx, dy] of [[0, 0], [13, 6], [-37, 21]] satisfies [number, number][] as [number, number][]) {
       if (dx !== 0 || dy !== 0) await wheel(page, { deltaX: dx, deltaY: dy });
       await page.waitForTimeout(400);

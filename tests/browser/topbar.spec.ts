@@ -10,7 +10,7 @@ const card = (page: Page) => page.getByRole('dialog', { name: 'Edit name and ico
 test('the board reaches the top edge under the islands, which show a save only when it fails', async ({ page }) => {
   const folder = await project('Top bar '), host = await startHost(folder);
   try {
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     expect((await page.getByRole('region', { name: 'Board canvas' }).boundingBox())!.y).toBe(0);
     const bar = page.getByRole('banner');
     await expect(bar.getByRole('heading', { level: 1 })).toHaveText((await board(page, host.url)).title);
@@ -39,7 +39,7 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     // Luis is another person, so his name is not free.
     await guest.goto(host.publicUrl);
     await guest.evaluate(async () => { const me = (await (await fetch('/api/me')).json()).id; await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'luis', commands: [{ type: 'rename', participantId: me, name: 'Luis' }] }) }); });
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.url); await saved(page);
     const before = (await avatar(page).getAttribute('aria-label'))!.replace(/: edit name and icon$/, '');
     expect(before).toBe('Host');
 
@@ -83,7 +83,7 @@ test('your avatar edits your name and icon in one save and refuses a name someon
     await expect(card(page)).toBeHidden();
     await saved(page);
     await expect(avatar(page)).toHaveAccessibleName('Ana: edit name and icon');
-    const me = (await (await page.request.get(host.url + 'api/me', { headers: host.headers })).json()).id as string;
+    const me = await page.evaluate(async () => (await (await fetch('/api/me')).json()).id as string);
     expect((await board(page, host.url)).participants[me]).toMatchObject({ name: 'Ana', icon: 'faces/shy' });
     expect(requests).toBe(1);
   } finally { await guest.context().close(); await host.stop(); await cleanup(folder); }
