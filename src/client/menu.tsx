@@ -19,7 +19,8 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
     positionMenu();
     const observer = new ResizeObserver(positionMenu);
     observer.observe(element);
-    element.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
+    // Opened by a finger the menu holds the focus itself, so no item looks chosen.
+    (matchMedia('(pointer: coarse)').matches ? element : element.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)'))?.focus();
     return () => observer.disconnect();
   }, [at]);
   useEffect(() => {
@@ -38,10 +39,10 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
     if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled), input[type=range]')], at = items.indexOf(document.activeElement as HTMLElement);
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + (step ?? 0) + items.length) % items.length;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' || (at < 0 && step === -1) ? items.length - 1 : (at + (step ?? 0) + items.length) % items.length;
     items[next]?.focus();
   }
-  return <div ref={menu} className="context-menu" role="menu" aria-label={label} style={{ left: position.x, top: position.y }} onKeyDown={keys} onContextMenu={e => e.preventDefault()}>{children}</div>;
+  return <div ref={menu} tabIndex={-1} className="context-menu" role="menu" aria-label={label} style={{ left: position.x, top: position.y }} onKeyDown={keys} onContextMenu={e => e.preventDefault()}>{children}</div>;
 }
 export function MenuItem({ children, onSelect, disabled, danger }: { children: ReactNode; onSelect: () => void; disabled?: boolean; danger?: boolean }) {
   return <button role="menuitem" tabIndex={-1} disabled={disabled} className={danger ? 'danger' : undefined} onClick={onSelect}>{children}</button>;

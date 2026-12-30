@@ -5,8 +5,9 @@ import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { connectAgents } from '../../src/server/agent-sessions';
 import { done, jokeScript, player, seriousScript, type Script, type Seen } from '../debate-fakes';
-import { cleanup, object, project } from '../helpers';
-import { menuItem, node } from './canvas';
+import { cleanup, must, object, project } from '../helpers';
+import { center, menuItem, node } from './canvas';
+import { hold, openPhone, rested } from './phone';
 import { guestContext, joinGuest } from './shared-host';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Discussion' });
@@ -130,6 +131,28 @@ test('a serious debate ends with a check mark and no crown, in a narrow dark win
     await expect(frame(page).getByRole('img', { name: 'Winner' })).toBeVisible();
     await expect(frame(page).locator('.debate-mark')).not.toContainText('👑');
   } finally { release(); await page.context().close(); await stop(); }
+});
+
+test('on a phone a debate lets a finger reach its notes, and a hold on its vote is for the section', async ({ browser }) => {
+  const { url, store, stop } = await serve(jokeScript);
+  const page = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage();
+  try {
+    await page.goto(url);
+    await start(page, 'What came first, the egg or the chicken? for fun');
+    await expect(frame(page).getByRole('button', { name: 'Vote egg' })).toBeVisible({ timeout: 30_000 });
+    const phone = await openPhone(browser, url), menu = phone.getByRole('menu', { name: 'Objects' });
+    await phone.getByRole('button', { name: 'All', exact: true }).tap();
+    await rested(phone);
+    const debate = must(store.read().objects.find(item => item.type === 'section'), 'the debate'), note = must(store.read().objects.find(item => item.parent === debate.id && item.type === 'note'), 'a debate note');
+    for (const [held, target] of [[note.id, node(phone, note.id)], [debate.id, frame(phone).getByRole('button', { name: 'Vote egg' })]] as const) {
+      await hold(phone, center(must(await target.boundingBox() ?? undefined, held)), 750);
+      await expect(menu).toBeVisible();
+      await expect(phone.locator('.react-flow__node.selected')).toHaveAttribute('data-id', held);
+      await phone.keyboard.press('Escape');
+    }
+    await expect(frame(phone).getByRole('button', { name: 'Vote egg' })).toHaveAttribute('aria-pressed', 'false');
+    await phone.context().close();
+  } finally { await page.context().close(); await stop(); }
 });
 
 test('the asker can stop a debate that is still running', async ({ browser }) => {

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { inReadingOrder, objectView, openingView, sectionView, showsWell } from '../src/client/phone-view';
+import { inReadingOrder, objectView, openingView, sectionAt, sectionView, showsWell } from '../src/client/phone-view';
+import { applyRequest, createBoard } from '../src/domain/board';
+import { object } from './helpers';
 
 const stage = { width: 390, height: 844 };
 const box = (x: number, y: number, width = 100, height = 100) => ({ x, y, width, height, rotation: 0 });
@@ -76,5 +78,20 @@ describe('whether an object already shows well', () => {
     expect(showsWell(box(0, 0, 2000, 200), stage, { x: -400, y: 200, zoom: 0.6 })).toBe(true);
     expect(showsWell(box(0, 0, 640, 200), stage, { x: 12, y: 300, zoom: 0.6 })).toBe(true);
     expect(showsWell(box(0, 0, 2000, 200), stage, { x: 380, y: 200, zoom: 0.6 })).toBe(false);
+  });
+});
+
+describe('the section under a finger', () => {
+  const at = (id: string, type: 'section' | 'note', parent: string | null, geometry: ReturnType<typeof box>) => ({ type: 'create' as const, object: { ...object(id, type), parent, geometry } });
+  const board = applyRequest(createBoard('Sections', { id: 'me', name: 'Me', kind: 'human' }), { id: 'seed', commands: [
+    at('outer', 'section', null, box(100, 100, 600, 600)), at('inner', 'section', 'outer', box(50, 50, 200, 200)), at('note', 'note', null, box(1000, 1000)),
+  ] }, 'me');
+  test('is the innermost one there, by its place on the board', () => {
+    expect(sectionAt(board, { x: 200, y: 200 })).toBe('inner');
+    expect(sectionAt(board, { x: 500, y: 500 })).toBe('outer');
+  });
+  test('is none on the empty board or over another kind of object', () => {
+    expect(sectionAt(board, { x: 50, y: 50 })).toBeUndefined();
+    expect(sectionAt(board, { x: 1050, y: 1050 })).toBeUndefined();
   });
 });
