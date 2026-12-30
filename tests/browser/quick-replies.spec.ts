@@ -6,7 +6,7 @@ import { ProjectStore } from '../../src/server/store';
 import { agentId } from '../../src/server/agent';
 import { connectAgents, type AgentAdapter, type AgentOutcome } from '../../src/server/agent-sessions';
 import { cleanup, project } from '../helpers';
-import { startSharedHost } from './shared-host';
+import { guestContext } from './shared-host';
 
 const options = ['Shorter', 'Punchier', 'More playful'];
 const openDiscussion = (page: Page) => page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true });
@@ -70,7 +70,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-/** A saved question from an agent, with options, in the board discussion. */
+/** A saved question from an agent, with options, in the board discussion. Its buttons show only while that agent is connected. */
 async function seedQuestion(store: ProjectStore) {
   await store.change({ id: 'ask', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'request', text: 'Improve the hero copy', mentions: [] } } }] });
   const agent = agentId(store.boardId, 'Codex');
@@ -82,10 +82,10 @@ async function seedQuestion(store: ProjectStore) {
 
 fixtureTest('the buttons go away once anyone replies to the answer, even without the click', async ({ page }) => {
   const folder = await project('Quick replies gone '), store = await ProjectStore.open(folder);
-  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret');
+  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ Codex: copywriter([]) }));
   try {
     await seedQuestion(store);
-    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
     const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
     await page.goto(`http://127.0.0.1:${address.port}/`);
     await openDiscussion(page).click();
@@ -99,11 +99,15 @@ fixtureTest('the buttons go away once anyone replies to the answer, even without
 
 plainTest('a guest who has not joined sees the buttons disabled, and enabled again after joining', async ({ browser }) => {
   const folder = await project('Quick replies guest '), store = await ProjectStore.open(folder);
-  await seedQuestion(store); await store.idle();
-  const host = await startSharedHost(folder);
-  const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '203.0.113.7' } }), page = await context.newPage();
+  const sharing: { publicOrigin?: string } = {};
+  const server = createBoardServer(store, 'fixture-host', undefined, 'fixture-secret', connectAgents({ Codex: copywriter([]) }), sharing);
+  const context = await guestContext(browser), page = await context.newPage();
   try {
-    await page.goto(host.publicUrl);
+    await seedQuestion(store);
+    server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
+    const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
+    sharing.publicOrigin = `http://localhost:${address.port}`;
+    await page.goto(sharing.publicOrigin);
     const menu = page.getByRole('dialog', { name: 'Join board' });
     await plainExpect(menu).toBeVisible();
     // The Join board menu covers the page, so open the discussion without a pointer.
@@ -117,5 +121,5 @@ plainTest('a guest who has not joined sees the buttons disabled, and enabled aga
     await menu.getByRole('button', { name: 'Join board' }).click();
     await plainExpect(menu).toBeHidden();
     for (const button of await buttons.all()) await plainExpect(button).toBeEnabled();
-  } finally { await context.close(); await host.stop(); await cleanup(folder); }
+  } finally { await context.close(); server.close(); await store.idle(); await cleanup(folder); }
 });

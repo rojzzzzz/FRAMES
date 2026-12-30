@@ -24,7 +24,7 @@ export function useObjectActions({ board, joined, connected, selected, stage, po
   board: Board; joined: boolean; connected: boolean; selected: readonly string[]; stage: RefObject<HTMLElement | null>;
   post: (objectId: string, text: string) => void; openDiscussion: (objectId: string) => void;
 }) {
-  const names = useSyncExternalStore(useCallback(listener => corners.subscribe('agents', listener), []), () => corners.agentNames);
+  const names = useAgentNames();
   const agents = boardAgents(board, names), key = agents.map(actor => `${actor.id}:${actor.name}:${actor.icon ?? ''}`).join('|');
   const latest = useRef({ post, openDiscussion });
   latest.current = { post, openDiscussion };
@@ -39,6 +39,11 @@ export function useObjectActions({ board, joined, connected, selected, stage, po
     corners.stage = element;
     return element ? corners.track(element) : undefined;
   }, [stage]);
+}
+
+/** The names of the agents on now, as the board calls them. */
+export function useAgentNames(): readonly string[] {
+  return useSyncExternalStore(useCallback(listener => corners.subscribe('agents', listener), []), () => corners.agentNames);
 }
 
 /** The names of the agents with a run active now. */

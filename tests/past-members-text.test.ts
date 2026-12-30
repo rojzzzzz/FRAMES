@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { confirmQuestion, keptText, lastSeenText, mentionPresence, mentionSuggestions, removedText } from '../src/client/past-members-text';
+import { confirmQuestion, keptText, lastSeenText, mentionPresence, mentionSuggestions, removedText, unansweredText } from '../src/client/past-members-text';
 
 const now = Date.parse('2030-03-20T12:00:00.000Z');
 const ago = (seconds: number) => lastSeenText(new Date(now - seconds * 1000).toISOString(), now);
@@ -35,7 +35,7 @@ it('offers no @ suggestion for someone removed from the member list', () => {
     b: { id: 'b', name: 'Brenda', kind: 'human' as const },
     c: { id: 'c', name: 'Codex', kind: 'agent' as const },
   };
-  const names = (query: string, past: string[]) => mentionSuggestions(participants, query, new Set(past), new Set()).map(actor => actor.name);
+  const names = (query: string, past: string[]) => mentionSuggestions(participants, query, new Set(past), new Set(), new Set(['c'])).map(actor => actor.name);
 
   expect(names('br', [])).toEqual(['Bruno', 'Brenda']);
   expect(names('br', ['a'])).toEqual(['Brenda']);
@@ -51,13 +51,13 @@ const roster = {
 };
 
 it('offers agents first, then the people online, then the rest', () => {
-  const offered = mentionSuggestions(roster, '', new Set(), new Set(['diego', 'bruno'])).map(actor => actor.name);
+  const offered = mentionSuggestions(roster, '', new Set(), new Set(['diego', 'bruno']), new Set(['claude'])).map(actor => actor.name);
   expect(offered).toEqual(['Claude', 'Bruno', 'Diego', 'Ana', 'Carla']);
 });
 
 it('keeps agents and people online within the eight it offers', () => {
   const crowd = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`p${i}`, person(`p${i}`, `Person ${i}`)]));
-  const offered = mentionSuggestions({ ...crowd, ...roster }, '', new Set(), new Set(['diego'])).map(actor => actor.name);
+  const offered = mentionSuggestions({ ...crowd, ...roster }, '', new Set(), new Set(['diego']), new Set(['claude'])).map(actor => actor.name);
   expect(offered).toEqual(['Claude', 'Diego', 'Person 0', 'Person 1', 'Person 2', 'Person 3', 'Person 4', 'Person 5']);
 });
 
@@ -67,4 +67,39 @@ it('says an online person is online in their option’s name, and marks nobody w
   expect(mentionPresence(roster.ana, online)).toEqual({ state: 'offline' });
   expect(mentionPresence(roster.claude, online)).toEqual({});
   expect(mentionPresence(roster.ana, new Set())).toEqual({});
+});
+
+it('says that no agent will answer a mention of an agent that is renamed or turned off', () => {
+  const agent = (id: string, name: string) => ({ id, name, kind: 'agent' as const });
+  const board = { old: agent('old', 'Claude Code'), now: agent('now', 'Claude'), off: agent('off', 'Chatgpt'), more: agent('more', 'Codex'), ana: person('ana', 'Ana') };
+  const said = (text: string) => unansweredText(text, board, new Set(['now']));
+
+  expect(said('@Claude Code please look')).toBe('No agent will answer @Claude Code.');
+  expect(said('ask @Chatgpt')).toBe('No agent will answer @Chatgpt.');
+  expect(said('@Claude Code and @Chatgpt and @Codex')).toBe('No agent will answer @Claude Code, @Chatgpt or @Codex.');
+  expect(said('@Claude Code @Chatgpt @Claude Code')).toBe('No agent will answer @Claude Code or @Chatgpt.');
+  // An agent on now, a person, a name nobody has and an address are left alone.
+  expect(said('@Claude and @Ana, ask @Nobody or mail me@Chatgpt')).toBeUndefined();
+});
+
+it('says so for an old name typed in another letter case, but not over a current name it starts with', () => {
+  const agent = (id: string, name: string) => ({ id, name, kind: 'agent' as const });
+  const board = { now: agent('now', 'Claude'), old: agent('old', 'Claude Code'), off: agent('off', 'Codex') };
+  const said = (text: string) => unansweredText(text, board, new Set(['now']));
+
+  expect(said('@codex are you there')).toBe('No agent will answer @Codex.');
+  expect(said('@claude code, hi')).toBe('No agent will answer @Claude Code.');
+  expect(said('@Claude code review please')).toBeUndefined();
+  expect(said('@codexes and me@codex')).toBeUndefined();
+});
+
+it('holds back while the list is still completing a longer current name, not once the old name is all that was typed', () => {
+  const agent = (id: string, name: string) => ({ id, name, kind: 'agent' as const });
+  const board = { old: agent('old', 'Claude'), now: agent('now', 'Claude Code') };
+  /** The box holds `text` with the list open for what follows its first `@`. */
+  const said = (text: string) => unansweredText(text, board, new Set(['now']), { start: text.indexOf('@'), end: text.length });
+
+  expect(said('hey @Claude')).toBe('No agent will answer @Claude.');
+  expect(said('hey @Claude ')).toBe('No agent will answer @Claude.');
+  expect(said('hey @Claude C')).toBeUndefined();
 });

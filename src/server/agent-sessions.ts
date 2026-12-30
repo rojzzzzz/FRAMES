@@ -1,6 +1,6 @@
-import { mentionsIn, nameKey } from '../domain/participants.ts';
+import { mentionsIn, nameKey, sameName } from '../domain/participants.ts';
 import { iconAssetId, isAgentIcon } from '../domain/participant-icons.ts';
-import type { Board, CreatedMessage, Discussion, Message } from '../domain/board.ts';
+import type { Board, ChangeRequest, CreatedMessage, Discussion, Message } from '../domain/board.ts';
 import { createHash } from 'node:crypto';
 import { MAX_MESSAGE_LENGTH, canonicalJson } from '../domain/board.ts';
 import { agentTasks, type AgentTaskProgress, type AgentTaskStatus } from '../domain/agent-task.ts';
@@ -245,6 +245,14 @@ export class AgentSessions {
     return { queued: tasks.filter(status => status === 'queued').length, active: tasks.filter(status => status === 'active').length };
   }
 
+  /**
+   * The agents on now, as the board calls them, which is what people type to mention one: an agent whose name a person
+   * already uses is marked, and one renamed or turned off is not here though it stays a participant.
+   */
+  agentNames(): string[] {
+    return (this.adapter.agents ?? []).map(name => this.store.participants[agentId(this.store.boardId, name)]?.name ?? name);
+  }
+
   /** Adds each connected agent to the board as a participant, so collaborators can mention it. */
   async connect(): Promise<void> {
     for (const name of this.adapter.agents ?? []) {
@@ -253,10 +261,13 @@ export class AgentSessions {
       await this.store.changeAgent(participantId, async board => {
         const known = board.participants[participantId];
         if (known) {
+          const commands: ChangeRequest['commands'] = [];
+          // A rename that only changed letter case is the same participant, which takes the new spelling.
+          if (known.name !== name && sameName(known.name, name)) commands.push({ type: 'rename', participantId, name });
           // An agent that joined before it had a logo takes it; an image someone chose for it stays.
-          if (!logo || known.icon === logo || iconAssetId(known.icon) || (isAgentIcon(known.icon) && known.icon !== logo)) return { result: undefined };
-          return { result: undefined, request: { id: `agent-logo-${hash(`${participantId}
-${logo}`).slice(0, 32)}`, commands: [{ type: 'icon', participantId, icon: logo }] } };
+          if (logo && known.icon !== logo && !iconAssetId(known.icon) && !isAgentIcon(known.icon)) commands.push({ type: 'icon', participantId, icon: logo });
+          if (!commands.length) return { result: undefined };
+          return { result: undefined, request: { id: `agent-update-${hash(`${participantId}\n${board.revision}`).slice(0, 32)}`, commands } };
         }
         const profile = { ...agentProfile(board, participantId, name), ...(logo ? { icon: logo } : {}) };
         return { result: undefined, profile, request: {
