@@ -24,7 +24,7 @@ export function textProperties({ textStyle, textSize, textAlign, textOpacity }: 
   } as CSSProperties;
 }
 
-const colors = [
+export const TEXT_COLORS = [
   ['Default', BOARD_PALETTE.ink], ['Slate', '#8792a8'], ['Lilac', '#bb76d7'], ['Purple', '#8d44b6'],
   ['Blue', '#4e70eb'], ['Sky', '#2496d1'], ['Gold', '#b97710'], ['Orange', '#d86122'],
   ['Teal', '#138779'], ['Green', '#349655'], ['Rose', '#d96379'], ['Red', '#d74548'],
@@ -44,7 +44,7 @@ export function TextBoxFormatting({ style, editing = false, drawing = false, onC
   const panel = drawing ? 'tool-options' : `text-formatting-panel${editing ? ' is-editing' : ''}`;
   return <div className={panel} role="group" aria-label="Text formatting">
     <div className="text-formatting-options text-formatting-colors" role="group" aria-label="Color">
-      {colors.map(([name, value]) => <button key={value} type="button" aria-label={name} title={name} aria-pressed={selectedInk === value}
+      {TEXT_COLORS.map(([name, value]) => <button key={value} type="button" aria-label={name} title={name} aria-pressed={selectedInk === value}
         onClick={() => onChange({ color: value })}><span className="text-color-chip" style={{ backgroundColor: boardPaint(value, 'ink') }}/></button>)}
     </div>
     <div className="text-formatting-adjustment">

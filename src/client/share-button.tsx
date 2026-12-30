@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './icon';
 
-export function ShareButton({ onError }: { onError: (message: string) => void }) {
+/** The board's public link while the Host shares it, and copying it. */
+export function useShareLink(onError: (message: string) => void) {
   const [url, setUrl] = useState<string>();
   const [feedback, setFeedback] = useState<'copied' | 'failed' | null>(null);
   useEffect(() => {
@@ -38,6 +39,11 @@ export function ShareButton({ onError }: { onError: (message: string) => void })
       onError('Could not copy the link. Allow clipboard access and try Share again.');
     }
   }
+  return { url, feedback, copy };
+}
+
+export function ShareButton({ onError }: { onError: (message: string) => void }) {
+  const { url, feedback, copy } = useShareLink(onError);
   return <button className="bar-share" aria-label="Share" disabled={!url} aria-disabled={!url} onClick={() => void copy()}>
     <Icon name="link"/><span className={feedback === 'copied' ? 'share-copied' : undefined} aria-live="polite">{feedback === 'copied' ? 'Copied' : 'Share'}</span>
   </button>;

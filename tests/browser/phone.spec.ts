@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { board, center, node, saved } from './canvas';
 import { fingers, openPhone, phoneBoard, rested } from './phone';
@@ -99,4 +100,220 @@ test('a board without sections opens whole when it can be read that way, and on 
     await expect(node(page, 'first')).toBeInViewport({ ratio: 0.99 });
     await page.context().close();
   } finally { await small.stop(); await wide.stop(); }
+});
+
+const tools = (page: Page, name: string) => page.getByRole('toolbar', { name, exact: true });
+const tool = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
+/** The controls a finger is offered now, and those too small for one. */
+async function controls(page: Page) {
+  return page.locator('button:visible, select:visible, input:visible:not([readonly], [type=range])').evaluateAll(all => all
+    .filter(control => getComputedStyle(control).pointerEvents !== 'none' && !control.closest('.react-flow__node'))
+    .map(control => { const box = control.getBoundingClientRect(); return { name: control.getAttribute('aria-label') ?? control.textContent, width: Math.round(box.width), height: Math.round(box.height) }; }));
+}
+async function expectRoomForFingers(page: Page) {
+  const offered = await controls(page);
+  expect(offered.length).toBeGreaterThan(3);
+  expect(offered.filter(control => control.width < 44 || control.height < 44)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+for (const width of [390, 320]) test(`one bar offers everything the board can do, each with a word, at ${width} px`, async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url, { viewport: { width, height: 700 } });
+    await expect(page.getByRole('toolbar')).toHaveCount(1);
+    await expect(tools(page, 'Board tools').getByRole('button')).toHaveText(['Discuss', 'Draw', '', 'Undo', 'All']);
+    await expectRoomForFingers(page);
+    await tool(page, 'Add').tap();
+    await expect(tools(page, 'Board tools').locator('.phone-tray').getByRole('button')).toHaveText(['Note', 'Text', 'Photo or file', 'Link', 'Shape', 'Sticker', 'Section']);
+    await expectRoomForFingers(page);
+    for (const picker of ['Shape', 'Sticker', 'Link']) {
+      await tool(page, picker).tap();
+      await expectRoomForFingers(page);
+      await tool(page, 'Back').tap();
+    }
+    // Touching the board puts the choices away.
+    await page.touchscreen.tap(width / 2, 90);
+    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await tool(page, 'All').tap();
+    await rested(page);
+    for (const id of ['now', 'later']) await expect(node(page, id)).toBeInViewport({ ratio: 0.99 });
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('a new note opens at reading size with typing started, and the bar becomes text sizes and Done', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url);
+    await tool(page, 'Add').tap();
+    await tool(page, 'Note').tap();
+    await expect(tools(page, 'Text tools').getByRole('button')).toHaveText(['S', 'M', 'L', 'XL', '']);
+    await expectRoomForFingers(page);
+    await page.keyboard.type('Ask Ana about refunds');
+    expect((await rested(page)).zoom).toBeGreaterThanOrEqual(1);
+    // Half the screen is left for the keyboard.
+    const typed = page.locator('.react-flow__node.selected'), box = must(await typed.boundingBox() ?? undefined, 'the new note');
+    expect(box.y).toBeGreaterThanOrEqual(60);
+    expect(box.y + box.height).toBeLessThan(422);
+    await tool(page, 'Large').tap();
+    await expect(tool(page, 'Large')).toHaveAttribute('aria-pressed', 'true');
+    // Choosing a size does not end the typing.
+    await page.keyboard.type(' today');
+    await tool(page, 'Done').tap();
+    await expect(tools(page, 'Object tools')).toBeVisible();
+    await saved(page);
+    const added = (await board(page, host.url)).objects.find(o => o.content.text === 'Ask Ana about refunds today');
+    expect(added).toMatchObject({ type: 'note', style: { textSize: 24 } });
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('the add choices put text, a shape, a sticker, a link and a section on the board', async ({ browser }) => {
+  const host = await phoneBoard([]);
+  try {
+    const page = await openPhone(browser, host.url), kinds = async () => (await board(page, host.url)).objects.map(o => o.type).sort();
+    const add = async (...path: string[]) => { await tool(page, 'Add').tap(); for (const name of path) await tool(page, name).tap(); };
+    await add('Text'); await page.keyboard.type('Plan'); await tool(page, 'Done').tap(); await page.touchscreen.tap(60, 640);
+    await add('Shape', 'Circle'); await tool(page, 'Done').tap(); await page.touchscreen.tap(60, 640);
+    await add('Sticker', 'Rocket'); await page.touchscreen.tap(60, 640);
+    await add('Section'); await page.touchscreen.tap(60, 640);
+    await add('Link');
+    await page.getByRole('textbox', { name: 'Link' }).fill('https://example.invalid/');
+    await tool(page, 'Add link').tap();
+    await expect.poll(kinds, { timeout: 15_000 }).toEqual(['link', 'section', 'shape', 'sticker', 'text']);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('tapping an object turns the bar into its actions, and tapping the board turns it back', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), price = async () => (await board(page, host.url)).objects.find(o => o.id === 'price');
+    await node(page, 'price').tap();
+    await rested(page);
+    await expect(tools(page, 'Object tools').getByRole('button')).toHaveText(['Edit', 'Color', 'Discuss', 'More']);
+    await expectRoomForFingers(page);
+    await tool(page, 'Color').tap();
+    await expectRoomForFingers(page);
+    await tool(page, 'Lilac').tap();
+    await expect(tool(page, 'Lilac')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await price())?.style.fill).toBe('#ebe4ff');
+
+    await tool(page, 'More').tap();
+    await expect(page.locator('.phone-tray').getByRole('button')).toHaveText(['Duplicate', 'Copy', 'To front', 'To back', 'Rename', 'Delete']);
+    await expectRoomForFingers(page);
+    await tool(page, 'To front').tap();
+    await expect.poll(async () => (await board(page, host.url)).order.at(-1)).toBe('price');
+    await tool(page, 'More').tap();
+    await tool(page, 'Duplicate').tap();
+    await expect.poll(async () => (await board(page, host.url)).objects.filter(o => o.content.text === 'Show the price before sign-in').length).toBe(2);
+    await tool(page, 'More').tap();
+    await tool(page, 'Delete').tap();
+    await expect.poll(async () => (await board(page, host.url)).objects.filter(o => o.content.text === 'Show the price before sign-in').length).toBe(1);
+    await expect(tools(page, 'Board tools')).toBeVisible();
+
+    await tool(page, 'All').tap();
+    await rested(page);
+    await node(page, 'guest').tap();
+    await tool(page, 'Edit').tap();
+    await page.keyboard.type('!');
+    await tool(page, 'Done').tap();
+    await expect.poll(async () => (await board(page, host.url)).objects.find(o => o.id === 'guest')?.content.text).toBe('Guest checkout comes first!');
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('Undo keeps its place while Redo waits beside it, until the next change', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), left = async () => (await board(page, host.url)).objects.filter(o => ['price', 'guest'].includes(o.id)).length;
+    for (const id of ['price', 'guest']) {
+      await node(page, id).tap(); await tool(page, 'More').tap(); await tool(page, 'Delete').tap(); await saved(page);
+      await tool(page, 'All').tap(); await rested(page);
+    }
+    await expect.poll(left).toBe(0);
+    const place = must(await tool(page, 'Undo').boundingBox() ?? undefined, 'Undo');
+    await tool(page, 'Undo').tap();
+    await expect(tool(page, 'Redo')).toBeVisible();
+    expect(await tool(page, 'Undo').boundingBox()).toEqual(place);
+    await tool(page, 'Undo').tap();
+    await expect.poll(left).toBe(2);
+    await tool(page, 'Redo').tap();
+    await expect.poll(left).toBe(1);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('drawing takes over the bar with colours, Undo and Done', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), strokes = async () => (await board(page, host.url)).objects.filter(o => o.type === 'stroke');
+    await tool(page, 'Draw').tap();
+    expect(await tools(page, 'Drawing tools').getByRole('button').evaluateAll(all => all.map(button => button.getAttribute('aria-label')))).toEqual(['Ink', 'Lilac', 'Mint', 'Coral', 'Undo', 'Done']);
+    await expectRoomForFingers(page);
+    await tool(page, 'Lilac').tap();
+    const view = await rested(page);
+    await fingers(page, [{ x: 80, y: 300 }, { x: 300, y: 420 }]);
+    await expect.poll(async () => (await strokes()).map(o => o.style.stroke)).toEqual(['#9165ee']);
+    expect(await rested(page)).toEqual(view);
+    await tool(page, 'Undo').tap();
+    await expect.poll(async () => (await strokes()).length).toBe(0);
+    await tool(page, 'Done').tap();
+    await expect(tools(page, 'Board tools')).toBeVisible();
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+const menu = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+
+test('the board name is always there and leads to its sections, in the order they are read', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url, { viewport: { width: 320, height: 700 } }), place = page.getByRole('banner').getByRole('button').first();
+    const { title } = await board(page, host.url);
+    await expect(place).toHaveText(title);
+    await place.tap();
+    await expect(menu(page, 'Sections').getByRole('button')).toHaveText(['Now', 'Later', 'Whole board']);
+    await expectRoomForFingers(page);
+    await menu(page, 'Sections').getByRole('button', { name: 'Later' }).tap();
+    await rested(page);
+    await expect(node(page, 'gift')).toBeInViewport({ ratio: 0.99 });
+    await expect(node(page, 'price')).not.toBeInViewport();
+    await place.tap();
+    await menu(page, 'Sections').getByRole('button', { name: 'Whole board' }).tap();
+    await rested(page);
+    await expect(node(page, 'price')).toBeInViewport({ ratio: 0.99 });
+    await expect(node(page, 'gift')).toBeInViewport({ ratio: 0.99 });
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('the other pill holds the link, mentions, preferences and who is here', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), people = page.getByRole('button', { name: 'People and settings' });
+    await people.tap();
+    await expect(menu(page, 'People and settings').getByRole('button')).toHaveText([/^Copy link$/, /^Mentions$/, /^Preferences$/, /\(you\)$/]);
+    await expectRoomForFingers(page);
+    await menu(page, 'People and settings').getByRole('button', { name: 'Preferences' }).tap();
+    const preferences = menu(page, 'Preferences');
+    await expect(preferences).toBeVisible();
+    await expect(menu(page, 'People and settings')).toBeHidden();
+    await expectRoomForFingers(page);
+    // A phone has neither a mouse wheel nor a keyboard to set up.
+    for (const label of ['Mouse wheel', 'Keyboard shortcuts']) await expect(preferences.getByText(label)).toHaveCount(0);
+    await preferences.getByRole('button', { name: 'Dark' }).tap();
+    expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('dark');
+    await page.touchscreen.tap(195, 640);
+    await expect(preferences).toBeHidden();
+
+    await people.tap();
+    await menu(page, 'People and settings').getByRole('button', { name: 'Mentions' }).tap();
+    await expect(menu(page, 'Notifications')).toContainText('No mentions yet');
+    await people.tap();
+    await menu(page, 'People and settings').getByRole('button', { name: /\(you\)$/ }).tap();
+    await expect(page.getByRole('dialog').getByRole('textbox')).toBeVisible();
+    await page.context().close();
+  } finally { await host.stop(); }
 });

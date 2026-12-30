@@ -23,5 +23,5 @@ export function useNotificationsMenu({ board, me, mentions, onOpen }: { board: B
       </button></li>;
     })}</ul>}
   </div>;
-  return { trigger, list };
+  return { trigger, list, unread, show: popover.show };
 }

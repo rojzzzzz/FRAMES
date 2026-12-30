@@ -103,7 +103,9 @@ export function usePhoneView({ surface, flow, editor, duration }: Moving) {
       /** Brings an object up to reading size, unless it shows well already. A container keeps the view, since its contents are what is read. */
       bringUp(id: string, typing = false) {
         const at = place(id), current = flow.current?.getViewport();
-        if (!at || !current || CONTAINER_TYPES.includes(at.object.type)) return;
+        if (!at || !current) return;
+        if (typing && at.object.type === 'section') { go(sectionView(at.box, stage())); return; }
+        if (CONTAINER_TYPES.includes(at.object.type)) return;
         if (typing || !showsWell(at.box, stage(), current)) go(objectView(at.box, stage(), current.zoom, typing));
       },
     };

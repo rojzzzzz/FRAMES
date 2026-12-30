@@ -18,7 +18,7 @@ export function Segmented<T extends string>({ label, options, value, disabled, o
 }
 
 /** The Preferences button for the top bar, the panel it opens below the bar and the Host's past members dialog. */
-export function usePreferencesMenu(host: boolean, boardId: string, participants: Record<string, Actor>) {
+export function usePreferencesMenu(host: boolean, boardId: string, participants: Record<string, Actor>, phone: boolean) {
   const menu = usePopover();
   const members = usePastMembers({ host, open: !menu.panel.hidden, boardId, participants, dismiss: menu.dismiss });
   const prefs = usePreferences();
@@ -31,14 +31,14 @@ export function usePreferencesMenu(host: boolean, boardId: string, participants:
   const popover = <div {...menu.panel} className="bar-popover preferences" aria-label="Preferences">
     <Row label="Theme"><Segmented label="Theme" value={prefs.theme} onChange={value => setPreference('theme', value)} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]}/></Row>
     <Row label="Comment counts"><Switch label="Comment counts" checked={prefs.commentCounts} onChange={value => setPreference('commentCounts', value)}/></Row>
-    <Row label="Mouse wheel"><Segmented label="Mouse wheel" value={prefs.wheel} options={[['zoom', 'Zoom'], ['pan', 'Pan']]} onChange={value => setPreference('wheel', value)}/></Row>
+    {!phone && <Row label="Mouse wheel"><Segmented label="Mouse wheel" value={prefs.wheel} options={[['zoom', 'Zoom'], ['pan', 'Pan']]} onChange={value => setPreference('wheel', value)}/></Row>}
     <Row label="Mention sound"><Switch label="Mention sound" checked={prefs.mentionSound} onChange={value => setPreference('mentionSound', value)}/></Row>
     <Row label="Show grid"><Switch label="Show grid" checked={prefs.showGrid} onChange={value => setPreference('showGrid', value)}/></Row>
     <Row label="Snap to grid"><Switch label="Snap to grid" checked={prefs.snapToGrid} onChange={value => setPreference('snapToGrid', value)}/></Row>
-    <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
-      <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>
+    {!phone && <button type="button" className="preference-link" aria-label={SHORTCUTS.shortcuts.action} aria-keyshortcuts={listKey} onClick={showShortcuts}>
+      <span><Icon name="keyboard"/>{SHORTCUTS.shortcuts.action}</span><kbd aria-hidden="true">{keyCap(listKey)}</kbd></button>}
     {host && <button type="button" className="preference-link" onClick={exportBoard}><span><Icon name="file"/>Export board</span></button>}
     {members.row}
   </div>;
-  return { trigger, popover, overlays: members.overlays };
+  return { trigger, popover, overlays: members.overlays, show: menu.show };
 }

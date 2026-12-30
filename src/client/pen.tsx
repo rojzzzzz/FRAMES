@@ -10,7 +10,7 @@ export type StrokeAppearance = { stroke: string; strokeWidth: number; strokePatt
 export const DEFAULT_STROKE: StrokeAppearance = { stroke: BOARD_PALETTE.ink, strokeWidth: 3, strokePattern: 'solid' };
 const widths = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 const patternNames: Record<StrokePattern, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
-const penColors = [[BOARD_PALETTE.ink, 'Ink'], ['#9165ee', 'Lilac'], ['#21b477', 'Mint'], ['#ee7254', 'Coral'], ['#f4c743', 'Amber']] as const;
+export const penColors = [[BOARD_PALETTE.ink, 'Ink'], ['#9165ee', 'Lilac'], ['#21b477', 'Mint'], ['#ee7254', 'Coral'], ['#f4c743', 'Amber']] as const;
 const penWeights = [[1, 'Fine'], [3, 'Medium'], [6, 'Bold']] as const;
 
 export function strokeAppearance(style: ObjectStyle): StrokeAppearance {

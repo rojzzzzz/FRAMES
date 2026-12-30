@@ -4,3 +4,81 @@
 .phone .canvas-object.section > * { pointer-events: auto; }
 /* A connector starts only from the object already selected, so a scroll never draws one. */
 .phone .react-flow__node:not(.selected) .connector-handle { pointer-events: none; }
+
+.phone-bar { position: absolute; inset: auto 12px 12px; z-index: 20; max-width: 480px; margin-inline: auto; overflow: hidden; background: var(--toolbar); color: var(--on-toolbar);
+  border: 1px solid var(--toolbar-line); border-radius: 18px; box-shadow: var(--shadow-float); }
+.phone-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 5px; }
+.phone-bar button { min-width: 44px; min-height: 44px; padding: 0; border-color: transparent; border-radius: var(--radius-toolbar); background: transparent; }
+.phone-bar button:active:where(:not(:disabled)) { background: var(--active); }
+.phone-bar :is(button, input):focus-visible { outline-offset: -2px; }
+.phone-bar .phone-tool { position: relative; flex-direction: column; gap: 3px; height: 54px; font-size: 12px; font-weight: 600; line-height: 14px; }
+.phone-bar .phone-tool svg { width: 22px; height: 22px; }
+.phone-bar .phone-tool[aria-expanded="true"] { background: var(--active); }
+.phone-count { position: absolute; top: 3px; left: calc(50% + 5px); min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--on-toolbar); color: var(--toolbar); font-size: 11px; font-weight: 700; line-height: 18px; }
+.phone-bar .phone-go { height: 54px; background: var(--accent); color: var(--on-accent); }
+.phone-bar .phone-go:active { background: var(--accent-press); }
+.phone-bar .phone-go:disabled { background: var(--hover); color: var(--muted); }
+.phone-go svg { width: 26px; height: 26px; }
+.phone-bar .phone-size { height: 54px; font-size: 15px; font-weight: 650; }
+.phone-bar .phone-size[aria-pressed="true"] { background: var(--active); color: var(--focus); }
+.phone-color { position: relative; display: grid; place-items: center; min-width: 44px; height: 54px; border-radius: var(--radius-toolbar); }
+.phone-swatch { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--swatch-line); }
+.phone-swatch svg { width: 18px; height: 18px; }
+.phone-color:is([aria-pressed="true"], [data-selected]) .phone-swatch { box-shadow: 0 0 0 3px var(--toolbar), 0 0 0 5px var(--focus); }
+.phone-color input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; }
+
+.phone-tray { max-height: calc(100dvh - 170px); overflow: auto; padding: 5px; border-bottom: 1px solid var(--toolbar-line); animation: phone-tray var(--reveal); }
+@keyframes phone-tray { from { opacity: 0; translate: 0 12px; } }
+.phone-list { display: grid; grid-template-columns: 1fr 1fr; }
+.phone-bar .phone-choice { justify-content: flex-start; gap: 12px; min-width: 0; height: 50px; padding: 0 12px; font-size: 15px; font-weight: 600; text-align: start; }
+.phone-choice i { font: normal 20px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.phone-bar .danger { grid-column: 1 / -1; color: var(--danger); }
+.phone-pick { display: flex; gap: 8px; grid-column: 1 / -1; padding: 5px; }
+.phone-bar .phone-pick button { flex: 1; height: 48px; border: 1.5px solid var(--toolbar-line); font-size: 15px; font-weight: 600; }
+.phone-bar .phone-pick button[aria-pressed="true"] { border-color: var(--focus); }
+.phone-pick .participant-icon { --icon-size: 24px; }
+.phone-colors, .phone-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.phone-colors .phone-color { height: 50px; }
+.phone-colors .menu-slider { grid-column: 1 / -1; min-height: 48px; font-size: 15px; }
+.phone-bar .phone-picker button { height: 52px; }
+.phone-picker .picker-emoji { font-size: 28px; }
+.phone-list > .phone-back { justify-self: start; grid-column: 1 / -1; }
+.phone-entry { display: flex; gap: 5px; }
+.phone-entry input { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border: 1px solid var(--boundary); border-radius: var(--radius-toolbar); background: var(--surface); font-size: 16px; }
+.phone-bar .phone-entry button { flex: none; width: 48px; height: 48px; }
+
+.app-shell.phone { --shell-inset: 12px; --island-height: 48px; --above-docks: 84px; }
+.phone-side { display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: none; }
+.phone-side > * { pointer-events: auto; }
+.phone-side:last-of-type { flex: none; }
+.phone-pill { position: relative; min-width: 48px; height: 48px; padding: 0 10px; border-radius: 14px; box-shadow: var(--shadow-dock); }
+.phone-place { min-width: 0; font-size: 15px; font-weight: 650; }
+.phone-place > span, .phone-menu span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-place > svg { flex: none; width: 18px; height: 18px; }
+.phone-people { gap: 0; }
+.phone-people > * + :is(.participant-icon, .presence-more) { margin-left: -8px; box-shadow: 0 0 0 2px var(--surface); }
+.phone-people .participant-icon { --icon-size: 30px; }
+.phone-people .presence-more { min-width: 30px; height: 30px; }
+.phone-people .bar-badge { top: -5px; right: -5px; }
+.phone .bar-retry { min-height: 48px; height: 48px; padding: 0 12px; border-radius: 14px; }
+.phone .bar-popover { max-height: calc(100dvh - 160px); overflow-y: auto; }
+.phone .phone-menu { width: 260px; max-width: 100%; padding: 6px; border-radius: 16px; }
+.phone .phone-side:first-child .phone-menu { left: 0; right: auto; }
+.phone .phone-side:last-of-type .phone-menu { left: auto; right: 0; }
+.phone-menu button, .phone-menu li { display: flex; flex: none; justify-content: flex-start; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: var(--radius-toolbar); background: transparent; font-size: 15px; font-weight: 600; text-align: start; }
+.phone-menu li:has(> button) { padding: 0; }
+.phone-menu ul { margin: 6px 0 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--line); }
+.phone-menu b { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--focus); color: var(--surface); font-size: 12px; line-height: 22px; text-align: center; }
+.phone-menu .participant-icon { --icon-size: 26px; }
+/* Settings and dialogs, sized for a finger. */
+.phone .preference-row, .phone .preference-link { min-height: 52px; font-size: 15px; }
+.phone .segmented button { min-width: 44px; min-height: 44px; height: 44px; font-size: 14px; }
+.phone .switch { width: 52px; min-height: 44px; height: 44px; border-color: transparent; background: transparent; }
+.phone .switch:active, .phone .switch[aria-checked="true"], .phone .switch[aria-checked="true"]:hover:where(:not(:disabled)) { border-color: transparent; background: transparent; }
+.phone .switch::before { content: ""; position: absolute; inset: 7px 0; border: 1.5px solid var(--boundary); border-radius: 14px; background: var(--canvas); }
+.phone .switch[aria-checked="true"]::before { border-color: var(--brand-ink); background: var(--accent); }
+.phone .switch::after { top: 11px; left: 4px; width: 19px; height: 19px; }
+.phone .switch[aria-checked="true"]::after { translate: 22px 0; }
+.phone .save-error .icon-button { width: 44px; height: 44px; margin: -6px; }
+.phone .rename-object button, .phone .clear-discussion button { min-height: 48px; padding-inline: 18px; font-size: 15px; }
+.phone .rename-object input { width: 100%; height: 48px; font-size: 16px; }
