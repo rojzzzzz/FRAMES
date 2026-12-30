@@ -24,7 +24,7 @@ Run this inside any existing project folder:
 frames
 ```
 
-The board opens in your default browser with you as Host, and reloads and new tabs keep that access. If the page asks for a new link, for example after you restart the browser or in a second browser, press **Enter** in the `frames` terminal and open the link it prints. Each link works once.
+The board opens in your default browser with you as Host, and reloads and new tabs keep that access. A few minutes after you close the last board tab, after a browser restart, and in a second browser, the page asks for a new link: press **Enter** in the `frames` terminal and open the link it prints. Each link works once.
 
 From a source checkout without global installation:
 

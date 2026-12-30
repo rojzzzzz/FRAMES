@@ -14,7 +14,7 @@ The code has to be one-time because an address does not stay private. The browse
 - With `--no-open`, or when no browser was opened, the printed line is the link.
 - Pressing Enter in the terminal prints a new one, for a restarted browser or a second one. Running `frames` again cannot: whatever a second launcher could read to authenticate, an agent could read too.
 
-The browser keeps the credential in memory in a shared worker, so reloads and other tabs of the same browser keep access without saving it in browser storage. The ordinary browser cookie identifies Share-link participants and grants no host access. A browser cookie on `127.0.0.1` can be set by any local server, on any port, so the Host adopts only participants that were on the board before the local address began to act as Host.
+The browser keeps the credential in memory in a shared worker, so reloads and other tabs of the same browser keep access without saving it in browser storage. The browser ends that worker some time after the last board tab closes (in Edge, access was still there after 100 seconds and gone after 6 minutes), and the host then needs a new link. Saving the credential instead would put it on disk, where an agent can read it. The ordinary browser cookie identifies Share-link participants and grants no host access. A browser cookie on `127.0.0.1` can be set by any local server, on any port, so the Host adopts only participants that were on the board before the local address began to act as Host.
 
 ## Requests
 
