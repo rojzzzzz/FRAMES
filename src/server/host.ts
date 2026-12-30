@@ -22,6 +22,9 @@ import { waitForVisualCleanup } from './agent-visual.ts';
 import type { LinkFetchOptions } from './link-preview.ts';
 
 /** Opens the user's default browser. `FRAMES_OPEN_BROWSER=0` turns that off; tests set it so a run never touches a real browser. */
+// Ample for a browser to start. A page that never traded its code leaves it in the browser's history until then.
+const OPENED_LINK_MS = 2 * 60_000;
+
 /** Answers whether a browser was asked to open `url`. */
 export async function openBrowser(url: string, spawnProcess: typeof spawn = spawn): Promise<boolean> {
   if (process.env['FRAMES_OPEN_BROWSER'] === '0') return false;
@@ -135,7 +138,7 @@ export async function launch(projectPath: string, options: {
       await owned.release();
     })();
     // The link's code is spent as the page loads, so the command line and history that keep it give an agent nothing.
-    const opened = await browser(() => server.hostLink(url));
+    const opened = await browser(() => server.hostLink(url, OPENED_LINK_MS));
     return { url, credential: server.hostCredential, hostLink: () => server.hostLink(url), opened, publicUrl: funnel?.publicUrl, reused: false, stop };
   } catch (error) {
     log.error('starting the host', error);

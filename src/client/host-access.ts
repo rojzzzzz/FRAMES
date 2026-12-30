@@ -5,6 +5,10 @@ import { HOST_LINK_NEEDED } from '../domain/host-identity';
 const atLocalAddress = typeof location !== 'undefined' && location.hostname === '127.0.0.1';
 const hostFragment = /^#host=([A-Za-z0-9_-]{43})$/;
 let credential: string | undefined;
+let boardOpen = false;
+
+/** The page shows its board, which a later host link must not reload. */
+export function keepBoardOpen() { boardOpen = true; }
 
 function takeHostLink() {
   const fromTerminal = location.hash.match(hostFragment)?.[1];
@@ -20,17 +24,18 @@ async function openHostSession() {
     const worker = new SharedWorker(workerUrl, options);
     const updates = new BroadcastChannel('frames-host-session');
     updates.onmessage = (event: MessageEvent<string>) => { credential = event.data; };
+    let working = true;
     window.addEventListener('hashchange', () => {
       if (!hostFragment.test(location.hash)) return;
-      // A board that is already open keeps its editor state while the host link refreshes the credential.
-      if (credential) worker.port.postMessage(takeHostLink());
+      // An open board keeps its editor state while the link refreshes the credential; any other page starts over with it.
+      if (boardOpen && working) worker.port.postMessage(takeHostLink());
       else location.reload();
     });
     await new Promise<void>(resolve => {
       // Longer than the worker's own wait on the host, so a busy PC is not taken for a missing worker.
       const timer = setTimeout(() => finish(undefined), 15_000);
       const finish = (value: string | undefined) => { credential = value; clearTimeout(timer); resolve(); };
-      worker.addEventListener('error', () => { void trade(fromTerminal).then(finish); }, { once: true });
+      worker.addEventListener('error', () => { working = false; void trade(fromTerminal).then(finish); }, { once: true });
       worker.port.onmessage = (event: MessageEvent<string | undefined>) => finish(event.data);
       worker.port.postMessage(fromTerminal);
     });

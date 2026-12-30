@@ -62,7 +62,8 @@ export async function waitForHost(child: ChildProcessByStdio<Writable, Readable,
   try {
     const first = await ready;
     // A launcher that found a running host prints its address only: the links are that host's to make.
-    const owns = first.includes('#host=');
+    const owns = !stdout.includes('(already running)');
+    // Refuses a host of its own that printed no link.
     const credential = owns ? await tradeHostLink(first) : '';
     if (owns) {
       read = 1;

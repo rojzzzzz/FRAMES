@@ -59,9 +59,9 @@ export function createBoardServer(
 ) {
   const hostCredential = randomBytes(32).toString('base64url');
   log.hide(hostCredential);
-  // Digests of the codes of host links not used yet. A browser keeps the address it opened in its history, where an agent's
-  // command can read it, so a link holds only a code that is worth nothing once the page has traded it.
-  const hostLinks = new Set<string>();
+  // When the code of each host link not used yet stops working, by the code's digest. A browser keeps the address it opened
+  // in its history, where an agent's command can read it, so a link holds only a code that is worth nothing once traded.
+  const hostLinks = new Map<string, number>();
   const navigationKey = (pathname: string, browser: string, expires: string) =>
     createHmac('sha256', hostCredential).update(JSON.stringify([pathname, browser, expires])).digest('base64url');
   // Cookies are scoped to the hostname, so restarting on another port keeps attribution. One browser-wide cookie serves
@@ -102,7 +102,12 @@ export function createBoardServer(
       const host = !remote && sameOrigin && credentialMatches(typeof header === 'string' ? header : undefined, hostCredential);
       // Deleting the code as it is checked means two requests cannot both trade it.
       const code = request.headers['x-frames-link'];
-      const link = !remote && sameOrigin && request.method === 'POST' && url.pathname === '/api/host-session' && typeof code === 'string' && hostLinks.delete(digest(code));
+      let link = false;
+      if (!remote && sameOrigin && request.method === 'POST' && url.pathname === '/api/host-session' && typeof code === 'string') {
+        const spent = digest(code);
+        link = (hostLinks.get(spent) ?? 0) >= Date.now();
+        hostLinks.delete(spent);
+      }
       // Navigation cannot send a custom header. A pass from the board page permits one kind of read at one path.
       const navigable = request.method === 'GET' && (url.pathname === '/api/export' || /^\/api\/html-apps\/[^/]+\/\d+\/[0-9a-f]{64}$/.test(url.pathname));
       const expires = url.searchParams.get('expires');
@@ -406,11 +411,11 @@ export function createBoardServer(
     idleAgentTasks: () => tasks?.idle(),
     agentsConnected: () => connected,
     hostCredential,
-    /** A link that makes the browser opening it the host, once. */
-    hostLink: (url: string) => {
+    /** A link that makes the browser opening it the host, once, within `lifetime` milliseconds. */
+    hostLink: (url: string, lifetime = Infinity) => {
       const code = randomBytes(32).toString('base64url');
       log.hide(code);
-      hostLinks.add(digest(code));
+      hostLinks.set(digest(code), Date.now() + lifetime);
       return new URL(`/#host=${code}`, url).href;
     },
   });

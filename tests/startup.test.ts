@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
@@ -142,4 +142,18 @@ it('prints a new host link for each Enter in its terminal', async () => {
     await expect.poll(() => printed().length).toBe(before + 1);
     expect(new Set(printed()).size).toBe(before + 1);
   } finally { await host.stop(); await cleanup(folder); }
+});
+
+// A page that never traded its code leaves it in the history, so the one FRAMES opens by itself does not wait there for long.
+it('lets the link it opened the browser with expire, and not the ones asked for in the terminal', async () => {
+  const folder = await project('Expiring link '), opened: string[] = [];
+  let host: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    host = await launch(folder, { opener: async url => { opened.push(url); } });
+    const asked = host.hostLink();
+    const trade = async (link: string) => (await fetch(new URL('api/host-session', link), { method: 'POST', headers: { 'X-Frames-Link': new URL(link).hash.slice('#host='.length) } })).status;
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 60_000 + 1 });
+    expect(await trade(opened[0]!)).toBe(403);
+    expect(await trade(asked)).toBe(200);
+  } finally { vi.useRealTimers(); await host?.stop(); await cleanup(folder); }
 });

@@ -100,3 +100,21 @@ test('starting FRAMES opens the board as Host, and a tab left open across a rest
     await expect.poll(async () => (await (await fetch(host.url + 'api/board')).json()).objects.length).toBe(1);
   } finally { await host.stop(); await cleanup(folder); }
 });
+
+test('a new link pasted into the tab that is asking for one opens the board there', async ({ page }) => {
+  const folder = await project('Stuck tab ');
+  let host = await startHost(folder);
+  const port = new URL(host.url).port;
+  // A second board tab keeps the browser's credential from before the restart, which the restarted host no longer takes.
+  const other = await page.context().newPage();
+  try {
+    await other.goto(host.browserUrl);
+    await expect(avatar(other)).toHaveAccessibleName('Host: edit name and icon');
+    await host.stop();
+    host = await startHost(folder, ['--port', port]);
+    await page.goto(host.url);
+    await expect(page.getByRole('alert')).toContainText(linkNeeded);
+    await page.goto(host.browserUrl);
+    await expect(avatar(page)).toHaveAccessibleName('Host: edit name and icon');
+  } finally { await host.stop(); await cleanup(folder); }
+});

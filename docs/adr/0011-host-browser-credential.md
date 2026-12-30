@@ -10,7 +10,7 @@ Each start creates a random host credential in memory. It is sent only in a requ
 
 The code has to be one-time because an address does not stay private. The browser writes the address it was opened with, fragment included, to its history database on disk, where any command running as the same user can read it, and `history.replaceState` does not remove it. The launcher's command line keeps it too.
 
-- `frames` opens the browser with a link, so the host's everyday flow has no extra step.
+- `frames` opens the browser with a link, so the host's everyday flow has no extra step. That link also expires after 2 minutes, so one the page never traded does not wait in the history.
 - With `--no-open`, or when no browser was opened, the printed line is the link.
 - Pressing Enter in the terminal prints a new one, for a restarted browser or a second one. Running `frames` again cannot: whatever a second launcher could read to authenticate, an agent could read too.
 
