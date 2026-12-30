@@ -47,15 +47,22 @@ export async function rested(page: Page) {
   const [, x, y, zoom] = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(await style(page) ?? '') ?? [];
   return { x: Number(x), y: Number(y), zoom: Number(zoom) };
 }
-/** Holds one finger still on the screen, slides it to `to` if given, then lifts it. */
-export async function hold(page: Page, at: Point, ms: number, to?: Point) {
+/** Holds one finger still on the screen, does what `then` asks with it, if anything, and lifts it. */
+export async function hold(page: Page, at: Point, ms: number, then?: (finger: { slide: (to: Point) => Promise<void>; also: (second: Point, moveTo: Point) => Promise<void> }) => Promise<void>) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: (Point & { id: number })[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await send('touchStart', [{ ...at, id: 0 }]);
   await page.waitForTimeout(ms);
-  for (let step = 1; to && step <= 5; step++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x + (to.x - at.x) * step / 5, y: at.y + (to.y - at.y) * step / 5 }] }); await page.waitForTimeout(16); }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await then?.({
+    slide: async to => { for (let step = 1; step <= 5; step++) { await send('touchMove', [{ x: at.x + (to.x - at.x) * step / 5, y: at.y + (to.y - at.y) * step / 5, id: 0 }]); await page.waitForTimeout(16); } },
+    // A second finger lands while the first is down, and then the first one moves.
+    also: async (second, moveTo) => { await send('touchStart', [{ ...at, id: 0 }, { ...second, id: 1 }]); await send('touchMove', [{ ...moveTo, id: 0 }, { ...second, id: 1 }]); await page.waitForTimeout(50); },
+  });
+  await send('touchEnd', []);
   await cdp.detach();
 }
+/** What Android adds to a hold and Chromium's emulated touch does not: a context menu event where the finger is. */
+export const reportHold = (page: Page, at: Point) => page.evaluate(({ x, y }) => { document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })); }, at);
 /** Real touches: each finger goes along its own line, together. */
 export async function fingers(page: Page, ...lines: [from: Point, to: Point][]) {
   const cdp = await page.context().newCDPSession(page), steps = 10;

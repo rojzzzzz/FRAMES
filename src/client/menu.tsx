@@ -39,7 +39,7 @@ export function ContextMenu({ at, label, onClose, children }: { at: { x: number;
     if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled), input[type=range]')], at = items.indexOf(document.activeElement as HTMLElement);
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + (step ?? 0) + items.length) % items.length;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' || (at < 0 && step === -1) ? items.length - 1 : (at + (step ?? 0) + items.length) % items.length;
     items[next]?.focus();
   }
   return <div ref={menu} tabIndex={-1} className="context-menu" role="menu" aria-label={label} style={{ left: position.x, top: position.y }} onKeyDown={keys} onContextMenu={e => e.preventDefault()}>{children}</div>;

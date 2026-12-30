@@ -537,7 +537,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   /** Opens the menu for objects, keeping a selection the pointer is on, or selecting the object under it. */
   function openObjectMenu(e: { preventDefault(): void; clientX: number; clientY: number; target: EventTarget | null }, id: string) {
     // On a phone a long press in the typed text is for the text.
-    if (phone && id === editing) return;
+    if ((phone && id === editing) || !board.objects.some(o => o.id === id)) return;
     e.preventDefault();
     startTyping(null); closePicker();
     const ids = live.includes(id) ? live : gathering ? [...live, id] : [id];
@@ -545,10 +545,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
   useLongPress({ canvas: drawingSurface, active: phone && canSelect, onHold: ({ x, y }, target) => {
-    // The body of a section is board to a tap, but a hold there is for the section.
-    const node = target.closest('.react-flow__node'), point = target.matches('.react-flow__pane') && flow.current?.screenToFlowPosition({ x, y });
-    const id = point ? sectionAt(board, point) : node?.getAttribute('data-id');
-    if (!id || !board.objects.some(o => o.id === id)) return false;
+    // The body of a section is board to a tap, but a hold there is for the section. So is one on what a debate shows over its section.
+    const point = target.matches('.react-flow__pane') && flow.current?.screenToFlowPosition({ x, y });
+    const at = target.closest('.react-flow__node')?.getAttribute('data-id'), debate = debates?.find(({ id }) => at === `debate:${id}`);
+    const id = point ? sectionAt(board, point) : debate?.sectionId ?? at;
+    if (!id || id === editing || !board.objects.some(o => o.id === id)) return false;
     openObjectMenu({ preventDefault: () => undefined, clientX: x, clientY: y, target }, id);
     return true;
   } });
@@ -586,7 +587,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
             <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
         </div>}
     >
-      {phone && !gathering && <MenuItem onSelect={run(commands.gather)}>Select more</MenuItem>}
+      {phone && <MenuItem onSelect={run(commands.gather)}>Select more</MenuItem>}
       {single && <>
         {single.type === 'link' && <><MenuItem onSelect={run(() => commands.open(single))}>Open link</MenuItem>
           <MenuItem onSelect={run(() => commands.refresh(single))}>Refresh</MenuItem></>}

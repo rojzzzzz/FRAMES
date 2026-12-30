@@ -2,6 +2,8 @@
 /* A section's empty part is board to a finger: only its title takes the tap. */
 .phone .react-flow__node:has(> .canvas-object.section) { pointer-events: none !important; }
 .phone .canvas-object.section > * { pointer-events: auto; }
+/* What a debate shows over its section lets the finger through, except its own buttons. */
+.phone .react-flow__node-debate { pointer-events: none !important; }
 /* A connector starts only from the object already selected, so a scroll never draws one. */
 .phone .react-flow__node:not(.selected) .connector-handle { pointer-events: none; }
 /* A long press opens the object's menu, and a drag of the selected object moves it, so neither selects text or scrolls. */

@@ -96,8 +96,10 @@ export function useTouchMove({ surface, flow, editor, movable }: {
 
 /** How long a finger rests on an object to open its menu. */
 const HOLD_TIME = 500;
-/** What keeps a hold for itself: text being typed, a picture being cropped, and a page in use. */
-const KEEPS_HOLD = '.is-typed, .image-body.nopan, iframe';
+/** What keeps a hold for itself: text being typed, and a picture being cropped. A page that runs in a frame keeps all its touches anyway. */
+const TYPED = '.is-typed', CROPPED = '.image-body.nopan';
+/** What follows the finger at once, so it has to wait until the finger is clearly not holding still. */
+const HANDLES = '.resize, .rotate, .connector-handle';
 /**
  * Reports a finger held still on the canvas, whatever it landed on: a link, a button or a handle too. `onHold` says whether that did
  * something; if so, the finger does nothing more until it lifts. Safari on an iPhone sends no context menu for a hold, only the touches.
@@ -106,46 +108,55 @@ export function useLongPress({ canvas, active, onHold }: { canvas: RefObject<HTM
   const hold = useEffectEvent(onHold);
   useEffect(() => {
     if (!active) return;
-    let press: { x: number; y: number; target: Element; timer: number } | undefined, held = false;
+    /** The finger that may be holding, and the one that did, by its touch identifier. It is always the first one down. */
+    let press: { id: number; x: number; y: number; target: Element; timer: number } | undefined, held: number | undefined;
+    const isHeld = (e: TouchEvent) => [...e.changedTouches].some(touch => touch.identifier === held);
+    const onHandle = () => !!press?.target.closest(HANDLES);
     function stop() { clearTimeout(press?.timer); press = undefined; }
     function open() {
       if (!press) return;
-      const { x, y, target } = press;
-      stop(); held = hold({ x, y }, target);
+      const { id, x, y, target } = press;
+      stop();
+      if (hold({ x, y }, target)) held = id;
     }
     function start(e: TouchEvent) {
-      stop(); held = false;
+      stop();
       const touch = e.touches[0], target = e.target as Element;
-      if (e.touches.length > 1 || !touch || !canvas.current?.contains(target) || target.closest(KEEPS_HOLD)) return;
-      press = { x: touch.clientX, y: touch.clientY, target, timer: window.setTimeout(open, HOLD_TIME) };
+      if (e.touches.length > 1 || !touch) return;
+      held = undefined;
+      if (!canvas.current?.contains(target) || target.closest(`${TYPED}, ${CROPPED}`)) return;
+      press = { id: touch.identifier, x: touch.clientX, y: touch.clientY, target, timer: window.setTimeout(open, HOLD_TIME) };
     }
     function move(e: TouchEvent) {
       const touch = e.touches[0];
-      if (held) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
-      else if (press && touch && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) >= MOVE_DISTANCE) stop();
+      if (isHeld(e)) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); return; }
+      if (!press || !touch) return;
+      if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) >= MOVE_DISTANCE) stop();
+      else if (onHandle()) e.stopPropagation();
     }
-    // A resize or rotate handle follows the pointer, not the touch.
-    function point(e: PointerEvent) { if (held && e.pointerType === 'touch') e.stopPropagation(); }
+    // A resize or rotate handle follows the pointer, not the touch. The first finger down is the primary one.
+    function point(e: PointerEvent) { if (e.pointerType === 'touch' && e.isPrimary && (held !== undefined || onHandle())) e.stopPropagation(); }
     function end(e: TouchEvent) {
       stop();
+      if (!isHeld(e)) return;
       // The finger already did its work, so lifting it is not a tap as well.
-      if (held && e.cancelable) e.preventDefault();
-      held = false;
+      if (e.type === 'touchend' && e.cancelable) e.preventDefault();
+      held = undefined;
     }
     // Android reports the hold itself as well, a little before or after.
     function report(e: MouseEvent) {
-      if (!press && !held) return;
-      e.preventDefault(); e.stopPropagation();
       open();
+      if (held === undefined && !(e.target as Element).closest(CROPPED)) return;
+      e.preventDefault(); e.stopPropagation();
     }
     // On the window, to come before everything else that follows the finger.
     const options = { capture: true, passive: false };
     addEventListener('touchstart', start, options); addEventListener('touchmove', move, options);
-    addEventListener('touchend', end, options); addEventListener('touchcancel', stop, options);
+    addEventListener('touchend', end, options); addEventListener('touchcancel', end, options);
     addEventListener('pointermove', point, true); addEventListener('contextmenu', report, true);
     return () => {
       removeEventListener('touchstart', start, true); removeEventListener('touchmove', move, true);
-      removeEventListener('touchend', end, true); removeEventListener('touchcancel', stop, true);
+      removeEventListener('touchend', end, true); removeEventListener('touchcancel', end, true);
       removeEventListener('pointermove', point, true); removeEventListener('contextmenu', report, true);
       stop();
     };

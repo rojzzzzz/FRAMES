@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { board, center, node, saved } from './canvas';
-import { fingers, hold, openPhone, phoneBoard, rested } from './phone';
+import { fingers, hold, openPhone, phoneBoard, reportHold, rested } from './phone';
 import { must, object } from '../helpers';
 
 test('one finger moves the board, even from a note, and two fingers zoom it', async ({ browser }) => {
@@ -466,6 +466,8 @@ test('holding an object opens its whole menu, and a scroll or a tap does not', a
     await expect(menu).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', { name: 'Copy', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(menu.getByRole('menuitem', { name: 'Info', exact: true })).toBeFocused();
     await expectRoomForFingers(page);
     await menu.getByRole('menuitem', { name: 'Info', exact: true }).tap();
     await expect(menu.getByText('Created by')).toBeVisible();
@@ -475,9 +477,11 @@ test('holding an object opens its whole menu, and a scroll or a tap does not', a
     await menu.getByRole('menuitem', { name: 'Bring forward', exact: true }).tap();
     await expect(menu).toHaveCount(0);
     await expect.poll(async () => (await board(page, host.url)).order.indexOf('mail')).toBe(order.indexOf('mail') + 1);
-    // A tap elsewhere puts the menu away.
+    // A tap elsewhere puts the menu away. Going up from the fresh menu starts at its last item.
     await hold(page, finger, 750);
     await expect(menu).toBeVisible();
+    await page.keyboard.press('ArrowUp');
+    await expect(menu.getByRole('menuitem', { name: 'Info', exact: true })).toBeFocused();
     await page.touchscreen.tap(5, 300);
     await expect(menu).toHaveCount(0);
     await page.context().close();
@@ -503,13 +507,12 @@ for (const { on, type, content, size: [width, height], at: [x, y], under, ...res
     if ('selected' in rest) { await held.tap(); await rested(page); }
     const box = must(await held.boundingBox() ?? undefined, 'the object'), finger = { x: box.x + box.width * x, y: box.y + box.height * y };
     expect(await page.evaluate(([finger, under]) => !!document.elementFromPoint(finger.x, finger.y)?.closest(under), [finger, under] as const)).toBe(true);
-    const others = page.context().pages().length;
+    const clicks = await page.evaluateHandle(() => { const seen: string[] = []; addEventListener('click', e => seen.push((e.target as Element).tagName), true); return seen; });
     await hold(page, finger, 750);
     await expect(page.getByRole('menu', { name: 'Objects' })).toBeVisible();
     await expect(held).toHaveClass(/\bselected\b/);
-    // The finger that opened the menu did not also follow the link or start the video.
-    await expect(page.locator('.is-live')).toHaveCount(0);
-    expect(page.context().pages()).toHaveLength(others);
+    // Lifting the finger that opened the menu is not a tap as well, which could follow the link or land on the menu.
+    expect(await clicks.jsonValue()).toEqual([]);
     await page.context().close();
   } finally { await host.stop(); }
 });
@@ -521,7 +524,7 @@ test('after a hold the same finger moves nothing, not the object, its size or th
     const place = async () => (await board(page, host.url)).objects.find(o => o.id === 'mail')!.geometry, before = await place();
     const slide = async (from: { x: number; y: number }) => {
       const view = await rested(page);
-      await hold(page, from, 750, { x: from.x + 60, y: from.y - 80 });
+      await hold(page, from, 750, finger => finger.slide({ x: from.x + 60, y: from.y - 80 }));
       await expect(menu).toBeVisible();
       await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
       expect(await rested(page)).toEqual(view);
@@ -535,6 +538,66 @@ test('after a hold the same finger moves nothing, not the object, its size or th
     await slide(center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')));
     await node(page, 'mail').tap(); await rested(page);
     await slide(center(must(await page.getByRole('button', { name: 'Resize right bottom' }).boundingBox() ?? undefined, 'the corner')));
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('an unsteady finger or a second one changes nothing about the handle being held', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), menu = page.getByRole('menu', { name: 'Objects' });
+    const place = async () => (await board(page, host.url)).objects.find(o => o.id === 'mail')!.geometry, before = await place();
+    await node(page, 'mail').tap(); await rested(page);
+    for (const name of ['Resize right bottom', 'Rotate object']) {
+      const at = center(must(await page.getByRole('button', { name }).boundingBox() ?? undefined, name));
+      await hold(page, at, 200, async finger => { await finger.slide({ x: at.x + 5, y: at.y + 3 }); await page.waitForTimeout(600); });
+      await expect(menu, name).toBeVisible();
+      await saved(page);
+      expect(await place(), name).toEqual(before);
+      await page.keyboard.press('Escape');
+    }
+    const corner = center(must(await page.getByRole('button', { name: 'Resize right bottom' }).boundingBox() ?? undefined, 'the corner'));
+    await hold(page, corner, 750, async finger => finger.also(center(must(await menu.getByRole('separator').first().boundingBox() ?? undefined, 'the menu')), { x: corner.x - 40, y: corner.y - 40 }));
+    await saved(page);
+    expect(await place()).toEqual(before);
+    // The next finger is free again.
+    await page.touchscreen.tap(5, 300);
+    await node(page, 'mail').tap(); await rested(page);
+    await hold(page, corner, 0, finger => finger.slide({ x: corner.x - 40, y: corner.y - 40 }));
+    await expect.poll(async () => (await place()).width).toBeLessThan(before.width);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+for (const [when, ms] of [['before', 200], ['after', 750]] as const) test(`the hold Android reports ${when} ours opens one menu, and still selects a connector`, async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    await host.store.change({ id: 'link', commands: [{ type: 'connect', connection: { id: 'link', ends: { source: { objectId: 'price', handle: 'bottom' }, target: { objectId: 'mail', handle: 'top' } }, label: 'then', style: { stroke: '#4f6357', arrow: 'end' } } }] });
+    const page = await openPhone(browser, host.url), menu = page.getByRole('menu');
+    const label = center(must(await page.getByText('then', { exact: true }).boundingBox() ?? undefined, 'the connector'));
+    // Checked before the finger lifts, which on its own would be a tap on the connector.
+    await hold(page, label, ms, async () => { await reportHold(page, label); await expect(tools(page, 'Connector tools')).toBeVisible(); });
+    await expect(menu).toHaveCount(0);
+    const mail = center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note'));
+    await hold(page, mail, ms, () => reportHold(page, mail));
+    await expect(menu).toHaveCount(1);
+    await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('while a picture is cropped, a hold is for the crop', async ({ browser }) => {
+  const host = await phoneBoard([]);
+  try {
+    const asset = await host.store.addAsset(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#dddddd"/></svg>'), 'image/svg+xml', 'photo.svg');
+    await host.store.change({ id: 'photo', commands: [{ type: 'asset', asset }, { type: 'create', object: { ...object('photo', 'image'), content: { text: '', assetId: asset.id }, parent: null, geometry: { x: 0, y: 0, width: 300, height: 200, rotation: 0 } } }] });
+    const page = await openPhone(browser, host.url);
+    await node(page, 'photo').locator('.canvas-object').dispatchEvent('dblclick');
+    await expect(page.locator('.image-body.nopan')).toBeVisible();
+    const at = center(must(await node(page, 'photo').boundingBox() ?? undefined, 'the picture'));
+    await hold(page, at, 750, () => reportHold(page, at));
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.locator('.image-body.nopan')).toBeVisible();
     await page.context().close();
   } finally { await host.stop(); }
 });
