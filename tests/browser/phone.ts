@@ -47,11 +47,12 @@ export async function rested(page: Page) {
   const [, x, y, zoom] = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(await style(page) ?? '') ?? [];
   return { x: Number(x), y: Number(y), zoom: Number(zoom) };
 }
-/** Holds one finger still on the screen, then lifts it. */
-export async function hold(page: Page, at: Point, ms: number) {
+/** Holds one finger still on the screen, slides it to `to` if given, then lifts it. */
+export async function hold(page: Page, at: Point, ms: number, to?: Point) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
   await page.waitForTimeout(ms);
+  for (let step = 1; to && step <= 5; step++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x + (to.x - at.x) * step / 5, y: at.y + (to.y - at.y) * step / 5 }] }); await page.waitForTimeout(16); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
 }

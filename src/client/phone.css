@@ -4,9 +4,11 @@
 .phone .canvas-object.section > * { pointer-events: auto; }
 /* A connector starts only from the object already selected, so a scroll never draws one. */
 .phone .react-flow__node:not(.selected) .connector-handle { pointer-events: none; }
-/* A long press opens the object's actions, and a drag of the selected object moves it, so neither selects text or scrolls. */
+/* A long press opens the object's menu, and a drag of the selected object moves it, so neither selects text or scrolls. */
 .phone .react-flow__node:not(:has(> .is-typed)) { -webkit-touch-callout: none; user-select: none; }
 .phone .react-flow__node.selected:not(:has(> .is-typed)) * { touch-action: none; }
+/* A page that is not running is a picture to a finger, which moves the board over it and holds the card by it. */
+.phone .html-document-preview:not(.nopan) { pointer-events: none; }
 
 .phone-bar { position: absolute; inset: auto 12px 12px; z-index: 20; max-width: 480px; margin-inline: auto; overflow: hidden; background: var(--toolbar); color: var(--on-toolbar);
   border: 1px solid var(--toolbar-line); border-radius: 18px; box-shadow: var(--shadow-float); }
@@ -134,4 +136,15 @@
 .phone .mention-options li { min-height: 48px; font-size: 16px; }
 .phone .context-menu { min-width: 220px; border-radius: 16px; }
 .phone .context-menu :is([role="menuitem"], .menu-choice) { min-height: 48px; padding-inline: 14px; border-radius: var(--radius-toolbar); font-size: 15px; font-weight: 600; }
+/* The object menu keeps its shape, with every control sized for a finger. */
+.phone .context-menu:has(.object-menu) { width: 312px; }
+.phone .object-menu .quick-actions button { flex-direction: column; justify-content: center; gap: 3px; min-width: 44px; min-height: 54px; padding: 0; }
+.phone .object-menu .quick-actions button::after { content: attr(title); font-size: 11px; line-height: 14px; }
+.phone .object-menu svg { width: 20px; height: 20px; }
+.phone .object-menu .menu-swatches { gap: 0; padding: 2px 0; }
+.phone .object-menu .menu-swatches button, .phone .object-menu .menu-custom-color { width: 44px; height: 44px; border: 8px solid transparent; background-clip: padding-box !important; box-shadow: inset 0 0 0 1px var(--swatch-line); }
+.phone .object-menu .menu-swatches button[aria-checked="true"], .phone .object-menu .menu-custom-color[data-selected="true"] { box-shadow: inset 0 0 0 2px var(--focus), inset 0 0 0 4px var(--surface); }
+.phone .object-menu .menu-custom-color input[type=color] { inset: -8px; width: 44px; height: 44px; }
+.phone .object-menu .menu-slider { min-height: 48px; font-size: 15px; }
+.phone .object-menu .object-attribution { font-size: 14px; }
 .phone .discussion-lists button[aria-current] { background: none; box-shadow: none; }

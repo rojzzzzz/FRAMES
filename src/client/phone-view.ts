@@ -1,5 +1,5 @@
 import type { Viewport } from '@xyflow/react';
-import type { Geometry } from '../domain/board';
+import { canvasGeometry, type Board, type Geometry } from '../domain/board';
 
 /** The room the phone's bars take from the canvas, and the space kept beside an object. */
 const TOP = 84, BOTTOM = 96, EDGE = 12, SIDE = 24;
@@ -57,4 +57,13 @@ export function showsWell(box: Box, stage: Stage, { x, y, zoom }: Viewport): boo
   const down = height > stage.height - TOP - BOTTOM ? top <= stage.height / 2 && top + height >= stage.height / 2
     : top >= Math.min(TURNED, best.y + box.y * best.zoom) - 1 && top + height <= stage.height - BOTTOM;
   return zoom >= Math.min(1, best.zoom) && across && down;
+}
+
+/** The section at a board point, the one in front where several overlap. */
+export function sectionAt(board: Board, point: { x: number; y: number }): string | undefined {
+  return board.order.findLast(id => {
+    if (board.objects.find(o => o.id === id)?.type !== 'section') return false;
+    const { x, y, width, height } = canvasGeometry(board, id);
+    return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
+  });
 }

@@ -39,8 +39,8 @@ export function useKeyboardRoom(phone: boolean) {
   }, [phone]);
 }
 
-/** Finger travel before a press on the selected object becomes a move, so a tap stays a tap. */
-const MOVE_DISTANCE = 8;
+/** Finger travel before a press becomes a move, so a tap or a hold may waver. */
+const MOVE_DISTANCE = 10;
 /**
  * On a phone a finger moves the board, so only the object already selected can be dragged. The first finger on it is kept from the
  * canvas; a second finger hands both to the canvas, which zooms.
@@ -94,41 +94,62 @@ export function useTouchMove({ surface, flow, editor, movable }: {
   }, [surface, flow, editor, movable]);
 }
 
-/** How long a finger rests on an object to open its actions. */
+/** How long a finger rests on an object to open its menu. */
 const HOLD_TIME = 500;
-/** Reports a finger held still on an object. Safari on an iPhone sends no context menu for that, only the touches. */
-export function useLongPress({ surface, active, onHold }: { surface: RefObject<HTMLElement | null>; active: boolean; onHold: (id: string) => void }) {
+/** What keeps a hold for itself: text being typed, a picture being cropped, and a page in use. */
+const KEEPS_HOLD = '.is-typed, .image-body.nopan, iframe';
+/**
+ * Reports a finger held still on the canvas, whatever it landed on: a link, a button or a handle too. `onHold` says whether that did
+ * something; if so, the finger does nothing more until it lifts. Safari on an iPhone sends no context menu for a hold, only the touches.
+ */
+export function useLongPress({ canvas, active, onHold }: { canvas: RefObject<HTMLElement | null>; active: boolean; onHold: (at: { x: number; y: number }, target: Element) => boolean }) {
   const hold = useEffectEvent(onHold);
   useEffect(() => {
-    const canvas = surface.current;
-    if (!canvas || !active) return;
-    let press: { x: number; y: number; timer: number } | undefined, held = false;
+    if (!active) return;
+    let press: { x: number; y: number; target: Element; timer: number } | undefined, held = false;
     function stop() { clearTimeout(press?.timer); press = undefined; }
+    function open() {
+      if (!press) return;
+      const { x, y, target } = press;
+      stop(); held = hold({ x, y }, target);
+    }
+    function start(e: TouchEvent) {
+      stop(); held = false;
+      const touch = e.touches[0], target = e.target as Element;
+      if (e.touches.length > 1 || !touch || !canvas.current?.contains(target) || target.closest(KEEPS_HOLD)) return;
+      press = { x: touch.clientX, y: touch.clientY, target, timer: window.setTimeout(open, HOLD_TIME) };
+    }
+    function move(e: TouchEvent) {
+      const touch = e.touches[0];
+      if (held) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
+      else if (press && touch && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) >= MOVE_DISTANCE) stop();
+    }
+    // A resize or rotate handle follows the pointer, not the touch.
+    function point(e: PointerEvent) { if (held && e.pointerType === 'touch') e.stopPropagation(); }
     function end(e: TouchEvent) {
       stop();
       // The finger already did its work, so lifting it is not a tap as well.
       if (held && e.cancelable) e.preventDefault();
       held = false;
     }
-    function start(e: TouchEvent) {
-      stop(); held = false;
-      const touch = e.touches[0], id = (e.target as Element).closest('.react-flow__node')?.getAttribute('data-id');
-      if (e.touches.length > 1 || !touch || !id || (e.target as Element).closest('.nopan, button, a')) return;
-      press = { x: touch.clientX, y: touch.clientY, timer: window.setTimeout(() => { press = undefined; held = true; hold(id); }, HOLD_TIME) };
+    // Android reports the hold itself as well, a little before or after.
+    function report(e: MouseEvent) {
+      if (!press && !held) return;
+      e.preventDefault(); e.stopPropagation();
+      open();
     }
-    function move(e: TouchEvent) {
-      const touch = e.touches[0];
-      if (press && touch && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) >= MOVE_DISTANCE) stop();
-    }
-    const options = { capture: true, passive: true };
-    canvas.addEventListener('touchstart', start, options); canvas.addEventListener('touchmove', move, options);
-    canvas.addEventListener('touchend', end, { capture: true, passive: false }); canvas.addEventListener('touchcancel', stop, options);
+    // On the window, to come before everything else that follows the finger.
+    const options = { capture: true, passive: false };
+    addEventListener('touchstart', start, options); addEventListener('touchmove', move, options);
+    addEventListener('touchend', end, options); addEventListener('touchcancel', stop, options);
+    addEventListener('pointermove', point, true); addEventListener('contextmenu', report, true);
     return () => {
-      canvas.removeEventListener('touchstart', start, options); canvas.removeEventListener('touchmove', move, options);
-      canvas.removeEventListener('touchend', end, true); canvas.removeEventListener('touchcancel', stop, options);
+      removeEventListener('touchstart', start, true); removeEventListener('touchmove', move, true);
+      removeEventListener('touchend', end, true); removeEventListener('touchcancel', stop, true);
+      removeEventListener('pointermove', point, true); removeEventListener('contextmenu', report, true);
       stop();
     };
-  }, [surface, active]);
+  }, [canvas, active]);
 }
 
 /** Where the board's sections are, in the order they are read. */

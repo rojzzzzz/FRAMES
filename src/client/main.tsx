@@ -18,6 +18,7 @@ import { snapPosition } from './geometry';
 import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
 import { sectionsToRead, useKeyboardRoom, useLongPress, usePhone, usePhoneView, useTouchMove } from './phone';
+import { sectionAt } from './phone-view';
 import { PhonePeople, PhonePlaces } from './phone-top';
 import { PhoneBar, type ObjectCommands, type PhoneTray } from './phone-bar';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
@@ -541,10 +542,16 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     startTyping(null); closePicker();
     const ids = live.includes(id) ? live : gathering ? [...live, id] : [id];
     choose(ids);
-    if (phone) { setOpenTray({ tray: 'more', of: trayOf(ids) }); return; }
     setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
-  useLongPress({ surface, active: phone && canSelect, onHold: id => openObjectMenu({ preventDefault: () => undefined, clientX: 0, clientY: 0, target: null }, id) });
+  useLongPress({ canvas: drawingSurface, active: phone && canSelect, onHold: ({ x, y }, target) => {
+    // The body of a section is board to a tap, but a hold there is for the section.
+    const node = target.closest('.react-flow__node'), point = target.matches('.react-flow__pane') && flow.current?.screenToFlowPosition({ x, y });
+    const id = point ? sectionAt(board, point) : node?.getAttribute('data-id');
+    if (!id || !board.objects.some(o => o.id === id)) return false;
+    openObjectMenu({ preventDefault: () => undefined, clientX: x, clientY: y, target }, id);
+    return true;
+  } });
   /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
   function objectMenu(ids: string[], cell?: [number, number], origin = ids[0] ?? null) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
@@ -579,6 +586,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
             <time dateTime={single.provenance.updatedAt} title={new Date(single.provenance.updatedAt).toLocaleString()}>Edited by {name(single.provenance.updatedBy)}</time>}
         </div>}
     >
+      {phone && !gathering && <MenuItem onSelect={run(commands.gather)}>Select more</MenuItem>}
       {single && <>
         {single.type === 'link' && <><MenuItem onSelect={run(() => commands.open(single))}>Open link</MenuItem>
           <MenuItem onSelect={run(() => commands.refresh(single))}>Refresh</MenuItem></>}

@@ -444,21 +444,109 @@ test('the handles of a selected object fit a finger at any zoom and make way whi
   } finally { await host.stop(); }
 });
 
-test('a long press on an object opens its actions in the bar, and a scroll or a short press does not', async ({ browser }) => {
+test('holding an object opens its whole menu, and a scroll or a tap does not', async ({ browser }) => {
   const host = await phoneBoard();
   try {
-    const page = await openPhone(browser, host.url), choices = page.locator('.phone-tray');
+    const page = await openPhone(browser, host.url), menu = page.getByRole('menu', { name: 'Objects' });
     // Safari on an iPhone reports only the touches of a long press, so no context menu may be needed for it.
     await page.evaluate(() => addEventListener('contextmenu', e => { e.preventDefault(); e.stopImmediatePropagation(); }, true));
     const box = must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note'), at = { x: box.x + 60, y: box.y + 60 };
     await fingers(page, [at, { x: at.x, y: at.y - 60 }]);
     await rested(page);
-    await expect(choices).toHaveCount(0);
-    const moved = must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note');
-    await hold(page, { x: moved.x + 60, y: moved.y + 60 }, 750);
+    await expect(menu).toHaveCount(0);
+    const moved = must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note'), finger = { x: moved.x + 60, y: moved.y + 60 };
+    await hold(page, finger, 750);
     await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
-    await expect(choices.getByRole('button', { name: 'Duplicate' })).toBeVisible();
-    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(menu).toBeVisible();
+    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    for (const name of ['Copy', 'Paste', 'Duplicate', 'Rename', 'Discuss', 'Arrange', 'Select more', 'Delete', 'Info']) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible();
+    await expect(menu.getByRole('slider', { name: 'Transparency' })).toBeVisible();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    // No item looks chosen before a finger chose one, and a keyboard still starts at the first.
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Copy', exact: true })).toBeFocused();
+    await expectRoomForFingers(page);
+    await menu.getByRole('menuitem', { name: 'Info', exact: true }).tap();
+    await expect(menu.getByText('Created by')).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Back', exact: true }).tap();
+    await menu.getByRole('menuitem', { name: 'Arrange', exact: true }).tap();
+    const order = (await board(page, host.url)).order;
+    await menu.getByRole('menuitem', { name: 'Bring forward', exact: true }).tap();
+    await expect(menu).toHaveCount(0);
+    await expect.poll(async () => (await board(page, host.url)).order.indexOf('mail')).toBe(order.indexOf('mail') + 1);
+    // A tap elsewhere puts the menu away.
+    await hold(page, finger, 750);
+    await expect(menu).toBeVisible();
+    await page.touchscreen.tap(5, 300);
+    await expect(menu).toHaveCount(0);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+const ADDRESS = 'https://example.com/a/long/address/that/covers/the/whole/note';
+/** What a finger can land on inside an object, where on it that is, and whether the object is selected first. */
+const UNDER_THE_FINGER = [
+  { on: 'a link in a note', type: 'note', content: { text: `${ADDRESS} ${ADDRESS}` }, size: [240, 180], at: [0.5, 0.3], under: 'a' },
+  { on: 'the play button of a video', type: 'link', content: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', text: 'Video', preview: { status: 'unavailable', site: 'youtube.com' } }, size: [320, 260], at: [0.5, 0.4], under: '.youtube-play' },
+  { on: 'the page of an HTML card', type: 'document', content: { text: 'page.html' }, size: [320, 300], at: [0.5, 0.6], under: '.document' },
+  { on: 'a handle of a small selected sticker', type: 'sticker', content: { text: '👍' }, size: [80, 80], at: [0.95, 0.95], under: '.resize', selected: true },
+  { on: 'the body of a section', type: 'section', content: { text: 'Plan' }, size: [330, 400], at: [0.5, 0.6], under: '.react-flow__pane' },
+] as const;
+for (const { on, type, content, size: [width, height], at: [x, y], under, ...rest } of UNDER_THE_FINGER) test(`a hold opens the menu on ${on}`, async ({ browser }) => {
+  const host = await phoneBoard([]);
+  try {
+    const asset = await host.store.addAsset(Buffer.from('<!doctype html><h1>Hello</h1>'), 'text/html', 'page.html');
+    await host.store.change({ id: 'held', commands: [{ type: 'asset', asset },
+      { type: 'create', object: { ...object('held', type), content: type === 'document' ? { ...content, assetId: asset.id } : content, parent: null, geometry: { x: 0, y: 0, width, height, rotation: 0 } } }] as never });
+    const page = await openPhone(browser, host.url), held = node(page, 'held');
+    if ('selected' in rest) { await held.tap(); await rested(page); }
+    const box = must(await held.boundingBox() ?? undefined, 'the object'), finger = { x: box.x + box.width * x, y: box.y + box.height * y };
+    expect(await page.evaluate(([finger, under]) => !!document.elementFromPoint(finger.x, finger.y)?.closest(under), [finger, under] as const)).toBe(true);
+    const others = page.context().pages().length;
+    await hold(page, finger, 750);
+    await expect(page.getByRole('menu', { name: 'Objects' })).toBeVisible();
+    await expect(held).toHaveClass(/\bselected\b/);
+    // The finger that opened the menu did not also follow the link or start the video.
+    await expect(page.locator('.is-live')).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(others);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('after a hold the same finger moves nothing, not the object, its size or the board', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), menu = page.getByRole('menu', { name: 'Objects' });
+    const place = async () => (await board(page, host.url)).objects.find(o => o.id === 'mail')!.geometry, before = await place();
+    const slide = async (from: { x: number; y: number }) => {
+      const view = await rested(page);
+      await hold(page, from, 750, { x: from.x + 60, y: from.y - 80 });
+      await expect(menu).toBeVisible();
+      await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
+      expect(await rested(page)).toEqual(view);
+      await saved(page);
+      expect(await place()).toEqual(before);
+      await page.touchscreen.tap(5, 300);
+      await expect(menu).toHaveCount(0);
+    };
+    await slide(center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')));
+    await node(page, 'mail').tap(); await rested(page);
+    await slide(center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')));
+    await node(page, 'mail').tap(); await rested(page);
+    await slide(center(must(await page.getByRole('button', { name: 'Resize right bottom' }).boundingBox() ?? undefined, 'the corner')));
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('holding a table cell offers its row and column', async ({ browser }) => {
+  const host = await phoneBoard([{ type: 'create', object: { ...object('table', 'shape'), content: { text: '| Name | Price |\n| --- | --- |\n| Tea | 3 |\n| Cake | 5 |', shape: 'table' }, parent: null, geometry: { x: 0, y: 0, width: 330, height: 240, rotation: 0 } } }]);
+  try {
+    const page = await openPhone(browser, host.url), menu = page.getByRole('menu', { name: 'Objects' });
+    await hold(page, center(must(await page.locator('[data-row="1"][data-column="0"]').boundingBox() ?? undefined, 'the cell')), 750);
+    await expect(menu.getByRole('menuitem', { name: 'Insert row above' })).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Delete row' }).tap();
+    await expect.poll(async () => must((await board(page, host.url)).objects[0], 'the table').content.text).toBe('| Name | Price |\n| --- | --- |\n| Cake | 5 |');
     await page.context().close();
   } finally { await host.stop(); }
 });
@@ -477,6 +565,7 @@ test('while typing, taps and long presses in the text belong to the text', async
     await hold(page, { x: box.x + 60, y: box.y + 30 }, 750);
     await expect(tools(page, 'Text tools')).toBeVisible();
     await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await page.context().close();
   } finally { await host.stop(); }
 });
@@ -484,10 +573,10 @@ test('while typing, taps and long presses in the text belong to the text', async
 test('Select more lets taps add and remove objects, until a tap on the board', async ({ browser }) => {
   const host = await phoneBoard();
   try {
-    const page = await openPhone(browser, host.url), selected = page.locator('.react-flow__node.selected');
+    const page = await openPhone(browser, host.url), selected = page.locator('.react-flow__node.selected'), menu = page.getByRole('menu', { name: 'Objects' });
     await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
-    await tool(page, 'Select more').tap();
-    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Select more' }).tap();
+    await expect(menu).toHaveCount(0);
     await node(page, 'price').tap();
     await expect(selected).toHaveCount(2);
     await node(page, 'mail').tap();
@@ -499,18 +588,18 @@ test('Select more lets taps add and remove objects, until a tap on the board', a
     await saved(page);
     const grouped = (await board(page, host.url)).objects, group = must(grouped.find(o => o.type === 'group'), 'the group');
     expect(grouped.filter(o => o.parent === group.id).map(o => o.id).sort()).toEqual(['mail', 'price']);
-    // Holding another object adds it instead of starting over.
+    // Holding another object adds it instead of starting over, and the menu is for both.
     await tool(page, 'More').tap(); await tool(page, 'Ungroup').tap();
     await node(page, 'price').tap(); await rested(page);
     await tool(page, 'More').tap(); await tool(page, 'Select more').tap();
     await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
     await expect(selected).toHaveCount(2);
-    await tool(page, 'Group').tap();
+    await menu.getByRole('menuitem', { name: 'Group', exact: true }).tap();
     await expect(selected).toHaveCount(1);
     // Tapping the board ends it: the next tap selects one object again.
     await tool(page, 'More').tap(); await tool(page, 'Ungroup').tap();
     await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
-    await tool(page, 'Select more').tap();
+    await menu.getByRole('menuitem', { name: 'Select more' }).tap();
     await page.touchscreen.tap(5, 300);
     await expect(selected).toHaveCount(0);
     await node(page, 'price').tap(); await rested(page);
