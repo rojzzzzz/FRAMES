@@ -176,7 +176,7 @@ test('clicking elsewhere closes the bar and sends nothing', async ({ page }) => 
 test('with no agent connected there is no button, and an object with nothing to act on has none either', async ({ page }) => {
   const none = await openBoard({ agents: [] });
   try {
-    await ready(page, none.url);
+    await ready(page, none.browserUrl);
     await node(page, 'plan').hover(); await node(page, 'plan').click();
     await expect(page.locator('.object-corner')).toHaveCount(0);
   } finally { await none.stop(); }

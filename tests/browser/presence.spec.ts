@@ -153,6 +153,8 @@ test('the top bar shows who has the board open, and follows them as they leave a
     await expect(page.getByRole('banner').getByRole('button', { name: 'Notifications', exact: true })).toBeFocused();
     await page.unroute('**/api/host');
     host = await startSharedHost(folder, undefined, port);
+    // The new start has a new credential, which the Host's open tab picks up from the link `frames` opens.
+    await (await page.context().newPage()).goto(host.browserUrl);
     await expect(row(page)).toHaveAccessibleName(/^Online now: (Ana|Bruno|Carla|Diego)(, (Ana|Bruno|Carla|Diego)){3}$/, { timeout: 25_000 });
 
     for (const guest of [ana, bruno, carla, diego]) await guest.context.close();
