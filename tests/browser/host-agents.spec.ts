@@ -20,7 +20,7 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
   try {
     const page = await owner.newPage();
     const edit = menu(page, 'Edit name and icon');
-    await page.goto(host.browserUrl);
+    await page.goto(host.hostLink());
     // The host is already on the board as Host, and opens the same menu from their avatar.
     await expect(menu(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
@@ -50,7 +50,7 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
 
     await expect(edit).toBeHidden();
     await saved(page);
-    expect(await settings(page, hostHeaders(host.browserUrl))).toMatchObject([{ id: 'claude-code', enabled: true, name: 'Claude', model: 'sonnet', effort: 'medium', speed: 'default' }, { id: 'codex', enabled: false }]);
+    expect(await settings(page, hostHeaders(host.credential))).toMatchObject([{ id: 'claude-code', enabled: true, name: 'Claude', model: 'sonnet', effort: 'medium', speed: 'default' }, { id: 'codex', enabled: false }]);
     const participants = await page.evaluate(async () => Object.values((await (await fetch('/api/board')).json()).participants) as { name: string; kind: string }[]);
     expect(participants).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Claude', kind: 'agent' }), expect.objectContaining({ name: 'Roberto', kind: 'human' })]));
 
@@ -69,7 +69,7 @@ test('the host of a plain launch enables an agent in the join menu, and changes 
     await tile(page, 'Claude Code').getByRole('switch', { name: 'Enable Claude Code' }).click();
     await edit.getByRole('button', { name: 'Save' }).click();
     await expect(edit).toBeHidden();
-    expect(await settings(page, hostHeaders(host.browserUrl))).toMatchObject([{ id: 'claude-code', enabled: false, name: 'Claude' }, { id: 'codex', enabled: false }]);
+    expect(await settings(page, hostHeaders(host.credential))).toMatchObject([{ id: 'claude-code', enabled: false, name: 'Claude' }, { id: 'codex', enabled: false }]);
   } finally { await owner.close(); await guestContext.close(); await host.stop(); await cleanup(folder); }
 });
 
@@ -84,7 +84,7 @@ test('turning on a Codex whose sandbox cannot start shows the cause and fix on i
   process.env['PATH'] = bin + delimiter + path;
   const host = await launch(folder, { noOpen: true });
   try {
-    await page.goto(host.browserUrl);
+    await page.goto(host.hostLink());
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
     const edit = menu(page, 'Edit name and icon');
     await edit.getByRole('button', { name: 'Next' }).click();

@@ -12,7 +12,9 @@ export async function startSharedHost(folder: string, links?: LinkFetchOptions, 
     sharing.publicOrigin = new URL(local.replace('127.0.0.1', 'localhost')).origin;
     return { publicUrl: sharing.publicOrigin + '/', closed: new Promise<void>(() => {}), stop: async () => {} };
   } });
-  return { url: running.url, browserUrl: running.browserUrl, headers: hostHeaders(running.browserUrl), publicUrl: running.publicUrl!, stop: running.stop };
+  return { url: running.url, headers: hostHeaders(running.credential), publicUrl: running.publicUrl!, stop: running.stop,
+    /** A host link nothing has opened yet, new each time it is read. */
+    get browserUrl() { return running.hostLink(); } };
 }
 
 /** A Share-link guest's browser: the Funnel proxy adds forwarding headers to everything it sends. */

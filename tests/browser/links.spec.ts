@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import type { Page } from '@playwright/test';
-import { hostHeaders, cleanup, must, project } from '../helpers';
+import { cleanup, must, project } from '../helpers';
 import { board, center, drag, node, saved, zoomOut } from './canvas';
 import { guestContext, joinGuest, startSharedHost } from './shared-host';
 import { isBlockedAddress } from '../../src/server/link-preview';
@@ -533,11 +533,11 @@ test('a video link opens live in the viewer\'s own browser and closes back to th
 });
 
 /** Two links made straight on the board: a YouTube card and a Figma file, each too small to play in without growing. */
-async function seedLiveCards(page: Page, url: string) {
+async function seedLiveCards(page: Page, url: string, headers: Record<string, string>) {
   const link = (id: string, address: string, text: string, geometry: { x: number; y: number; width: number; height: number }) => ({ type: 'create', object: {
     id, type: 'link', content: { url: address, text, preview: { status: 'unavailable', site: new URL(address).hostname } },
     geometry: { ...geometry, rotation: 0 }, style: { fill: 'transparent', stroke: 'transparent', color: '#16171a' } } });
-  const added = await page.request.post(new URL('api/commands', url).href, { headers: hostHeaders(url), data: { id: 'seed-live', commands: [
+  const added = await page.request.post(new URL('api/commands', url).href, { headers, data: { id: 'seed-live', commands: [
     link('tube', 'https://youtu.be/Z2d9kRYwPqQ', 'A clip', { x: 100, y: 200, width: 332, height: 254 }),
     link('plan', 'https://www.figma.com/design/abc123/Plan', 'Plan', { x: 470, y: 200, width: 240, height: 300 })] } });
   expect(added.ok()).toBe(true);
@@ -561,7 +561,7 @@ test('a live link is one box: its frame, handles and card agree, resizing keeps 
   for (const context of [page.context(), guest.context()]) await context.route(/^https:\/\/(www\.youtube\.com|embed\.figma\.com)\//, route => route.fulfill({ contentType: 'text/html', body: embedPage }));
   try {
     await page.goto(host.browserUrl); await saved(page);
-    await seedLiveCards(page, host.browserUrl); await zoomOut(page, 3);
+    await seedLiveCards(page, host.url, host.headers); await zoomOut(page, 3);
     const tube = node(page, 'tube'), plan = node(page, 'plan');
     await tube.getByRole('button', { name: 'Play on the board' }).click();
     await plan.getByRole('button', { name: 'Open live' }).click();
@@ -645,7 +645,7 @@ test('a live card that is not in use is dragged from anywhere on it, and a click
   await page.context().route(/^https:\/\/(www\.youtube\.com|embed\.figma\.com)\//, route => route.fulfill({ contentType: 'text/html', body: embedPage }));
   try {
     await page.goto(host.browserUrl); await saved(page);
-    await seedLiveCards(page, host.browserUrl);
+    await seedLiveCards(page, host.url, host.headers);
     const tube = node(page, 'tube'), cover = tube.locator('.link-live-cover'), frame = tube.locator('iframe');
     await tube.getByRole('button', { name: 'Play on the board' }).click();
     await frame.evaluate(el => el.setAttribute('data-mark', 'same element'));

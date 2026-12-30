@@ -34,7 +34,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     try {
       server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
       const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
-      await page.goto(server.browserUrl(`http://127.0.0.1:${address.port}/`));
+      await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
       await openDiscussion(page).click();
       const panel = panelOf(page), field = panel.getByRole('combobox', { name: 'Message' });
       await field.pressSequentially('@Cod'); await panel.getByRole('option', { name: 'Codex' }).click();
@@ -87,7 +87,7 @@ fixtureTest('the buttons go away once anyone replies to the answer, even without
     await seedQuestion(store);
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
-    await page.goto(server.browserUrl(`http://127.0.0.1:${address.port}/`));
+    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
     await openDiscussion(page).click();
     const panel = panelOf(page), group = panel.getByRole('group', { name: 'Quick replies' });
     await expect(group.getByRole('button')).toHaveCount(3);

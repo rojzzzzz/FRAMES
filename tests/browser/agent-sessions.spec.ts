@@ -43,7 +43,7 @@ test(`a dedicated session queues requests and keeps their results attached to th
       headers: { ...hostHeaders(server), Authorization: 'Bearer fixture-secret', 'X-Frames-Agent': agent },
       body: JSON.stringify({ discussionId: 'thread', requestId, payload }),
     });
-    await page.goto(server.browserUrl(url));
+    await page.goto(server.hostLink(url));
     await node(page, 'origin').getByRole('button', { name: 'Discussion, 3 messages' }).click();
     const panel = page.getByRole('complementary', { name: 'Discussion' });
     const first = panel.getByRole('article').filter({ hasText: 'Plan release' });

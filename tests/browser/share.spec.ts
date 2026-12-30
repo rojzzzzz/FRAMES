@@ -11,7 +11,7 @@ test('Share copies the current public link and briefly confirms it', async ({ pa
   } });
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.hostLink()); await saved(page);
     const share = page.getByRole('button', { name: 'Share', exact: true });
     await expect(share).toBeEnabled();
     await share.click();
@@ -31,7 +31,7 @@ test('Share confirms a copy on a narrow dark board', async ({ page, context }) =
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.hostLink()); await saved(page);
     await expect(page.getByRole('button', { name: 'Share', exact: true }).locator('span')).toBeHidden();
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(page.getByText('Copied', { exact: true })).toBeVisible();
@@ -48,7 +48,7 @@ test('Share disables during a Funnel interruption and copies the reconnected lin
   } });
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.hostLink()); await saved(page);
     const share = page.getByRole('button', { name: 'Share', exact: true });
     await expect(share).toBeEnabled();
     disconnect!();
@@ -69,7 +69,7 @@ test('Share reports a clipboard failure and lets the user retry', async ({ page,
   } });
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto(host.browserUrl); await saved(page);
+    await page.goto(host.hostLink()); await saved(page);
     await page.evaluate(() => {
       const write = navigator.clipboard.writeText.bind(navigator.clipboard);
       navigator.clipboard.writeText = async text => { navigator.clipboard.writeText = write; throw new Error('Clipboard denied'); };

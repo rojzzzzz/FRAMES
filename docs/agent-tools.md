@@ -490,7 +490,7 @@ remain in board history if a later step fails.
 
 The lifecycle fixture registers the deterministic adapter directly on the
 host. With an adapter registered, a local caller can send
-`POST /api/agent/tasks` using the agent secret, agent-name header and the browser credential in `X-Frames-Host`.
+`POST /api/agent/tasks` using the agent secret, agent-name header and the host credential in `X-Frames-Host`.
 The JSON body contains `discussionId`, `requestId` (the ID of a saved
 collaborator message) and an explicit `payload`. Each message addresses one
 task in this fixture, so its ID is also the task ID in board history. The
@@ -789,12 +789,17 @@ each test request. From PowerShell in the project folder, use the local URL
 printed by FRAMES to look up the IDs in `(Invoke-RestMethod "${url}api/board").discussions`
 and submit the chosen message:
 
+Press Enter in the FRAMES terminal for an unused host link; the script trades
+it for the host credential:
+
 ```powershell
-$privateLink = [Uri](Read-Host 'Private FRAMES link')
-$url = $privateLink.GetLeftPart([UriPartial]::Authority) + '/'
+$link = [Uri](Read-Host 'Host link from the FRAMES terminal')
+$url = $link.GetLeftPart([UriPartial]::Authority) + '/'
+$hostCredential = (Invoke-RestMethod "${url}api/host-session" -Method Post `
+  -Headers @{ 'X-Frames-Link' = $link.Fragment.Substring('#host='.Length) }).credential
 $secret = (Get-Content .frames/agent-secret -Raw).Trim()
 Invoke-RestMethod "${url}api/agent/tasks" -Method Post -ContentType 'application/json' `
-  -Headers @{ Authorization = "Bearer $secret"; 'X-Frames-Agent' = 'Claude Code'; 'X-Frames-Host' = ($privateLink.Fragment -replace '^#host=', '') } `
+  -Headers @{ Authorization = "Bearer $secret"; 'X-Frames-Agent' = 'Claude Code'; 'X-Frames-Host' = $hostCredential } `
   -Body (@{
     discussionId = 'SAVED_DISCUSSION_ID'
     requestId = 'SAVED_MESSAGE_ID'

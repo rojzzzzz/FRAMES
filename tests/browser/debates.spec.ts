@@ -45,7 +45,7 @@ async function serve(script: Script) {
   if (!address || typeof address === 'string') throw new Error('No fixture host address');
   const stop = async () => { server.close(); await store.idle(); await cleanup(folder); };
   sharing.publicOrigin = `http://localhost:${address.port}`;
-  return { browserUrl: server.browserUrl(`http://127.0.0.1:${address.port}/`), url: `http://127.0.0.1:${address.port}/`, publicUrl: sharing.publicOrigin + '/', store, stop };
+  return { get browserUrl() { return server.hostLink(`http://127.0.0.1:${address.port}/`); }, url: `http://127.0.0.1:${address.port}/`, publicUrl: sharing.publicOrigin + '/', store, stop };
 }
 
 /** No note outgrows its box and no two notes in the section cover each other. */

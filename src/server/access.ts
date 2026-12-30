@@ -3,6 +3,7 @@ import { MAX_ASSET_BYTES } from '../domain/board.ts';
 import { maxAppStorageBytes } from '../domain/html-app.ts';
 import { maxSharedBytes } from '../domain/shared-state.ts';
 import { MAX_PARTICIPANT_IMAGE_BYTES } from '../domain/participant-icons.ts';
+import { HOST_LINK_NEEDED } from '../domain/host-identity.ts';
 
 /**
  * Who may call each address of the host. Every route is one line of ROUTES and `decide` is the only place that enforces it:
@@ -10,6 +11,7 @@ import { MAX_PARTICIPANT_IMAGE_BYTES } from '../domain/participant-icons.ts';
  *
  * Callers:
  *  - the host: a browser using the local address with this start's host credential.
+ *  - a host link: the local address with a one-time code from such a link, which it trades for the host credential.
  *  - a guest: a Share-link browser. It may read. It may write only with its cookie, and only once the host accepted it,
  *    except the writes that join (see `unjoined`).
  *  - an agent: the local address with the agent secret.
@@ -17,7 +19,7 @@ import { MAX_PARTICIPANT_IMAGE_BYTES } from '../domain/participant-icons.ts';
  *  - a forwarded request: it came through the Share-link proxy, so it is a guest, whatever Host it names.
  */
 export type RouteId =
-  | 'effects' | 'html-app-effect' | 'link-preview'
+  | 'host-session' | 'effects' | 'html-app-effect' | 'link-preview'
   | 'static' | 'host' | 'health' | 'me' | 'board' | 'commands' | 'assets-add' | 'asset' | 'html-app' | 'html-app-save' | 'html-app-shared' | 'html-app-shared-write'
   | 'export' | 'marks-read' | 'marks-add' | 'task-progress' | 'settings' | 'settings-save' | 'settings-other' | 'check' | 'check-other' | 'connectors' | 'connectors-other'
   | 'debates' | 'debate-act' | 'members' | 'members-remove'
@@ -34,8 +36,9 @@ export interface Route {
    * member: needs a browser identity (the cookie), else the route does not exist for the caller.
    * host: the local address with the host credential.
    * agent: the local address with the agent secret.
+   * link: the local address with the unused code of a host link.
    */
-  who: 'anyone' | 'member' | 'host' | 'agent';
+  who: 'anyone' | 'member' | 'host' | 'agent' | 'link';
   /**
    * Which calls count as coming from the board page; the rest are refused with `refusal`.
    * 'origin+header': Origin and X-Frames-Board must both be ours.
@@ -63,6 +66,8 @@ const MB = 1_000_000;
 
 /** First match wins, so an exact method comes before its '*' line. A route not listed here does not exist. */
 export const ROUTES: readonly Route[] = [
+  // The board page trades the code in a host link for the credential it then sends with every call.
+  { id: 'host-session',   method: 'POST', path: '/api/host-session',                              who: 'link', fromBoard: 'origin?', refusal: HOST_LINK_NEEDED },
   { id: 'effects', method: 'POST', path: '/api/effects', who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 1024 },
   { id: 'html-app-effect', method: 'POST', path: /^\/api\/html-apps\/([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})\/(\d+)\/([0-9a-f]{64})\/effect$/, who: 'anyone', fromBoard: 'origin+header', refusal: CHANGES, body: 1024 },
   // The host fetches a link's preview for a collaborator who is adding it, so a guest who has not joined cannot make it fetch.
@@ -138,6 +143,8 @@ export interface Caller {
   joined: boolean;
   /** It sent the agent secret. */
   agent: boolean;
+  /** It sent the code of a host link not used before. */
+  link: boolean;
 }
 
 /** Whether an `Authorization` header carries the agent secret. Without a secret, no agent call is accepted. */
@@ -198,9 +205,10 @@ export function decide(call: Call, caller: Caller): Refusal | Allowed {
     if (!caller.agent) return refuse(401, { code: 'unauthorized', message: 'Use the current agent secret in .frames/agent-secret.' });
     if (route.id === 'agent-tasks' && !caller.host) return refuse(403, { code: 'host_required', message: 'Only the host can dispatch agent tasks directly.' });
   }
+  if (route?.who === 'link' && !caller.link) return refuse(403, HOST_LINK_NEEDED);
   if (route?.who === 'host' && !caller.host) return refuse(403, route.notHost ?? 'Only the host can manage agents.');
   const writes = call.method !== 'GET' && call.method !== 'HEAD';
-  if (route && !caller.remote && !caller.host && route.who !== 'agent' && writes) return refuse(403, 'Open the host link from your terminal.');
+  if (route && !caller.remote && !caller.host && route.who !== 'agent' && route.who !== 'link' && writes) return refuse(403, HOST_LINK_NEEDED);
   // A Share-link browser without its cookie has no identity, so it can read but never write.
   if (caller.remote && !caller.participantId && writes) return refuse(403, 'Enable cookies in your browser to join this board.');
   // The cookie comes with the page, before a guest has chosen a name. Until the host accepts them, the only writes allowed are the join itself.

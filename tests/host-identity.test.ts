@@ -22,7 +22,9 @@ function olderBoard(): Board {
   board = applyRequest(board, { id: 'b', commands: [{ type: 'rename', participantId: browserId, name: 'Ana' }, { type: 'create', object: object('by-ana') }] }, browserId);
   board = applyRequest(board, { id: 'c', commands: [{ type: 'discuss', discussion: { id: 't', objectId: 'by-ana', message: { id: 'm', text: 'Hi @Host', mentions: ['owner', browserId] } } }] }, browserId);
   board = applyRequest(board, { id: 'd', commands: [{ type: 'react', messageId: 'm', emoji: '👍', participantId: 'owner', active: true }] }, 'owner');
-  return applyRequest(board, { id: 'e', commands: [{ type: 'react', messageId: 'm', emoji: '👍', participantId: browserId, active: true }] }, browserId);
+  board = applyRequest(board, { id: 'e', commands: [{ type: 'react', messageId: 'm', emoji: '👍', participantId: browserId, active: true }] }, browserId);
+  // All of it from before the local address acted as Host, when a browser there made a participant of its own.
+  return { ...board, history: board.history.map(entry => ({ ...entry, timestamp: '2026-12-01T10:00:00.000Z' })) };
 }
 
 describe('adopting the host browser into the Host participant', () => {
@@ -102,6 +104,21 @@ describe('who the local address saves as', () => {
     const spoof = await guest('/api/commands', `frames_browser=${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'g', commands: [{ type: 'rename', participantId: store.ownerId, name: 'Mine' }] }) });
     expect(spoof.status).toBeGreaterThanOrEqual(400);
     expect(must(store.read().participants[store.ownerId], 'store.read().participants[store.ownerId]').name).toBe('Host');
+    await cleanup(folder);
+  });
+
+  // Any page on 127.0.0.1 can give the host's browser a cookie, so an agent could join as a guest, post, and plant that guest's cookie.
+  it('leaves someone who joined through the Share link as themselves when their cookie turns up in the host browser', async () => {
+    const { store, local, guest, folder } = await host();
+    const cookie = `frames_browser=${token}`, json = { 'Content-Type': 'application/json' };
+    const save = (id: string, command: object) => guest('/api/commands', cookie, { method: 'POST', headers: json, body: JSON.stringify({ id, commands: [command] }) });
+    expect((await save('join', { type: 'rename', participantId: browserId, name: 'Visitor' })).status).toBe(200);
+    expect((await save('say', { type: 'discuss', discussion: { id: 't', objectId: null, message: { id: 'm', text: 'Approved.', mentions: [] } } })).status).toBe(200);
+
+    expect(await me(await local('/api/me', cookie))).toBe(store.ownerId);
+
+    expect(store.read().discussions[0]!.messages[0]!.authorId).toBe(browserId);
+    expect(store.read().participants[browserId]!.name).toBe('Visitor');
     await cleanup(folder);
   });
 

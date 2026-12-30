@@ -32,10 +32,10 @@ try {
   page.setDefaultTimeout(10_000);
   page.on('pageerror', error => { console.log(`PAGE ERROR ${error.message}`); process.exitCode = 1; });
   page.on('console', message => { if (message.type() === 'error') console.log(`CONSOLE ERROR ${message.text()}`); });
-  await page.goto(host.browserUrl);
+  await page.goto(host.hostLink());
   await page.getByRole('button', { name: 'Select', exact: true }).waitFor();
   const send = async (...commands) => {
-    const response = await fetch(`${url}api/commands`, { method: 'POST', headers: { 'X-Frames-Host': new URLSearchParams(new URL(host.browserUrl).hash.slice(1)).get('host'), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
+    const response = await fetch(`${url}api/commands`, { method: 'POST', headers: { 'X-Frames-Host': host.credential, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), commands }) });
     return { status: response.status, body: await response.json().catch(() => undefined) };
   };
   const shot = async path => { await page.screenshot({ path }); console.log(`SCREENSHOT ${resolve(path)}`); };

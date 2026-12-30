@@ -26,7 +26,7 @@ async function open() {
   await store.change({ id: 'seed', commands: seed.map(create => ({ type: 'create' as const, object: create })) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
   const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
-  return { browserUrl: server.browserUrl(`http://127.0.0.1:${address.port}/`), url: `http://127.0.0.1:${address.port}/`, store, payloads, async stop() {
+  return { get browserUrl() { return server.hostLink(`http://127.0.0.1:${address.port}/`); }, url: `http://127.0.0.1:${address.port}/`, store, payloads, async stop() {
     const closed = once(server, 'close');
     server.close(); server.closeAllConnections(); await closed; await server.idleAgentTasks(); await store.idle(); await cleanup(folder);
   } };

@@ -28,7 +28,11 @@ it('passes the real board URL to browser opening on both initial and repeated la
   let first: Awaited<ReturnType<typeof launch>> | undefined, second: Awaited<ReturnType<typeof launch>> | undefined;
   try {
     first = await launch(a, { opener }); const again = await launch(a, { opener }); second = await launch(b, { noOpen: true });
-    expect(opened).toEqual([first.url, first.url]); expect(again.reused).toBe(true);
+    // The first launch opens a link that makes this browser the host; a repeated one has only the address.
+    expect(opened).toEqual([expect.stringMatching(new RegExp(`^${first.url}#host=[A-Za-z0-9_-]{43}$`)), first.url]); expect(again.reused).toBe(true);
+    expect([first.opened, second.opened]).toEqual([true, false]);
+    const exchanged = await fetch(first.url + 'api/host-session', { method: 'POST', headers: { Origin: new URL(first.url).origin, 'X-Frames-Link': new URL(opened[0]!).hash.slice('#host='.length) } });
+    expect(await exchanged.json()).toEqual({ credential: first.credential });
     expect((await (await fetch(first.url + 'api/board')).json()).id).not.toBe((await (await fetch(second.url + 'api/board')).json()).id);
     expect(first.url).not.toBe(second.url);
   } finally { await first?.stop(); await second?.stop(); await cleanup(a); await cleanup(b); }
@@ -115,4 +119,27 @@ it.each(['--claude-code', '--codex'])('rejects the removed %s option like any un
     const [code] = await once(child, 'exit');
     expect(code).toBe(1); expect(output).toContain(`FRAMES: Unknown option ${flag}. Run frames --help.`);
   } finally { await cleanup(folder); }
+});
+
+it('says the board was not opened when opening browsers is turned off', async () => {
+  const folder = await project('No browser ');
+  let host: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    // Every test run sets FRAMES_OPEN_BROWSER=0, so the default opener does nothing here.
+    host = await launch(folder);
+    expect(host.opened).toBe(false);
+  } finally { await host?.stop(); await cleanup(folder); }
+});
+
+it('prints a new host link for each Enter in its terminal', async () => {
+  const folder = await project('Enter for a link ');
+  const host = await startHost(folder);
+  try {
+    expect(host.output()).toContain('Press Enter for a new host link.');
+    const printed = () => [...host.output().matchAll(/FRAMES (http:\/\/127\.0\.0\.1:\d+\/#host=[A-Za-z0-9_-]{43})\r?\n/g)].map(match => match[1]!);
+    const before = printed().length;
+    host.child.stdin.write('\n');
+    await expect.poll(() => printed().length).toBe(before + 1);
+    expect(new Set(printed()).size).toBe(before + 1);
+  } finally { await host.stop(); await cleanup(folder); }
 });

@@ -293,13 +293,13 @@ it('offers Claude Code and Codex to the host of a launch, enabling only those sa
   folders.push(folder);
   await enableAgents(folder, 'codex');
   const first = await launch(folder, { noOpen: true });
-  const listed = async (url: string) => (await (await fetch(new URL('api/agent-settings', url), { headers: hostHeaders(url) })).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
-  expect(await listed(first.browserUrl)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
+  const listed = async ({ url, credential }: { url: string; credential: string }) => (await (await fetch(new URL('api/agent-settings', url), { headers: hostHeaders(credential) })).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
+  expect(await listed(first)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
   await first.stop();
 
   const plain = await launch(folder, { noOpen: true });
   hosts.push(plain);
-  expect(await listed(plain.browserUrl)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
+  expect(await listed(plain)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
   expect((await readFile(join(folder, '.frames', '.gitignore'), 'utf8')).split(/\r?\n/)).toContain('agents.json');
 });
 

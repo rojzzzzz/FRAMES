@@ -121,7 +121,7 @@ async function mention(key, scenario) {
     const agent = Object.values(before.participants).find(item => item.kind === 'agent' && item.name === name);
     if (!agent) return record(key, `mention-${scenario}`, { code: 'agent_missing', detail: `${name} did not join the board` });
     const message = { id: 'ask', text: spec.text(name), mentions: [agent.id], selection: [] };
-    const posted = await fetch(host.url + 'api/commands', { method: 'POST', headers: { 'X-Frames-Host': new URLSearchParams(new URL(host.browserUrl).hash.slice(1)).get('host'), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: origin, message } }] }) });
+    const posted = await fetch(host.url + 'api/commands', { method: 'POST', headers: { 'X-Frames-Host': host.credential, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'mention', commands: [{ type: 'discuss', discussion: { id: 'thread', objectId: origin, message } }] }) });
     if (posted.status !== 200) return record(key, `mention-${scenario}`, { code: 'mention_not_saved', detail: `HTTP ${posted.status}` });
     const started = Date.now();
     let tasks = [];
@@ -172,7 +172,7 @@ async function restart(key) {
       if (!agent) throw new Error(`${name} did not join the board`);
       const message = { id, text, mentions: [agent.id] };
       const command = first ? { type: 'discuss', discussion: { id: 'thread', objectId: 'a', message } } : { type: 'reply', discussionId: 'thread', message };
-      const posted = await fetch(host.url + 'api/commands', { method: 'POST', headers: { 'X-Frames-Host': new URLSearchParams(new URL(host.browserUrl).hash.slice(1)).get('host'), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: `save-${id}`, commands: [command] }) });
+      const posted = await fetch(host.url + 'api/commands', { method: 'POST', headers: { 'X-Frames-Host': host.credential, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: `save-${id}`, commands: [command] }) });
       if (posted.status !== 200) throw new Error(`The message was not saved: HTTP ${posted.status}`);
       const started = Date.now();
       for (;;) {

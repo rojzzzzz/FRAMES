@@ -22,7 +22,7 @@ test('agents hand a picture along two hops, and the third mention is shown as no
   try {
     server.listen(0, '127.0.0.1'); await once(server, 'listening'); await server.agentsConnected();
     const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
-    await page.goto(server.browserUrl(`http://127.0.0.1:${address.port}/`));
+    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
     await page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button', { name: 'Discussion', exact: true }).click();
     const panel = panelOf(page), field = panel.getByRole('combobox', { name: 'Message' });
     await field.pressSequentially('@Claude'); await panel.getByRole('option', { name: 'Claude Code' }).click();

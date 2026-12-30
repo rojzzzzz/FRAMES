@@ -38,7 +38,7 @@ async function openBoard(agents = ['Claude Code', 'Codex']) {
     await expect.poll(() => runs.has(agent)).toBe(true);
     return runs.get(agent)!;
   }
-  return { browserUrl: server.browserUrl(url), url, mention, stop: async () => { for (const run of runs.values()) run.end({ status: 'completed', explanation: 'Done.' }); server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
+  return { get browserUrl() { return server.hostLink(url); }, url, mention, stop: async () => { for (const run of runs.values()) run.end({ status: 'completed', explanation: 'Done.' }); server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
 }
 async function ready(page: Page, url: string) {
   await page.goto(url);
@@ -147,7 +147,7 @@ test('on a live card the badge stays outside the card, so it hides no part of th
     // Deselected, the card's badge sits on its corner, half over the card's face.
     await page.locator('.react-flow__pane').click({ position: { x: 5, y: 500 } });
     await expect(node(page, 'film')).not.toHaveClass(/selected/);
-    const me = (await (await page.request.get(board.host.url + 'api/me', { headers: hostHeaders(board.host.browserUrl) })).json() as { id: string }).id;
+    const me = (await (await page.request.get(board.host.url + 'api/me', { headers: board.host.headers })).json() as { id: string }).id;
     // What the host's poll says while an agent works on the card.
     await page.route('**/api/board?*', async route => {
       const response = await route.fetch();

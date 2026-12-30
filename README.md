@@ -24,7 +24,7 @@ Run this inside any existing project folder:
 frames
 ```
 
-Open the private `FRAMES` link printed in the terminal to use the board as Host. Reloading that browser tab retains access. After a restart, open the new link. Other invocations reuse the running board and print its local and sharing addresses.
+The board opens in your default browser with you as Host, and reloads and new tabs keep that access. If the page asks for a new link, for example after you restart the browser or in a second browser, press **Enter** in the `frames` terminal and open the link it prints. Each link works once.
 
 From a source checkout without global installation:
 
@@ -38,7 +38,7 @@ Run that command with your terminal's current directory set to the project you w
 frames "C:\Projects\My project"
 ```
 
-Keep the terminal running; **Ctrl+C** stops the host. A free local port is chosen automatically. `frames --port 5300` requests a fixed port, and `frames --no-open` starts without opening a browser.
+Keep the terminal running; **Ctrl+C** stops the host. A free local port is chosen automatically. `frames --port 5300` requests a fixed port, and `frames --no-open` prints the host link instead of opening a browser.
 
 ## Share the board
 
@@ -54,8 +54,8 @@ With Claude Code enabled, a guest with the link can start a run on your PC. Code
 
 - **A guest can** mention Claude Code in a discussion. It runs in your project, with your login and usage, and replies on the board. It can use the board tools and whatever its own settings already allow without asking, but it cannot search the web, open a page, run a command or change your files. It can still read your project files (Claude Code), which it may quote or attach where guests see them.
 - **A guest cannot** call the agent tools or connect `frames mcp` through the link, start an agent you did not enable, or approve a permission request. A step that needs approval fails.
-- **A guest can use the web only if you allow it.** Claude Code?s **Web for guests** switch in the host menu is off by default. With it on, a guest's request can search the web, open pages, and run the commands and edit the files your settings allow, so it, or a page it reads, could try to send project content to an outside site. With it off, the agent says why it cannot.
-- **A guest can use connectors only if you allow it.** Claude Code?s **Guests** switch in the host menu is off by default. With it on, a guest's request acts through your account on the connectors you ticked, such as Google Docs, with no confirmation; the agent's reply links every outside change. With it off, the agent says what is missing and that you can enable it.
+- **A guest can use the web only if you allow it.** Claude Code's **Web for guests** switch in the host menu is off by default. With it on, a guest's request can search the web, open pages, and run the commands and edit the files your settings allow, so it, or a page it reads, could try to send project content to an outside site. With it off, the agent says why it cannot.
+- **A guest can use connectors only if you allow it.** Claude Code's **Guests** switch in the host menu is off by default. With it on, a guest's request acts through your account on the connectors you ticked, such as Google Docs, with no confirmation; the agent's reply links every outside change. With it off, the agent says what is missing and that you can enable it.
 
 Enable an agent on a shared board only if you trust everyone who has the link, or add `--local` to skip sharing.
 

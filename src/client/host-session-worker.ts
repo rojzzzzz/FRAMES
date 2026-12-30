@@ -1,24 +1,26 @@
+import { exchangeHostLink } from './host-link';
+
 let saved: string | undefined;
 const updates = new BroadcastChannel('frames-host-session');
+// One request at a time, so a tab asking while another's code is being traded gets the credential that trade brings.
+let queue = Promise.resolve();
+
+async function trade(code: string) {
+  // A used or invalid code brings nothing, so a page that opens one cannot replace a good session.
+  const credential = await exchangeHostLink(code);
+  if (!credential || credential === saved) return;
+  saved = credential;
+  updates.postMessage(saved);
+}
 
 self.addEventListener('connect', event => {
   const port = (event as MessageEvent).ports[0];
   if (!port) return;
   port.onmessage = (event: MessageEvent<unknown>) => {
-    const candidate = event.data;
-    if (typeof candidate !== 'string') {
+    const code = event.data;
+    queue = queue.then(async () => {
+      if (typeof code === 'string') await trade(code);
       port.postMessage(saved);
-      return;
-    }
-    // Accept a new link only after the current host confirms it. A page that opens an invalid link cannot replace a good session.
-    void fetch('/api/me', { headers: { 'X-Frames-Host': candidate }, redirect: 'error' })
-      .then(async response => {
-        if (response.ok && (await response.json() as { host?: boolean }).host && saved !== candidate) {
-          saved = candidate;
-          updates.postMessage(saved);
-        }
-      })
-      .catch(() => { /* Keep the last confirmed credential. */ })
-      .then(() => port.postMessage(saved));
+    });
   };
 });

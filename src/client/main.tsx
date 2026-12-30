@@ -1,4 +1,4 @@
-import { boardFetch, hostLinkRequired } from './host-access';
+import { accessRequired, boardFetch } from './host-access';
 import { announceShared } from './shared-channel';
 import { announceAgents, useObjectActions } from './object-actions';
 import { announceDebates, useDebates } from './debates';
@@ -729,7 +729,7 @@ Promise.all([
   boardFetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
   boardFetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
 ]).then(([board, { id: me, host }, cleared, read]) => me === null
-  ? root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{hostLinkRequired}</div></main></div>)
+  ? root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{accessRequired}<button onClick={() => location.reload()}>Retry</button></div></main></div>)
   : root.render(<App editor={new Editor(board)} me={me} host={host} savedCleared={cleared} savedRead={read}/>))
   .catch(error => root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><div className="save-error" role="alert">{String(error.message)}<button onClick={() => location.reload()}>Retry</button></div></main></div>));
 

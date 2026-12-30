@@ -1,5 +1,17 @@
 import { applyRequest, type Board, type ChangeRequest } from './board.ts';
 
+/** What anyone at the local address without the host credential is told. */
+export const HOST_LINK_NEEDED = 'Press Enter in the FRAMES terminal, then open the new link.';
+/** When the local address began to act as Host (CR-37). No browser there has made a participant of its own since. */
+const HOST_IDENTITY_SINCE = '2026-12-07T19:54:53.000Z';
+
+/**
+ * Whether `browserId` was on the board before the local address acted as Host. Only such a participant can be the host's own
+ * browser; anyone newer joined through the Share link, whichever browser now holds their cookie.
+ */
+export const predatesHostIdentity = (board: Board, browserId: string) =>
+  board.history.some(entry => entry.actorId === browserId && entry.timestamp < HOST_IDENTITY_SINCE);
+
 /** The name the host's participant has until someone changes it. */
 const DEFAULT_HOST_NAME = 'Host';
 
@@ -15,7 +27,7 @@ function repoint(value: unknown, from: string, to: string): unknown {
 }
 
 /**
- * The board with the person `browserId` already was, in the browser that opens the local address, merged into the Host participant:
+ * The board with the person `browserId` already was, in the browser now signed in as Host, merged into the Host participant:
  * everything they did stays, now attributed to Host, who takes their name and icon unless the host already chose their own.
  * The old name stays in the history, so mentions of it still resolve. Anyone else, and the Host itself, is left alone.
  */

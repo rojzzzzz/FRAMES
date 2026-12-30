@@ -1,4 +1,6 @@
 import workerUrl from './host-session-worker.ts?sharedworker&url';
+import { exchangeHostLink } from './host-link';
+import { HOST_LINK_NEEDED } from '../domain/host-identity';
 
 const atLocalAddress = typeof location !== 'undefined' && location.hostname === '127.0.0.1';
 const hostFragment = /^#host=([A-Za-z0-9_-]{43})$/;
@@ -25,17 +27,21 @@ async function openHostSession() {
       else location.reload();
     });
     await new Promise<void>(resolve => {
-      const timer = setTimeout(() => finish(fromTerminal), 3000);
+      // Longer than the worker's own wait on the host, so a busy PC is not taken for a missing worker.
+      const timer = setTimeout(() => finish(undefined), 15_000);
       const finish = (value: string | undefined) => { credential = value; clearTimeout(timer); resolve(); };
-      worker.addEventListener('error', () => finish(fromTerminal), { once: true });
+      worker.addEventListener('error', () => { void trade(fromTerminal).then(finish); }, { once: true });
       worker.port.onmessage = (event: MessageEvent<string | undefined>) => finish(event.data);
       worker.port.postMessage(fromTerminal);
     });
   } catch {
-    credential = fromTerminal;
+    // Without a shared worker the credential lives in this page only, so a reload needs a new link.
+    credential = await trade(fromTerminal);
     window.addEventListener('hashchange', () => { if (hostFragment.test(location.hash)) location.reload(); });
   }
 }
+
+const trade = async (code: string | undefined) => code ? exchangeHostLink(code) : undefined;
 
 const hostSession = atLocalAddress && window === window.top && location.pathname === '/' ? openHostSession() : undefined;
 
@@ -58,5 +64,5 @@ export async function boardNavigation(path: string): Promise<string> {
   return (await response.json() as { url: string }).url;
 }
 
-export const hostLinkRequired = atLocalAddress ? 'Open the host link from your terminal.' : 'Enable cookies to open this board.';
+export const accessRequired = atLocalAddress ? HOST_LINK_NEEDED : 'Enable cookies to open this board.';
 

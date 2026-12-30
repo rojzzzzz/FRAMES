@@ -46,7 +46,8 @@ async function openBoard({ agents = ['Claude Code', 'Codex'], extra }: Options =
     await expect.poll(() => gates.has(request.id)).toBe(true);
     gates.get(request.id)!(outcome);
   };
-  return { folder, store, browserUrl: server.browserUrl(url), url, asked, release, stop: async () => { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
+  return { folder, store, get browserUrl() { return server.hostLink(url); }, url, asked, release,
+    stop: async () => { server.close(); server.closeAllConnections(); await store.idle(); await cleanup(folder); } };
 }
 /** Fits the board in view the way a person opens it, then waits for the view to settle. */
 async function ready(page: Page, url: string) {

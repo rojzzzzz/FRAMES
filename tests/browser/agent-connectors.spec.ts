@@ -29,7 +29,7 @@ test('the host sets both connector switches with the keyboard, in both themes, a
   if (!address || typeof address === 'string') throw new Error('No test address');
   const screenshots = process.env['FRAMES_SCREENSHOT'];
   try {
-    await page.goto(server.browserUrl(`http://127.0.0.1:${address.port}/`));
+    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
     const menu = page.getByRole('dialog', { name: 'Edit name and icon' });
     await menu.getByRole('button', { name: 'Next' }).click();
@@ -100,7 +100,7 @@ test('the host turns web for guests on beside Guests with the keyboard; it start
   if (!address || typeof address === 'string') throw new Error('No test address');
   const screenshots = process.env['FRAMES_SCREENSHOT'];
   try {
-    await page.goto(server.browserUrl(`http://127.0.0.1:${address.port}/`));
+    await page.goto(server.hostLink(`http://127.0.0.1:${address.port}/`));
     await page.getByRole('button', { name: 'Host: edit name and icon' }).click();
     const menu = page.getByRole('dialog', { name: 'Edit name and icon' });
     await menu.getByRole('button', { name: 'Next' }).click();

@@ -9,7 +9,7 @@ test('crop handles commit, cancel, undo and restore the original image across br
   const folder = await project('Crop '), publicOrigin = 'https://crop.example.test';
   const server = createBoardServer(await ProjectStore.open(folder), 'crop-test', undefined, 'secret', undefined, { publicOrigin });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const host = { browserUrl: server.browserUrl(`http://127.0.0.1:${(server.address() as { port: number }).port}/`), url: `http://127.0.0.1:${(server.address() as { port: number }).port}/`, stop: () => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }) };
+  const host = { get browserUrl() { return server.hostLink(`http://127.0.0.1:${(server.address() as { port: number }).port}/`); }, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/`, stop: () => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }) };
   const other = await browser.newPage();
   await other.route(publicOrigin + '/**', async route => {
     const response = await route.fetch({ url: route.request().url().replace(publicOrigin + '/', host.url),

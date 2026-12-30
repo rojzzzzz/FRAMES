@@ -170,7 +170,7 @@ test('an agent joins the row while it works, ringed, and leaves when its run end
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     await server.agentsConnected();
-    await page.goto(server.browserUrl(`http://127.0.0.1:${(server.address() as { port: number }).port}/`));
+    await page.goto(server.hostLink(`http://127.0.0.1:${(server.address() as { port: number }).port}/`));
     await saved(page);
     await expect(page.locator('.presence')).toBeHidden();
 

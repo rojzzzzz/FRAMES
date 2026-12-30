@@ -30,7 +30,7 @@ async function host() {
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   stop = async () => { server.close(); server.closeAllConnections(); await once(server, 'close'); await cleanup(folder); };
   const bare = { Host: new URL(url).host };
-  return { url, bare, local: { ...bare, ...hostHeaders(server) } };
+  return { url, server, bare, local: { ...bare, ...hostHeaders(server) } };
 }
 
 it('requires a browser credential for local settings and board writes, even with an agent credential', async () => {
@@ -48,6 +48,36 @@ it('requires a browser credential for local settings and board writes, even with
     expect((await send(url + '/api/me', { headers: { ...headers, ...extra } })).body).toEqual({ id: null, host: false });
   }
   expect((await send(url + '/api/board', { headers: bare })).body).toEqual(board);
+});
+
+const linkCode = (link: string) => new URLSearchParams(new URL(link).hash.slice(1)).get('host')!;
+const usedUp = { error: 'Press Enter in the FRAMES terminal, then open the new link.' };
+
+// A browser keeps the address it was opened with in its history, where an agent's command can read it.
+it('takes each host link once, for a credential that was never in an address', async () => {
+  const { url, server, bare } = await host();
+  const link = server.hostLink(url + '/');
+  const exchange = () => send(url + '/api/host-session', { method: 'POST', headers: { ...bare, Origin: url, 'X-Frames-Link': linkCode(link) } });
+  const asHost = async (credential: string) => (await send(url + '/api/me', { headers: { ...bare, 'X-Frames-Host': credential } })).body.host;
+
+  expect(await asHost(linkCode(link))).toBe(false);
+  const first = await exchange();
+  expect(first.status).toBe(200);
+  expect(await asHost(first.body.credential)).toBe(true);
+  expect(link).not.toContain(first.body.credential);
+  expect(await exchange()).toEqual({ status: 403, body: usedUp });
+  expect(server.hostLink(url + '/')).not.toBe(link);
+});
+
+it('keeps a host link unused when another page or a Share-link request tries it', async () => {
+  const { url, server, bare } = await host();
+  const code = linkCode(server.hostLink(url + '/'));
+  const exchange = (headers: Record<string, string>) => send(url + '/api/host-session', { method: 'POST', headers: { ...headers, 'X-Frames-Link': code } });
+
+  expect((await exchange({ ...bare, Origin: 'https://evil.example' })).status).toBe(403);
+  expect((await exchange(guest)).status).toBe(403);
+  expect((await exchange({ ...bare, Origin: url, 'X-Forwarded-For': '203.0.113.7' })).status).toBe(403);
+  expect((await exchange({ ...bare, Origin: url })).status).toBe(200);
 });
 
 it('keeps direct task dispatch for the host even when the agent credential can list tools', async () => {
