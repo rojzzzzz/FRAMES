@@ -438,6 +438,22 @@ test('a section, an object inside it, and a link card each offer what fits them'
   } finally { await host.stop(); }
 });
 
+test('on a tablet, tapping an object shows the button, and the bar works by touch', async ({ browser }) => {
+  const host = await openBoard();
+  const page = await (await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } })).newPage();
+  try {
+    await ready(page, host.url);
+    await expect(page.locator('.phone-bar')).toHaveCount(0);
+    await node(page, 'plan').tap({ position: { x: 100, y: 60 } });
+    await expect(askButton(page, 'plan')).toBeVisible();
+    await askButton(page, 'plan').tap();
+    await option(page, 'Explain').tap();
+    await bar(page).getByRole('button', { name: 'Codex' }).tap();
+    await expect.poll(() => texts(host)).toEqual(['@Codex Explain this in plain words, in a short note in free space beside it']);
+    await expect(pill(page, 'plan')).toBeVisible();
+  } finally { await page.context().close(); await host.stop(); }
+});
+
 test('on a phone the bar asks an agent about the tapped object, and the board shows it at work', async ({ browser }) => {
   const host = await openBoard();
   const page = await openPhone(browser, host.url), tools = page.getByRole('toolbar'), choices = page.locator('.phone-tray');

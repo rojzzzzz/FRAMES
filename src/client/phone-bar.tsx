@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ACTION_LABELS, LANGUAGES, type ObjectAction } from '../domain/object-actions';
 import { isAssetObjectType, isFillTransparency, isTextSize, MARKDOWN_TYPE, shapeKind, type Board, type BoardObject, type Connection, type ObjectStyle, type ShapeKind } from '../domain/board';
 import { SHAPE_OPTIONS, STICKER_PICKER } from './board-toolbar';
@@ -19,10 +19,12 @@ export type ObjectCommands = {
   restyle: (ids: string[], style: Partial<ObjectStyle>) => void;
   open: (object: BoardObject) => void; refresh: (object: BoardObject) => void; download: (object: BoardObject) => void; canDownload: (object: BoardObject) => boolean;
   addTableLine: (object: BoardObject, line: 'row' | 'column') => void;
+  /** Lets taps add objects to the selection, and take them out, until a tap on the board. */
+  gather: () => void;
 };
 export type BoardCommands = {
   discussions: () => void; draw: () => void; stopDrawing: () => void; fit: () => void;
-  undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean;
+  undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean; hasRedo: boolean;
   add: (kind: 'note' | 'text' | 'section' | 'file') => void; addShape: (kind: ShapeKind) => void; addSticker: (emoji: string) => void; addLink: (typed: string) => boolean;
 };
 export type ConnectorCommands = { restyle: (id: string, style: Partial<Connection['style']>) => void; label: (id: string, label: string) => void; remove: (id: string) => void };
@@ -67,8 +69,8 @@ function Entry({ label, action, initial = '', url, onBack, onSubmit }: { label: 
 const Back = ({ onSelect }: { onSelect: () => void }) => <button type="button" className="phone-back" aria-label="Back" onClick={onSelect}><Icon name="back"/></button>;
 
 /** The board's one toolbar on a phone. It holds the board's tools, or the actions of what is selected, typed in or drawn; its choices open above it. */
-export function PhoneBar({ board, selected, connector, typing, drawing, tray, onTray, count, fills, strokes, on, objects, connectors }: {
-  board: Board; selected: string[]; connector: Connection | undefined; typing: BoardObject | undefined;
+export function PhoneBar({ board, selected, gathering, connector, typing, drawing, tray, onTray, count, fills, strokes, on, objects, connectors }: {
+  board: Board; selected: string[]; gathering: boolean; connector: Connection | undefined; typing: BoardObject | undefined;
   drawing: { appearance: StrokeAppearance; onChange: (patch: Partial<StrokeAppearance>) => void } | undefined;
   tray: PhoneTray | null; onTray: (tray: PhoneTray | null) => void;
   /** The messages in the object's discussion, or with nothing selected in all of them. */
@@ -77,12 +79,26 @@ export function PhoneBar({ board, selected, connector, typing, drawing, tray, on
   const chosen = selected.flatMap(id => board.objects.find(o => o.id === id) ?? []), single = chosen.length === 1 ? chosen[0] : undefined;
   const { options, agents } = useAskable(single, single && objectMediaType(board, single));
   const [agentId, setAgent] = useState<string>(), agent = agents.find(actor => actor.id === agentId) ?? agents[0];
-  const toggle = (name: PhoneTray) => onTray(tray === name ? null : name);
+  const toggle = (name: PhoneTray) => {
+    if (!tray) opener.current = document.activeElement?.closest('.phone-tools button') ?? null;
+    onTray(tray === name ? null : name);
+  };
+  /** The tool the keyboard opened the choices with. A finger leaves no focus to return. */
+  const opener = useRef<Element | null>(null), shell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const lost = document.activeElement === document.body;
+    if (tray && lost && opener.current) shell.current?.querySelector<HTMLElement>('.phone-tray button')?.focus();
+    if (tray) return;
+    const from = opener.current;
+    opener.current = null;
+    if (lost && from instanceof HTMLElement && from.isConnected) from.focus();
+  }, [tray]);
   /** Runs a choice and puts the choices away. */
   const run = (action: () => void) => () => { onTray(null); action(); };
   const bar = (name: string, tools: ReactNode, choices?: ReactNode) =>
     // Taking the press keeps the text field focused, so the keyboard stays up while a size is chosen.
-    <div className="phone-bar" role="toolbar" aria-label={name} data-text-formatting-for={typing?.id} onMouseDown={e => { if (!(e.target as Element).closest('input')) e.preventDefault(); }}>
+    <div ref={shell} className="phone-bar" role="toolbar" onKeyDown={e => { if (tray && e.key === 'Escape') { e.stopPropagation(); (e.target as HTMLElement).blur(); onTray(null); } }}
+      aria-label={name} data-text-formatting-for={typing?.id} onMouseDown={e => { if (!(e.target as Element).closest('input')) e.preventDefault(); }}>
       {choices}<div className="phone-tools">{tools}</div>
     </div>;
 
@@ -147,6 +163,7 @@ export function PhoneBar({ board, selected, connector, typing, drawing, tray, on
         <Back onSelect={() => onTray('ask')}/>{LANGUAGES.map(language => <Choice key={language} icon={null} label={language} onSelect={ask('translate', language)}/>)}
       </div>
       : tray === 'more' && <div className="phone-tray phone-list" role="group" aria-label="More">
+        {!gathering && <Choice icon={<Icon name="select"/>} label="Select more" onSelect={run(objects.gather)}/>}
         <Choice icon={<Icon name="duplicate"/>} label="Duplicate" onSelect={run(() => objects.duplicate(selected))}/>
         <Choice icon={<Icon name="copy"/>} label="Copy" onSelect={run(() => objects.copy(selected))}/>
         <Choice icon={<Icon name="forward"/>} label="To front" onSelect={run(() => objects.arrange(selected, 'front'))}/>
@@ -166,9 +183,9 @@ export function PhoneBar({ board, selected, connector, typing, drawing, tray, on
   return bar('Board tools', <>
     <Tool icon="discussion" label="Discuss" count={count} onSelect={run(on.discussions)}/>
     <Tool icon="pen" label="Draw" onSelect={run(on.draw)}/>
-    <button type="button" className="phone-go" aria-label={adding ? 'Close' : 'Add'} aria-expanded={adding} onClick={() => onTray(adding ? null : 'add')}><Icon name={adding ? 'close' : 'plus'}/></button>
+    <button type="button" className="phone-go" aria-label={adding ? 'Close' : 'Add'} aria-expanded={adding} onClick={() => toggle(tray ?? 'add')}><Icon name={adding ? 'close' : 'plus'}/></button>
     <Tool icon="undo" label="Undo" disabled={!on.canUndo} onSelect={run(on.undo)}/>
-    {on.canRedo ? <Tool icon="redo" label="Redo" onSelect={run(on.redo)}/> : <Tool icon="fit" label="All" onSelect={run(on.fit)}/>}
+    {on.hasRedo ? <Tool icon="redo" label="Redo" disabled={!on.canRedo} onSelect={run(on.redo)}/> : <Tool icon="fit" label="All" onSelect={run(on.fit)}/>}
   </>, tray === 'add' ? <div className="phone-tray phone-list" role="group" aria-label="Add">
       <Choice icon={<Icon name="note"/>} label="Note" onSelect={run(() => on.add('note'))}/>
       <Choice icon={<Icon name="text"/>} label="Text" onSelect={run(() => on.add('text'))}/>

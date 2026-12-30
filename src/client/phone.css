@@ -4,6 +4,9 @@
 .phone .canvas-object.section > * { pointer-events: auto; }
 /* A connector starts only from the object already selected, so a scroll never draws one. */
 .phone .react-flow__node:not(.selected) .connector-handle { pointer-events: none; }
+/* A long press opens the object's actions, and a drag of the selected object moves it, so neither selects text or scrolls. */
+.phone .react-flow__node:not(:has(> .is-typed)) { -webkit-touch-callout: none; user-select: none; }
+.phone .react-flow__node.selected:not(:has(> .is-typed)) * { touch-action: none; }
 
 .phone-bar { position: absolute; inset: auto 12px 12px; z-index: 20; max-width: 480px; margin-inline: auto; overflow: hidden; background: var(--toolbar); color: var(--on-toolbar);
   border: 1px solid var(--toolbar-line); border-radius: 18px; box-shadow: var(--shadow-float); }
@@ -43,7 +46,7 @@
 .phone-bar .phone-picker button { height: 52px; }
 .phone-picker .picker-emoji { font-size: 28px; }
 .phone-list > .phone-back { justify-self: start; grid-column: 1 / -1; }
-.phone-entry { display: flex; gap: 5px; }
+.phone-entry { display: flex; gap: 5px; max-height: none; }
 .phone-entry input { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border: 1px solid var(--boundary); border-radius: var(--radius-toolbar); background: var(--surface); font-size: 16px; }
 .phone-bar .phone-entry button { flex: none; width: 48px; height: 48px; }
 
@@ -98,7 +101,10 @@
 .phone .react-flow__handle-left::after { translate: -12px 0; }
 .phone .react-flow__handle-right::after { translate: 12px 0; }
 /* The count on an object is only read: Discuss in the bar opens it. */
-.phone .discussion-badge { pointer-events: none; }
+.phone .canvas-object .discussion-badge { pointer-events: none; }
+
+/* On its side a phone has room for the keyboard, the bar and what is typed, and no more. */
+@media (max-height: 500px) { .phone:has(.canvas-object.is-typed) .top-bar { visibility: hidden; } }
 
 /* A discussion is a page of its own. */
 .phone .discussion-panel { inset: 0; z-index: 35; width: auto; max-width: none; height: auto; border: 0; border-radius: 0; box-shadow: none; }

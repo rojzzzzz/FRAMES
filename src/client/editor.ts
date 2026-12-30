@@ -403,6 +403,8 @@ export class Editor {
     this.changed({ ...this.state.board, order: containersBehind(this.state.board, order) });
   }
   get canUndo() { return this.canReverse && this.undoRevisions.length > 0; }
+  /** Whether something undone is left to redo, also while a save or an undo is under way. */
+  get hasRedo() { return this.redoRevisions.length > 0; }
   get canRedo() { return this.canReverse && this.redoRevisions.length > 0; }
   private get canReverse() { return isQuiet(this.sync) && !this.held && this.state.connected && !this.hasUnsaved(); }
   async reverse(direction: 'undo' | 'redo') {

@@ -17,7 +17,7 @@ import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-def
 import { snapPosition } from './geometry';
 import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
-import { sectionsToRead, useKeyboardRoom, usePhone, usePhoneView, useTouchMove } from './phone';
+import { sectionsToRead, useKeyboardRoom, useLongPress, usePhone, usePhoneView, useTouchMove } from './phone';
 import { PhonePeople, PhonePlaces } from './phone-top';
 import { PhoneBar, type ObjectCommands, type PhoneTray } from './phone-bar';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
@@ -128,6 +128,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const selectedFill = selectedObject?.type === 'note' || selectedObject?.type === 'section' ? selectedObject : undefined;
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const formattingText = isSelecting && textObject && textObject.type !== 'text' && editing === textObject.id ? textObject : undefined;
+  /** On a phone, whether a tap adds to the selection instead of replacing it. */
+  const [gathering, setGathering] = useState(false);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
@@ -139,10 +141,10 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useKeyboardRoom(phone);
   const phoneView = usePhoneView({ surface, flow, editor, duration: viewportTransition });
   useTouchMove({ surface, flow, editor, movable: phone && canSelect && !editing && live.length === 1 ? live[0] : undefined });
-  // A conversation someone else deleted while it was open leads back to the list.
+  // A conversation someone else deleted while it was open leads back to the board chat, on a phone to the list.
   const openGone = discussionView !== null && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
-  useEffect(() => { if (openGone) setDiscussionView({ objectId: null }); }, [openGone]);
+  useEffect(() => { if (openGone) setDiscussionView({ objectId: null, listed: phone ? 'open' : undefined }); }, [openGone, phone]);
   // Keep the draft mounted while drawing, including when the options wrap or the panel is resized.
   useLayoutEffect(() => {
     const canvas = surface.current;
@@ -168,7 +170,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
   /** The phone bar's choices belong to what the bar is for, so they go when that changes. */
   const trayOf = (ids: string[]) => ids.join();
-  const choose = (ids: string[]) => { select(ids); if (ids.length) selectEdge(null); };
+  const choose = (ids: string[]) => { select(ids); setGathering(false); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() }); };
   // A debate the person asked for opens in view once its section is on the board; debates already there when the page opened stay where they are.
@@ -191,7 +193,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const clearOfBars = (margin: number) => {
     const stage = document.querySelector('.react-flow')?.getBoundingClientRect();
     if (!stage) { const all: `${number}%` = `${margin * 100}%`; return { top: all, right: all, bottom: all, left: all }; }
-    return fitPadding(stage, margin, [...document.querySelectorAll('.board-tools, .tool-options, .edit-actions, .react-flow__controls, .phone-bar')].map(bar => bar.getBoundingClientRect().top - stage.top));
+    return fitPadding(stage, margin, [...document.querySelectorAll('.board-tools, .tool-options, .edit-actions, .react-flow__controls, .phone-tools')].map(bar => bar.getBoundingClientRect().top - stage.top));
   };
   const [objectPulse, setObjectPulse] = useState<{ id: string; key: number }>();
   const pulseKey = useRef(0);
@@ -525,6 +527,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     open: object => { window.open(String(object.content.url), '_blank', 'noopener,noreferrer'); },
     refresh: object => { void refreshLink(object); },
     download, canDownload: object => object.type !== 'document' || editor.hasSavedDocumentAsset(object),
+    gather: () => setGathering(true),
     addTableLine: (object, line) => {
       const cells = readTable(object.content.text);
       editor.editCells(object.id, line === 'row' ? { type: 'insert-row', at: cells.length } : { type: 'insert-column', at: cells[0]?.length ?? 0 });
@@ -532,6 +535,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   };
   /** Opens the menu for objects, keeping a selection the pointer is on, or selecting the object under it. */
   function openObjectMenu(e: { preventDefault(): void; clientX: number; clientY: number; target: EventTarget | null }, id: string) {
+    // On a phone a long press in the typed text is for the text.
+    if (phone && id === editing) return;
     e.preventDefault();
     startTyping(null); closePicker();
     const ids = live.includes(id) ? live : [id];
@@ -539,6 +544,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     if (phone) { setOpenTray({ tray: 'more', of: trayOf(ids) }); return; }
     setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
   }
+  useLongPress({ surface, active: phone && canSelect, onHold: id => openObjectMenu({ preventDefault: () => undefined, clientX: 0, clientY: 0, target: null }, id) });
   /** `origin` is the object under the pointer: a discussion of a selection starts there and sends the others as its selection. */
   function objectMenu(ids: string[], cell?: [number, number], origin = ids[0] ?? null) {
     const objects = ids.map(id => board.objects.find(o => o.id === id)).filter((o): o is BoardObject => !!o), single = objects.length === 1 ? objects[0] : undefined;
@@ -613,16 +619,26 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
     void flow.current?.fitBounds(bounds(objects), { padding: clearOfBars(matchMedia('(max-width: 600px)').matches ? 0.08 : 0.14), duration: animate ? viewportTransition() : 0 });
   }
+  function closeDiscussion() {
+    setDiscussionView(null);
+    if (phone) requestAnimationFrame(() => document.querySelector<HTMLElement>('.phone-bar [aria-label^="Discuss"]')?.focus());
+  }
+  /** Where an archived or deleted discussion leads: the board chat, or on a phone the way back. */
+  function leaveDiscussion() {
+    if (!phone) openDiscussion(null);
+    else if (discussionView?.listed) setDiscussionView({ objectId: null, listed: 'open' });
+    else closeDiscussion();
+  }
   const phoneBar = () => {
     const connector = board.connections.find(c => c.id === edge), hidden = hiddenMessages(board, cleared);
     const counted = selectedObject ? messageCount(board, selectedObject.id, hidden) : live.length ? 0 : board.discussions.flatMap(d => d.messages).filter(m => !hidden.has(m.id)).length;
-    return <PhoneBar board={board} selected={live} connector={live.length ? undefined : connector} typing={board.objects.find(o => o.id === editing)}
+    return <PhoneBar board={board} selected={live} gathering={gathering} connector={live.length ? undefined : connector} typing={board.objects.find(o => o.id === editing)}
       drawing={mode === 'pen' ? { appearance: pen, onChange: patch => setPen(current => ({ ...current, ...patch })) } : undefined}
       tray={openTray?.of === (edge ?? trayOf(live)) ? openTray.tray : null} onTray={tray => setOpenTray(tray && { tray, of: edge ?? trayOf(live) })}
       count={commentCounts ? counted : 0} fills={FILLS} strokes={STROKES} objects={commands}
       connectors={{ restyle: (id, style) => editor.updateConnection(id, 'style', style), label: (id, label) => editor.updateConnection(id, 'label', label), remove: id => { editor.disconnect(id); selectEdge(null); } }}
       on={{ discussions: () => setDiscussionView({ objectId: null, listed: 'open' }), draw: () => setBoardMode('pen'), stopDrawing: () => setBoardMode('select'), fit: () => fit(),
-        undo: () => reverse('undo'), redo: () => reverse('redo'), canUndo: editor.canUndo, canRedo: editor.canRedo,
+        undo: () => reverse('undo'), redo: () => reverse('redo'), canUndo: editor.canUndo, canRedo: editor.canRedo, hasRedo: editor.hasRedo,
         add: kind => {
           if (kind !== 'text') { runTool(kind); return; }
           const { x, y } = viewCenter(), { width } = objectSize('text'), height = 60;
@@ -630,7 +646,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         },
         addShape: kind => add('shape', kind), addSticker, addLink: addTypedLink }}/>;
   };
-  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : phone ? 'app-shell phone' : 'app-shell'}>
+  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : phone ? 'app-shell phone' : 'app-shell'}
+    onPointerDownCapture={e => { if (!(e.target as Element).closest('.phone-bar')) setOpenTray(null); }}>
     <header className="top-bar">
       {phone ? <div className="phone-side"><PhonePlaces title={board.title} mark={brandMark} sections={sectionsToRead(editor)} onSection={id => { choose([]); phoneView.section(id); }} onWhole={() => { choose([]); fit(); }}/></div>
       : <div className="island"><Brand/><span className="island-divider"/><BoardTitle title={board.title} version={titleVersion(board)} onSave={(title, version) => {
@@ -657,7 +674,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     {!(state.error && connected) && notice && <div className="save-error" role="alert"><span>{notice}</span><button className="icon-button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button></div>}
     <section ref={surface} className="board-surface" aria-label="Board canvas" onPointerDownCapture={e => {
       if (!(e.target instanceof Element) || !drawingSurface.current?.contains(e.target)) return;
-      boardPointers.current.add(e.pointerId); setOpenTray(null);
+      boardPointers.current.add(e.pointerId);
     }} onKeyDown={e => {
       const id = (e.target as HTMLElement).matches('.react-flow__node') ? (e.target as HTMLElement).dataset['id'] : undefined, o = board.objects.find(x => x.id === id);
       if (isSelecting && pressed(SHORTCUTS.startTyping, e) && o && (o.type === 'section' || canEditObjectTextAt(o, null, objectMediaType(board, o)))) { e.preventDefault(); startTyping(o.id); }
@@ -684,19 +701,23 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeClick={(_, n) => { if (phone && canSelect) phoneView.bringUp(n.id); }}
-        onNodeDoubleClick={(e, n) => { const o = n.data.object; if ((n.type as string) !== 'debate' && isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) commands.edit(o.id); }}
+        onNodeClick={(_, n) => {
+          if (!phone || !canSelect || n.id === editing) return;
+          if (gathering) select(live.includes(n.id) ? live.filter(id => id !== n.id) : [...live, n.id]);
+          else phoneView.bringUp(n.id);
+        }}
+        onNodeDoubleClick={(e, n) => { const o = n.data.object; if (!gathering && (n.type as string) !== 'debate' && isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) commands.edit(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
         onSelectionContextMenu={(e, nodes) => { e.preventDefault(); const ids = nodes.map(n => n.id); choose(ids); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids } }); }}
         onEdgeContextMenu={(e, link) => { e.preventDefault(); selectEdge(link.id); select([]); if (!phone) setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'connector', id: link.id } }); }}
         onPaneContextMenu={e => { if (phone) e.preventDefault(); if (!lastClip.current || phone) return; e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'canvas' } }); }}
         onNodeDragStart={() => editor.beginGesture()} onNodeDragStop={(_, __, dragged) => { editor.settle(dragged.map(n => n.id)); editor.endGesture(); }}
-        onPaneClick={() => { select([]); selectEdge(null); }}
+        onPaneClick={() => { choose([]); selectEdge(null); }}
         onNodesChange={changes => {
           let next = live;
           for (const c of changes) {
-            if (c.type === 'select') next = c.selected ? (next.includes(c.id) ? next : [...next, c.id]) : next.filter(id => id !== c.id);
+            if (c.type === 'select') { if (!gathering) next = c.selected ? (next.includes(c.id) ? next : [...next, c.id]) : next.filter(id => id !== c.id); }
             else if (c.type === 'position' && c.position) {
               const parent = board.objects.find(o => o.id === c.id)?.parent;
               const position = snapToGrid && c.dragging !== undefined ? snapPosition(c.position, parent ? editor.absolute(parent) : undefined) : c.position;
@@ -753,7 +774,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         }}
         onRename={() => setRenaming(discussionView.objectId)} board={board} me={me} joined={!!myself} objectId={discussionView.objectId} name={originName}
         onPreviewObject={pulseObject} onFollowObject={followObject}
-        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={() => setDiscussionView(null)} onSend={(text, replyTo, composed) => {
+        requestId={discussionView.requestId} revealKey={discussionView.revealKey} onClose={closeDiscussion} onSend={(text, replyTo, composed) => {
           const command = text.trim().toLowerCase();
           if (command === '/celebrate' || command === '/rain') { void triggerEffect(board.id, command === '/rain' ? 'rain' : 'confetti'); return; }
           const area = composed ? circle.area : undefined;
@@ -761,8 +782,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           if (area) circle.remove();
         }}
         onReact={(id, emoji, active) => editor.react(id, emoji, me, active)}
-        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) openDiscussion(null); }}
-        onDelete={() => { circle.remove(); editor.deleteDiscussion(discussionView.objectId!); openDiscussion(null); }}
+        onArchive={archived => { editor.archive(discussionView.objectId!, archived); if (archived) leaveDiscussion(); }}
+        onDelete={() => { circle.remove(); editor.deleteDiscussion(discussionView.objectId!); leaveDiscussion(); }}
         onCreateFolder={name => editor.createFolder(name)} onRenameFolder={(id, name) => editor.renameFolder(id, name)}
         onDeleteFolder={id => editor.deleteFolder(id)} onMove={(objectId, folderId) => editor.moveToFolder(objectId, folderId)}
         circle={{ circling: circle.circling, onToggle: toggleCircle, onShow: showArea, showing: !!circle.shown,

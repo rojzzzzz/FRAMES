@@ -5,6 +5,8 @@ import type { Geometry } from '../domain/board';
 const TOP = 84, BOTTOM = 96, EDGE = 12, SIDE = 24;
 /** The top of an object whose rotate handle stays clear of the pills. */
 const TURNED = 118;
+/** Below this height a phone lies on its side, and the pills make way for typing. */
+const ON_SIDE = 500;
 /** The space a section's title takes above its frame. */
 const TITLE = 36;
 /** The smallest zoom that leaves board text readable on a phone, and the one an object is brought up to. */
@@ -43,14 +45,17 @@ export function openingView(boxes: readonly Box[], stage: Stage): Viewport {
 
 /** The view that brings an object up to reading size: in the middle of the room between the bars, or at its top when `typing` leaves half a screen. */
 export function objectView(box: Box, stage: Stage, current: number, typing = false): Viewport {
-  const zoom = Math.min(Math.max(FULL, Math.min(current, CLOSEST)), (stage.width - 2 * SIDE) / box.width);
+  const zoom = Math.max(READABLE, Math.min(Math.max(FULL, Math.min(current, CLOSEST)), (stage.width - 2 * SIDE) / box.width));
   const room = stage.height - TOP - BOTTOM, spare = typing ? 0 : Math.max(0, (room - box.height * zoom) / 2);
-  return { x: (stage.width - box.width * zoom) / 2 - box.x * zoom, y: TOP + spare - box.y * zoom, zoom };
+  const left = Math.max(EDGE, (stage.width - box.width * zoom) / 2), top = typing && stage.height < ON_SIDE ? EDGE : TOP + spare;
+  return { x: left - box.x * zoom, y: top - box.y * zoom, zoom };
 }
 
-/** Whether an object is already at reading size and in full view, so a tap leaves the board where it is. */
+/** Whether an object is already at reading size and in view, so a tap leaves the board where it is. One larger than the screen is in view while it covers the middle. */
 export function showsWell(box: Box, stage: Stage, { x, y, zoom }: Viewport): boolean {
-  const left = x + box.x * zoom, top = y + box.y * zoom, best = objectView(box, stage, zoom);
-  return zoom >= Math.min(1, best.zoom) && left >= 0 && left + box.width * zoom <= stage.width
-    && top >= Math.min(TURNED, best.y + box.y * best.zoom) - 1 && top + box.height * zoom <= stage.height - BOTTOM;
+  const left = x + box.x * zoom, top = y + box.y * zoom, width = box.width * zoom, height = box.height * zoom, best = objectView(box, stage, zoom);
+  const across = width > stage.width ? left <= stage.width / 2 && left + width >= stage.width / 2 : left >= 0 && left + width <= stage.width;
+  const down = height > stage.height - TOP - BOTTOM ? top <= stage.height / 2 && top + height >= stage.height / 2
+    : top >= Math.min(TURNED, best.y + box.y * best.zoom) - 1 && top + height <= stage.height - BOTTOM;
+  return zoom >= Math.min(1, best.zoom) && across && down;
 }

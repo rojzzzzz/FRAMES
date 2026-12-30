@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useMemo, useSyncExternalStore, type RefObject } from 'react';
 import type { ReactFlowInstance, Viewport } from '@xyflow/react';
 import { bounds, drawnGeometry } from '../domain/board-region';
 import { CONTAINER_TYPES } from '../domain/board';
@@ -92,6 +92,37 @@ export function useTouchMove({ surface, flow, editor, movable }: {
       finish();
     };
   }, [surface, flow, editor, movable]);
+}
+
+/** How long a finger rests on an object to open its actions. */
+const HOLD_TIME = 500;
+/** Reports a finger held still on an object. Safari on an iPhone sends no context menu for that, only the touches. */
+export function useLongPress({ surface, active, onHold }: { surface: RefObject<HTMLElement | null>; active: boolean; onHold: (id: string) => void }) {
+  const hold = useEffectEvent(onHold);
+  useEffect(() => {
+    const canvas = surface.current;
+    if (!canvas || !active) return;
+    let press: { x: number; y: number; timer: number } | undefined;
+    function stop() { clearTimeout(press?.timer); press = undefined; }
+    function start(e: TouchEvent) {
+      stop();
+      const touch = e.touches[0], id = (e.target as Element).closest('.react-flow__node')?.getAttribute('data-id');
+      if (e.touches.length > 1 || !touch || !id || (e.target as Element).closest('.nopan, button, a')) return;
+      press = { x: touch.clientX, y: touch.clientY, timer: window.setTimeout(() => { press = undefined; hold(id); }, HOLD_TIME) };
+    }
+    function move(e: TouchEvent) {
+      const touch = e.touches[0];
+      if (press && touch && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) >= MOVE_DISTANCE) stop();
+    }
+    const options = { capture: true, passive: true };
+    canvas.addEventListener('touchstart', start, options); canvas.addEventListener('touchmove', move, options);
+    canvas.addEventListener('touchend', stop, options); canvas.addEventListener('touchcancel', stop, options);
+    return () => {
+      canvas.removeEventListener('touchstart', start, options); canvas.removeEventListener('touchmove', move, options);
+      canvas.removeEventListener('touchend', stop, options); canvas.removeEventListener('touchcancel', stop, options);
+      stop();
+    };
+  }, [surface, active]);
 }
 
 /** Where the board's sections are, in the order they are read. */

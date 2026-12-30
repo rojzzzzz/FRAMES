@@ -40,11 +40,17 @@ describe('an object on a phone', () => {
     expect(objectView(box(40, 60, 240, 180), stage, 0.6)).toEqual({ x: 27, y: 258.5, zoom: 1.05 });
   });
   test('wider than the screen, it fits the width; taller than the room, it starts at its top', () => {
-    expect(objectView(box(0, 0, 684, 2000), stage, 0.6)).toEqual({ x: 24, y: 84, zoom: 0.5 });
+    expect(objectView(box(0, 0, 456, 2000), stage, 0.6)).toEqual({ x: 24, y: 84, zoom: 0.75 });
   });
   test('keeps a closer zoom the person chose, up to a limit', () => {
     expect(objectView(box(0, 0, 100, 100), stage, 1.4).zoom).toBe(1.4);
     expect(objectView(box(0, 0, 100, 100), stage, 2.5).zoom).toBe(1.6);
+  });
+  test('something wider than the screen stays readable and starts at its left edge', () => {
+    expect(objectView(box(100, 0, 2000, 200), stage, 0.6)).toMatchObject({ x: -48, zoom: 0.6 });
+  });
+  test('typed in on a phone on its side, it starts at the very top', () => {
+    expect(objectView(box(0, 0, 240, 180), { width: 740, height: 360 }, 1, true)).toMatchObject({ y: 12, zoom: 1.05 });
   });
   test('being typed in, it sits under the top bar, clear of the keyboard', () => {
     expect(objectView(box(0, 0, 240, 180), stage, 0.6, true)).toMatchObject({ y: 84, zoom: 1.05 });
@@ -61,5 +67,11 @@ describe('whether an object already shows well', () => {
   test('needs room above for the handle that turns the object, unless it is too tall to have any', () => {
     expect(showsWell(box(0, 0, 240, 180), stage, { x: 27, y: 84, zoom: 1.05 })).toBe(false);
     expect(showsWell(box(0, 0, 240, 620), stage, { x: 27, y: 91, zoom: 1.05 })).toBe(true);
+  });
+  test('something taller or wider than the screen shows well wherever it is being read', () => {
+    expect(showsWell(box(0, 0, 240, 900), stage, { x: 27, y: -216, zoom: 1.05 })).toBe(true);
+    expect(showsWell(box(0, 0, 240, 900), stage, { x: 27, y: 700, zoom: 1.05 })).toBe(false);
+    expect(showsWell(box(0, 0, 2000, 200), stage, { x: -400, y: 200, zoom: 0.6 })).toBe(true);
+    expect(showsWell(box(0, 0, 2000, 200), stage, { x: 380, y: 200, zoom: 0.6 })).toBe(false);
   });
 });

@@ -96,7 +96,7 @@ export function DiscussionPanel(props: DiscussionProps) {
       return next;
     });
   }
-  return <Conversation key={id === null ? 'board' : 'object-' + id} {...props}
+  return <Conversation key={id === null ? props.listed === 'open' ? 'list' : 'board' : 'object-' + id} {...props}
     draft={drafts.get(id)} remember={remember} onDelete={() => { remember(); props.onDelete(); }}/>;
 }
 
@@ -128,9 +128,9 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
     setBrowsing(show);
     if (!show) listTrigger.current?.focus();
   }
-  /** Out of the list: back to the conversation it was opened over, or off the page when the list is where it started. */
+  /** Out of the list: back to the conversation it was opened over, or off the page when the page is the list. */
   function leaveList() {
-    if (listed) onClose(); else browse(false);
+    if (listed === 'open') onClose(); else browse(false);
   }
   /** Brings the folder list into view, which the narrow layout and a collapsed panel keep out of sight. */
   function showList() {
@@ -236,12 +236,12 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
   }}>
     {edge}
     <DiscussionList board={board} cleared={cleared} name={name} current={objectId} joined={joined} onBack={leaveList} phone={phone}
-      onOpen={id => { browse(false); if (id !== objectId) onOpen(id); }} naming={naming} onNaming={setNaming} onName={chooseName} addButton={addFolder}
+      onOpen={id => { browse(false); if (id !== objectId || listed === 'open') onOpen(id); }} naming={naming} onNaming={setNaming} onName={chooseName} addButton={addFolder}
       onDeleteFolder={onDeleteFolder} isOpen={isOpen} setOpen={setOpen}
       onMove={(id, folder) => { onMove(id, folder); if (folder !== null) setOpen(folder, true); }}/>
     <div className="discussion-chat">
     {phone ? <header className="discussion-header">
-      <button className="icon-button" ref={listTrigger} aria-label="Back" onClick={() => { if (!listed) onClose(); else if (objectId === null) browse(true); else onList(); }}><Icon name="back"/></button>
+      <button className="icon-button" ref={listTrigger} aria-label="Back" onClick={listed ? onList : onClose}><Icon name="back"/></button>
       {object && <span className="discussion-swatch" style={{ backgroundColor: boardPaint(object.style.fill, 'fill') }}/>}
       <h2>{object ? objectName(board, object, 160) : title}</h2>
       {objectId !== null && (discussions.length > 0 || !removal) && <button className="icon-button" ref={moveTrigger} aria-label="Discussion options" aria-haspopup="menu" aria-expanded={!!options}

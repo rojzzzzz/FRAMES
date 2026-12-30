@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { board, center, node, saved } from './canvas';
-import { fingers, openPhone, phoneBoard, rested } from './phone';
+import { fingers, hold, openPhone, phoneBoard, rested } from './phone';
 import { must, object } from '../helpers';
 
 test('one finger moves the board, even from a note, and two fingers zoom it', async ({ browser }) => {
@@ -102,6 +102,8 @@ test('a board without sections opens whole when it can be read that way, and on 
   } finally { await small.stop(); await wide.stop(); }
 });
 
+/** A phone's keyboard shrinks the visible part of the page and leaves the page itself as it was. */
+const keyboard = (page: Page, top: number) => page.evaluate(top => { Object.defineProperty(visualViewport!, 'height', { configurable: true, value: top }); visualViewport!.dispatchEvent(new Event('resize')); }, top);
 const tools = (page: Page, name: string) => page.getByRole('toolbar', { name, exact: true });
 const tool = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
 /** The controls a finger is offered now, and those too small for one. */
@@ -205,7 +207,7 @@ test('tapping an object turns the bar into its actions, and tapping the board tu
     await expect.poll(async () => (await price())?.style.fill).toBe('#ebe4ff');
 
     await tool(page, 'More').tap();
-    await expect(page.locator('.phone-tray').getByRole('button')).toHaveText(['Duplicate', 'Copy', 'To front', 'To back', 'Rename', 'Delete']);
+    await expect(page.locator('.phone-tray').getByRole('button')).toHaveText(['Select more', 'Duplicate', 'Copy', 'To front', 'To back', 'Rename', 'Delete']);
     await expectRoomForFingers(page);
     await tool(page, 'To front').tap();
     await expect.poll(async () => (await board(page, host.url)).order.at(-1)).toBe('price');
@@ -243,8 +245,16 @@ test('Undo keeps its place while Redo waits beside it, until the next change', a
     expect(await tool(page, 'Undo').boundingBox()).toEqual(place);
     await tool(page, 'Undo').tap();
     await expect.poll(left).toBe(2);
+    // Redo stays Redo while the host answers, so a second tap never lands on All.
+    await page.route('**/api/commands', async route => { await new Promise(resolve => setTimeout(resolve, 600)); await route.continue(); });
     await tool(page, 'Redo').tap();
+    await expect(tool(page, 'Redo')).toBeDisabled();
     await expect.poll(left).toBe(1);
+    await expect(tool(page, 'Redo')).toBeEnabled();
+    // The next change leaves nothing to redo.
+    await tool(page, 'Add').tap(); await tool(page, 'Sticker').tap(); await page.locator('.phone-tray').getByRole('button').nth(1).tap();
+    await page.touchscreen.tap(5, 300);
+    await expect(tool(page, 'All')).toBeVisible();
     await page.context().close();
   } finally { await host.stop(); }
 });
@@ -391,18 +401,16 @@ test('what is typed stays above the phone keyboard', async ({ browser }) => {
   const host = await phoneBoard();
   try {
     const page = await openPhone(browser, host.url);
-    // A phone's keyboard shrinks the visible part of the page and leaves the page itself as it was.
-    const keyboard = (top: number) => page.evaluate(top => { Object.defineProperty(visualViewport!, 'height', { configurable: true, value: top }); visualViewport!.dispatchEvent(new Event('resize')); }, top);
     await tool(page, 'Discuss').tap();
     await page.getByRole('navigation', { name: 'Discussions' }).getByRole('button', { name: 'Board discussion' }).tap();
-    await keyboard(508);
+    await keyboard(page, 508);
     const send = async () => { const box = must(await talk(page).getByRole('button', { name: 'Send' }).boundingBox() ?? undefined, 'Send'); return box.y + box.height; };
     await expect.poll(send).toBeLessThanOrEqual(508);
-    await keyboard(844);
+    await keyboard(page, 844);
     await expect.poll(send).toBeGreaterThan(740);
     await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
     await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
-    await tool(page, 'Add').tap(); await tool(page, 'Note').tap(); await keyboard(508);
+    await tool(page, 'Add').tap(); await tool(page, 'Note').tap(); await keyboard(page, 508);
     await expect.poll(async () => { const box = must(await tool(page, 'Done').boundingBox() ?? undefined, 'Done'); return box.y + box.height; }).toBeLessThanOrEqual(508);
     await page.context().close();
   } finally { await host.stop(); }
@@ -426,14 +434,146 @@ test('the handles of a selected object fit a finger at any zoom and make way whi
   } finally { await host.stop(); }
 });
 
-test('a long press on an object opens its actions in the bar', async ({ browser }) => {
+test('a long press on an object opens its actions in the bar, and a scroll or a short press does not', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), choices = page.locator('.phone-tray');
+    // Safari on an iPhone reports only the touches of a long press, so no context menu may be needed for it.
+    await page.evaluate(() => addEventListener('contextmenu', e => { e.preventDefault(); e.stopImmediatePropagation(); }, true));
+    const box = must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note'), at = { x: box.x + 60, y: box.y + 60 };
+    await fingers(page, [at, { x: at.x, y: at.y - 60 }]);
+    await rested(page);
+    await expect(choices).toHaveCount(0);
+    const moved = must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note');
+    await hold(page, { x: moved.x + 60, y: moved.y + 60 }, 750);
+    await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
+    await expect(choices.getByRole('button', { name: 'Duplicate' })).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('while typing, taps and long presses in the text belong to the text', async ({ browser }) => {
   const host = await phoneBoard();
   try {
     const page = await openPhone(browser, host.url);
-    await node(page, 'mail').dispatchEvent('contextmenu');
-    await expect(node(page, 'mail')).toHaveClass(/\bselected\b/);
-    await expect(page.locator('.phone-tray').getByRole('button', { name: 'Duplicate' })).toBeVisible();
-    await expect(page.getByRole('menu')).toHaveCount(0);
+    await node(page, 'price').tap(); await rested(page);
+    await tool(page, 'Edit').tap();
+    const view = await rested(page);
+    await page.setViewportSize({ width: 390, height: 508 });
+    const box = must(await node(page, 'price').boundingBox() ?? undefined, 'the price note');
+    await page.touchscreen.tap(box.x + 60, box.y + 30);
+    expect(await rested(page)).toEqual(view);
+    await hold(page, { x: box.x + 60, y: box.y + 30 }, 750);
+    await expect(tools(page, 'Text tools')).toBeVisible();
+    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('Select more lets taps add and remove objects, until a tap on the board', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), selected = page.locator('.react-flow__node.selected');
+    await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
+    await tool(page, 'Select more').tap();
+    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await node(page, 'price').tap();
+    await expect(selected).toHaveCount(2);
+    await node(page, 'mail').tap();
+    await expect(selected).toHaveCount(1);
+    await expect(node(page, 'price')).toHaveClass(/\bselected\b/);
+    await node(page, 'mail').tap();
+    await tool(page, 'More').tap();
+    await tool(page, 'Group').tap();
+    await saved(page);
+    const grouped = (await board(page, host.url)).objects, group = must(grouped.find(o => o.type === 'group'), 'the group');
+    expect(grouped.filter(o => o.parent === group.id).map(o => o.id).sort()).toEqual(['mail', 'price']);
+    // Tapping the board ends it: the next tap selects one object again.
+    await tool(page, 'More').tap(); await tool(page, 'Ungroup').tap();
+    await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
+    await tool(page, 'Select more').tap();
+    await page.touchscreen.tap(5, 300);
+    await expect(selected).toHaveCount(0);
+    await node(page, 'price').tap(); await rested(page);
+    await expect(selected).toHaveCount(1);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('the choices go away when a pill at the top is used, and do not shrink the whole board', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url), place = page.getByRole('banner').getByRole('button').first();
+    await tool(page, 'All').tap();
+    const whole = await rested(page);
+    await tool(page, 'Add').tap();
+    await tool(page, 'All').tap();
+    expect(await rested(page)).toEqual(whole);
+    await tool(page, 'Add').tap();
+    await place.tap();
+    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Whole board' })).toBeVisible();
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('on its side, a phone keeps the typed note and a typed link in view above the keyboard', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url, { viewport: { width: 740, height: 360 } });
+    await tool(page, 'Add').tap(); await tool(page, 'Link').tap(); await keyboard(page, 170);
+    const field = must(await page.getByRole('textbox', { name: 'Link' }).boundingBox() ?? undefined, 'the link field');
+    expect(Math.round(field.height)).toBe(48);
+    expect(field.y).toBeGreaterThanOrEqual(0);
+    await keyboard(page, 360); await tool(page, 'Back').tap();
+    await tool(page, 'Note').tap(); await rested(page);
+    await keyboard(page, 170);
+    const typed = must(await page.locator('.react-flow__node.selected').boundingBox() ?? undefined, 'the new note'), bar = must(await page.locator('.phone-bar').boundingBox() ?? undefined, 'the bar');
+    expect(bar.y - Math.max(0, typed.y)).toBeGreaterThan(60);
+    await expect(page.getByRole('banner').getByRole('button').first()).toBeHidden();
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('the keyboard closes the choices with Escape and lands back on the tool that opened them', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    const page = await openPhone(browser, host.url);
+    await tool(page, 'Add').focus();
+    await page.keyboard.press('Enter');
+    await tool(page, 'Shape').focus(); await page.keyboard.press('Enter');
+    await expect(tool(page, 'Back')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.phone-tray')).toHaveCount(0);
+    await expect(tool(page, 'Add')).toBeFocused();
+    await tool(page, 'Discuss').focus(); await page.keyboard.press('Enter');
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).focus(); await page.keyboard.press('Enter');
+    await expect(tool(page, 'Discuss')).toBeFocused();
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('back returns to the conversation after filing it, and to the list when it is deleted', async ({ browser }) => {
+  const host = await talkingBoard();
+  try {
+    const page = await openPhone(browser, host.url), list = page.getByRole('navigation', { name: 'Discussions' }), back = talk(page).getByRole('button', { name: 'Back', exact: true });
+    await tool(page, 'Discuss, 1 message').tap();
+    await list.getByRole('button', { name: /^Guest checkout comes first/ }).tap();
+    await talk(page).getByRole('button', { name: 'Discussion options' }).tap();
+    await page.getByRole('menuitem', { name: 'Move to folder' }).tap();
+    await page.getByRole('menuitem', { name: 'New folder' }).tap();
+    await page.keyboard.type('Checkout'); await page.keyboard.press('Enter');
+    await expect(list.getByText('Checkout', { exact: true })).toBeVisible();
+    await back.tap();
+    await expect(talk(page).getByText('Is this for everyone?')).toBeVisible();
+    await talk(page).getByRole('button', { name: 'Discussion options' }).tap();
+    await page.getByRole('menuitem', { name: 'Delete' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).tap();
+    await expect(list).toBeVisible();
+    await expect(list.getByRole('button', { name: /^Guest checkout comes first/ })).toHaveCount(0);
+    await back.tap();
+    await expect(talk(page)).toHaveCount(0);
     await page.context().close();
   } finally { await host.stop(); }
 });
