@@ -50,7 +50,9 @@ describe('an object on a phone', () => {
     expect(objectView(box(100, 0, 2000, 200), stage, 0.6)).toMatchObject({ x: -48, zoom: 0.6 });
   });
   test('typed in on a phone on its side, it starts at the very top', () => {
-    expect(objectView(box(0, 0, 240, 180), { width: 740, height: 360 }, 1, true)).toMatchObject({ y: 12, zoom: 1.05 });
+    expect(objectView(box(0, 0, 240, 180), { width: 740, height: 360, onSide: true }, 1, true)).toMatchObject({ y: 12, zoom: 1.05 });
+    // Upright, a keyboard leaves as little height, but the pills stay.
+    expect(objectView(box(0, 0, 240, 180), { width: 390, height: 480 }, 1, true)).toMatchObject({ y: 84, zoom: 1.05 });
   });
   test('being typed in, it sits under the top bar, clear of the keyboard', () => {
     expect(objectView(box(0, 0, 240, 180), stage, 0.6, true)).toMatchObject({ y: 84, zoom: 1.05 });
@@ -72,6 +74,7 @@ describe('whether an object already shows well', () => {
     expect(showsWell(box(0, 0, 240, 900), stage, { x: 27, y: -216, zoom: 1.05 })).toBe(true);
     expect(showsWell(box(0, 0, 240, 900), stage, { x: 27, y: 700, zoom: 1.05 })).toBe(false);
     expect(showsWell(box(0, 0, 2000, 200), stage, { x: -400, y: 200, zoom: 0.6 })).toBe(true);
+    expect(showsWell(box(0, 0, 640, 200), stage, { x: 12, y: 300, zoom: 0.6 })).toBe(true);
     expect(showsWell(box(0, 0, 2000, 200), stage, { x: 380, y: 200, zoom: 0.6 })).toBe(false);
   });
 });

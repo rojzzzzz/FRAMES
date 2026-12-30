@@ -282,7 +282,7 @@ function Conversation({ board, me, joined, objectId, requestId, revealKey, clear
       {objectId !== null && <ConflictReview board={board} objectId={objectId} onResolve={onResolve} onReveal={onReveal}/>}
       {roots.map(renderMessage)}
     </ol>
-    <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} agents={agentsOn} field={field} autoFocus={!requestId && (objectId === null || !messages.length)}
+    <Composer value={draft?.text ?? ''} setValue={text => remember({ text, replyId })} participants={board.participants} agents={agentsOn} field={field} autoFocus={!requestId && (phone ? !browsing && !messages.length : objectId === null || !messages.length)}
       reply={replyTarget && <>{quote(replyTarget)}<button type="button" className="icon-button" aria-label="Cancel reply" onClick={() => selectReply()}>{closeIcon}</button></>}
       onSend={text => { revealSent.current = true; onSend(text, replyTarget?.id, true); remember(); }}
       onClear={() => { if (clearable.length) setClearing(clearable); }} circle={circle}/>

@@ -102,13 +102,19 @@ export function useLongPress({ surface, active, onHold }: { surface: RefObject<H
   useEffect(() => {
     const canvas = surface.current;
     if (!canvas || !active) return;
-    let press: { x: number; y: number; timer: number } | undefined;
+    let press: { x: number; y: number; timer: number } | undefined, held = false;
     function stop() { clearTimeout(press?.timer); press = undefined; }
-    function start(e: TouchEvent) {
+    function end(e: TouchEvent) {
       stop();
+      // The finger already did its work, so lifting it is not a tap as well.
+      if (held && e.cancelable) e.preventDefault();
+      held = false;
+    }
+    function start(e: TouchEvent) {
+      stop(); held = false;
       const touch = e.touches[0], id = (e.target as Element).closest('.react-flow__node')?.getAttribute('data-id');
       if (e.touches.length > 1 || !touch || !id || (e.target as Element).closest('.nopan, button, a')) return;
-      press = { x: touch.clientX, y: touch.clientY, timer: window.setTimeout(() => { press = undefined; hold(id); }, HOLD_TIME) };
+      press = { x: touch.clientX, y: touch.clientY, timer: window.setTimeout(() => { press = undefined; held = true; hold(id); }, HOLD_TIME) };
     }
     function move(e: TouchEvent) {
       const touch = e.touches[0];
@@ -116,10 +122,10 @@ export function useLongPress({ surface, active, onHold }: { surface: RefObject<H
     }
     const options = { capture: true, passive: true };
     canvas.addEventListener('touchstart', start, options); canvas.addEventListener('touchmove', move, options);
-    canvas.addEventListener('touchend', stop, options); canvas.addEventListener('touchcancel', stop, options);
+    canvas.addEventListener('touchend', end, { capture: true, passive: false }); canvas.addEventListener('touchcancel', stop, options);
     return () => {
       canvas.removeEventListener('touchstart', start, options); canvas.removeEventListener('touchmove', move, options);
-      canvas.removeEventListener('touchend', stop, options); canvas.removeEventListener('touchcancel', stop, options);
+      canvas.removeEventListener('touchend', end, true); canvas.removeEventListener('touchcancel', stop, options);
       stop();
     };
   }, [surface, active]);
@@ -135,7 +141,7 @@ type Moving = { surface: RefObject<HTMLElement | null>; flow: RefObject<ReactFlo
 /** Moves the phone's view to something worth reading. */
 export function usePhoneView({ surface, flow, editor, duration }: Moving) {
   return useMemo(() => {
-    const stage = () => { const { width, height } = surface.current!.getBoundingClientRect(); return { width, height }; };
+    const stage = () => { const { width, height } = surface.current!.getBoundingClientRect(); return { width, height, onSide: matchMedia('(max-height: 500px)').matches }; };
     const go = (view: Viewport, animate = true) => { void flow.current?.setViewport(view, { duration: animate ? duration() : 0 }); };
     const place = (id: string) => {
       const object = editor.getSnapshot().board.objects.find(o => o.id === id);

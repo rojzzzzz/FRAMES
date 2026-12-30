@@ -129,7 +129,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const textObject = selectedObject && hasEditableText(selectedObject) ? selectedObject : undefined;
   const formattingText = isSelecting && textObject && textObject.type !== 'text' && editing === textObject.id ? textObject : undefined;
   /** On a phone, whether a tap adds to the selection instead of replacing it. */
-  const [gathering, setGathering] = useState(false);
+  const [picking, setPicking] = useState(false), gathering = phone && picking && live.length > 0;
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; target: MenuTarget } | null>(null);
   /** The open discussion or the list of object discussions. A null object ID opens the board chat. */
   // `selection` is what a Discuss on a selection sends with each message; any other way in sends none.
@@ -170,7 +170,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useObjectActions({ board, joined: !!myself, connected, selected: live, stage: surface, post: (objectId, text) => editor.post(objectId, text), openDiscussion: objectId => openDiscussion(objectId) });
   /** The phone bar's choices belong to what the bar is for, so they go when that changes. */
   const trayOf = (ids: string[]) => ids.join();
-  const choose = (ids: string[]) => { select(ids); setGathering(false); if (ids.length) selectEdge(null); };
+  const choose = (ids: string[]) => { select(ids); setPicking(false); if (ids.length) selectEdge(null); };
   /** Brings an object into view and selects it. */
   const reveal = (id: string) => { choose([id]); void flow.current?.fitView({ nodes: [{ id }], maxZoom: 1, padding: clearOfBars(0.1), duration: viewportTransition() }); };
   // A debate the person asked for opens in view once its section is on the board; debates already there when the page opened stay where they are.
@@ -527,7 +527,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     open: object => { window.open(String(object.content.url), '_blank', 'noopener,noreferrer'); },
     refresh: object => { void refreshLink(object); },
     download, canDownload: object => object.type !== 'document' || editor.hasSavedDocumentAsset(object),
-    gather: () => setGathering(true),
+    gather: () => setPicking(true),
     addTableLine: (object, line) => {
       const cells = readTable(object.content.text);
       editor.editCells(object.id, line === 'row' ? { type: 'insert-row', at: cells.length } : { type: 'insert-column', at: cells[0]?.length ?? 0 });
@@ -539,7 +539,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     if (phone && id === editing) return;
     e.preventDefault();
     startTyping(null); closePicker();
-    const ids = live.includes(id) ? live : [id];
+    const ids = live.includes(id) ? live : gathering ? [...live, id] : [id];
     choose(ids);
     if (phone) { setOpenTray({ tray: 'more', of: trayOf(ids) }); return; }
     setMenu({ at: { x: e.clientX, y: e.clientY }, target: { type: 'objects', ids, cell: ids.length === 1 ? cellAt(e.target) : undefined, origin: id } });
@@ -647,7 +647,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         addShape: kind => add('shape', kind), addSticker, addLink: addTypedLink }}/>;
   };
   return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : phone ? 'app-shell phone' : 'app-shell'}
-    onPointerDownCapture={e => { if (!(e.target as Element).closest('.phone-bar')) setOpenTray(null); }}>
+    onPointerDownCapture={e => { if (!(e.target as Element).closest('.phone-bar, .save-error')) setOpenTray(null); }}>
     <header className="top-bar">
       {phone ? <div className="phone-side"><PhonePlaces title={board.title} mark={brandMark} sections={sectionsToRead(editor)} onSection={id => { choose([]); phoneView.section(id); }} onWhole={() => { choose([]); fit(); }}/></div>
       : <div className="island"><Brand/><span className="island-divider"/><BoardTitle title={board.title} version={titleVersion(board)} onSave={(title, version) => {

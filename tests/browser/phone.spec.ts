@@ -389,6 +389,16 @@ test('Discuss with nothing selected lists every discussion, and back leads throu
     await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
     await list.getByRole('button', { name: 'Board discussion' }).tap();
     await expect(talk(page).getByRole('heading', { name: 'Board discussion' })).toBeVisible();
+    // Nothing was written yet, so writing starts at once.
+    await expect(talk(page).getByRole('combobox', { name: 'Message' })).toBeFocused();
+    await page.keyboard.type('Hello'); await page.keyboard.press('Enter');
+    await expect(talk(page).getByText('Hello', { exact: true })).toBeVisible();
+    await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await list.getByRole('button', { name: 'Board discussion' }).tap();
+    // With messages to read, the keyboard stays away.
+    await expect(talk(page).getByText('Hello', { exact: true })).toBeVisible();
+    await page.waitForTimeout(200);
+    await expect(talk(page).getByRole('combobox', { name: 'Message' })).not.toBeFocused();
     await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
     await expect(list).toBeVisible();
     await talk(page).getByRole('button', { name: 'Back', exact: true }).tap();
@@ -489,6 +499,14 @@ test('Select more lets taps add and remove objects, until a tap on the board', a
     await saved(page);
     const grouped = (await board(page, host.url)).objects, group = must(grouped.find(o => o.type === 'group'), 'the group');
     expect(grouped.filter(o => o.parent === group.id).map(o => o.id).sort()).toEqual(['mail', 'price']);
+    // Holding another object adds it instead of starting over.
+    await tool(page, 'More').tap(); await tool(page, 'Ungroup').tap();
+    await node(page, 'price').tap(); await rested(page);
+    await tool(page, 'More').tap(); await tool(page, 'Select more').tap();
+    await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
+    await expect(selected).toHaveCount(2);
+    await tool(page, 'Group').tap();
+    await expect(selected).toHaveCount(1);
     // Tapping the board ends it: the next tap selects one object again.
     await tool(page, 'More').tap(); await tool(page, 'Ungroup').tap();
     await hold(page, center(must(await node(page, 'mail').boundingBox() ?? undefined, 'the mail note')), 750);
@@ -497,6 +515,30 @@ test('Select more lets taps add and remove objects, until a tap on the board', a
     await expect(selected).toHaveCount(0);
     await node(page, 'price').tap(); await rested(page);
     await expect(selected).toHaveCount(1);
+    await page.context().close();
+  } finally { await host.stop(); }
+});
+
+test('picking several ends once nothing is selected, so the next tap picks one object again', async ({ browser }) => {
+  const host = await phoneBoard();
+  try {
+    await host.store.change({ id: 'link', commands: [{ type: 'connect', connection: { id: 'link', ends: { source: { objectId: 'price', handle: 'bottom' }, target: { objectId: 'mail', handle: 'top' } }, label: 'then', style: { stroke: '#4f6357', arrow: 'end' } } }] });
+    const page = await openPhone(browser, host.url), selected = page.locator('.react-flow__node.selected');
+    const picksOne = async () => {
+      await node(page, 'price').tap(); await rested(page);
+      await expect(selected).toHaveCount(1);
+      await tool(page, 'More').tap();
+      await expect(tool(page, 'Select more')).toBeVisible();
+    };
+    await node(page, 'mail').tap(); await rested(page);
+    await tool(page, 'More').tap(); await tool(page, 'Select more').tap();
+    await node(page, 'mail').tap();
+    await expect(tools(page, 'Board tools')).toBeVisible();
+    await picksOne();
+    await tool(page, 'Select more').tap();
+    await page.getByText('then', { exact: true }).tap({ force: true });
+    await expect(tools(page, 'Connector tools')).toBeVisible();
+    await picksOne();
     await page.context().close();
   } finally { await host.stop(); }
 });
@@ -514,6 +556,13 @@ test('the choices go away when a pill at the top is used, and do not shrink the 
     await place.tap();
     await expect(page.locator('.phone-tray')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Whole board' })).toBeVisible();
+    await place.tap();
+    // Putting an error away keeps what was typed.
+    await tool(page, 'Add').tap(); await tool(page, 'Link').tap();
+    await page.getByRole('textbox', { name: 'Link' }).fill('not an address');
+    await tool(page, 'Add link').tap();
+    await page.getByRole('alert').getByRole('button', { name: 'Dismiss' }).tap();
+    await expect(page.getByRole('textbox', { name: 'Link' })).toHaveValue('not an address');
     await page.context().close();
   } finally { await host.stop(); }
 });

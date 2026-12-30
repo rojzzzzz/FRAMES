@@ -5,14 +5,13 @@ import type { Geometry } from '../domain/board';
 const TOP = 84, BOTTOM = 96, EDGE = 12, SIDE = 24;
 /** The top of an object whose rotate handle stays clear of the pills. */
 const TURNED = 118;
-/** Below this height a phone lies on its side, and the pills make way for typing. */
-const ON_SIDE = 500;
 /** The space a section's title takes above its frame. */
 const TITLE = 36;
 /** The smallest zoom that leaves board text readable on a phone, and the one an object is brought up to. */
 const READABLE = 0.6, FULL = 1.05, CLOSEST = 1.6;
 type Box = Pick<Geometry, 'x' | 'y' | 'width' | 'height'>;
-type Stage = { width: number; height: number };
+/** The canvas a phone shows. `onSide` is a phone lying on its side, whose pills make way for typing. */
+type Stage = { width: number; height: number; onSide?: boolean };
 
 /** The items as they are read: left to right along a row, then the next row. Items whose middles are level with the first of a row share it. */
 export function inReadingOrder<T>(items: readonly T[], boxOf: (item: T) => Box): T[] {
@@ -47,14 +46,14 @@ export function openingView(boxes: readonly Box[], stage: Stage): Viewport {
 export function objectView(box: Box, stage: Stage, current: number, typing = false): Viewport {
   const zoom = Math.max(READABLE, Math.min(Math.max(FULL, Math.min(current, CLOSEST)), (stage.width - 2 * SIDE) / box.width));
   const room = stage.height - TOP - BOTTOM, spare = typing ? 0 : Math.max(0, (room - box.height * zoom) / 2);
-  const left = Math.max(EDGE, (stage.width - box.width * zoom) / 2), top = typing && stage.height < ON_SIDE ? EDGE : TOP + spare;
+  const left = Math.max(EDGE, (stage.width - box.width * zoom) / 2), top = typing && stage.onSide ? EDGE : TOP + spare;
   return { x: left - box.x * zoom, y: top - box.y * zoom, zoom };
 }
 
 /** Whether an object is already at reading size and in view, so a tap leaves the board where it is. One larger than the screen is in view while it covers the middle. */
 export function showsWell(box: Box, stage: Stage, { x, y, zoom }: Viewport): boolean {
   const left = x + box.x * zoom, top = y + box.y * zoom, width = box.width * zoom, height = box.height * zoom, best = objectView(box, stage, zoom);
-  const across = width > stage.width ? left <= stage.width / 2 && left + width >= stage.width / 2 : left >= 0 && left + width <= stage.width;
+  const across = width > stage.width - 2 * EDGE ? left <= stage.width / 2 && left + width >= stage.width / 2 : left >= 0 && left + width <= stage.width;
   const down = height > stage.height - TOP - BOTTOM ? top <= stage.height / 2 && top + height >= stage.height / 2
     : top >= Math.min(TURNED, best.y + box.y * best.zoom) - 1 && top + height <= stage.height - BOTTOM;
   return zoom >= Math.min(1, best.zoom) && across && down;
