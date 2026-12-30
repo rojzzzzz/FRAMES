@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useSyncExternalStore, type RefObject } from 'react';
+import type { ReactFlowInstance, Viewport } from '@xyflow/react';
+import { bounds, drawnGeometry } from '../domain/board-region';
+import { CONTAINER_TYPES } from '../domain/board';
+import type { Editor } from './editor';
+import type { ObjectNode } from './canvas-object';
+import { snapPosition } from './geometry';
+import { inReadingOrder, objectView, openingView, sectionView, showsWell } from './phone-view';
+import { preferences } from './preferences';
+
+/** Whether a media query matches, kept up to date. */
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore(changed => {
+    const media = matchMedia(query);
+    media.addEventListener('change', changed);
+    return () => media.removeEventListener('change', changed);
+  }, () => matchMedia(query).matches);
+}
+/** A touch screen as small as a phone, upright or on its side. A narrow desktop window keeps the desktop layout. */
+const PHONE = '(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px)';
+export const usePhone = () => useMedia(PHONE);
+
+/** Finger travel before a press on the selected object becomes a move, so a tap stays a tap. */
+const MOVE_DISTANCE = 8;
+/**
+ * On a phone a finger moves the board, so only the object already selected can be dragged. The first finger on it is kept from the
+ * canvas; a second finger hands both to the canvas, which zooms.
+ */
+export function useTouchMove({ surface, flow, editor, movable }: {
+  surface: RefObject<HTMLElement | null>; flow: RefObject<ReactFlowInstance<ObjectNode> | null>; editor: Editor; movable: string | undefined;
+}) {
+  useEffect(() => {
+    const canvas = surface.current;
+    if (!canvas || !movable) return;
+    const id = movable;
+    let press: { x: number; y: number; from: { x: number; y: number }; moving: boolean } | undefined;
+    function finish() {
+      const moved = press?.moving;
+      press = undefined;
+      if (moved) { editor.settle([id]); editor.endGesture(); }
+    }
+    function start(e: TouchEvent) {
+      const target = e.target as Element, touch = e.touches[0];
+      if (e.touches.length > 1 || !touch) { finish(); return; }
+      if (target.closest('.react-flow__node')?.getAttribute('data-id') !== id || target.closest('.nopan, button, a')) return;
+      const object = editor.getSnapshot().board.objects.find(o => o.id === id);
+      if (!object) return;
+      e.stopPropagation();
+      press = { x: touch.clientX, y: touch.clientY, from: { x: object.geometry.x, y: object.geometry.y }, moving: false };
+    }
+    function move(e: TouchEvent) {
+      const touch = e.touches[0], zoom = flow.current?.getZoom();
+      if (!press || !touch || !zoom) return;
+      const dx = touch.clientX - press.x, dy = touch.clientY - press.y;
+      if (!press.moving) {
+        if (Math.hypot(dx, dy) < MOVE_DISTANCE) return;
+        press.moving = true; editor.beginGesture();
+      }
+      if (e.cancelable) e.preventDefault();
+      const at = { x: press.from.x + dx / zoom, y: press.from.y + dy / zoom }, { board } = editor.getSnapshot();
+      const parent = board.objects.find(o => o.id === id)?.parent;
+      editor.update(id, 'geometry', preferences().snapToGrid ? snapPosition(at, parent ? editor.absolute(parent) : undefined) : at);
+    }
+    canvas.addEventListener('touchstart', start, true);
+    canvas.addEventListener('touchmove', move, { capture: true, passive: false });
+    canvas.addEventListener('touchend', finish, true);
+    canvas.addEventListener('touchcancel', finish, true);
+    return () => {
+      canvas.removeEventListener('touchstart', start, true);
+      canvas.removeEventListener('touchmove', move, true);
+      canvas.removeEventListener('touchend', finish, true);
+      canvas.removeEventListener('touchcancel', finish, true);
+      finish();
+    };
+  }, [surface, flow, editor, movable]);
+}
+
+/** Where the board's sections are, in the order they are read. */
+export function sectionsToRead(editor: Editor) {
+  const sections = editor.getSnapshot().board.objects.filter(o => o.type === 'section' && !o.parent);
+  return inReadingOrder(sections, section => editor.absolute(section.id));
+}
+
+type Moving = { surface: RefObject<HTMLElement | null>; flow: RefObject<ReactFlowInstance<ObjectNode> | null>; editor: Editor; duration: () => number };
+/** Moves the phone's view to something worth reading. */
+export function usePhoneView({ surface, flow, editor, duration }: Moving) {
+  return useMemo(() => {
+    const stage = () => { const { width, height } = surface.current!.getBoundingClientRect(); return { width, height }; };
+    const go = (view: Viewport, animate = true) => { void flow.current?.setViewport(view, { duration: animate ? duration() : 0 }); };
+    const place = (id: string) => {
+      const object = editor.getSnapshot().board.objects.find(o => o.id === id);
+      return object && { object, box: bounds([{ geometry: drawnGeometry(object, editor.absolute(id)) }]) };
+    };
+    return {
+      /** The first view of the board: its first section, or without sections all of it when that can be read. */
+      open() {
+        const { objects } = editor.getSnapshot().board, section = sectionsToRead(editor)[0];
+        if (section) { go(sectionView(editor.absolute(section.id), stage()), false); return; }
+        const boxes = objects.filter(o => !o.parent).flatMap(o => place(o.id)?.box ?? []);
+        if (boxes.length) go(openingView(boxes, stage()), false);
+      },
+      section(id: string) { if (place(id)) go(sectionView(editor.absolute(id), stage())); },
+      /** Brings an object up to reading size, unless it shows well already. A container keeps the view, since its contents are what is read. */
+      bringUp(id: string, typing = false) {
+        const at = place(id), current = flow.current?.getViewport();
+        if (!at || !current || CONTAINER_TYPES.includes(at.object.type)) return;
+        if (typing || !showsWell(at.box, stage(), current)) go(objectView(at.box, stage(), current.zoom, typing));
+      },
+    };
+  }, [surface, flow, editor, duration]);
+}

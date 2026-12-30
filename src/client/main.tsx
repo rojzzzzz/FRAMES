@@ -17,6 +17,7 @@ import { BOARD_PALETTE, OBJECT_DEFAULTS, objectSize } from '../domain/object-def
 import { snapPosition } from './geometry';
 import { BoardGrid } from './board-grid';
 import { fitPadding } from './fit-padding';
+import { usePhone, usePhoneView, useTouchMove } from './phone';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { areaRegion } from '../domain/board-area';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
@@ -54,6 +55,7 @@ import '@xyflow/react/dist/style.css';
 import { LEGACY_INK } from './theme';
 import './theme.css';
 import './style.css';
+import './phone.css';
 
 const FILLS: [string, string][] = [
   [BOARD_PALETTE.mint, 'Mint'], [BOARD_PALETTE.lilac, 'Lilac'], [BOARD_PALETTE.amber, 'Amber'],
@@ -131,6 +133,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   const circle = useCircleArea(board, discussionView?.objectId);
   // While circling, a drag on the canvas draws the loop instead of moving or selecting what is under it.
   const canSelect = isSelecting && !circle.circling;
+  const phone = usePhone() && !region;
+  const phoneView = usePhoneView({ surface, flow, editor, duration: viewportTransition });
+  useTouchMove({ surface, flow, editor, movable: phone && canSelect && !editing && live.length === 1 ? live[0] : undefined });
   // A conversation someone else deleted while it was open leads back to the list.
   const openGone = discussionView !== null && discussionView.objectId !== null &&
     !board.discussions.some(d => d.origin.objectId === discussionView.objectId) && !board.objects.some(o => o.id === discussionView.objectId);
@@ -568,7 +573,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
     void flow.current?.fitBounds(bounds(objects), { padding: clearOfBars(matchMedia('(max-width: 600px)').matches ? 0.08 : 0.14), duration: animate ? viewportTransition() : 0 });
   }
-  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : 'app-shell'}>
+  return <ImageSizeContext.Provider value={imageLoaded}><EditorContext.Provider value={editor}><TypingContext.Provider value={startTyping}><DiscussionContext.Provider value={openDiscussion}><div className={region ? 'app-shell region-view' : phone ? 'app-shell phone' : 'app-shell'}>
     <header className="top-bar">
       <div className="island"><Brand/><span className="island-divider"/><BoardTitle title={board.title} version={titleVersion(board)} onSave={(title, version) => {
         if (version !== titleVersion(editor.getSnapshot().board)) { setNotice('The board name changed. Try again.'); return; }
@@ -600,8 +605,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node).map(node => circle.outlined?.includes(node.id) ? { ...node, className: 'circled' } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => fit(false)); }}
-        className={`${mode}-tool${circle.circling ? ' circling' : ''}`} panOnDrag={mode === 'hand'} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={canSelect} selectionKeyCode={canSelect ? 'Shift' : null}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node).map(node => circle.outlined?.includes(node.id) ? { ...node, className: 'circled' } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => { if (phone) phoneView.open(); else fit(false); }); }}
+        className={`${mode}-tool${circle.circling ? ' circling' : ''}`} panOnDrag={mode === 'hand' || (phone && canSelect)} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={canSelect && !phone} selectionKeyCode={canSelect && !phone ? 'Shift' : null}
         onMoveStart={() => {
           const surface = drawingSurface.current;
           if (!surface) return;
@@ -610,14 +615,15 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           spanLinks(surface, links && !showing ? flow.current?.getNodesBounds(flow.current.getNodes()) ?? null : null);
         }}
         onMoveEnd={() => { const surface = drawingSurface.current; if (!surface) return; surface.removeAttribute('data-moving-links'); unspanLinks(surface); wakeLiveViews(surface); }}
-        panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text'}
-        nodesDraggable={canSelect} nodesConnectable={canSelect} elementsSelectable={canSelect}
+        panActivationKeyCode={mode === 'pen' || mode === 'text' ? null : SHORTCUTS.pan.keys[0]} zoomOnDoubleClick={mode !== 'pen' && mode !== 'text' && !phone}
+        nodesDraggable={canSelect && !phone} nodesConnectable={canSelect} elementsSelectable={canSelect}
         connectionMode={ConnectionMode.Loose} edgesReconnectable={canSelect} deleteKeyCode={null} multiSelectionKeyCode={['Shift', 'Meta', 'Control']} minZoom={MIN_BOARD_ZOOM} maxZoom={2.5}
         onConnect={c => { if (c.source && c.target && c.source !== c.target) { selectEdge(editor.connect(c.source, c.target, (c.sourceHandle ?? 'right') as Handle, (c.targetHandle ?? 'left') as Handle)); select([]); } }}
         onReconnect={(old, c) => {
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
+        onNodeClick={(_, n) => { if (phone && canSelect) phoneView.bringUp(n.id); }}
         onNodeDoubleClick={(e, n) => { const o = n.data.object; if ((n.type as string) !== 'debate' && isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) startTyping(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}

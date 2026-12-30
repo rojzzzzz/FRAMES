@@ -1,0 +1,6 @@
+/* The phone layout: a touch screen as small as a phone (phone.ts). One bar at the bottom, two pills at the top, the board between them. */
+/* A section's empty part is board to a finger: only its title takes the tap. */
+.phone .react-flow__node:has(> .canvas-object.section) { pointer-events: none !important; }
+.phone .canvas-object.section > * { pointer-events: auto; }
+/* A connector starts only from the object already selected, so a scroll never draws one. */
+.phone .react-flow__node:not(.selected) .connector-handle { pointer-events: none; }

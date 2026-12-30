@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Board } from '../domain/board';
 import { boardAgents } from './object-runs';
 import { useWorkingAgents } from './object-actions';
 import { ParticipantIcon } from './participant-icon';
 import { useOnlineIds } from './poll-ids';
+import { useMedia } from './phone';
 import { usePopover } from './popover';
 import { drawnRow, iconName, leftRow, presentNow, rowLabel, rowOf, type Drawn, type Left, type Present } from './presence';
 
@@ -11,14 +12,6 @@ import { drawnRow, iconName, leftRow, presentNow, rowLabel, rowOf, type Drawn, t
 const NARROW = '(max-width: 720px)';
 /** How long an icon that left stays drawn, while it shrinks away. */
 const LEAVE_MS = 160;
-
-function useNarrow() {
-  return useSyncExternalStore(changed => {
-    const media = matchMedia(NARROW);
-    media.addEventListener('change', changed);
-    return () => media.removeEventListener('change', changed);
-  }, () => matchMedia(NARROW).matches);
-}
 
 /** The icons to draw: those `shown`, and for a moment those that just left `all`, in the place they had. */
 function useLeaving(shown: readonly Present[], all: readonly Present[]): Drawn[] {
@@ -44,7 +37,7 @@ export function PresenceRow({ board, me }: { board: Board; me: string }) {
   const popover = usePopover();
   const online = useOnlineIds(), agents = boardAgents(board, useWorkingAgents());
   const entries = presentNow(board.participants, online, me, agents);
-  const { shown, more } = rowOf(entries, useNarrow() ? 1 : 3);
+  const { shown, more } = rowOf(entries, useMedia(NARROW) ? 1 : 3);
   const drawn = useLeaving(shown, entries);
   const place = useRef<HTMLDivElement>(null);
   const empty = !entries.length, myself = board.participants[me];
