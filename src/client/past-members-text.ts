@@ -1,5 +1,5 @@
 import type { Actor } from '../domain/board';
-import { nameKey } from '../domain/participants';
+import { mentionsIn, nameKey } from '../domain/participants';
 
 /** Each unit in seconds, largest first; months and years are calendar averages. */
 const UNITS: readonly [string, number][] = [['year', 31_557_600], ['month', 2_629_800], ['week', 604_800], ['day', 86_400], ['hour', 3_600], ['minute', 60]];
@@ -26,12 +26,24 @@ export function keptText(names: readonly string[]): string {
 
 /**
  * Who the @ list offers for what has been typed: everyone on the member list whose name starts that way, agents first, then
- * the people online.
+ * the people online. `agents` are the participant IDs of the agents on now: an agent renamed or turned off stays on the
+ * board for the messages it wrote and is not offered.
  */
-export function mentionSuggestions(participants: Record<string, Actor>, query: string, past: ReadonlySet<string>, online: ReadonlySet<string>): Actor[] {
+export function mentionSuggestions(participants: Record<string, Actor>, query: string, past: ReadonlySet<string>, online: ReadonlySet<string>, agents: ReadonlySet<string>): Actor[] {
   const rank = (actor: Actor) => actor.kind === 'agent' ? 0 : online.has(actor.id) ? 1 : 2;
-  return Object.values(participants).filter(p => !past.has(p.id) && nameKey(p.name).startsWith(nameKey(query)) && p.name !== query)
+  return Object.values(participants).filter(p => !past.has(p.id) && (p.kind !== 'agent' || agents.has(p.id)) && nameKey(p.name).startsWith(nameKey(query)) && p.name !== query)
     .sort((a, b) => rank(a) - rank(b)).slice(0, 8);
+}
+
+/**
+ * What the message box says while it holds a mention of an agent that will not answer, one renamed or turned off.
+ * `agents` are the participant IDs of the agents on now.
+ */
+export function unansweredText(text: string, participants: Record<string, Actor>, agents: ReadonlySet<string>): string | undefined {
+  const names = mentionsIn(text, participants).filter(id => participants[id]!.kind === 'agent' && !agents.has(id)).map(id => `@${participants[id]!.name}`);
+  if (!names.length) return undefined;
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)!}` : names[0]!;
+  return `No agent will answer ${list}.`;
 }
 
 /** How one @ option shows whether that person is here, and what it is then called. An empty `online` means nobody knows. */

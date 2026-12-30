@@ -245,6 +245,14 @@ export class AgentSessions {
     return { queued: tasks.filter(status => status === 'queued').length, active: tasks.filter(status => status === 'active').length };
   }
 
+  /**
+   * The agents on now, as the board calls them, which is what people type to mention one: an agent whose name a person
+   * already uses is marked, and one renamed or turned off is not here though it stays a participant.
+   */
+  agentNames(): string[] {
+    return (this.adapter.agents ?? []).map(name => this.store.participants[agentId(this.store.boardId, name)]?.name ?? name);
+  }
+
   /** Adds each connected agent to the board as a participant, so collaborators can mention it. */
   async connect(): Promise<void> {
     for (const name of this.adapter.agents ?? []) {

@@ -230,7 +230,7 @@ export function createBoardServer(
           const past = store.members.removedIds();
           if (past.length) response.setHeader('X-Frames-Past', encodeURIComponent(JSON.stringify(past)));
           // The agents people can mention and the runs everyone may see, on the poll every browser already makes: an idle board adds no request.
-          const agents = adapter?.agents ?? [], runs = tasks?.visibleRuns() ?? [], badges = tasks?.visibleBadges() ?? [];
+          const agents = tasks?.agentNames() ?? [], runs = tasks?.visibleRuns() ?? [], badges = tasks?.visibleBadges() ?? [];
           if (agents.length || runs.length || badges.length) response.setHeader('X-Frames-Agents', encodeURIComponent(JSON.stringify({ agents, ...runs.length ? { runs } : {}, ...badges.length ? { badges } : {} })));
           const effect = store.effects.current();
           if (effect) response.setHeader('X-Frames-Effect', encodeURIComponent(JSON.stringify(effect)));

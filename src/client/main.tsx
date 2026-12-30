@@ -723,7 +723,7 @@ const root = createRoot(document.getElementById('root')!);
 root.render(<div className="app-shell"><header className="top-bar"><div className="island"><Brand/></div></header><main className="board-stage board-loading"><span className="board-status" role="status">Opening…</span></main></div>);
 const opening = 'Could not open the board. Check that the FRAMES host is running, then retry.';
 Promise.all([
-  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announcePast(response.headers.get('X-Frames-Past')); announceOnline(response.headers.get('X-Frames-Online')); return parseBoard(await response.text()); }),
+  fetch('/api/board').then(async response => { if (!response.ok) throw new Error(opening); announceAgents(response.headers.get('X-Frames-Agents')); announcePast(response.headers.get('X-Frames-Past')); announceOnline(response.headers.get('X-Frames-Online')); return parseBoard(await response.text()); }),
   fetch('/api/me').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as { id: string | null; host: boolean }; }),
   fetch('/api/cleared').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
   fetch('/api/read-mentions').then(async response => { if (!response.ok) throw new Error(opening); return await response.json() as string[]; }),
