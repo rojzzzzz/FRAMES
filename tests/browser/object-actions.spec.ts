@@ -507,6 +507,8 @@ test('no button appears while the pen or hand tool is in use', async ({ page }) 
     await ready(page, host.url);
     await node(page, 'plan').click();
     await page.keyboard.press('p');
+    // The pen draws over objects, so they take no part in what the pointer does.
+    await expect(node(page, 'plan')).toHaveCSS('pointer-events', 'none');
     await node(page, 'plan').hover({ force: true });
     await expect(page.locator('.object-corner')).toHaveCount(0);
   } finally { await host.stop(); }

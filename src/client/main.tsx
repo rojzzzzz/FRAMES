@@ -619,6 +619,12 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const objects = board.objects.map(o => ({ geometry: drawnGeometry(o, editor.absolute(o.id)) }));
     void flow.current?.fitBounds(bounds(objects), { padding: clearOfBars(matchMedia('(max-width: 600px)').matches ? 0.08 : 0.14), duration: animate ? viewportTransition() : 0 });
   }
+  /** Given to the canvas only on a phone while selecting: a click handler makes objects catch the pointer, also under the pen. */
+  function tapObject(_: unknown, { id }: { id: string }) {
+    if (id === editing) return;
+    if (gathering) select(live.includes(id) ? live.filter(other => other !== id) : [...live, id]);
+    else phoneView.bringUp(id);
+  }
   function closeDiscussion() {
     setDiscussionView(null);
     if (phone) requestAnimationFrame(() => document.querySelector<HTMLElement>('.phone-bar [aria-label^="Discuss"]')?.focus());
@@ -701,11 +707,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
           const link = board.connections.find(x => x.id === old.id);
           if (link && c.source && c.target && c.source !== c.target) editor.updateConnection(link.id, 'ends', { source: { ...link.ends.source, objectId: c.source, handle: c.sourceHandle ?? link.ends.source.handle }, target: { ...link.ends.target, objectId: c.target, handle: c.targetHandle ?? link.ends.target.handle } });
         }}
-        onNodeClick={(_, n) => {
-          if (!phone || !canSelect || n.id === editing) return;
-          if (gathering) select(live.includes(n.id) ? live.filter(id => id !== n.id) : [...live, n.id]);
-          else phoneView.bringUp(n.id);
-        }}
+        {...phone && canSelect ? { onNodeClick: tapObject } : {}}
         onNodeDoubleClick={(e, n) => { const o = n.data.object; if (!gathering && (n.type as string) !== 'debate' && isSelecting && canEditObjectTextAt(o, e.target, n.data.mediaType)) commands.edit(o.id); }}
         onEdgeClick={(_, e) => { selectEdge(e.id); select([]); }}
         onNodeContextMenu={(e, n) => openObjectMenu(e, n.id)}
