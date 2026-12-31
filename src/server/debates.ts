@@ -147,10 +147,12 @@ export class Debates {
     if (existing) return { debate: existing, started: false };
     const names = this.runner.agents(), caller = names.find(name => nameKey(name) === nameKey(input.agent));
     if (!caller) return { problem: 'Only a connected agent can start a debate.' };
-    const others = names.filter(name => name !== caller), list = others.join(' or ');
+    const boardName = (name: string) => board.participants[agentId(board.id, name)]?.name ?? name;
+    const others = names.filter(name => name !== caller), list = others.map(boardName).join(' or ');
     let second: string | undefined = caller;
     if (input.opponent) {
-      const asked = names.find(name => nameKey(name) === nameKey(input.opponent!));
+      const opponent = nameKey(input.opponent);
+      const asked = names.find(name => nameKey(boardName(name)) === opponent) ?? names.find(name => nameKey(name) === opponent);
       if (!asked) return { problem: `No connected agent is named ${input.opponent}. ${others.length ? `Name the opponent: ${list}.` : 'You are the only agent connected, so leave the opponent out and argue both sides.'}`, path: 'arguments/opponent' };
       if (asked === caller && others.length) return { problem: `Name another agent as the opponent: ${list}.`, path: 'arguments/opponent' };
       second = asked;
@@ -251,9 +253,12 @@ export class Debates {
 
   private async takeTurn(id: string, turn: Turn) {
     const debate = this.debates.get(id)!, board = this.store.read();
-    const agent = board.participants[debate.agents[turn.side]];
+    const participantId = debate.agents[turn.side];
+    const agent = board.participants[participantId];
     if (!agent) { await this.halt(id, turn, 'The agent is no longer on the board.'); return; }
-    const outcome = await this.runner.turn(agent.name, { id: `${debate.id}-t${turn.n}`, payload: this.payload(debate, turn, board, agent.name), objectId: debate.sectionId,
+    const name = this.runner.agents().find(candidate => agentId(board.id, candidate) === participantId);
+    if (!name) { await this.halt(id, turn, `${agent.name} is no longer enabled.`); return; }
+    const outcome = await this.runner.turn(name, { id: `${debate.id}-t${turn.n}`, payload: this.payload(debate, turn, board, agent.name), objectId: debate.sectionId,
       requester: debate.askerId === this.store.ownerId ? 'host' : 'guest' });
     await this.settle(id, turn, agent.name, outcome);
   }

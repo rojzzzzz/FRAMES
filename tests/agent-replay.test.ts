@@ -19,15 +19,22 @@ async function ask(open: (folder: string) => ReturnType<typeof claudeCodeAgent>,
   const folder = await project();
   try {
     const session = await open(folder).open({ boardId: 'board', agentId: 'agent', name });
-    return await session.run(mention, context);
+    return await session.run({ ...mention, request: { ...mention.request, agent: name } }, context);
   } finally { await cleanup(folder); }
 }
-const claude = (fixture: string) => ask(folder => claudeCodeAgent(folder, process.execPath, [join(replays, 'claude-replay.mjs'), join(replays, 'claude', fixture + '.json')], tools), 'Claude Code');
-const codex = (fixture: string) => ask(folder => codexAgent(folder, process.execPath, [join(replays, 'codex-replay.mjs'), join(replays, 'codex', fixture + '.json')], tools), 'Codex');
+const claude = (fixture: string, name = 'Claude Code') => ask(folder => claudeCodeAgent(folder, process.execPath, [join(replays, 'claude-replay.mjs'), join(replays, 'claude', fixture + '.json')], tools), name);
+const codex = (fixture: string, name = 'Codex') => ask(folder => codexAgent(folder, process.execPath, [join(replays, 'codex-replay.mjs'), join(replays, 'codex', fixture + '.json')], tools), name);
 
 const failed = (code: string, explanation: string) => ({ status: 'failed', code, explanation });
 const claudeStopped = failed('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
 const codexStopped = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
+
+test('renamed agents are named in failures and interrupted turns', async () => {
+  expect(await claude('permission-denied', 'Claude')).toEqual(failed('permission_denied', 'I could not create the file.\n\nClaude denied a tool request.'));
+  expect(await claude('malformed', 'Claude')).toEqual(failed('runtime_error', 'Claude did not return a result for this session. Check the host CLI and sign-in.'));
+  expect(await codex('usage-limit', 'Chatgpt')).toEqual(failed('runtime_error', 'Chatgpt usage limit reached, resets 10 Dec 08:50'));
+  expect(await codex('interrupted', 'Chatgpt')).toEqual({ status: 'interrupted', explanation: 'Chatgpt was interrupted.' });
+});
 
 describe('Claude Code replays', () => {
   test('a recorded result becomes the reply', async () => {

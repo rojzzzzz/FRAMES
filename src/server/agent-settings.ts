@@ -23,7 +23,7 @@ export type AgentKind = {
   models: () => readonly ModelChoice[] | Promise<readonly ModelChoice[]>;
   adapter: (settings: RunSettings) => AgentAdapter;
   /** Why this agent cannot work once enabled, or undefined when it can. Slow; the host's menu never waits for it. */
-  check?: () => Promise<string | undefined>;
+  check?: (name: string) => Promise<string | undefined>;
   /** The connectors this agent has, as the agent itself lists them. Slow; it runs only when the host asks for the list or a mention needs it. */
   connectors?: () => Promise<Connector[]>;
 };
@@ -118,7 +118,7 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
   let pending: Promise<unknown> = Promise.resolve();
   const check = async (id: string): Promise<{ problem?: string }> => {
     const kind = Object.hasOwn(catalog, id) ? catalog[id] : undefined;
-    const problem = await Promise.resolve().then(() => kind?.check?.()).catch((error: unknown) => { log.error(`checking ${kind?.name ?? id}`, error, { opaque: true }); return undefined; });
+    const problem = await Promise.resolve().then(() => kind?.check?.(choice(id).name)).catch((error: unknown) => { log.error(`checking ${kind?.name ?? id}`, error, { opaque: true }); return undefined; });
     return problem ? { problem } : {};
   };
   // An agent already on at startup is checked at once, so its answer is ready when the host opens the menu.
@@ -128,17 +128,31 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     get agents() { return choices.filter(item => item.enabled).map(item => item.name); },
     agentIcon: name => AGENT_ICONS[choices.find(item => nameKey(item.name) === nameKey(name))?.id ?? ''],
     async open(binding) {
-      const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
-      if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);
-      const session = await adapters.get(enabled.id)!.open(binding);
+      const bindingName = nameKey(binding.name);
+      const enabledChoice = () => choices.find(item => item.enabled && nameKey(item.name) === bindingName);
+      const first = enabledChoice();
+      if (!first) throw new Error(`No agent named ${binding.name} is enabled.`);
+      const open = (item: AgentChoice) => adapters.get(item.id)!.open({ ...binding, name: item.name });
+      let opened = { choice: first, session: await open(first) };
       return { async run(payload, context) {
+        // A saved name can change spelling or move to another product while the board session is open.
+        const enabled = enabledChoice() ?? opened.choice;
+        if (enabled.id !== opened.choice.id || enabled.name !== opened.choice.name) {
+          opened = { choice: enabled, session: await open(enabled) };
+        }
+        const session = opened.session;
         const current = signature(choice(enabled.id));
         const feedback = new AgentFeedback(context.run);
         // Only a mention uses connectors; the smoke tests and a board with connectors off ask nothing of the agent.
-        const connectors = isMentionPayload(payload) ? await connectorUse(enabled.id, context.requester ?? 'guest') : undefined;
+        const mention = isMentionPayload(payload);
+        const connectors = mention ? await connectorUse(enabled.id, context.requester ?? 'guest') : undefined;
         // Read last, so the switch as it is when the agent is launched decides.
         const web = context.requester === 'host' || choice(enabled.id).guestWeb;
-        const outcome = await session.run(payload, { ...context, run: feedback.run, web, ...(connectors ? { connectors } : {}) });
+        const peers = mention ? choices.filter(item => item.enabled && item.id !== enabled.id).map(item => ({
+          name: context.nameOnBoard?.(item.name) ?? item.name,
+          imageGeneration: adapters.get(item.id)?.imageGeneration === true,
+        })) : undefined;
+        const outcome = await session.run(payload, { ...context, run: feedback.run, web, ...(connectors ? { connectors } : {}), ...(peers?.length ? { peers } : {}) });
         const problems = feedback.settingProblems();
         reported.set(enabled.id, { choice: current, problems });
         const warnings = Object.values(problems).join('\n');
@@ -162,15 +176,15 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
             const problem = nameFormatProblem(entry['name']);
             if (problem || typeof entry['name'] !== 'string') return { problem: problem ?? 'Enter a name.' };
             if (typeof entry['model'] !== 'string' || !(await models(target.id)).some(model => model.id === entry['model'])) {
-              return { problem: `Choose one of the ${kindOf(target.id).product} models.` };
+              return { problem: `Choose a model for ${entry['name']}.` };
             }
             const accepted = (await models(target.id)).find(model => model.id === entry['model'])!;
             // Reasoning and speed follow the model: left out they stay when the model accepts them, and reset when it does not.
             const effort = entry['effort'] ?? (accepted.efforts?.includes(target.effort) ? target.effort : 'default');
-            if (effort !== 'default' && (typeof effort !== 'string' || !accepted.efforts?.includes(effort))) return { problem: `Choose one of the ${kindOf(target.id).product} reasoning levels.` };
+            if (effort !== 'default' && (typeof effort !== 'string' || !accepted.efforts?.includes(effort))) return { problem: `Choose a reasoning level for ${entry['name']}.` };
             const speed = entry['speed'] ?? (accepted.fast ? target.speed : 'default');
             if (speed !== 'default' && speed !== 'fast') return { problem: 'Choose a speed.' };
-            if (speed === 'fast' && !accepted.fast) return { problem: `${kindOf(target.id).product} does not offer a fast speed.` };
+            if (speed === 'fast' && !accepted.fast) return { problem: `${entry['name']} does not offer a fast speed.` };
             const general = 'connectors' in entry ? readConnectorChoice(entry['connectors']) : target.connectors;
             const guests = 'guestConnectors' in entry ? readConnectorChoice(entry['guestConnectors']) : target.guestConnectors;
             if (!general || !guests) return { problem: CONNECTORS_PROBLEM };

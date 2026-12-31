@@ -41,8 +41,8 @@ const failed = (code: string, explanation: string): AgentOutcome => ({ status: '
  * A mention runs with the board tools; the smoke tests check that the session remembers
  * a discussion and that the agent can write a project file.
  */
-export function runtimeSession({ label, name, project, fixture, mcpCommand, turn, mentionRules = 'message' }: {
-  /** The agent product as people know it, such as "Codex". */
+export function runtimeSession({ label, name, project, fixture, mcpCommand, turn, mentionRules = 'message', imageGeneration = false }: {
+  /** The product recorded in run diagnostics, such as "Codex". */
   label: string;
   /** The agent's participant name on the board. */
   name: string;
@@ -52,6 +52,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
   mcpCommand?: FramesMcpCommand | undefined;
   turn: AgentTurn;
   mentionRules?: MentionRulesMode;
+  imageGeneration?: boolean;
 }): AgentSession {
   let token: string | undefined;
 
@@ -61,49 +62,50 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
     run.request({ product: label, ...(origin ? { origin } : {}), instructionChars: prompt.length + (instructions?.length ?? 0) - contextChars, contextChars });
     const feedback = new AgentFeedback(run);
     const response = await turn(prompt, boardTools, timeoutMs, feedback.run, lane, instructions, connectors);
-    const result = 'status' in response ? feedback.result(response, label) : response;
+    const result = 'status' in response ? feedback.result(response, name) : response;
     if ('status' in result && result.status === 'failed' && result.code === 'session_unavailable') token = undefined;
     return result;
   }
 
   return {
-    async run(payload, { run = noRun, connectors, requester, web = requester === 'host' }) {
+    async run(payload, { run = noRun, connectors, requester, web = requester === 'host', peers }) {
       const lane: Lane = !web ? 'offline' : requester === 'host' ? 'host' : 'guest';
       // One turn of a debate: the host asked for it, and it answers with the JSON FRAMES places on the board.
       if (isDebatePayload(payload)) {
-        if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
+        if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${name}.`);
         const result = await sessionTurn(run, lane, debatePrompt(payload, web), JSON.stringify(payload).length, framesMcpForAgent(mcpCommand, name), DEBATE_TURN_TIMEOUT_MS, 'debate', undefined, connectors);
         if ('status' in result) return result;
-        if (result.denied) return failed('permission_denied', `${label} denied a tool request.`);
-        return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${label} finished without a reply.`);
+        if (result.denied) return failed('permission_denied', `${name} denied a tool request.`);
+        return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${name} finished without a reply.`);
       }
       if (isMentionPayload(payload)) {
-        if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
+        if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${name}.`);
         const origin = record(payload.origin) && typeof payload.origin['type'] === 'string' ? payload.origin['type'] : 'board';
-        const result = await sessionTurn(run, lane, mentionPrompt(payload, await listGuides(), mentionRules, connectors, web), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined, connectors);
+        const prompt = mentionPrompt(payload, await listGuides(), mentionRules, connectors, web, { imageGeneration, peers });
+        const result = await sessionTurn(run, lane, prompt, contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined, connectors);
         if ('status' in result) return result;
         // Keep what the agent said: it may have answered the rest of the request.
-        if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);
-        return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${label} finished without a reply.`);
+        if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${name} denied a tool request.`);
+        return result.reply ? { status: 'completed', explanation: result.reply } : failed('runtime_error', `${name} finished without a reply.`);
       }
       const scenario = record(payload) && Object.keys(payload).length === 1 ? scenarios.find(item => item === payload['scenario']) : undefined;
-      if (!scenario) return failed('capability_unavailable', `Choose a supported ${label} smoke test.`);
-      if (scenario === 'resume' && !token) return failed('session_unavailable', `Run the ${label} discussion test first.`);
+      if (!scenario) return failed('capability_unavailable', `Choose a supported ${name} smoke test.`);
+      if (scenario === 'resume' && !token) return failed('session_unavailable', `Run the ${name} discussion test first.`);
       const path = join(project, fixture.name);
       if (scenario === 'write' && await fixtureExists(path)) return failed('fixture_exists', 'The smoke test file already exists.');
       const result = await sessionTurn(run, lane, scenario === 'write' ? fixture.writePrompt : prompts[scenario], 0);
       if ('status' in result) return result;
-      if (result.denied) return failed('permission_denied', `${label} denied a tool request.`);
+      if (result.denied) return failed('permission_denied', `${name} denied a tool request.`);
       if (scenario === 'write') {
         return await fixtureWritten(path, fixture.content)
           ? { status: 'completed', explanation: `Created ${fixture.name}.` }
-          : failed('write_not_completed', `${label} did not create the expected smoke test file.`);
+          : failed('write_not_completed', `${name} did not create the expected smoke test file.`);
       }
       if (scenario === 'discussion') {
-        if (!/^FRAME-[A-Za-z0-9]{8}$/.test(result.reply)) return failed('unexpected_reply', `${label} did not reply with a discussion token.`);
+        if (!/^FRAME-[A-Za-z0-9]{8}$/.test(result.reply)) return failed('unexpected_reply', `${name} did not reply with a discussion token.`);
         token = result.reply;
       }
-      if (result.reply !== token) return failed('unexpected_reply', `${label} did not recall the previous discussion token.`);
+      if (result.reply !== token) return failed('unexpected_reply', `${name} did not recall the previous discussion token.`);
       return { status: 'completed', explanation: result.reply };
     },
   };

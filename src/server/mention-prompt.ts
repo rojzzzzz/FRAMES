@@ -2,6 +2,8 @@ import { isRecord as record } from '../domain/validation.ts';
 import type { Guide } from './guides.ts';
 import { contextJson, type MentionPayload } from './mention-context.ts';
 import type { ConnectorUse } from '../domain/connectors.ts';
+import type { AgentPeer } from './agent-sessions.ts';
+import { MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 
 /** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */
 export type FramesMcpCommand = { command: string; args: string[] };
@@ -15,13 +17,14 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload['request']) && typeof payload['request']['taskId'] === 'string' && typeof payload['request']['text'] === 'string';
 }
 
-/**
- * Codex generates pictures itself; every other agent draws charts and diagrams inside documents as code and hands photos and
- * illustrations to Codex by mentioning it (the `images` guide). Board diagrams go to create_diagram through the `diagrams` guide's catalog line.
- */
-const imageInstruction = (agent: string) => agent === 'Codex'
-  ? 'You can generate images; attach them by file path, never as text.'
-  : 'Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide); for a photo or an illustration, hand off by mentioning @Codex in your reply.';
+function imageInstruction(imageGeneration: boolean, peers: readonly AgentPeer[], handoffs: number): string {
+  if (imageGeneration) return 'You can generate images; attach them by file path, never as text.';
+  const charts = 'Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide).';
+  const imageAgents = peers.filter(peer => peer.imageGeneration).map(peer => `@${peer.name}`).join(' or ');
+  if (!imageAgents) return `${charts} No enabled agent can generate photos or illustrations.`;
+  if (handoffs >= MAX_AGENT_HOPS) return `${charts} The handoff limit has been reached. For a photo or an illustration, tell the person to ask ${imageAgents}.`;
+  return `${charts} For a photo or an illustration, hand off by mentioning ${imageAgents} in your reply.`;
+}
 
 const contextInstruction = 'request.text is the request; request.replyTo the answered message. Context: origin, selection, attachments, priorObjects created earlier in this discussion (newest first), board hint. Read omitted IDs as needed.';
 const readInstruction = 'Read the board with board_outline, search_board and read_objects; follow `next` only as far as you need. view_object shows images, documents and diagrams with a board coordinate mapping.';
@@ -64,12 +67,13 @@ export const standingMentionRules = [
 ].join('\n');
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
-export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse, web = true): string {
+export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse, web = true,
+  { imageGeneration = false, peers = [] }: { imageGeneration?: boolean; peers?: readonly AgentPeer[] | undefined } = {}): string {
   const { request, board, origin } = payload;
   const introduction = [
     `${request.from} mentioned @${request.agent} on FRAMES board "${board.title}".`,
-    origin === null ? 'Board discussion: use the board as context.'
-      : 'origin is the discussed object.',
+    ...(origin === null ? [] : ['origin is the discussed object.']),
+    ...(peers.length ? [`Other agents on this board: ${peers.map(peer => `@${peer.name}${peer.imageGeneration ? ' (can generate images)' : ''}`).join(', ')}.`] : []),
     // Only a request with an area says so, so every other prompt stays as it was.
     ...(payload.area ? [payload.area.message
       ? `Earlier in this reply chain, someone circled part of the board: area.objects lists what is inside, and view_object with id "${payload.area.message}" shows it.`
@@ -78,13 +82,14 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
   const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
   const outside = [...connectorInstructions(connectors, web), ...(web ? [] : [noWebInstruction])];
-  if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...outside, ...context].join('\n');
+  const images = imageInstruction(imageGeneration, peers, request.handoffs ?? 0);
+  if (rules === 'system') return [...introduction, images, ...catalog, ...outside, ...context].join('\n');
   return [
     ...introduction,
     contextInstruction,
     readInstruction,
     writeInstruction(`"${request.taskId}"`, board.revision),
-    imageInstruction(request.agent),
+    images,
     ...catalog,
     origin === null ? boardPlacementInstruction : originEditInstruction,
     behaviorInstruction,

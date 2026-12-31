@@ -148,18 +148,18 @@ export function claudeCodeAgent(
           run.mark('process');
           const exec = command && await runClaude(command, prefix, project, resuming ? '--resume' : '--session-id', id, prompt, extra, timeout, event => observe(event, run), log);
           if (!exec || exec.error?.code === 'ENOENT') {
-            return failure('runtime_unavailable', 'Install Claude Code and make claude available on the host PATH.');
+            return failure('runtime_unavailable', `${name} could not start. Install Claude Code and make claude available on the host PATH.`);
           }
-          if (exec.error?.killed) return failure('runtime_timeout', 'Claude Code did not finish in time.');
+          if (exec.error?.killed) return failure('runtime_timeout', `${name} did not finish in time.`);
           // The answer is the `result` event at the end of the event stream.
           const { result } = exec;
           if (!result || result['session_id'] !== id) {
             if (exec.events) log.error('reading the answer of Claude Code', new SyntaxError('Claude Code sent no result event for this session.'));
             run.agentError({ category: 'no_result', message: exec.stderr });
-            if (!resuming) return failure('runtime_error', 'Claude Code did not return a result for this session. Check the host CLI and sign-in.');
+            if (!resuming) return failure('runtime_error', `${name} did not return a result for this session. Check the host CLI and sign-in.`);
             session.sessionId = undefined;
             await bindings.set(session.key, undefined);
-            return failure('session_unavailable', 'Claude Code could not resume the board session. The next request starts a new one.');
+            return failure('session_unavailable', `${name} could not resume the board session. The next request starts a new one.`);
           }
           session.sessionId = id;
           await bindings.set(session.key, { product: 'Claude Code', id, policy });
@@ -167,7 +167,7 @@ export function claudeCodeAgent(
           const refused = Array.isArray(result['permission_denials']) && result['permission_denials'].length > 0;
           report(result, run);
           if (!refused && (exec.error || result['is_error'] !== false || !reply)) {
-            return failure('runtime_error', 'Claude Code could not complete the request. Check the host CLI and sign-in.');
+            return failure('runtime_error', `${name} could not complete the request. Check the host CLI and sign-in.`);
           }
           return { reply, denied: refused };
         },

@@ -157,9 +157,9 @@ test('the mention prompt lists each guide by name and one line, and is shorter t
       { type: 'create', object: object('origin') },
       { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Hello', mentions: [] } } },
     ] });
-    const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Codex' });
+    const payload = await mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName: 'Chatgpt' });
     const guides = await listGuides();
-    const prompt = mentionPrompt({ ...payload, origin: null }, guides);
+    const prompt = mentionPrompt({ ...payload, origin: null }, guides, 'message', undefined, true, { imageGeneration: true, peers: [{ name: 'Claude', imageGeneration: false }] });
     for (const guide of guides) expect(prompt).toContain(`${guide.name}: ${guide.description}`);
     expect(prompt).toContain('read_guide');
     expect(must(prompt.split('<frames-context>')[0], 'prompt.split(\'<frames-context>\')[0]').length).toBeLessThan(INSTRUCTIONS_BEFORE_GUIDES);
@@ -174,9 +174,8 @@ test('FRAMES ships an images guide that says how to attach a picture to a docume
   expect((await listGuides()).map(guide => guide.name)).toContain('images');
   const guide = await readGuide('images');
   expect(guide?.content).toMatch(/attach_asset[\s\S]*objectId[\s\S]*edit_document/);
-  expect(guide?.content).toContain('Photos and illustrations are not code: hand them to Codex by mentioning @Codex in your reply');
   // Agents must not promise a handoff the limit will stop.
-  expect(guide?.content).toContain('When `request.handoffs` is 2, a mention of another agent starts nothing');
+  expect(guide?.content).toContain('When `request.handoffs` is 2, do what you can and tell the person which agent to ask and what to request.');
 });
 
 test('read_guide lists the diagrams guide with its one line and opens it by name', async () => {

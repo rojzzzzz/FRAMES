@@ -3,7 +3,8 @@ import { once } from 'node:events';
 import { openAgentSettings, type AgentCatalog, type AgentKind, type RunSettings } from '../src/server/agent-settings';
 import { createBoardServer } from '../src/server/http';
 import { ProjectStore } from '../src/server/store';
-import type { AgentAdapter } from '../src/server/agent-sessions';
+import { AgentSessions, type AgentAdapter } from '../src/server/agent-sessions';
+import { runtimeSession } from '../src/server/agent-runtime-session';
 import { must, cleanup, project  } from './helpers';
 
 /** Two agents whose adapters remember the run settings FRAMES gives them. */
@@ -69,10 +70,126 @@ test('a disabled agent can no longer be opened, and choosing the default model r
   } finally { await cleanup(folder); }
 });
 
+test('guest mentions tell each enabled agent its current peers and who can generate images', async () => {
+  const folder = await project();
+  try {
+    const kind = (product: string, imageGeneration: boolean): AgentKind => ({
+      product, name: product, models: () => [],
+      adapter: () => ({
+        imageGeneration,
+        async open({ name }) {
+          return runtimeSession({
+            label: product, name, project: folder, imageGeneration, mentionRules: 'system',
+            mcpCommand: { command: 'node', args: ['frames.mjs', 'mcp'] },
+            fixture: { name: 'smoke.md', content: '', writePrompt: '' },
+            async turn(prompt) { return { reply: prompt, denied: false }; },
+          });
+        },
+      }),
+    });
+    const agents = await openAgentSettings(folder, { 'claude-code': kind('Claude Code', false), codex: kind('Codex', true) });
+    const claude = { id: 'claude-code', enabled: true, name: 'Claude', model: 'default' };
+    const codex = { id: 'codex', enabled: true, name: 'Chatgpt', model: 'default' };
+    await agents.settings.update({ agents: [claude, codex] });
+    const open = (name: string) => agents.open({ boardId: 'board', agentId: name, name });
+    const prompt = async (session: Awaited<ReturnType<typeof open>>, name: string, handoffs = 0) => {
+      const payload = { request: { agent: name, taskId: 'ask', text: 'Illustrate a lighthouse', from: 'Guest', handoffs }, board: { title: 'Launch', revision: 1 }, origin: null };
+      const outcome = await session.run(payload, { requester: 'guest', requestId: 'save', taskId: 'ask', call: async () => ({ status: 200, body: {} }) });
+      expect(outcome.status).toBe('completed');
+      return outcome.explanation;
+    };
+
+    const claudeSession = await open('Claude');
+    const claudePrompt = await prompt(claudeSession, 'Claude');
+    expect(claudePrompt).toContain('Other agents on this board: @Chatgpt (can generate images).');
+    expect(claudePrompt).toContain('For a photo or an illustration, hand off by mentioning @Chatgpt in your reply.');
+    expect(claudePrompt).not.toContain('@Codex');
+    const capped = await prompt(claudeSession, 'Claude', 2);
+    expect(capped).toContain('The handoff limit has been reached. For a photo or an illustration, tell the person to ask @Chatgpt.');
+    expect(capped).not.toContain('hand off by mentioning');
+    const codexPrompt = await prompt(await open('Chatgpt'), 'Chatgpt');
+    expect(codexPrompt).toContain('Other agents on this board: @Claude.');
+    expect(codexPrompt).toContain('You can generate images; attach them by file path, never as text.');
+
+    await agents.settings.update({ agents: [{ ...codex, name: 'Image Maker' }] });
+    const renamed = await prompt(claudeSession, 'Claude');
+    expect(renamed).toContain('For a photo or an illustration, hand off by mentioning @Image Maker in your reply.');
+    expect(renamed).not.toContain('@Chatgpt');
+
+    await agents.settings.update({ agents: [{ ...codex, name: 'Image Maker', enabled: false }, { ...claude, name: 'Codex' }] });
+    const alone = await prompt(await open('Codex'), 'Codex');
+    expect(alone).toContain('No enabled agent can generate photos or illustrations.');
+    expect(alone).not.toContain('@Image Maker');
+    expect(alone).not.toContain('You can generate images');
+  } finally { await cleanup(folder); }
+});
+
+test('the handoff names the agent as it appears on the board when a person has the same name', async () => {
+  const folder = await project();
+  try {
+    const { agents: kinds } = catalog();
+    let prompt = '';
+    const claude = must(kinds['claude-code'], 'kinds.claude-code');
+    claude.adapter = () => ({
+      async open({ name }) {
+        return runtimeSession({
+          label: 'Claude Code', name, project: folder, mcpCommand: { command: 'node', args: ['frames.mjs', 'mcp'] },
+          fixture: { name: 'smoke.md', content: '', writePrompt: '' },
+          async turn(text) { prompt = text; return { reply: '@Chatgpt (agent), illustrate a lighthouse.', denied: false }; },
+        });
+      },
+    });
+    const codex = must(kinds['codex'], 'kinds.codex');
+    const openCodex = codex.adapter;
+    codex.adapter = settings => ({ ...openCodex(settings), imageGeneration: true });
+    const adapter = await openAgentSettings(folder, kinds);
+    await adapter.settings.update({ agents: [
+      { id: 'claude-code', enabled: true, name: 'Claude', model: 'default' },
+      { id: 'codex', enabled: true, name: 'Chatgpt', model: 'default' },
+    ] });
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'rename-host', commands: [{ type: 'rename', participantId: store.ownerId, name: 'Chatgpt' }] });
+    const sessions = new AgentSessions(store, adapter);
+    await sessions.connect();
+    const addressed = must(Object.values(store.participants).find(actor => actor.name === 'Claude'), 'Claude on the board');
+    const saved = await store.change({ id: 'save', commands: [
+      { type: 'discuss', discussion: { id: 'thread', objectId: null, message: { id: 'ask', text: '@Claude illustrate a lighthouse', mentions: [addressed.id] } } },
+    ] }, store.ownerId);
+    await sessions.dispatchMentions(saved.createdMessages);
+    await sessions.idle();
+    expect(prompt).toContain('For a photo or an illustration, hand off by mentioning @Chatgpt (agent) in your reply.');
+    expect(sessions.progress(null)).toEqual(expect.arrayContaining([expect.objectContaining({ agentName: 'Chatgpt (agent)', status: 'completed' })]));
+  } finally { await cleanup(folder); }
+});
+
+test('an open session follows the latest spelling and product for the name it serves', async () => {
+  const folder = await project();
+  try {
+    const kind = (product: string): AgentKind => ({
+      name: product, product, models: () => [],
+      adapter: () => ({ async open({ name }) {
+        return { async run() { return { status: 'completed', explanation: `${name} ran on ${product}.` }; } };
+      } }),
+    });
+    const agents = await openAgentSettings(folder, { 'claude-code': kind('Claude Code'), codex: kind('Codex') });
+    const codex = { id: 'codex', enabled: true, name: 'Chatgpt', model: 'default' };
+    await agents.settings.update({ agents: [codex] });
+    const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'Chatgpt' });
+    const run = () => session.run({}, { requestId: 'ask', taskId: 'ask', call: async () => ({ status: 200, body: {} }) });
+    expect((await run()).explanation).toBe('Chatgpt ran on Codex.');
+
+    await agents.settings.update({ agents: [{ ...codex, name: 'ChatGPT' }] });
+    expect((await run()).explanation).toBe('ChatGPT ran on Codex.');
+
+    await agents.settings.update({ agents: [{ ...codex, name: 'Image Maker' }, { ...codex, id: 'claude-code' }] });
+    expect((await run()).explanation).toBe('Chatgpt ran on Claude Code.');
+  } finally { await cleanup(folder); }
+});
+
 test.each([
   [{ agents: [{ id: 'codex', enabled: true, name: 'Claude Code', model: 'default' }] }, 'Give each agent a different name.'],
   [{ agents: [{ id: 'codex', enabled: true, name: '@Codex', model: 'default' }] }, 'Names have up to 40 characters and no @ or line breaks.'],
-  [{ agents: [{ id: 'codex', enabled: true, name: 'Codex', model: 'gpt-0' }] }, 'Choose one of the Codex models.'],
+  [{ agents: [{ id: 'codex', enabled: true, name: 'Chatgpt', model: 'gpt-0' }] }, 'Choose a model for Chatgpt.'],
   [{ agents: [{ id: 'gemini', enabled: true, name: 'Gemini', model: 'default' }] }, 'Choose one of the listed agents.'],
   [{ agents: 'all' }, 'Send the agents to change.'],
 ])('refuses settings it cannot use, and keeps the saved ones: %j', async (input, problem) => {
@@ -170,8 +287,10 @@ test('an option the chosen model does not accept is refused, and moving to a mod
     const claude = { id: 'claude-code', enabled: true, name: 'Claude Code' };
     await agents.settings!.update({ agents: [{ ...claude, model: 'opus', effort: 'max', speed: 'fast' }] });
 
-    expect(await agents.settings!.update({ agents: [{ ...claude, model: 'opus', effort: 'ultra', speed: 'fast' }] })).toEqual({ problem: 'Choose one of the Claude Code reasoning levels.' });
-    expect(await agents.settings!.update({ agents: [{ id: 'codex', enabled: true, name: 'Codex', model: 'gpt-6.2-astra', effort: 'low', speed: 'fast' }] })).toEqual({ problem: 'Codex does not offer a fast speed.' });
+    expect(await agents.settings!.update({ agents: [{ ...claude, name: 'Claude', model: 'opus', effort: 'ultra', speed: 'fast' }] })).toEqual({ problem: 'Choose a reasoning level for Claude.' });
+    expect(await agents.settings!.update({ agents: [
+      { id: 'codex', enabled: true, name: 'Chatgpt', model: 'gpt-6.2-astra', effort: 'low', speed: 'fast' },
+    ] })).toEqual({ problem: 'Chatgpt does not offer a fast speed.' });
     expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({ model: 'opus', effort: 'max', fast: true });
 
     await agents.settings!.update({ agents: [{ ...claude, model: 'haiku' }] });

@@ -198,17 +198,18 @@ test('a mention whose sources escape to more than the payload limit sheds attach
   expect(payload.origin).toMatchObject({ id: origin, truncated: true });
 }));
 
-test('Codex is told it can generate images; the others are told they can draw diagrams and charts and to hand photos to @Codex by mentioning it', async () => withBoard(async store => {
+test('mention instructions distinguish generating images from drawing charts or handing off photos', async () => withBoard(async store => {
   await store.change({ id: 'seed', commands: [
     { type: 'create', object: note('origin', 'Landing page') },
     { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Add a hero image', mentions: [] } } },
   ] });
-  const prompt = (agentName: string) => mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName }).then(payload => mentionPrompt(payload));
-  const codex = await prompt('Codex'), claude = await prompt('Claude Code');
+  const prompt = (agentName: string, imageGeneration: boolean, peerName: string) => mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName })
+    .then(payload => mentionPrompt(payload, [], 'message', undefined, true, { imageGeneration, peers: [{ name: peerName, imageGeneration: !imageGeneration }] }));
+  const codex = await prompt('Chatgpt', true, 'Claude'), claude = await prompt('Claude', false, 'Chatgpt');
   expect(codex).toContain('You can generate images');
   expect(codex).not.toContain('draw diagrams and charts');
   expect(claude).toContain('Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide)');
-  expect(claude).toContain('for a photo or an illustration, hand off by mentioning @Codex in your reply');
+  expect(claude).toContain('For a photo or an illustration, hand off by mentioning @Chatgpt in your reply.');
   expect(claude).not.toContain('ask them to mention');
   expect(claude).not.toContain('cannot generate images');
   expect(claude).not.toContain('You can generate images');

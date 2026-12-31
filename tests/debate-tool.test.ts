@@ -33,10 +33,11 @@ function agent(name: string, seen: Seen[], script: Script, mention: Mention, req
   } }; } };
 }
 
-async function setup(adapters: Record<string, AgentAdapter>) {
+async function setup(adapters: Record<string, AgentAdapter>, hostName?: string) {
   events.length = 0;
   const folder = await project('Debate tool ');
   const store = await ProjectStore.open(folder);
+  if (hostName) await store.change({ id: 'rename-host', commands: [{ type: 'rename', participantId: store.ownerId, name: hostName }] });
   opened.push({ folder, store });
   const sessions = new AgentSessions(store, connectAgents(adapters));
   await sessions.connect();
@@ -54,7 +55,10 @@ async function setup(adapters: Record<string, AgentAdapter>) {
   const messages = () => store.read().discussions[0]!.messages;
   return { store, sessions, say, id, messages };
 }
-const startOf = (args: Record<string, unknown>): Mention => async (call, taskId) => { (startOf as unknown as { last: Reply }).last = await call('start_debate', { taskId, ...args }); return 'Started.'; };
+const startOf = (args: Record<string, unknown>): Mention => async (call, taskId) => {
+  (startOf as unknown as { last: Reply }).last = await call('start_debate', { taskId, ...args });
+  return 'Started.';
+};
 const lastStart = () => (startOf as unknown as { last: Reply }).last;
 
 test('an agent that is asked in ordinary words to debate starts one: the asker is the person, the host runs the turns, and the first turn waits for the agent to finish', async () => {
@@ -77,9 +81,24 @@ test('an agent that is asked in ordinary words to debate starts one: the asker i
   expect(texts).toContain('Started.');
 });
 
+test('start_debate accepts an opponent under the name other agents are told to mention', async () => {
+  const seen: Seen[] = [];
+  const { sessions, say } = await setup({
+    Claude: agent('Claude', seen, jokeScript, startOf({ question: 'Tabs or spaces?', opponent: '@Chatgpt (agent)', tone: 'joke' })),
+    Chatgpt: agent('Chatgpt', seen, jokeScript, async () => 'Hello.'),
+  }, 'Chatgpt');
+  const ask = await say('@Claude can you debate tabs or spaces?');
+  await sessions.idle();
+  expect(lastStart()).toMatchObject({ status: 200, body: { started: true, debate: { id: ask, agents: ['Claude', 'Chatgpt (agent)'], tone: 'joke' } } });
+  expect(seen.map(item => item.turn.agent)).toEqual(['Claude', 'Chatgpt (agent)', 'Claude', 'Chatgpt (agent)']);
+});
+
 test('with one other agent connected the opponent can be left out, and with one agent connected it argues both sides', async () => {
   const seen: Seen[] = [];
-  const two = await setup({ 'Claude Code': agent('Claude Code', seen, jokeScript, startOf({ question: 'Tabs or spaces?', tone: 'joke' })), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.') });
+  const two = await setup({
+    'Claude Code': agent('Claude Code', seen, jokeScript, startOf({ question: 'Tabs or spaces?', tone: 'joke' })),
+    Codex: agent('Codex', seen, jokeScript, async () => 'Hi.'),
+  });
   await two.say('@Claude Code debate tabs or spaces with the other agent');
   await two.sessions.idle();
   expect(lastStart().body.debate.agents).toEqual(['Claude Code', 'Codex']);
@@ -98,14 +117,18 @@ test('with several other agents connected the opponent must be named, and an opp
     'Claude Code': agent('Claude Code', seen, jokeScript, ask({})), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.'), Gemini: agent('Gemini', seen, jokeScript, async () => 'Hi.') });
   await say('@Claude Code debate tabs or spaces with somebody');
   await sessions.idle();
-  expect(answers[0]).toMatchObject({ status: 400, body: { error: { code: 'invalid_arguments', message: 'arguments/opponent: Name the opponent: Codex or Gemini.', details: { path: 'arguments/opponent' } } } });
+  expect(answers[0]).toMatchObject({ status: 400, body: { error: {
+    code: 'invalid_arguments', message: 'arguments/opponent: Name the opponent: Codex or Gemini.', details: { path: 'arguments/opponent' },
+  } } });
   expect(sessions.debates.views()).toEqual([]);
 });
 
 test('the tone the person asked for is passed on, and a serious debate takes six turns', async () => {
   const seen: Seen[] = [];
   const { sessions, say } = await setup({
-    'Claude Code': agent('Claude Code', seen, seriousScript, startOf({ question: 'Should we launch in March or May?', opponent: 'Codex', tone: 'serious' })), Codex: agent('Codex', seen, seriousScript, async () => 'Hi.') });
+    'Claude Code': agent('Claude Code', seen, seriousScript, startOf({ question: 'Should we launch in March or May?', opponent: 'Codex', tone: 'serious' })),
+    Codex: agent('Codex', seen, seriousScript, async () => 'Hi.'),
+  });
   await say('@Claude Code and @Codex, debate whether we launch in March or May, and keep it serious.');
   await sessions.idle();
   expect(seen[0]!.turn).toMatchObject({ tone: 'serious', asked: 'serious' });
@@ -115,7 +138,9 @@ test('the tone the person asked for is passed on, and a serious debate takes six
 test('without a tone the agents judge the question as they do for the typed form', async () => {
   const seen: Seen[] = [];
   const { sessions, say } = await setup({
-    'Claude Code': agent('Claude Code', seen, jokeScript, startOf({ question: 'What came first, the egg or the chicken?', opponent: 'Codex' })), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.') });
+    'Claude Code': agent('Claude Code', seen, jokeScript, startOf({ question: 'What came first, the egg or the chicken?', opponent: 'Codex' })),
+    Codex: agent('Codex', seen, jokeScript, async () => 'Hi.'),
+  });
   await say('@Claude Code and @Codex, debate the egg and the chicken');
   await sessions.idle();
   expect(seen[0]!.turn).toMatchObject({ tone: null, asked: null });
@@ -147,7 +172,10 @@ test('a request that came from another agent, an unknown task, a finished task a
   const seen: Seen[] = [];
   const replies: Reply[] = [];
   const handOff: Mention = async () => 'Over to you, @Codex: please debate tabs or spaces with @Claude Code.';
-  const tryTool = (extra: Record<string, unknown>): Mention => async (call, taskId) => { replies.push(await call('start_debate', { question: 'Tabs or spaces?', tone: 'joke', ...(extra['taskId'] === undefined ? { taskId } : extra) })); return 'Ok.'; };
+  const tryTool = (extra: Record<string, unknown>): Mention => async (call, taskId) => {
+    replies.push(await call('start_debate', { question: 'Tabs or spaces?', tone: 'joke', ...(extra['taskId'] === undefined ? { taskId } : extra) }));
+    return 'Ok.';
+  };
   const { sessions, say, id } = await setup({ 'Claude Code': agent('Claude Code', seen, jokeScript, handOff), Codex: agent('Codex', seen, jokeScript, tryTool({})) });
   await say('@Claude Code please pass this to Codex');
   await sessions.idle();
@@ -221,7 +249,11 @@ test('the opponent is matched by name whatever its case or an @, and is refused 
   const answers: Reply[] = [];
   const asks = ['@codex', ' CODEX ', 'Gemini', 'Claude Code'];
   let next = 0;
-  const ask: Mention = async (call, taskId) => { answers.push(await call('start_debate', { taskId, question: `Tabs or spaces ${next}?`, tone: 'joke', opponent: asks[next]! })); next++; return 'Done.'; };
+  const ask: Mention = async (call, taskId) => {
+    answers.push(await call('start_debate', { taskId, question: `Tabs or spaces ${next}?`, tone: 'joke', opponent: asks[next]! }));
+    next++;
+    return 'Done.';
+  };
   const { sessions, say } = await setup({ 'Claude Code': agent('Claude Code', seen, jokeScript, ask), Codex: agent('Codex', seen, jokeScript, async () => 'Hi.') });
   for (const text of ['@Claude Code debate one', '@Claude Code debate two', '@Claude Code debate three', '@Claude Code debate four']) { await say(text); await sessions.idle(); }
   expect(answers.map(reply => [reply.status, reply.body.debate?.agents ?? reply.body.error.message])).toEqual([

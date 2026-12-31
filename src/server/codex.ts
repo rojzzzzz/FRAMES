@@ -36,7 +36,9 @@ const OFFLINE_FEATURES = {
  */
 export function codexAgent(project: string, executable?: string, prefix: string[] = [], mcpCommand?: FramesMcpCommand, settings: RunSettings = () => ({}), guides?: GuideFolders, mentionRules: MentionRulesMode = 'message'): AgentAdapter {
   const bindings = new AgentBindings(project);
+  const imageGeneration = true;
   return {
+    imageGeneration,
     async open({ name, boardId, agentId }) {
       /**
        * The thread this agent had before the host restarted, if Codex still has it, and the apps its last turn could use.
@@ -48,7 +50,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
       };
       const threads = { host: await keptThread('host'), guest: await keptThread('guest'), offline: await keptThread('offline') };
       return runtimeSession({
-        label: 'Codex', name, project, fixture, mcpCommand, mentionRules,
+        label: 'Codex', name, project, fixture, mcpCommand, mentionRules, imageGeneration,
         async turn(prompt, boardTools, timeoutMs, run, lane, instructions, connectors) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
@@ -63,7 +65,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
           const thread = threads[lane];
           if (policy !== thread.loaded) { thread.threadId = undefined; thread.tokens = undefined; }
           thread.loaded = policy;
-          const features = { ...(boardTools ? { image_generation: true } : {}), ...(web ? {} : OFFLINE_FEATURES), ...(apps ? { apps: true } : {}) };
+          const features = { ...(boardTools ? { image_generation: imageGeneration } : {}), ...(web ? {} : OFFLINE_FEATURES), ...(apps ? { apps: true } : {}) };
           const tools = {
             ...(boardTools ? { project_doc_max_bytes: 0, mcp_servers: { frames: { ...boardTools, default_tools_approval_mode: 'approve' } } } : {}),
             ...(boardTools || !web ? { web_search: web ? 'live' : 'disabled', features } : {}),
@@ -81,7 +83,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
               // The thread exists in Codex from here on, so a host that stops during this turn can still reconnect to it.
               if (id !== thread.threadId) await bindings.set(thread.key, { product: 'Codex', id, policy });
             },
-            executable, prefix, cwd: project, resumeId: thread.threadId, prompt, config, timeoutMs, run, developerInstructions: instructions,
+            name, executable, prefix, cwd: project, resumeId: thread.threadId, prompt, config, timeoutMs, run, developerInstructions: instructions,
             skillRoots: boardTools && guides ? [guides.skills] : undefined, usageBefore: thread.threadId ? thread.tokens : undefined, offline: !web,
           });
           if (!('threadId' in result)) {

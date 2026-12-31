@@ -78,7 +78,7 @@ export async function launch(projectPath: string, options: {
         connectors: claudeConnectors(tmpdir(), () => findClaude(log)) },
       codex: { product: 'Codex', name: 'Codex', models: listCodexModels, adapter: settings => codexAgent(store.project, undefined, [], boardTools, settings, guides),
         // Run outside the project, so the check never holds the folder open.
-        check: () => codexSandboxProblem({ cwd: tmpdir() }),
+        check: name => codexSandboxProblem({ cwd: tmpdir(), name }),
         connectors: async () => parseCodexConnectors(await codexInstalledApps({ cwd: tmpdir() })) },
     }, log);
     const server = createBoardServer(store, owned.instanceId, clientDirectory, secret, adapter, sharing, log, options.links);
