@@ -3,8 +3,9 @@ import {
   type Board, type BoardObject, type ChangeRequest, type Connection, type Effect, type HistoryEntry,
 } from './board-model.ts';
 import { parseBoard, serializeBoard } from './board-file.ts';
+import { orderBefore, orderChange } from './stacking-history.ts';
 
-const undoTargets = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'] as const;
+const undoTargets = ['title', 'object', 'field', 'order', 'order-change', 'connection', 'connection-field', 'asset'] as const;
 type UndoEffect = Extract<Effect, { target: typeof undoTargets[number] }>;
 const canUndo = (effect: Effect): effect is UndoEffect => undoTargets.some(target => target === effect.target);
 
@@ -36,9 +37,11 @@ export function revertIfRequested(board: Board, request: ChangeRequest, actorId:
     if (effect.target === 'title') {
       reversed.before = { exists: true, value: next.title }; reversed.beforeVersion = titleVersion(next);
       next.title = effect.before.value as string;
-    } else if (effect.target === 'order') {
-      reversed.before = { exists: true, value: clone(next.order) }; reversed.beforeVersion = next.orderRevision;
-      next.order = clone(effect.before.value as string[]); next.orderRevision = revision;
+    } else if (effect.target === 'order' || effect.target === 'order-change') {
+      const restored = effect.target === 'order' ? clone(effect.before.value as string[]) : orderBefore(next.order, effect);
+      if (!restored) throw new BoardError('This action cannot be undone.', 409);
+      Object.assign(reversed, orderChange(next.order, restored, next.orderRevision));
+      next.order = restored; next.orderRevision = revision;
     } else if (effect.target === 'object') {
       const key = effect.objectId, current = next.objects.find(o => o.id === key);
       reversed.before = current ? { exists: true, value: clone(current) } : { exists: false };

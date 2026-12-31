@@ -52,9 +52,9 @@ it('reverses creation and stacking in reverse order using the current revision o
   expect(back.objects).toEqual([]);
   expect(back.order).toEqual([]);
   expect(back.history.at(-1)?.effects).toMatchObject([
-    { target: 'order', beforeVersion: 1, before: { exists: true, value: ['one', 'two'] }, after: { value: ['one'] } },
+    { target: 'order-change', beforeVersion: 1, before: { exists: true, value: [[1, 'two']] }, after: { value: [] } },
     { target: 'object', objectId: 'two', beforeVersion: 1, before: { exists: true }, after: { exists: false } },
-    { target: 'order', beforeVersion: 2, before: { exists: true, value: ['one'] }, after: { value: [] } },
+    { target: 'order-change', beforeVersion: 2, before: { exists: true, value: [[0, 'one']] }, after: { value: [] } },
     { target: 'object', objectId: 'one', beforeVersion: 1, before: { exists: true }, after: { exists: false } },
   ]);
   const again = undo(back);

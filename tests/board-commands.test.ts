@@ -103,8 +103,8 @@ it('rejects stale or malformed ordering, and records the previous layer order on
   rejected(board, [order, order], 'A change contains duplicate layer operations.');
   const next = save(board, [order]);
   expect(next.order).toEqual(['c', 'a', 'b']);
-  expect(next.history[1]?.effects).toEqual([{ target: 'order', before: { exists: true, value: ['a', 'b', 'c'] },
-    after: { exists: true, value: ['c', 'a', 'b'] }, beforeVersion: 1 }]);
+  expect(next.history[1]?.effects).toEqual([{ target: 'order-change', before: { exists: true, value: [[2, 'c']] },
+    after: { exists: true, value: [[0, 'c']] }, beforeVersion: 1 }]);
 });
 
 it('rejects missing targets, stale incarnations and stale versions separately', () => {

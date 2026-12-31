@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProjectStore } from '../src/server/store';
 import { must, cleanup, project  } from './helpers';
+import { wholeLists } from './board-fixtures';
 
 const fixtures = join(__dirname, 'fixtures', 'older-boards');
 const shapes = (await readdir(fixtures)).filter(name => name.endsWith('.json')).sort();
@@ -28,13 +29,16 @@ describe('opening an older board', () => {
   });
 
   describe.each(shapes)('%s', name => {
-    test('changes only what the upgrade adds: an icon for each participant, in participant order', async () => {
+    test('gives each participant an icon, in participant order, records order changes compactly and changes nothing else', async () => {
       const input = await readFile(join(fixtures, name), 'utf8');
       const { folder, file } = await place(input);
       try {
         await ProjectStore.open(folder);
         const saved = JSON.parse(await readFile(file, 'utf8')), original = JSON.parse(input);
-        expect(without(saved)).toEqual(without(original));
+        expect(without({ ...saved, history: [] })).toEqual(without({ ...original, history: [] }));
+        const effects = wholeLists(saved);
+        expect(saved.history.map((entry: any, i: number) => ({ ...entry, effects: effects[i] }))).toEqual(original.history);
+        expect(JSON.stringify(saved)).not.toContain('"target":"order"');
         expect(Object.values<any>(saved.participants).map(actor => actor.icon)).toEqual(['stamps/star', 'stamps/bolt']);
         expect(saved.discussions).toEqual(original.discussions ?? []);
         expect(saved.folders).toEqual([]);

@@ -11,6 +11,7 @@ import {
 import { aboutCommand, checkCommands, record } from './board-validation.ts';
 import { checkAddedEntry, checkChangedBoard, checkRecords, portableName } from './board-file.ts';
 import { revertIfRequested } from './board-revert.ts';
+import { orderChange } from './stacking-history.ts';
 
 export type CreatedMessage = { discussionId: string; message: Message };
 export type ChangeResult = { board: Board; createdMessages: CreatedMessage[] };
@@ -51,7 +52,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const revision = board.revision + 1;
   const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...agentChange, ...(request.resolve ? { resolution: clone(request.resolve) } : {}), ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
   function order(order: string[]) {
-    entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
+    entry.effects.push(orderChange(next.order, order, next.orderRevision));
     next.order = clone(order); next.orderRevision = revision;
   }
   const created = (v: Record<string, unknown>, fields: readonly string[]) => ({

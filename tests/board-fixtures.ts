@@ -33,3 +33,15 @@ export function diagram(): Board {
     { type: 'connect', connection: link() }, { type: 'connect', connection: link('bc', 'b', 'c') },
   ]);
 }
+
+/** The whole lists each order change stands for, rebuilt forwards from an empty stack. */
+export function wholeLists(board: Pick<Board, 'history'>) {
+  let stack: string[] = [];
+  return board.history.map(entry => entry.effects.map(effect => {
+    if (effect.target !== 'order-change') return effect;
+    const before = stack;
+    stack = before.filter((_, i) => !(effect.before.value as [number, string][]).some(([at]) => at === i));
+    for (const [at, id] of effect.after.value as [number, string][]) stack.splice(at, 0, id);
+    return { ...effect, target: 'order', before: { ...effect.before, value: before }, after: { ...effect.after, value: [...stack] } };
+  }));
+}

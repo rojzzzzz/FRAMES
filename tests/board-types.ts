@@ -81,7 +81,7 @@ function historyChangesAreTagged(effect: Effect, cell: Effect['before']) {
   // @ts-expect-error a title effect has no object identity
   accept({ ...common, target: 'title', objectId: 'note' });
   // @ts-expect-error an order effect has no connector field
-  accept({ ...common, target: 'order', field: 'ends' });
+  accept({ ...common, target: 'order-change', field: 'ends' });
   // @ts-expect-error only object text fields can carry a text review
   accept({ ...common, target: 'connection-field', connectionId: 'link', field: 'label', incarnation: 1, reviewText: true });
   if (effect.target === 'field') {

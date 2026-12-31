@@ -77,7 +77,7 @@ describe('versioned semantic document', () => {
     expect(must(board.objects[0], 'board.objects[0]').style).toHaveProperty('future', note.style.future);
     expect(must(board.objects[0], 'board.objects[0]').provenance).toHaveProperty('unknownCreatorMetadata', { origin: 9 });
     expect(must(board.objects[0], 'board.objects[0]').provenance.createdAt).toBe(original.provenance.createdAt); expect(must(board.objects[0], 'board.objects[0]').id).toBe(original.id);
-    expect(board.history[1]).toMatchObject({ actorId: actor.id, revision: 2, effects: [{ target: 'field', before: { value: 'Original · 日本語' }, after: { value: 'Human text · café' } }, {}, { target: 'order' }] });
+    expect(board.history[1]).toMatchObject({ actorId: actor.id, revision: 2, effects: [{ target: 'field', before: { value: 'Original · 日本語' }, after: { value: 'Human text · café' } }, {}, { target: 'order-change' }] });
     expect(board.order).toEqual(['shape-1', 'note-1']);
     expect(applyRequest(board, { id: 'create', commands: [{ type: 'create', object: note }, { type: 'create', object: object('shape-1', 'shape') }] }, actor.id)).toEqual(board);
   });
