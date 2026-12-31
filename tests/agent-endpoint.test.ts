@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, rename, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -288,10 +288,13 @@ it('renews the owner-only, git-ignored agent secret and refuses late writes with
   }
 });
 
-it('offers Claude Code and Codex to the host of a launch, enabling only those saved as on', async () => {
+it('offers Claude Code and Codex to the host of a launch, enabling only those saved as on', async ({ onTestFinished }) => {
   const folder = await project('Agent settings ');
   folders.push(folder);
   await enableAgents(folder, 'codex');
+  // Model discovery and the sandbox probe use a project-local search path for this test.
+  vi.stubEnv('PATH', folder);
+  onTestFinished(() => { vi.unstubAllEnvs(); });
   const first = await launch(folder, { noOpen: true });
   const listed = async (url: string) => (await (await fetch(url + 'api/agent-settings')).json()).agents.map((agent: any) => [agent.id, agent.enabled, agent.name]);
   expect(await listed(first.url)).toEqual([['claude-code', false, 'Claude Code'], ['codex', true, 'Codex']]);
