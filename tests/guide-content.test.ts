@@ -123,7 +123,7 @@ test('the HTML apps guide gives the inline workflow, runtime limits and a static
   expect(guide.content.length).toBeLessThan(6800);
 });
 
-test('the images guide sends diagrams and charts to code, photos to Codex, and never to an install', async () => {
+test('the images guide uses the current agent names and capabilities for photos and illustrations', async () => {
   const guide = (await readGuide('images'))!;
   expect(guide.description).toBe('Use when adding a picture or chart, or a diagram inside a document.');
   for (const phrase of [
@@ -135,9 +135,12 @@ test('the images guide sends diagrams and charts to code, photos to Codex, and n
     'Mermaid',
     'Never install',
     'Photos and illustrations',
-    '@Codex',
+    'If your mention prompt says you can generate images, make the photo or illustration yourself.',
+    'Otherwise, use the exact @Name from the prompt for an agent marked as able to generate images.',
+    'If no image generator is listed, tell the person you could not make the photo or illustration.',
   ]) expect(guide.content, phrase).toContain(phrase);
-  expect(guide.content).not.toContain('Only Codex can generate images');
+  expect(guide.content).not.toContain('@Codex');
+  expect(guide.content).not.toContain('ask Codex');
   // The guide is read in full for every image task: about 2,000 characters now, so 3,600 leaves room for a fix but not for sprawl.
   const GUIDE_BUDGET = 3600;
   expect(guide.content.length).toBeLessThan(GUIDE_BUDGET);

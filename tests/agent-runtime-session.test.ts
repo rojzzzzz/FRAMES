@@ -104,19 +104,19 @@ test('a mention runs one turn with the board tools for this agent and the mentio
 
 test('a mention fails as unavailable without board tools, before starting a turn', () => inProject(async folder => {
   const agent = fakeSession(folder, [], { mcpCommand: null });
-  expect(await agent.run(mention)).toEqual(failed('capability_unavailable', 'FRAMES board tools are not configured for Fake.'));
+  expect(await agent.run(mention)).toEqual(failed('capability_unavailable', 'FRAMES board tools are not configured for Fake Agent.'));
   expect(agent.calls).toHaveLength(0);
 }));
 
 test('a refused tool request fails the mention and keeps what the agent said', () => inProject(async folder => {
   const agent = fakeSession(folder, [reply('Here is the summary. I could not save the file.', true), reply('', true)]);
-  expect(await agent.run(mention)).toEqual(failed('permission_denied', 'Here is the summary. I could not save the file.\n\nFake denied a tool request.'));
-  expect(await agent.run(mention)).toEqual(failed('permission_denied', 'Fake denied a tool request.'));
+  expect(await agent.run(mention)).toEqual(failed('permission_denied', 'Here is the summary. I could not save the file.\n\nFake Agent denied a tool request.'));
+  expect(await agent.run(mention)).toEqual(failed('permission_denied', 'Fake Agent denied a tool request.'));
 }));
 
 test('a mention that ends without a reply fails instead of completing', () => inProject(async folder => {
   const agent = fakeSession(folder, [reply('')]);
-  expect(await agent.run(mention)).toEqual(failed('runtime_error', 'Fake finished without a reply.'));
+  expect(await agent.run(mention)).toEqual(failed('runtime_error', 'Fake Agent finished without a reply.'));
 }));
 
 test('a failed turn is the mention outcome', () => inProject(async folder => {
@@ -126,7 +126,7 @@ test('a failed turn is the mention outcome', () => inProject(async folder => {
 
 test.each([{}, { scenario: 'deploy' }, { scenario: 'discussion', sessionId: 'saved' }, 'discussion'])('an unsupported smoke test %j fails before starting a turn', payload => inProject(async folder => {
   const agent = fakeSession(folder, []);
-  expect(await agent.run(payload)).toEqual(failed('capability_unavailable', 'Choose a supported Fake smoke test.'));
+  expect(await agent.run(payload)).toEqual(failed('capability_unavailable', 'Choose a supported Fake Agent smoke test.'));
   expect(agent.calls).toHaveLength(0);
 }));
 
@@ -134,7 +134,7 @@ test('the discussion smoke test asks for a token that the resume test must recal
   const agent = fakeSession(folder, [reply('FRAME-a1B2c3D4'), reply('FRAME-a1B2c3D4'), reply('No previous token.')]);
   expect(await agent.run({ scenario: 'discussion' })).toEqual({ status: 'completed', explanation: 'FRAME-a1B2c3D4' });
   expect(await agent.run({ scenario: 'resume' })).toEqual({ status: 'completed', explanation: 'FRAME-a1B2c3D4' });
-  expect(await agent.run({ scenario: 'resume' })).toEqual(failed('unexpected_reply', 'Fake did not recall the previous discussion token.'));
+  expect(await agent.run({ scenario: 'resume' })).toEqual(failed('unexpected_reply', 'Fake Agent did not recall the previous discussion token.'));
   expect(agent.calls.map(call => call.prompt)).toEqual([
     expect.stringContaining('invent a token consisting of FRAME- followed by exactly eight'),
     expect.stringContaining('Reply with only the FRAME token you gave'),
@@ -146,8 +146,8 @@ test('the discussion smoke test asks for a token that the resume test must recal
 
 test('a discussion reply that is not a token fails and leaves resume unavailable', () => inProject(async folder => {
   const agent = fakeSession(folder, [reply('FRAME-short')]);
-  expect(await agent.run({ scenario: 'discussion' })).toEqual(failed('unexpected_reply', 'Fake did not reply with a discussion token.'));
-  expect(await agent.run({ scenario: 'resume' })).toEqual(failed('session_unavailable', 'Run the Fake discussion test first.'));
+  expect(await agent.run({ scenario: 'discussion' })).toEqual(failed('unexpected_reply', 'Fake Agent did not reply with a discussion token.'));
+  expect(await agent.run({ scenario: 'resume' })).toEqual(failed('session_unavailable', 'Run the Fake Agent discussion test first.'));
   expect(agent.calls).toHaveLength(1);
 }));
 
@@ -156,12 +156,12 @@ test('a session lost on any turn forgets the discussion token', () => inProject(
   const agent = fakeSession(folder, [reply('FRAME-a1B2c3D4'), lost]);
   await agent.run({ scenario: 'discussion' });
   expect(await agent.run(mention)).toEqual(lost);
-  expect(await agent.run({ scenario: 'resume' })).toEqual(failed('session_unavailable', 'Run the Fake discussion test first.'));
+  expect(await agent.run({ scenario: 'resume' })).toEqual(failed('session_unavailable', 'Run the Fake Agent discussion test first.'));
 }));
 
 test('a refused tool request fails a smoke test', () => inProject(async folder => {
   expect(await fakeSession(folder, [reply('FRAME-a1B2c3D4', true)]).run({ scenario: 'discussion' }))
-    .toEqual(failed('permission_denied', 'Fake denied a tool request.'));
+    .toEqual(failed('permission_denied', 'Fake Agent denied a tool request.'));
 }));
 
 test('the write smoke test asks the agent to create the fixture and checks it on disk', () => inProject(async folder => {
@@ -194,5 +194,5 @@ test.each([
       return reply('Done.');
     },
   });
-  expect(await session.run({ scenario: 'write' }, context)).toEqual(failed('write_not_completed', 'Fake did not create the expected smoke test file.'));
+  expect(await session.run({ scenario: 'write' }, context)).toEqual(failed('write_not_completed', 'Fake Agent did not create the expected smoke test file.'));
 }));

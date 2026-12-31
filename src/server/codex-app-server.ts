@@ -11,8 +11,6 @@ import { noRun, type RunLog } from './run-records.ts';
 export type TokenTotals = Record<string, number>;
 export type CodexTurnResult = { threadId: string; reply: string; tokens?: TokenTotals } | AgentOutcome;
 const failed = (code: string, explanation: string): AgentOutcome => ({ status: 'failed', code, explanation });
-const unavailable = failed('runtime_unavailable', 'Install Codex and make codex available on the host PATH.');
-const runtimeError = failed('runtime_error', 'Codex could not complete the request. Check the host CLI and sign-in.');
 const rpc = { initialize: 1, thread: 2, turn: 3, skills: 4, config: 5 };
 // Image events can include one full base64 asset alongside the usual 1 MiB of protocol data.
 const maxLineBytes = 4 * Math.ceil(MAX_ASSET_BYTES / 3) + 1024 * 1024;
@@ -27,9 +25,9 @@ const maxLineBytes = 4 * Math.ceil(MAX_ASSET_BYTES / 3) + 1024 * 1024;
 const OFFLINE_SANDBOX = { type: 'readOnly', networkAccess: false };
 
 /** `offline` turns off every MCP server the host's Codex config has but the ones in `config`, and runs the turn in `OFFLINE_SANDBOX`. */
-export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, prompt, config, developerInstructions, timeoutMs = 120_000, skillRoots,
+export async function runCodexTurn({ name = 'Codex', executable, prefix = [], cwd, resumeId, prompt, config, developerInstructions, timeoutMs = 120_000, skillRoots,
   usageBefore, threadStarted, run = noRun, offline = false }: {
-  executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
+  name?: string; executable?: string | undefined; prefix?: string[]; cwd: string; resumeId?: string | undefined; prompt: string;
   config?: { mcp_servers?: Record<string, object> } & Record<string, unknown> | undefined; developerInstructions?: string | undefined;
   timeoutMs?: number | undefined; skillRoots?: string[] | undefined; offline?: boolean;
   /** The thread's token totals after its previous turn, so a resumed thread reports this turn's tokens only. */
@@ -37,6 +35,8 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
   /** Persist board ownership before the thread can generate and attach images. */
   threadStarted?: (id: string) => Promise<void>;
 }): Promise<CodexTurnResult> {
+  const unavailable = failed('runtime_unavailable', `${name} could not start. Install Codex and make codex available on the host PATH.`);
+  const runtimeError = failed('runtime_error', `${name} could not complete the request. Check the host CLI and sign-in.`);
   const command = executable ?? await findCodex();
   if (!command) return unavailable;
   return new Promise(resolve => {
@@ -61,7 +61,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
     };
     const timeout = setTimeout(() => {
       if (result) child.kill();
-      else stop(failed('runtime_timeout', 'Codex did not finish in time.'));
+      else stop(failed('runtime_timeout', `${name} did not finish in time.`));
     }, timeoutMs);
     child.once('error', (error: NodeJS.ErrnoException) => stop(error.code === 'ENOENT' ? unavailable : runtimeError));
     child.stdin.on('error', () => stop(runtimeError));
@@ -88,8 +88,8 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         const approval = method.endsWith('/requestApproval') || method === 'applyPatchApproval' || method === 'execCommandApproval';
         if (approval) run.step('stopped', method, attempt(params).replace(/^ \(?/, '').replace(/\)$/, ''));
         stop(approval
-          ? failed('permission_required', `Codex requested approval${attempt(params)}. The agent task stopped.`)
-          : failed('interaction_required', 'Codex requested client interaction. The agent task stopped.'));
+          ? failed('permission_required', `${name} requested approval${attempt(params)}. The agent task stopped.`)
+          : failed('interaction_required', `${name} requested client interaction. The agent task stopped.`));
         return;
       }
       if (id === rpc.initialize) {
@@ -111,7 +111,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
       } else if (id === rpc.thread) {
         const thread = record(response) && response['thread'];
         if (!record(thread) || typeof thread['id'] !== 'string' || (resumeId && resumeId !== thread['id'])) {
-          return stop(resumeId ? failed('session_unavailable', 'Codex could not resume the board session.') : runtimeError);
+          return stop(resumeId ? failed('session_unavailable', `${name} could not resume the board session.`) : runtimeError);
         }
         threadId = thread['id'];
         started(response, run);
@@ -136,7 +136,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
           reply = item['text'].trim();
         }
         if (method === 'turn/completed' && turnId && record(turn) && turn['id'] === turnId) {
-          if (turn['status'] === 'interrupted') return stop({ status: 'interrupted', explanation: 'Codex was interrupted.' });
+          if (turn['status'] === 'interrupted') return stop({ status: 'interrupted', explanation: `${name} was interrupted.` });
           if (turn['status'] !== 'completed') {
             if (record(turn['error'])) run.agentError(codexError(turn['error']));
             return stop(runtimeError);
@@ -156,7 +156,7 @@ export async function runCodexTurn({ executable, prefix = [], cwd, resumeId, pro
         const part = chunk.slice(start, newline === -1 ? chunk.length : newline);
         lineBytes += Buffer.byteLength(part);
         if (lineBytes > maxLineBytes) {
-          return stop(failed('runtime_error', 'Codex sent a message larger than the App Server line limit. Try a smaller image or a shorter reply.'));
+          return stop(failed('runtime_error', `${name} sent a message larger than the App Server line limit. Try a smaller image or a shorter reply.`));
         }
         buffer += part;
         if (newline === -1) return;
@@ -291,45 +291,45 @@ function attempt(params: unknown): string {
  * Codex on Windows cannot launch its sandbox helper from an install path past 260 characters, so every command would
  * ask to run outside the sandbox. The raw error goes to `log`. Other systems are not checked.
  */
-export async function codexSandboxProblem({ executable, prefix = [], cwd, timeoutMs = 20_000, platform = process.platform, log = text => console.error(text) }: {
-  executable?: string; prefix?: string[]; cwd: string; timeoutMs?: number; platform?: string; log?: (text: string) => void;
+export async function codexSandboxProblem({ name = 'Codex', executable, prefix = [], cwd, timeoutMs = 20_000, platform = process.platform, log = text => console.error(text) }: {
+  name?: string; executable?: string; prefix?: string[]; cwd: string; timeoutMs?: number; platform?: string; log?: (text: string) => void;
 }): Promise<string | undefined> {
   if (platform !== 'win32') return;
   const command = executable ?? await findCodex();
   if (!command) return;
   // A sandbox that works is remembered for this executable; a problem is checked again, as the host may have fixed it.
   const key = [command, ...prefix].join('|');
-  const known = sandboxChecks.get(key);
-  if (known) return known;
-  const check = runSandboxCheck(command, prefix, cwd, timeoutMs, log);
+  const check = sandboxChecks.get(key) ?? runSandboxCheck(command, prefix, cwd, timeoutMs, log);
   sandboxChecks.set(key, check);
-  void check.then(problem => { if (problem && sandboxChecks.get(key) === check) sandboxChecks.delete(key); });
-  return check;
+  const problem = await check;
+  if (problem && sandboxChecks.get(key) === check) sandboxChecks.delete(key);
+  if (problem === 'timeout') return `${name}’s sandbox did not answer in time.`;
+  if (problem === 'install_path') return String.raw`${name}’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\\tools\\npm`;
+  if (problem === 'startup') return `${name}’s sandbox cannot start. Reinstall Codex.`;
 }
 
-const sandboxChecks = new Map<string, Promise<string | undefined>>();
+type SandboxProblem = 'timeout' | 'install_path' | 'startup';
+const sandboxChecks = new Map<string, Promise<SandboxProblem | undefined>>();
 
-function runSandboxCheck(command: string, prefix: string[], cwd: string, timeoutMs: number, log: (text: string) => void): Promise<string | undefined> {
+function runSandboxCheck(command: string, prefix: string[], cwd: string, timeoutMs: number, log: (text: string) => void): Promise<SandboxProblem | undefined> {
   return new Promise(resolve => {
     const child = spawn(command, [...prefix, 'sandbox', '--', 'cmd', '/c', 'exit 0'], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', done = false;
-    const finish = (problem?: string) => {
+    const finish = (problem?: SandboxProblem) => {
       if (done) return;
       done = true;
       clearTimeout(timeout);
       child.kill();
       resolve(problem);
     };
-    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('Codex’s sandbox did not answer in time.'); }, timeoutMs);
+    const timeout = setTimeout(() => { log(`Codex sandbox check timed out after ${timeoutMs} ms (${command}).`); finish('timeout'); }, timeoutMs);
     // A Codex that cannot run at all is reported where it is used, not as a sandbox problem.
     child.once('error', () => finish());
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { if (output.length < 8192) output += chunk; });
     child.once('close', code => {
       if (code === 0) return finish();
       log(`Codex sandbox check failed (${command}, exit ${code}): ${output.trim()}`);
-      finish(/os error 3|cannot find the path/i.test(output)
-        ? String.raw`Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm`
-        : 'Codex’s sandbox cannot start. Reinstall Codex.');
+      finish(/os error 3\b|cannot find the path/i.test(output) ? 'install_path' : 'startup');
     });
   });
 }

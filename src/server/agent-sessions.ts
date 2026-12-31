@@ -24,6 +24,8 @@ export type AgentOutcome =
   | { status: 'completed' | 'interrupted'; explanation: string }
   | { status: 'failed'; code: string; explanation: string };
 
+export type AgentPeer = { name: string; imageGeneration: boolean };
+
 type TaskContext = {
   requestId: string;
   taskId: string;
@@ -36,6 +38,10 @@ type TaskContext = {
   web?: boolean;
   /** What this request may use outside the board. Absent while the agent's connectors are off, when the run stays as lean as ever. */
   connectors?: ConnectorUse;
+  /** The other enabled agents at the start of this mention. */
+  peers?: readonly AgentPeer[];
+  /** The mentionable name on this board, which can include a suffix if the chosen name was taken. */
+  nameOnBoard?: (name: string) => string;
 };
 
 export interface AgentSession {
@@ -45,6 +51,8 @@ export interface AgentSession {
 export interface AgentAdapter {
   /** Agents collaborators can address as `@Name`. A saved mention of one starts its task. */
   readonly agents?: readonly string[];
+  /** Whether this product can generate photos and illustrations in a mention. */
+  readonly imageGeneration?: boolean;
   open(binding: { boardId: string; agentId: string; name: string }): Promise<AgentSession>;
   /** The logo of the product behind the agent named `name`, if it has one; agents without one take a human icon. */
   agentIcon?(name: string): string | undefined;
@@ -250,8 +258,10 @@ export class AgentSessions {
    * already uses is marked, and one renamed or turned off is not here though it stays a participant.
    */
   agentNames(): string[] {
-    return (this.adapter.agents ?? []).map(name => this.store.participants[agentId(this.store.boardId, name)]?.name ?? name);
+    return (this.adapter.agents ?? []).map(this.nameOnBoard);
   }
+
+  private readonly nameOnBoard = (name: string) => this.store.participants[agentId(this.store.boardId, name)]?.name ?? name;
 
   /** Adds each connected agent to the board as a participant, so collaborators can mention it. */
   async connect(): Promise<void> {
@@ -488,11 +498,11 @@ export class AgentSessions {
       const payload = await context;
       // The record says the agent is working before it can change anything, so a stop from here on is never mistaken for a request that never began.
       if (!task.turn && !await this.journal.save(this.recordOf(task))) {
-        return { status: 'failed', code: 'start_save_failed', explanation: `FRAMES could not record the start. ${name} did not run.` };
+        return { status: 'failed', code: 'start_save_failed', explanation: `FRAMES could not record the start. ${progress.agentName} did not run.` };
       }
       outcome = payload === unreadableContext ? contextFailure : await (await openSession()).run(payload, {
         requestId: progress.requestId, taskId: progress.taskId,
-        run: task.record, requester: task.requester,
+        run: task.record, requester: task.requester, nameOnBoard: this.nameOnBoard,
         call: (tool, args) => {
           if (!running) return Promise.resolve(fault(409, 'task_finished', 'This agent task has ended.'));
           return this.call(name, {

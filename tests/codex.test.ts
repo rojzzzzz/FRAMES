@@ -129,6 +129,7 @@ test('the sandbox check passes when Codex runs a command in its sandbox, and nam
     expect(await check(longPath)).toBe(String.raw`Codex’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm`); // String.raw keeps the backslashes: the host must see C:\tools\npm, not a tab and a line break
     const logged: string[] = [];
     expect(await check(other, { log: (text: string) => logged.push(text) })).toBe('Codex’s sandbox cannot start. Reinstall Codex.');
+    expect(await check(other, { name: 'Chatgpt' })).toBe('Chatgpt’s sandbox cannot start. Reinstall Codex.');
     expect(logged.join()).toContain('boom');
     expect(await check(hang, { timeoutMs: 300 })).toBe('Codex’s sandbox did not answer in time.');
     expect(await codexSandboxProblem({ executable: join(folder, 'missing.exe'), cwd: folder, platform: 'win32', log: () => {} })).toBeUndefined();

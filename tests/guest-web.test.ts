@@ -117,7 +117,9 @@ type Message = { method: string; params: Record<string, unknown> & { threadId?: 
  * A stand-in for the Codex App Server that keeps the requests it is sent. The host's Codex config has two MCP servers of its own,
  * and a thread runs in `sandbox`. `broken` answers config/read with an error.
  */
-async function codexRuns(folder: string, requests: { requester: 'host' | 'guest'; web?: boolean; connectors?: ConnectorUse }[], { sandbox = { type: 'readOnly' } as object, broken = false, name = 'Codex' } = {}) {
+async function codexRuns(folder: string, requests: { requester: 'host' | 'guest'; web?: boolean; connectors?: ConnectorUse }[], {
+  sandbox = { type: 'readOnly' } as object, broken = false, name = 'Codex', text = payload.request.text,
+} = {}) {
   const mock = join(folder, 'app-server.mjs'), log = join(folder, 'codex-requests.jsonl');
   await writeFile(mock, `
     import { appendFileSync } from 'node:fs';
@@ -141,7 +143,7 @@ async function codexRuns(folder: string, requests: { requester: 'host' | 'guest'
   `);
   const session = await codexAgent(folder, process.execPath, [mock], boardTools).open({ ...binding, name });
   const outcomes = [];
-  for (const request of requests) outcomes.push(await session.run({ ...payload, request: { ...payload.request, agent: name } }, { requestId: 'save', taskId: 'ask', call: callTool, ...request }));
+  for (const request of requests) outcomes.push(await session.run({ ...payload, request: { ...payload.request, agent: name, text } }, { requestId: 'save', taskId: 'ask', call: callTool, ...request }));
   const sent = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Message);
   return { outcomes, threads: sent.filter(item => item.method === 'thread/start' || item.method === 'thread/resume'), turns: sent.filter(item => item.method === 'turn/start') };
 }
@@ -150,10 +152,10 @@ const frames = { command: 'node', args: [...boardTools.args, '--name', 'Codex'],
 test('a guest can ask renamed Codex to generate an image with the web off', async () => {
   const folder = await project('Renamed Codex guest ');
   try {
-    const { outcomes, threads, turns } = await codexRuns(folder, [{ requester: 'guest' }], { name: 'Chatgpt' });
+    const { outcomes, threads, turns } = await codexRuns(folder, [{ requester: 'guest' }], { name: 'Chatgpt', text: '@Chatgpt, illustrate a lighthouse.' });
     expect(outcomes).toEqual([{ status: 'completed', explanation: 'ok' }]);
     expect(threads[0]!.params.config).toMatchObject({ web_search: 'disabled', features: { image_generation: true } });
-    expect(turns[0]!.params.input).toEqual([expect.objectContaining({
+    expect(turns[0]!.params['input']).toEqual([expect.objectContaining({
       text: expect.stringContaining('You can generate images; attach them by file path, never as text.'),
     })]);
   } finally { await cleanup(folder); }

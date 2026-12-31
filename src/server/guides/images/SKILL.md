@@ -15,9 +15,11 @@ You draw these yourself, as code. Start with the way that needs nothing installe
 2. **A new card.** `attach_asset` with `name` such as `chart.svg` and the SVG as `text`: no file is written.
 3. **A PNG,** when a tool for it already exists on the host: matplotlib or plotly for charts, `mmdc` for Mermaid. Save it under `.frames/renders/`, never the project folder, then attach it as below. Never install anything, and do not stop when a tool is missing: use the SVG above.
 
-Photos and illustrations are not code: hand them to Codex by mentioning @Codex in your reply, with what to make, such as "@Codex, illustrate a lighthouse at dusk for this card." Its task starts by itself and attaches the picture. Say you handed it off only if you mentioned it.
+## Photos and illustrations
 
-Agents hand work on at most twice in a row after a person's request. When `request.handoffs` is 2, a mention of another agent starts nothing: do what you can, and tell the person what to ask Codex.
+If your mention prompt says you can generate images, make the photo or illustration yourself. Otherwise, use the exact @Name from the prompt for an agent marked as able to generate images. Put that mention in your reply with what to make and where it belongs. Say you handed it off only if you mentioned the agent.
+
+If no image generator is listed, tell the person you could not make the photo or illustration. Agents hand work on at most twice after a person's request. When `request.handoffs` is 2, do what you can and tell the person which agent to ask and what to request.
 
 ## Annotating a photo
 

@@ -49,13 +49,13 @@ export class AgentFeedback {
     return problems;
   }
 
-  result(outcome: AgentOutcome, product: string): AgentOutcome {
+  result(outcome: AgentOutcome, name: string): AgentOutcome {
     if (outcome.status !== 'failed' || outcome.code !== 'runtime_error' || !this.error) return outcome;
     const words = reason(this.error.message);
     if (!words && !this.error.status && this.error.category !== 'usageLimitExceeded') return outcome;
     const usageLimited = this.error.category === 'usageLimitExceeded' || /hit your (?:usage )?limit/i.test(words);
     const limited = usageLimited || String(this.error.status) === '429';
-    let explanation = usageLimited ? `${product} usage limit reached` : limited ? `${product} rate limit reached` : this.error.status ? `${product} API error ${reason(String(this.error.status))}` : `${product} could not complete the request`;
+    let explanation = usageLimited ? `${name} usage limit reached` : limited ? `${name} rate limit reached` : this.error.status ? `${name} API error ${reason(String(this.error.status))}` : `${name} could not complete the request`;
     const resets = this.windows.filter(window => (window.usedPercent ?? 0) >= 100 && Number.isFinite(window.resetsAt))
       .map(window => window.resetsAt!).sort((a, b) => b - a)[0];
     if (limited && resets && Number.isFinite(new Date(resets * 1000).getTime())) explanation += `, resets ${new Date(resets * 1000).toISOString()}`;
