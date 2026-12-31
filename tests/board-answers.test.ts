@@ -58,3 +58,26 @@ it('does not take another board, now at this address, for the one it holds', asy
   const update = await browserFetch(`${board.local}/api/board?${new URLSearchParams({ history: historyMark(held) })}`);
   await expect(readBoardAnswer(update, held, AbortSignal.timeout(5000))).rejects.toThrow('This address now serves a different board.');
 });
+
+it.each([
+  { answered: 'before', theirs: 'two', shown: ['one', 'two'] },
+  { answered: 'after', theirs: 'three', shown: ['one', 'two', 'three'] },
+])('shows the right board when a save finishes while a poll answered $answered it is still arriving', async ({ answered, theirs, shown }) => {
+  await add('one'); await add('two');
+  const editor = new Editor(opened());
+  try {
+    const held = editor.confirmed;
+    const poll = () => browserFetch(`${board.local}/api/board?${new URLSearchParams({ board: held.id, after: '0', history: historyMark(held) })}`);
+    const early = await poll();
+    editor.update('one', 'text', 'Mine'); await editor.save();
+    if (theirs === 'three') await add('three');
+    const answer = answered === 'before' ? early : await poll();
+
+    expect(editor.receive(await readBoardAnswer(answer, held, AbortSignal.timeout(5000)))).toBe(true);
+    const seen = editor.getSnapshot().board;
+    expect(seen).toEqual(board.store.read());
+    expect(seen.objects.map(o => o.id)).toEqual(shown);
+    expect(seen.objects[0]?.content.text).toBe('Mine');
+    expect(seen.history).toHaveLength(seen.revision);
+  } finally { editor.dispose(); }
+});
