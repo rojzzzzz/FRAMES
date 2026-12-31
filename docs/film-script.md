@@ -15,7 +15,7 @@ Timecodes are minutes and seconds. Read the dialogue over screen captures. The s
 | 00:00–00:04 | A test email lands. `Film Night · Seat B12`. An identical one pushes it down. Hold both subject lines. | **Two dings**, half a second apart. **Jo** “One seat. Why two emails?” |
 | 00:04–00:09 | In the ticketing repo on Windows, Jo types `frames`. Enter. The board opens. Keep the FRAMES mark in shot. | **Jo** “I open FRAMES, our shared whiteboard, right in the project.” Enter kicks off a dry percussion beat. |
 | 00:09–00:14 | Discussion. Hold the completed request for four seconds. `@Claude Read this repo. Diagram every path from booking to email.` Send. | **Jo** “Claude, show me who’s sending these.” |
-| 00:14–00:21 | Cut from Claude’s activity badge to its editable diagram. Frame `Booking API → Mailer` first. Cut wider to reveal `Booking API → Queue → Worker → Mailer`. Same Mailer shape. | **Jo** “Here’s the API sending one. And… the worker sends one too.” A ding at each arrowhead. |
+| 00:14–00:21 | Cut from Claude’s `Drawing a diagram…` status to its editable diagram. Frame `Booking API → Mailer` first. Cut wider to reveal `Booking API → Queue → Worker → Mailer`. Same Mailer shape. | **Jo** “Here’s the API sending one. And… the worker sends one too.” A ding at each arrowhead. |
 | 00:21–00:27 | Jo drags Mailer right. Both connectors follow. Loop the two paths in Discussion. Send `@Codex Which send should go? Check the retry test.` | **Jo** “I need one email. But if it fails, I still need retries.” |
 | 00:27–00:32 | Hold Codex’s reply identifying the worker’s retry test. Cut to Jo removing the direct call in the code editor. The passing test reads `1 email`. | **Jo** “The worker handles retries. Bye, direct send.” Backspace cuts the beat. |
 
