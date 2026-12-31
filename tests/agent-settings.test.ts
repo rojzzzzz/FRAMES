@@ -288,7 +288,9 @@ test('an option the chosen model does not accept is refused, and moving to a mod
     await agents.settings!.update({ agents: [{ ...claude, model: 'opus', effort: 'max', speed: 'fast' }] });
 
     expect(await agents.settings!.update({ agents: [{ ...claude, name: 'Claude', model: 'opus', effort: 'ultra', speed: 'fast' }] })).toEqual({ problem: 'Choose a reasoning level for Claude.' });
-    expect(await agents.settings!.update({ agents: [{ id: 'codex', enabled: true, name: 'Chatgpt', model: 'gpt-6.2-astra', effort: 'low', speed: 'fast' }] })).toEqual({ problem: 'Chatgpt does not offer a fast speed.' });
+    expect(await agents.settings!.update({ agents: [
+      { id: 'codex', enabled: true, name: 'Chatgpt', model: 'gpt-6.2-astra', effort: 'low', speed: 'fast' },
+    ] })).toEqual({ problem: 'Chatgpt does not offer a fast speed.' });
     expect(must(runs['claude-code'], 'runs[\'claude-code\']')()).toEqual({ model: 'opus', effort: 'max', fast: true });
 
     await agents.settings!.update({ agents: [{ ...claude, model: 'haiku' }] });
