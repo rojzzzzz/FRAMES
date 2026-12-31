@@ -36,6 +36,15 @@ it('answers a guest’s idle poll without copying the board', async () => {
   expect(copies).not.toHaveBeenCalled();
 });
 
+it('plays a guest’s effect without copying the board', async () => {
+  const ana = await guest();
+  const copies = vi.spyOn(globalThis, 'structuredClone');
+
+  expect((await ana.post('/api/effects', { kind: 'confetti' })).status).toBe(200);
+
+  expect(copies).not.toHaveBeenCalled();
+});
+
 it('refuses a change from a browser that has not joined', async () => {
   const stranger = { Host: 'board.example.ts.net', 'X-Forwarded-For': '203.0.113.7', Cookie: 'frames_browser=11111111-2222-3333-4444-555555555555', Origin: 'https://board.example.ts.net', 'X-Frames-Board': board.store.boardId, 'Content-Type': 'application/json' };
 
@@ -76,7 +85,8 @@ it('keeps serving a guest whose connection dropped mid-poll', async () => {
     const dropped = request(board.local + idlePoll(), { headers: ana.headers, agent: false });
     dropped.on('error', () => {});
     dropped.on('close', () => resolve());
-    dropped.on('socket', socket => socket.on('connect', () => { setImmediate(() => dropped.destroy()); }));
+    // Hang up once the request is on its way, without waiting for the answer.
+    dropped.end(() => { dropped.destroy(); });
   });
 
   expect((await ana.poll()).status).toBe(204);

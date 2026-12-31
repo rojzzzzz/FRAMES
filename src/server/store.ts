@@ -68,7 +68,8 @@ export class ProjectStore {
   read(): Board { return clone(this.current); }
   /**
    * The current board itself, without the copy `read` makes, for paths that only read it. Never mutate it or anything in it:
-   * it is the store's own state. A change replaces it, so a reader that keeps it across an await goes on seeing the board it started with.
+   * it is the store's own state, and what you build from it shares its objects.
+   * A change replaces it, so a reader that keeps it across an await goes on seeing the board it started with.
    */
   peek(): Readonly<Board> { return this.current; }
   get boardId(): string { return this.current.id; }

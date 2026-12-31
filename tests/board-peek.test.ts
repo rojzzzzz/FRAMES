@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BoardError } from '../src/domain/board';
 import { agentId, callAgentTool } from '../src/server/agent';
 import { AgentSessions, connectAgents, type AgentAdapter } from '../src/server/agent-sessions';
 import { waitForVisualCleanup } from '../src/server/agent-visual';
@@ -73,7 +74,8 @@ it('changes nothing in the shared board while reading it, looking at it and writ
   const shared = deepFreeze(store.peek()), before = JSON.stringify(shared);
 
   await runReads(documentId);
-  for (const id of ['ship', 'question']) {
+  // A note, a circled area and a document card: the last is drawn from its file.
+  for (const id of ['ship', 'question', documentId]) {
     const seen = await callAgentTool(store, 'Codex', { requestId: 'look-' + id, tool: 'view_object', arguments: { id } });
     expect(seen.status, JSON.stringify(seen.body)).toBe(200);
   }
@@ -88,14 +90,15 @@ it('changes nothing in the shared board while reading it, looking at it and writ
   expect(store.peek().objects.map(item => item.content.text)).toContain('Findings');
 }, 60_000);
 
-it('tells an agent the newest revision when its write is stale', async () => {
+it('tells an agent the newest revision when the board refuses its write as stale', async () => {
   await seed();
-  const current = store.peek().objects.find(item => item.id === 'ship')!;
-  await store.change({ id: 'edit', commands: [{ type: 'set', objectId: 'ship', field: 'text', value: 'Ship the report today', expected: current.versions.text, incarnation: current.incarnation }] });
+  const revision = store.revision;
+  // The agent tools hold most stale writes as conflicts; this is the answer when the board itself refuses one.
+  vi.spyOn(store, 'changeAgent').mockRejectedValue(new BoardError('This field has newer changes. Reload to keep them.', 409));
 
-  const reply = await callAgentTool(store, 'Codex', { requestId: 'late', tool: 'update_objects', arguments: { basedOn: 2, objects: [{ id: 'ship', text: 'Ship tomorrow' }] } });
+  const reply = await callAgentTool(store, 'Codex', { requestId: 'late', tool: 'update_objects', arguments: { basedOn: revision, objects: [{ id: 'ship', text: 'Ship tomorrow' }] } });
 
-  expect(reply).toMatchObject({ status: 409 });
+  expect(reply).toMatchObject({ status: 409, body: { error: { code: 'stale', message: 'This field has newer changes. Reload to keep them.', details: { revision } } } });
 });
 
 it('does not copy the board to say what a working agent is doing, and lets it start a debate on the shared board', async () => {
