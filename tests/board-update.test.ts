@@ -63,12 +63,17 @@ it('refuses an update once the host rewrote who made the earlier changes', () =>
   expect(joinUpdate(wire(updateSince(latest, historyMark(held))), held)).toBeUndefined();
 });
 
-it('rejects an invalid board, sent whole or in part', () => {
+it('refuses an update that makes no valid board with the held changes, so the whole board is read instead', () => {
   const held = create(createBoard('Plan', owner), 'one'), latest = create(held, 'two');
   const update = updateSince(latest, historyMark(held));
 
-  expect(() => joinUpdate(wire({ ...update, order: [] }), held)).toThrow('Object stacking order does not match the board.');
-  expect(() => joinUpdate(wire({ ...latest, order: [] }), held)).toThrow('Object stacking order does not match the board.');
-  expect(() => joinUpdate(wire({ ...update, history: null }), held)).toThrow('The saved board has an invalid document structure.');
+  // Such as an older entry the host's file no longer has in the same form.
+  expect(joinUpdate(wire(update), { ...held, history: held.history.map(entry => ({ ...entry, actorId: 'someone-else' })) })).toBeUndefined();
+  expect(joinUpdate(wire({ ...update, history: null }), held)).toBeUndefined();
+});
+
+it('rejects an invalid board sent whole', () => {
+  const held = create(createBoard('Plan', owner), 'one');
+  expect(() => joinUpdate(wire({ ...create(held, 'two'), order: [] }), held)).toThrow('Object stacking order does not match the board.');
   expect(() => joinUpdate('null', held)).toThrow('Unsupported board format or version.');
 });

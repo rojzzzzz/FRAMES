@@ -32,5 +32,7 @@ export function joinUpdate(source: string, held: Board): Board | undefined {
   // Folding a browser into the Host rewrites who made the earlier changes, and removes that participant.
   const participants = board['participants'];
   if (isRecord(participants) && Object.keys(held.participants).some(id => !Object.hasOwn(participants, id))) return undefined;
-  return checkBoard({ ...board, history: Array.isArray(board['history']) ? [...held.history, ...board['history']] : undefined });
+  if (!Array.isArray(board['history'])) return undefined;
+  // An edited file may have changed the earlier entries too. The whole board then says whether the host's is valid.
+  try { return checkBoard({ ...board, history: [...held.history, ...board['history']] }); } catch { return undefined; }
 }
