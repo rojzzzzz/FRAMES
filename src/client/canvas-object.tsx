@@ -6,7 +6,7 @@ import { keyDrag, normalizeRotation, resizeGeometry, type ResizeRule } from './g
 import { linkBox, resizeRule } from './link-box';
 import { ImageBody } from './image-crop';
 import { DocumentBody, HtmlDocumentBody } from './document';
-import { assetUrl, uploadAsset } from './board-assets';
+import { assetUrl, uploadAsset, useAssetUrls } from './board-assets';
 import { editTable, readTable, writeTable } from './table';
 import { ShapeSvg } from './shape-svg';
 import { Icon } from './icon';
@@ -83,6 +83,10 @@ const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
 export const canEditObjectTextAt = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
   : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
+/** A picture, from this browser's copy as soon as it has one. */
+function ImageObject({ object, assetId, active, close }: { object: BoardObject; assetId: string; active: boolean; close: () => void }) {
+  return <ImageBody object={object} url={useAssetUrls([assetId])} editor={useContext(EditorContext)} active={active} close={close}/>;
+}
 /** An HTML card, which runs once the host holds its file. */
 function HtmlObject({ object, assetId, me }: { object: BoardObject; assetId: string; me: string }) {
   const boardId = useEditorValue(editor => editor.getSnapshot().board.id), ready = useEditorValue(editor => editor.hasSavedDocumentAsset(object));
@@ -115,7 +119,7 @@ const CanvasObject = memo(function CanvasObject({ data, selected }: NodeProps<Ob
     onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
-  if (object.type === 'image') body = <ImageBody object={object} url={assetUrl(assetId)} editor={editor} active={cropping} close={closeCrop}/>;
+  if (object.type === 'image') body = <ImageObject object={object} assetId={assetId} active={cropping} close={closeCrop}/>;
   else if (object.type === 'document') body = data.mediaType === HTML_TYPE
     ? <HtmlObject object={object} assetId={assetId} me={data.me}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={uploadAsset} onClose={() => startTyping(id => id === object.id ? null : id)}/>;

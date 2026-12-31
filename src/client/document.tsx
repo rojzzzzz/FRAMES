@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoardError, MARKDOWN_TYPE, portableName, type BoardObject, type NewAsset } from '../domain/board';
 import { maxAppStorageBytes, type AppStorageSnapshot } from '../domain/html-app';
+import { LocalFiles, useAssetUrls } from './board-assets';
 import type { Editor } from './editor';
 import { Markdown } from './markdown';
 import { onSharedChange } from './shared-channel';
 import { imagePaths } from '../domain/markdown-images';
 
 /** Markdown sources already read, by asset: a document added in this browser shows before the host serves its file. */
-const sources = new Map<string, string>();
+const sources = new LocalFiles();
 export const rememberSource = (assetId: string, source: string) => { sources.set(assetId, source); };
 /** A Markdown file's text, read from the host unless this browser has it already. */
 export async function markdownSource(assetId: string, url: string): Promise<string> {
@@ -156,12 +157,13 @@ type DocumentProps = {
 export function DocumentBody({ object, url, editing, editor, upload, onClose }: DocumentProps) {
   const assetId = String(object.content.assetId), images = (object.content.images ?? {}) as Record<string, string>;
   const [load, setLoad] = useState<{ id: string; source?: string }>();
-  const source = sources.get(assetId) ?? (load?.id === assetId ? load.source : undefined);
+  useAssetUrls(Object.values(images));
+  const source = sources.use(() => sources.get(assetId)) ?? (load?.id === assetId ? load.source : undefined);
   const [draft, setDraft] = useState<Draft>(), [uploading, setUploading] = useState(false);
   const [error, setError] = useState<{ message: string; conflict: boolean }>();
   const pending = useRef(false), input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (sources.has(assetId)) return;
+    if (sources.get(assetId) !== undefined) return;
     const controller = new AbortController();
     fetch(url(assetId), { signal: controller.signal }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.text(); })
       .then(text => { sources.set(assetId, text); setLoad({ id: assetId, source: text }); },

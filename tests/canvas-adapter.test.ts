@@ -15,7 +15,7 @@ function everyKind(): Board {
     { type: 'asset', asset: { id: PICTURE, name: 'view.png', size: 9, mediaType: 'image/png' } },
     { type: 'asset', asset: { id: SOURCE, name: 'plan.md', size: 9, mediaType: 'text/markdown' } },
     item('section', 'section', { geometry: at(1000, 1000, 600, 500) }), item('inside', 'note', { parent: 'section', geometry: at(20, 60) }),
-    item('note', 'note', { geometry: at(0, 0) }), item('other', 'note', { geometry: at(400, 0) }), item('text', 'text', { geometry: at(800, 0) }),
+    item('group', 'group', { geometry: at(2000, 1000) }), item('note', 'note', { geometry: at(0, 0) }), item('other', 'note', { geometry: at(400, 0) }), item('text', 'text', { geometry: at(800, 0) }),
     item('shape', 'shape', { geometry: at(1200, 0), content: { text: 'Box', shape: 'diamond' } }),
     item('table', 'shape', { geometry: at(1600, 0), content: { text: '| a | b |\n| --- | --- |\n| c | d |', shape: 'table' } }),
     item('sticker', 'sticker', { geometry: at(2000, 0), content: { text: '🎉' } }),
@@ -47,12 +47,12 @@ const set = (board: Board, objectId: string, field: 'text' | 'style' | 'geometry
 describe('what a change redraws', () => {
   it('is nothing when nothing changed', () => {
     const board = everyKind(), draw = canvas();
-    expect(draw(board)).toHaveLength(13);
+    expect(draw(board)).toHaveLength(14);
     expect(draw(board)).toEqual([]);
     expect(draw({ ...board, title: 'Renamed', revision: 9 })).toEqual([]);
   });
 
-  const kinds = ['section', 'inside', 'note', 'text', 'shape', 'table', 'sticker', 'stroke', 'image', 'document', 'link'];
+  const kinds = ['section', 'group', 'inside', 'note', 'text', 'shape', 'table', 'sticker', 'stroke', 'image', 'document', 'link'];
   it.each(kinds.flatMap(id => [
     [id, 'text', id === 'table' ? '| new | b |\n| --- | --- |\n| c | d |' : 'New words'] as const, [id, 'style', { fill: '#dce8f5' }] as const, [id, 'geometry', { width: 300 }] as const, [id, 'name', 'Named'] as const,
   ]))("is only the %s when someone else changes its %s", (id, field, value) => {
@@ -79,7 +79,7 @@ describe('what a change redraws', () => {
 
   it('is every object when the person looking changes', () => {
     const board = everyKind(), draw = canvas(); draw(board);
-    expect(draw(board, view({ me: 'guest' }))).toHaveLength(12);
+    expect(draw(board, view({ me: 'guest' }))).toHaveLength(13);
   });
 
   it('is the objects whose layer moved, and the connector on them', () => {

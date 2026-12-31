@@ -11,6 +11,7 @@ import { menuItem, node } from './canvas';
 const at = (x: number, y: number, width = 240, height = 180) => ({ x, y, width, height, rotation: 0 });
 const item = (id: string, type: NewObject['type'], more: Partial<NewObject> = {}): Command => ({ type: 'create', object: { ...object(id, type), ...more } });
 const PICTURE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="red"/></svg>');
+const LOST = Buffer.from(PICTURE.toString().replace('red', 'green'));
 
 /** Counts each time React draws a board object, by reading what every commit did. */
 function countDraws() {
@@ -51,7 +52,7 @@ async function openBoard() {
   await store.change({ id: 'seed', commands: [
     { type: 'asset', asset: picture }, { type: 'asset', asset: source },
     item('section', 'section', { geometry: at(0, 500, 500, 300) }), item('inside', 'note', { parent: 'section', geometry: at(40, 70) }),
-    item('note', 'note', { geometry: at(0, 0) }), item('text', 'text', { geometry: at(300, 0) }), item('shape', 'shape', { geometry: at(600, 0), content: { text: 'Box', shape: 'diamond' } }),
+    item('group', 'group', { geometry: at(300, 250) }), item('note', 'note', { geometry: at(0, 0) }), item('text', 'text', { geometry: at(300, 0) }), item('shape', 'shape', { geometry: at(600, 0), content: { text: 'Box', shape: 'diamond' } }),
     item('table', 'shape', { geometry: at(900, 0), content: { text: '| a | b |\n| --- | --- |\n| c | d |', shape: 'table' } }), item('sticker', 'sticker', { geometry: at(1200, 0), content: { text: '🎉' } }),
     item('stroke', 'stroke', { geometry: at(600, 250), content: { text: '', points: [[0, 0], [1, 1]] } }), item('image', 'image', { geometry: at(900, 250), content: { text: 'view.svg', assetId: picture.id } }),
     item('document', 'document', { geometry: at(600, 500), content: { text: 'plan.md', assetId: source.id, images: {} } }),
@@ -93,13 +94,13 @@ test('a change by someone else shows on every kind of object and redraws no othe
     ];
     for (const [id, value, shows] of texts) { await host.set(id, 'text', value); await shows(); await only(id); }
 
-    for (const id of ['section', 'note', 'text', 'table', 'image', 'document', 'link']) {
+    for (const id of ['section', 'group', 'note', 'text', 'table', 'image', 'document', 'link']) {
       await host.set(id, 'style', { fill: '#123456' });
       await expect.poll(() => on(id).locator('.canvas-object').evaluate(element => (element as HTMLElement).style.background)).toContain('#123456'); await only(id);
     }
     await host.set('shape', 'style', { fill: '#123456' }); await expect(on('shape').locator('.shape-outline')).toHaveAttribute('fill', /#123456/); await only('shape');
     await host.set('stroke', 'style', { stroke: '#a23c2c' }); await expect.poll(() => on('stroke').locator('path').first().evaluate(path => path.getAttribute('stroke'))).toBe('#a23c2c'); await only('stroke');
-    for (const id of ['note', 'text', 'shape', 'table', 'sticker', 'stroke', 'image', 'document', 'link', 'inside']) {
+    for (const id of ['group', 'note', 'text', 'shape', 'table', 'sticker', 'stroke', 'image', 'document', 'link', 'inside']) {
       await host.set(id, 'geometry', { width: 200, rotation: 10 });
       await expect(on(id)).toHaveCSS('width', '200px'); await expect(on(id).locator('.canvas-object')).toHaveAttribute('style', /rotate\(10deg\)/); await only(id);
     }
@@ -158,6 +159,27 @@ test('an HTML card offers Run, and a link shows its picture, as soon as the boar
     await expect(picture).toHaveCount(0);
     must(held[1], 'save')();
     await expect(picture).toBeVisible();
+  } finally { await host.stop(); }
+});
+
+test('a picture and a document that could not be read show once this browser adds their files again', async ({ page }) => {
+  const host = await openBoard();
+  try {
+    await ready(page, host.url);
+    const unreadable = (asset: string) => page.route(`**/api/assets/${asset}`, route => route.fulfill({ status: 500 }));
+    const image = await host.upload('lost.svg', 'image/svg+xml', LOST), source = await host.upload('lost.md', 'text/markdown', Buffer.from('# Found'));
+    await unreadable(image.id); await unreadable(source.id);
+    await host.store.change({ id: 'lost', commands: [{ type: 'asset', asset: image }, { type: 'asset', asset: source },
+      item('lost-image', 'image', { geometry: at(0, 250), content: { text: 'lost.svg', assetId: image.id } }),
+      item('lost-document', 'document', { geometry: at(1200, 250), content: { text: 'lost.md', assetId: source.id, images: {} } })] });
+    const width = () => node(page, 'lost-image').locator('img').first().evaluate(img => (img as HTMLImageElement).naturalWidth);
+    await expect(node(page, 'lost-document').getByText('This document could not be read from the host. Reload to try again.')).toBeVisible();
+    await expect.poll(width).toBe(0);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await (await chooser).setFiles([{ name: 'lost.svg', mimeType: 'image/svg+xml', buffer: LOST }, { name: 'lost.md', mimeType: 'text/markdown', buffer: Buffer.from('# Found') }]);
+    await expect(node(page, 'lost-document').getByRole('heading', { name: 'Found' })).toBeVisible();
+    await expect.poll(width).toBeGreaterThan(0);
   } finally { await host.stop(); }
 });
 
