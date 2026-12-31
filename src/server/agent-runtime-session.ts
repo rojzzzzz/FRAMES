@@ -41,7 +41,7 @@ const failed = (code: string, explanation: string): AgentOutcome => ({ status: '
  * A mention runs with the board tools; the smoke tests check that the session remembers
  * a discussion and that the agent can write a project file.
  */
-export function runtimeSession({ label, name, project, fixture, mcpCommand, turn, mentionRules = 'message' }: {
+export function runtimeSession({ label, name, project, fixture, mcpCommand, turn, mentionRules = 'message', imageGeneration = false }: {
   /** The agent product as people know it, such as "Codex". */
   label: string;
   /** The agent's participant name on the board. */
@@ -52,6 +52,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
   mcpCommand?: FramesMcpCommand | undefined;
   turn: AgentTurn;
   mentionRules?: MentionRulesMode;
+  imageGeneration?: boolean;
 }): AgentSession {
   let token: string | undefined;
 
@@ -80,7 +81,7 @@ export function runtimeSession({ label, name, project, fixture, mcpCommand, turn
       if (isMentionPayload(payload)) {
         if (!mcpCommand) return failed('capability_unavailable', `FRAMES board tools are not configured for ${label}.`);
         const origin = record(payload.origin) && typeof payload.origin['type'] === 'string' ? payload.origin['type'] : 'board';
-        const result = await sessionTurn(run, lane, mentionPrompt(payload, await listGuides(), mentionRules, connectors, web), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined, connectors);
+        const result = await sessionTurn(run, lane, mentionPrompt(payload, await listGuides(), mentionRules, connectors, web, { imageGeneration }), contextJson(payload).length, framesMcpForAgent(mcpCommand, name), MENTION_TIMEOUT_MS, origin, mentionRules === 'system' ? standingMentionRules : undefined, connectors);
         if ('status' in result) return result;
         // Keep what the agent said: it may have answered the rest of the request.
         if (result.denied) return failed('permission_denied', `${result.reply ? result.reply + '\n\n' : ''}${label} denied a tool request.`);

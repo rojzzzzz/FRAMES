@@ -203,8 +203,9 @@ test('Codex is told it can generate images; the others are told they can draw di
     { type: 'create', object: note('origin', 'Landing page') },
     { type: 'discuss', discussion: { id: 'thread', objectId: 'origin', message: { id: 'ask', text: 'Add a hero image', mentions: [] } } },
   ] });
-  const prompt = (agentName: string) => mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName }).then(payload => mentionPrompt(payload));
-  const codex = await prompt('Codex'), claude = await prompt('Claude Code');
+  const prompt = (agentName: string, imageGeneration = false) => mentionPayload(store, { discussionId: 'thread', messageId: 'ask', agentName })
+    .then(payload => mentionPrompt(payload, [], 'message', undefined, true, { imageGeneration }));
+  const codex = await prompt('Codex', true), claude = await prompt('Claude Code');
   expect(codex).toContain('You can generate images');
   expect(codex).not.toContain('draw diagrams and charts');
   expect(claude).toContain('Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide)');

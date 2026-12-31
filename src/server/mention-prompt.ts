@@ -19,7 +19,7 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
  * Codex generates pictures itself; every other agent draws charts and diagrams inside documents as code and hands photos and
  * illustrations to Codex by mentioning it (the `images` guide). Board diagrams go to create_diagram through the `diagrams` guide's catalog line.
  */
-const imageInstruction = (agent: string) => agent === 'Codex'
+const imageInstruction = (imageGeneration: boolean) => imageGeneration
   ? 'You can generate images; attach them by file path, never as text.'
   : 'Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide); for a photo or an illustration, hand off by mentioning @Codex in your reply.';
 
@@ -64,7 +64,7 @@ export const standingMentionRules = [
 ].join('\n');
 
 /** The instruction an agent receives for a mention: what was asked, how to use the board, and the minimal context (ADR 0003). */
-export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse, web = true): string {
+export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rules: MentionRulesMode = 'message', connectors?: ConnectorUse, web = true, { imageGeneration = false } = {}): string {
   const { request, board, origin } = payload;
   const introduction = [
     `${request.from} mentioned @${request.agent} on FRAMES board "${board.title}".`,
@@ -78,13 +78,13 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
   const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
   const outside = [...connectorInstructions(connectors, web), ...(web ? [] : [noWebInstruction])];
-  if (rules === 'system') return [...introduction, imageInstruction(request.agent), ...catalog, ...outside, ...context].join('\n');
+  if (rules === 'system') return [...introduction, imageInstruction(imageGeneration), ...catalog, ...outside, ...context].join('\n');
   return [
     ...introduction,
     contextInstruction,
     readInstruction,
     writeInstruction(`"${request.taskId}"`, board.revision),
-    imageInstruction(request.agent),
+    imageInstruction(imageGeneration),
     ...catalog,
     origin === null ? boardPlacementInstruction : originEditInstruction,
     behaviorInstruction,

@@ -48,7 +48,7 @@ export function codexAgent(project: string, executable?: string, prefix: string[
       };
       const threads = { host: await keptThread('host'), guest: await keptThread('guest'), offline: await keptThread('offline') };
       return runtimeSession({
-        label: 'Codex', name, project, fixture, mcpCommand, mentionRules,
+        label: 'Codex', name, project, fixture, mcpCommand, mentionRules, imageGeneration: true,
         async turn(prompt, boardTools, timeoutMs, run, lane, instructions, connectors) {
           // Board tools for this thread only, approved like Claude Code's `mcp__frames` rule.
           // Load project guidance on demand so board requests do not inherit repository workflows.
