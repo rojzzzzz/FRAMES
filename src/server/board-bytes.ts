@@ -29,6 +29,8 @@ export class BoardBytes {
   private keep(history: readonly HistoryEntry[]): void {
     let same = 0;
     while (same < history.length && same < this.entries.length && history[same] === this.entries[same]) same++;
+    // Forgotten before they are overwritten, so an entry that fails here cannot leave the two out of step.
+    this.entries = history.slice(0, same);
     this.ends.length = same;
     let end = this.ends.at(-1) ?? 0;
     for (const entry of history.slice(same)) {

@@ -4,10 +4,12 @@ import { open } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { BoardBytes } from '../src/server/board-bytes';
 import { HostError } from '../src/server/host-log';
 import { writeFileAtomic } from '../src/server/replace-file';
 import { ProjectStore, writeAtomic } from '../src/server/store';
 import { serializeBoard, type Board, type Command } from '../src/domain/board';
+import { create, diagram, save as saveTo } from './board-fixtures';
 import { cleanup, must, object, project } from './helpers';
 
 it('acknowledges changes only after durable replacement, and retains the old state on write failure', async () => {
@@ -144,4 +146,16 @@ it('writes the whole board after every kind of save, also after a refused, a fai
     const now = await text(store);
     expect(now.objects.map(o => o.id).slice(-2)).toEqual(['before', 'after']);
   } finally { await cleanup(folder); }
+});
+
+it('writes the right board after an entry could not be turned into bytes', () => {
+  const bytes = new BoardBytes(), text = (board: Board) => Buffer.concat(bytes.of(board)).toString('utf8');
+  const board = saveTo(saveTo(diagram(), [create(object('d'))]), [create(object('e'))]);
+  expect(text(board)).toBe(serializeBoard(board));
+  // Every entry rewritten, as when a browser is merged into Host, and the last one fails.
+  const [first, second, third] = board.history.map(entry => ({ ...entry, actorId: 'someone-with-a-longer-id' }));
+  const broken = { ...must(third, 'third'), toJSON() { throw new Error('out of memory'); } };
+  expect(() => bytes.of({ ...board, history: [must(first, 'first'), must(second, 'second'), broken] })).toThrow('out of memory');
+  const next = saveTo(board, [create(object('f'))]);
+  expect(text(next)).toBe(serializeBoard(next));
 });
