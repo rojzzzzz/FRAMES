@@ -1,6 +1,6 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
-import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Area, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, equal, matchingAsset, overlay, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Area, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import type { LinkPreview, LinkPreviewResult } from '../domain/link';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from '../domain/board-region';
@@ -73,7 +73,17 @@ function hasNewerChanges(commands: Command[], confirmed: Board, revision: number
     entry.id !== ownReceipt && entry.effects.some(effect => commands.some(command => conflictsWithEffect(command, effect))));
 }
 
+/** `after` with the items `before` already holds put back, so what did not change keeps its identity and nothing redraws it. */
+function keepUnchanged<T extends { id: string; revision: number }>(before: T[], after: T[]): T[] {
+  const known = new Map(before.map(item => [item.id, item]));
+  return after.map(item => {
+    const old = known.get(item.id);
+    return old?.revision === item.revision && equal(old, item) ? old : item;
+  });
+}
+
 export class Editor {
+  /** The board as saved. It and the board shown share every object the draft leaves alone, so objects are replaced, never changed in place. */
   private base: Board;
   private undoRevisions: number[] = [];
   private redoRevisions: number[] = [];
@@ -104,7 +114,7 @@ export class Editor {
       throw new Error('The host returned an invalid save confirmation. Retry to confirm your changes.', { cause });
     }
   }) {
-    this.base = clone(board); this.state = { board: clone(board), status: 'saved', connected: true, error: '', conflict: false }; this.transport = transport;
+    this.base = clone(board); this.state = { board: this.base, status: 'saved', connected: true, error: '', conflict: false }; this.transport = transport;
   }
   getSnapshot = () => this.state;
   /** The board as the host last confirmed it, without this browser's draft. */
@@ -113,6 +123,11 @@ export class Editor {
   private dispatch(event: SyncEvent) { this.sync = transition(this.sync, event); }
   private get held() { return heldOf(this.sync); }
   private publish(state: EditorState) { this.state = { ...state, conflict: inConflict(this.sync) }; for (const listener of this.listeners) listener(); }
+  /** Takes a board the host confirmed as the saved one and returns it with `draft` on top. */
+  private adopt(board: Board, draft: Command[]): Board {
+    this.base = { ...board, objects: keepUnchanged(this.base.objects, board.objects), connections: keepUnchanged(this.base.connections, board.connections) };
+    return draft.length ? overlay(this.base, draft) : this.base;
+  }
   private changed(board: Board, delay?: number) {
     this.dispatch({ type: 'edited' });
     const error = this.held || inConflict(this.sync) ? this.state.error : '';
@@ -385,9 +400,9 @@ export class Editor {
       try { confirmed = await this.transport(request, this.base); } catch (cause) { this.dispatch({ type: 'join-failed' }); throw cause; }
       const draft = diff(base, this.state.board);
       this.undoRevisions = []; this.redoRevisions = [];
-      this.base = clone(confirmed);
+      const board = this.adopt(confirmed, draft);
       this.dispatch({ type: 'join-done' });
-      this.publish({ ...this.state, board: overlay(confirmed, draft), status: draft.length ? 'unsaved' : 'saved', error: '' });
+      this.publish({ ...this.state, board, status: draft.length ? 'unsaved' : 'saved', error: '' });
     };
     const joining = work();
     this.running = joining.then(() => undefined, () => undefined);
@@ -416,7 +431,7 @@ export class Editor {
   async reverse(direction: 'undo' | 'redo') {
     if (direction === 'undo' ? !this.canUndo : !this.canRedo) return;
     const target = (direction === 'undo' ? this.undoRevisions : this.redoRevisions).at(-1)!;
-    this.dispatch({ type: 'hold-reverse', held: { kind: 'reverse', request: { id: crypto.randomUUID(), commands: [], revert: target, expectedRevision: this.base.revision }, direction, sent: clone(this.state.board), previousRevision: this.base.revision } });
+    this.dispatch({ type: 'hold-reverse', held: { kind: 'reverse', request: { id: crypto.randomUUID(), commands: [], revert: target, expectedRevision: this.base.revision }, direction, sent: this.state.board, previousRevision: this.base.revision } });
     await this.retryReverse();
   }
   private async retryReverse() {
@@ -435,12 +450,12 @@ export class Editor {
       }
       const receipt = confirmed.history.find(entry => entry.id === pending.request.id);
       if (!receipt) throw new Error(retryMessage);
-      this.base = clone(confirmed);
+      const board = this.adopt(confirmed, later);
       if (pending.direction === 'undo') { this.undoRevisions.pop(); this.redoRevisions.push(receipt.revision); }
       else { this.redoRevisions.pop(); this.undoRevisions.push(receipt.revision); }
       if (confirmed.revision !== receipt.revision) { this.undoRevisions = []; this.redoRevisions = []; }
       this.dispatch({ type: 'reverse-done' });
-      this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'unsaved' : 'saved', error: '' });
+      this.publish({ ...this.state, board, status: later.length ? 'unsaved' : 'saved', error: '' });
     } catch (cause) {
       const status = cause instanceof BoardError ? cause.status : undefined;
       const rejected = status !== undefined && status >= 400 && status < 500;
@@ -465,8 +480,7 @@ export class Editor {
         this.publish({ ...this.state, status: 'error', error: 'This draft has newer changes on the saved board.' });
         return;
       }
-      this.base = clone(confirmed);
-      this.publish({ ...this.state, board: overlay(confirmed, draft) });
+      this.publish({ ...this.state, board: this.adopt(confirmed, draft) });
     } catch (cause) { end = { type: 'decide-failed' }; throw cause;
     } finally { this.dispatch(end); this.schedule(); }
   }
@@ -489,9 +503,9 @@ export class Editor {
       : c.type !== 'archive' && c.type !== 'delete-discussion' || board.discussions.some(d => d.id === c.discussionId));
     if (hasNewerChanges(draft, board, this.base.revision)) return true;
     this.undoRevisions = []; this.redoRevisions = [];
-    this.base = board;
+    const shown = this.adopt(board, draft);
     const staleReverse = this.sync.kind === 'stale'; this.dispatch({ type: 'received' });
-    this.publish({ ...this.state, board: draft.length ? overlay(board, draft) : board, ...(staleReverse ? { status: draft.length ? 'unsaved' as const : 'saved' as const, error: '' } : {}) });
+    this.publish({ ...this.state, board: shown, ...(staleReverse ? { status: draft.length ? 'unsaved' as const : 'saved' as const, error: '' } : {}) });
     if (staleReverse && draft.length) this.schedule();
     return true;
   }
@@ -511,7 +525,7 @@ export class Editor {
     const work = async () => {
       while (this.state.connected && (this.held || diff(this.base, this.state.board).length)) {
         const held = this.held;
-        const batch = held?.kind === 'save' ? held : { kind: 'save' as const, request: { id: crypto.randomUUID(), commands: diff(this.base, this.state.board) }, sent: clone(this.state.board) };
+        const batch = held?.kind === 'save' ? held : { kind: 'save' as const, request: { id: crypto.randomUUID(), commands: diff(this.base, this.state.board) }, sent: this.state.board };
         this.dispatch({ type: 'save-send', held: batch });
         this.publish({ ...this.state, status: 'saving', error: '' });
         try {
@@ -533,8 +547,7 @@ export class Editor {
           if (receipt && receipt.revision === confirmed.revision && receipt.effects.length && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
           else this.undoRevisions = [];
           this.redoRevisions = [];
-          this.base = clone(confirmed);
-          this.publish({ ...this.state, board: overlay(confirmed, later), status: later.length ? 'saving' : 'saved', error: '' });
+          this.publish({ ...this.state, board: this.adopt(confirmed, later), status: later.length ? 'saving' : 'saved', error: '' });
         } catch (cause) {
           const status = cause instanceof BoardError ? cause.status : undefined;
           this.dispatch({ type: 'save-failed', status });

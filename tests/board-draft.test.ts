@@ -45,7 +45,7 @@ it('emits only semantic geometry and changed optional style fields, preserving e
 
 it('distinguishes empty, primitive, list and record values in future style data', () => {
   const base = diagram(), style = must(base.objects[0], 'section').style;
-  const local = overlay(base, []), changed = must(local.objects[0], 'section').style;
+  const local = structuredClone(base), changed = must(local.objects[0], 'section').style;
   for (const [before, after] of [[null, {}], [{}, null], [1, {}], [{}, 2], [[], {}], [{ a: 1 }, { b: 1 }], [{}, { a: 1 }]]) {
     style.textStyle = before;
     changed.textStyle = after;

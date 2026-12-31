@@ -6,7 +6,7 @@ import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effec
 import { BoardTitle } from './board-title';
 import { boardPoll } from './board-poll';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
-import { nodesFor, edgesFor } from './canvas-adapter';
+import { CanvasCache, nodesFor, edgesFor } from './canvas-adapter';
 import { ImageSizeContext, type ImageSize } from './image-crop';
 import { assetUrl, rememberPreview, imageSize, fileType, isBoardFile, objectMediaType, uploadAsset } from './board-assets';
 import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
@@ -95,6 +95,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     return old?.width === size.width && old.height === size.height ? current : new Map(current).set(assetId, size);
   }), []);
   const surface = useRef<HTMLElement>(null);
+  const [canvasCache] = useState(() => new CanvasCache());
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot), { board, connected, status } = state;
   const [cleared, clearMessages] = useMessageMarks('/api/cleared', board.id, savedCleared);
   const [read, markRead] = useMessageMarks('/api/read-mentions', board.id, savedRead);
@@ -698,7 +699,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         openObjectMenu({ preventDefault: () => e.preventDefault(), clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, target: null }, o.id);
       }
     }} onDragOver={e => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) e.preventDefault(); }} onDrop={drop}>
-      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, live, editing, me, cleared, imageSizes, liveLinks).map(node => node.id === objectPulse?.id ? { ...node, data: { ...node.data, pulseKey: objectPulse.key } } : node).map(node => circle.outlined?.includes(node.id) ? { ...node, className: 'circled' } : node), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => { if (phone) phoneView.open(); else fit(false); }); }}
+      <ReactFlow<ObjectNode> ref={drawingSurface} tabIndex={-1} nodes={[...nodesFor(board, { selected: live, editing, me, cleared, imageSizes, live: liveLinks, pulse: objectPulse, outlined: circle.outlined }, canvasCache), ...debateNodes(board, debates, me, reveal) as unknown as ObjectNode[]]} edges={edgesFor(board, edge, canvasCache)} nodeTypes={flowNodeTypes} proOptions={{ hideAttribution: true }} zIndexMode="manual" onInit={instance => { flow.current = instance; if (region) { const zoom = innerWidth / region.width; void instance.setViewport({ x: -region.x * zoom, y: -region.y * zoom, zoom }); } else if (board.objects.length) requestAnimationFrame(() => { if (phone) phoneView.open(); else fit(false); }); }}
         className={`${mode}-tool${circle.circling ? ' circling' : ''}`} panOnDrag={mode === 'hand' || (phone && canSelect)} zoomOnScroll={wheel === 'zoom'} panOnScroll={wheel === 'pan'} selectionOnDrag={canSelect && !phone} selectionKeyCode={canSelect && !phone ? 'Shift' : null}
         onMoveStart={() => {
           const surface = drawingSurface.current;

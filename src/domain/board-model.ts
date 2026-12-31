@@ -109,6 +109,8 @@ export const objectTypeName = (type: string): string => isObjectType(type) ? obj
 function objectIds(board: Board): string[] {
   return [...new Set([...board.history.flatMap(e => e.effects.filter(f => f.target === 'object').filter(f => f.after.exists).map(f => f.objectId)), ...board.objects.map(o => o.id)])];
 }
+/** The number an object without a name of its own shows, by ID, for objects saved before numbers were. */
+export const objectNumbers = (board: Board): Map<string, number> => new Map(objectIds(board).map((id, i) => [id, i + 1]));
 export function nextObjectNumber(board: Board): number {
   return Math.max(objectIds(board).length, ...board.objects.map(o => o.nameNumber ?? 0),
     ...board.history.flatMap(e => e.effects.map(f => (f.after.value as BoardObject | undefined)?.nameNumber ?? 0))) + 1;
@@ -303,8 +305,10 @@ export function containersBehind(board: Board, order: string[]): string[] {
   return result;
 }
 /** An object's geometry in canvas coordinates, adding the positions of the containers it sits in. */
-export function canvasGeometry(board: Board, id: string): Geometry {
-  const byId = new Map(board.objects.map(o => [o.id, o])), object = byId.get(id)!;
+export const objectsById = (board: Board): Map<string, BoardObject> => new Map(board.objects.map(o => [o.id, o]));
+/** Canvas position of an object. Looking up many objects of one board, make `byId` once and pass it. */
+export function canvasGeometry(board: Board, id: string, byId: ReadonlyMap<string, BoardObject> = objectsById(board)): Geometry {
+  const object = byId.get(id)!;
   let { x, y } = object.geometry;
   for (let parent = object.parent; parent;) {
     const container = byId.get(parent);
