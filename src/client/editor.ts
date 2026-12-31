@@ -472,10 +472,10 @@ export class Editor {
   }
   hasUnsaved(): boolean { return !!this.held || this.documentStatus !== 'saved' || diff(this.base, this.state.board).length > 0; }
   /** Whether a newer board from the host could replace the base now: not during a drag, a request in flight or a conflict. */
-  get takesBoards(): boolean { return !this.gestures && isQuiet(this.sync) && !this.held; }
+  takesBoards(): boolean { return !this.gestures && isQuiet(this.sync) && !this.held; }
   receive(board: Board): boolean {
     if (board.id !== this.base.id) return false;
-    if (board.revision <= this.base.revision || !this.takesBoards) return true;
+    if (board.revision <= this.base.revision || !this.takesBoards()) return true;
     // Keep the editor mounted if a collaborator deletes its document while a draft is open.
     if (this.base.objects.some(o => this.documentDrafts.has(o.id) && !board.objects.some(incoming => incoming.id === o.id))) return true;
     // A name or icon someone else saved first can never be saved, so the draft lets it go instead of failing every later save.

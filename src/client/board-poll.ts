@@ -36,7 +36,7 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
     if (kept) offer(kept);
     const { id, revision } = editor.getSnapshot().board;
     // A board is only read in answer to the editor's own revision. Otherwise ask about the newest one, whose answer has no body.
-    const listening = arriving, reading = !listening && !kept && editor.takesBoards, after = reading ? revision : Math.max(named, revision);
+    const listening = arriving, reading = !listening && !kept && editor.takesBoards(), after = reading ? revision : Math.max(named, revision);
     const quiet = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => { quiet.abort(); }, silence); };
@@ -49,7 +49,7 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
       heard(response.headers, response.status === 200 || response.status === 204);
       if (response.status !== 200 || !response.body) { answer(response.status === 204); return; }
       named = revisionIn(response.headers);
-      if (!reading || !editor.takesBoards) {
+      if (!reading || !editor.takesBoards()) {
         kept = undefined;
         quiet.abort();
         // The host sends a board that is not newer than the one it was asked about only when this address now serves another one.

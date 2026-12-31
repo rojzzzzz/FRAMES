@@ -1,4 +1,4 @@
-import { createServer, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, expect, it } from 'vitest';
@@ -23,7 +23,8 @@ afterEach(async () => { for (const step of finish.splice(0).reverse()) await ste
 async function open() {
   const start = add(createBoard('Project', actor), 'note');
   const host = { board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false, thinking: 0, bodies: 0, answers: [] as number[] };
-  const server = createServer(async (request, response) => {
+  const server = createServer((request, response) => { void answer(request, response); });
+  async function answer(request: IncomingMessage, response: ServerResponse) {
     if (host.mute) return;
     if (host.thinking) await wait(host.thinking);
     const asked = new URL(request.url!, 'http://host').searchParams;
@@ -33,7 +34,7 @@ async function open() {
     if (current) { response.writeHead(204); response.end(); return; }
     response.writeHead(200); response.flushHeaders();
     void host.send(response, serializeBoard(host.board));
-  });
+  }
   await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const editor = new Editor(clone(start), async request => { host.board = applyRequest(host.board, request, actor.id); return clone(host.board); });
