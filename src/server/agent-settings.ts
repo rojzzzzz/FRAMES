@@ -128,10 +128,19 @@ export async function openAgentSettings(project: string, catalog: AgentCatalog, 
     get agents() { return choices.filter(item => item.enabled).map(item => item.name); },
     agentIcon: name => AGENT_ICONS[choices.find(item => nameKey(item.name) === nameKey(name))?.id ?? ''],
     async open(binding) {
-      const enabled = choices.find(item => item.enabled && nameKey(item.name) === nameKey(binding.name));
-      if (!enabled) throw new Error(`No agent named ${binding.name} is enabled.`);
-      const session = await adapters.get(enabled.id)!.open(binding);
+      const bindingName = nameKey(binding.name);
+      const enabledChoice = () => choices.find(item => item.enabled && nameKey(item.name) === bindingName);
+      const first = enabledChoice();
+      if (!first) throw new Error(`No agent named ${binding.name} is enabled.`);
+      const open = (item: AgentChoice) => adapters.get(item.id)!.open({ ...binding, name: item.name });
+      let opened = { choice: first, session: await open(first) };
       return { async run(payload, context) {
+        // A saved name can change spelling or move to another product while the board session is open.
+        const enabled = enabledChoice() ?? opened.choice;
+        if (enabled.id !== opened.choice.id || enabled.name !== opened.choice.name) {
+          opened = { choice: enabled, session: await open(enabled) };
+        }
+        const session = opened.session;
         const current = signature(choice(enabled.id));
         const feedback = new AgentFeedback(context.run);
         // Only a mention uses connectors; the smoke tests and a board with connectors off ask nothing of the agent.

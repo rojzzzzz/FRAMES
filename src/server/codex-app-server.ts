@@ -304,7 +304,7 @@ export async function codexSandboxProblem({ name = 'Codex', executable, prefix =
   const problem = await check;
   if (problem && sandboxChecks.get(key) === check) sandboxChecks.delete(key);
   if (problem === 'timeout') return `${name}’s sandbox did not answer in time.`;
-  if (problem === 'install_path') return String.raw`${name}’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\\tools\\npm`;
+  if (problem === 'install_path') return String.raw`${name}’s sandbox cannot start because its install path is too long. Reinstall Codex at a shorter path: npm config set prefix C:\tools\npm`;
   if (problem === 'startup') return `${name}’s sandbox cannot start. Reinstall Codex.`;
 }
 

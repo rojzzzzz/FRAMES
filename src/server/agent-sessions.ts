@@ -434,7 +434,10 @@ export class AgentSessions {
     this.requests.set(requestId, task);
     void this.journal.save(this.recordOf(task));
     // Capture the saved board now, without waiting for its document reads.
-    const context = loadPayload ? loadPayload().catch(error => { this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true }); return unreadableContext; }) : Promise.resolve(payload);
+    const context = loadPayload ? loadPayload().catch(error => {
+      this.log.error(`gathering the board context for the ${profile.name} agent`, error, { opaque: true });
+      return unreadableContext;
+    }) : Promise.resolve(payload);
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     const openSession = () => {
@@ -557,7 +560,11 @@ export class AgentSessions {
     delete progress.activity;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
     const answer = fresh ? this.store.read().discussions.find(item => item.id === discussionId)?.messages.find(message => message.id === resultId) : undefined;
-    if (answer?.mentions.length) await this.dispatchMentions([{ discussionId, message: answer }]).catch((error: unknown) => { this.log.error('starting agents for the saved mentions', error, { opaque: true }); });
+    if (answer?.mentions.length) {
+      await this.dispatchMentions([{ discussionId, message: answer }]).catch((error: unknown) => {
+        this.log.error('starting agents for the saved mentions', error, { opaque: true });
+      });
+    }
     // The agent's next task starts without waiting for this record to reach the disk.
     this.writes = this.writes.then(() => task.record.finish(outcome));
     // The answer on the board now tells what became of the task; only a task whose answer could not be saved is still the journal's to report.

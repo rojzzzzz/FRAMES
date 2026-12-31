@@ -27,9 +27,9 @@ test('Codex stops an oversized App Server line even before the newline arrives',
 test('a missing Codex runtime fails as unavailable', async () => {
   const folder = await project();
   try {
-    const session = await codexAgent(folder, join(folder, 'missing-codex.exe')).open(binding);
+    const session = await codexAgent(folder, join(folder, 'missing-codex.exe')).open({ ...binding, name: 'Chatgpt' });
     expect(await session.run({ scenario: 'discussion' }, context)).toEqual({
-      status: 'failed', code: 'runtime_unavailable', explanation: 'Install Codex and make codex available on the host PATH.',
+      status: 'failed', code: 'runtime_unavailable', explanation: 'Chatgpt could not start. Install Codex and make codex available on the host PATH.',
     });
   } finally { await cleanup(folder); }
 });

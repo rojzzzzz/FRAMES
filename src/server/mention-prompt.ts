@@ -3,6 +3,7 @@ import type { Guide } from './guides.ts';
 import { contextJson, type MentionPayload } from './mention-context.ts';
 import type { ConnectorUse } from '../domain/connectors.ts';
 import type { AgentPeer } from './agent-sessions.ts';
+import { MAX_AGENT_HOPS } from '../domain/agent-mentions.ts';
 
 /** How an agent process starts `frames mcp` for this project. The adapter adds `--name` for its agent. */
 export type FramesMcpCommand = { command: string; args: string[] };
@@ -16,13 +17,13 @@ export function isMentionPayload(payload: unknown): payload is MentionPayload {
   return record(payload) && record(payload['request']) && typeof payload['request']['taskId'] === 'string' && typeof payload['request']['text'] === 'string';
 }
 
-function imageInstruction(imageGeneration: boolean, peers: readonly AgentPeer[]): string {
+function imageInstruction(imageGeneration: boolean, peers: readonly AgentPeer[], handoffs: number): string {
   if (imageGeneration) return 'You can generate images; attach them by file path, never as text.';
   const charts = 'Draw a chart, or a diagram inside a document, as SVG or a rendered image (see the images guide).';
-  const imageAgents = peers.filter(peer => peer.imageGeneration).map(peer => `@${peer.name}`);
-  return imageAgents.length
-    ? `${charts} For a photo or an illustration, hand off by mentioning ${imageAgents.join(' or ')} in your reply.`
-    : `${charts} No enabled agent can generate photos or illustrations.`;
+  const imageAgents = peers.filter(peer => peer.imageGeneration).map(peer => `@${peer.name}`).join(' or ');
+  if (!imageAgents) return `${charts} No enabled agent can generate photos or illustrations.`;
+  if (handoffs >= MAX_AGENT_HOPS) return `${charts} The handoff limit has been reached. For a photo or an illustration, tell the person to ask ${imageAgents}.`;
+  return `${charts} For a photo or an illustration, hand off by mentioning ${imageAgents} in your reply.`;
 }
 
 const contextInstruction = 'request.text is the request; request.replyTo the answered message. Context: origin, selection, attachments, priorObjects created earlier in this discussion (newest first), board hint. Read omitted IDs as needed.';
@@ -82,7 +83,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
   const catalog = guides.length ? [['Guides: skill or read_guide:', ...guides.map(guide => `- ${guide.name}: ${guide.description}`)].join('\n')] : [];
   const context = ['', '<frames-context>', contextJson(payload), '</frames-context>'];
   const outside = [...connectorInstructions(connectors, web), ...(web ? [] : [noWebInstruction])];
-  const images = imageInstruction(imageGeneration, peers);
+  const images = imageInstruction(imageGeneration, peers, request.handoffs ?? 0);
   if (rules === 'system') return [...introduction, images, ...catalog, ...outside, ...context].join('\n');
   return [
     ...introduction,

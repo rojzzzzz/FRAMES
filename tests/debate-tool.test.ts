@@ -33,10 +33,11 @@ function agent(name: string, seen: Seen[], script: Script, mention: Mention, req
   } }; } };
 }
 
-async function setup(adapters: Record<string, AgentAdapter>) {
+async function setup(adapters: Record<string, AgentAdapter>, hostName?: string) {
   events.length = 0;
   const folder = await project('Debate tool ');
   const store = await ProjectStore.open(folder);
+  if (hostName) await store.change({ id: 'rename-host', commands: [{ type: 'rename', participantId: store.ownerId, name: hostName }] });
   opened.push({ folder, store });
   const sessions = new AgentSessions(store, connectAgents(adapters));
   await sessions.connect();
@@ -75,6 +76,18 @@ test('an agent that is asked in ordinary words to debate starts one: the asker i
   const texts = messages().map(message => message.text);
   expect(texts.filter(text => text.startsWith('Started a debate: '))).toHaveLength(1);
   expect(texts).toContain('Started.');
+});
+
+test('start_debate accepts an opponent under the name other agents are told to mention', async () => {
+  const seen: Seen[] = [];
+  const { sessions, say } = await setup({
+    Claude: agent('Claude', seen, jokeScript, startOf({ question: 'Tabs or spaces?', opponent: '@Chatgpt (agent)', tone: 'joke' })),
+    Chatgpt: agent('Chatgpt', seen, jokeScript, async () => 'Hello.'),
+  }, 'Chatgpt');
+  const ask = await say('@Claude can you debate tabs or spaces?');
+  await sessions.idle();
+  expect(lastStart()).toMatchObject({ status: 200, body: { started: true, debate: { id: ask, agents: ['Claude', 'Chatgpt (agent)'], tone: 'joke' } } });
+  expect(seen.map(item => item.turn.agent)).toEqual(['Claude', 'Chatgpt (agent)', 'Claude', 'Chatgpt (agent)']);
 });
 
 test('with one other agent connected the opponent can be left out, and with one agent connected it argues both sides', async () => {

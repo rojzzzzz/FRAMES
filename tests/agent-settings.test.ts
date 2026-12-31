@@ -92,8 +92,8 @@ test('guest mentions tell each enabled agent its current peers and who can gener
     const codex = { id: 'codex', enabled: true, name: 'Chatgpt', model: 'default' };
     await agents.settings.update({ agents: [claude, codex] });
     const open = (name: string) => agents.open({ boardId: 'board', agentId: name, name });
-    const prompt = async (session: Awaited<ReturnType<typeof open>>, name: string) => {
-      const payload = { request: { agent: name, taskId: 'ask', text: 'Illustrate a lighthouse', from: 'Guest' }, board: { title: 'Launch', revision: 1 }, origin: null };
+    const prompt = async (session: Awaited<ReturnType<typeof open>>, name: string, handoffs = 0) => {
+      const payload = { request: { agent: name, taskId: 'ask', text: 'Illustrate a lighthouse', from: 'Guest', handoffs }, board: { title: 'Launch', revision: 1 }, origin: null };
       const outcome = await session.run(payload, { requester: 'guest', requestId: 'save', taskId: 'ask', call: async () => ({ status: 200, body: {} }) });
       expect(outcome.status).toBe('completed');
       return outcome.explanation;
@@ -104,6 +104,9 @@ test('guest mentions tell each enabled agent its current peers and who can gener
     expect(claudePrompt).toContain('Other agents on this board: @Chatgpt (can generate images).');
     expect(claudePrompt).toContain('For a photo or an illustration, hand off by mentioning @Chatgpt in your reply.');
     expect(claudePrompt).not.toContain('@Codex');
+    const capped = await prompt(claudeSession, 'Claude', 2);
+    expect(capped).toContain('The handoff limit has been reached. For a photo or an illustration, tell the person to ask @Chatgpt.');
+    expect(capped).not.toContain('hand off by mentioning');
     const codexPrompt = await prompt(await open('Chatgpt'), 'Chatgpt');
     expect(codexPrompt).toContain('Other agents on this board: @Claude.');
     expect(codexPrompt).toContain('You can generate images; attach them by file path, never as text.');
@@ -156,6 +159,30 @@ test('the handoff names the agent as it appears on the board when a person has t
     await sessions.idle();
     expect(prompt).toContain('For a photo or an illustration, hand off by mentioning @Chatgpt (agent) in your reply.');
     expect(sessions.progress(null)).toEqual(expect.arrayContaining([expect.objectContaining({ agentName: 'Chatgpt (agent)', status: 'completed' })]));
+  } finally { await cleanup(folder); }
+});
+
+test('an open session follows the latest spelling and product for the name it serves', async () => {
+  const folder = await project();
+  try {
+    const kind = (product: string): AgentKind => ({
+      name: product, product, models: () => [],
+      adapter: () => ({ async open({ name }) {
+        return { async run() { return { status: 'completed', explanation: `${name} ran on ${product}.` }; } };
+      } }),
+    });
+    const agents = await openAgentSettings(folder, { 'claude-code': kind('Claude Code'), codex: kind('Codex') });
+    const codex = { id: 'codex', enabled: true, name: 'Chatgpt', model: 'default' };
+    await agents.settings.update({ agents: [codex] });
+    const session = await agents.open({ boardId: 'board', agentId: 'agent', name: 'Chatgpt' });
+    const run = () => session.run({}, { requestId: 'ask', taskId: 'ask', call: async () => ({ status: 200, body: {} }) });
+    expect((await run()).explanation).toBe('Chatgpt ran on Codex.');
+
+    await agents.settings.update({ agents: [{ ...codex, name: 'ChatGPT' }] });
+    expect((await run()).explanation).toBe('ChatGPT ran on Codex.');
+
+    await agents.settings.update({ agents: [{ ...codex, name: 'Image Maker' }, { ...codex, id: 'claude-code' }] });
+    expect((await run()).explanation).toBe('Chatgpt ran on Claude Code.');
   } finally { await cleanup(folder); }
 });
 
