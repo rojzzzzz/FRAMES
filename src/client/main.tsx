@@ -4,6 +4,7 @@ import { announceDebates, useDebates } from './debates';
 import { DebateFrame, debateNodes } from './debate-overlay';
 import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
 import { BoardTitle } from './board-title';
+import { boardPoll } from './board-poll';
 import { EditorContext, TypingContext, DiscussionContext, nodeTypes, canEditObjectTextAt, cellAt, type ObjectNode } from './canvas-object';
 import { nodesFor, edgesFor } from './canvas-adapter';
 import { ImageSizeContext, type ImageSize } from './image-crop';
@@ -23,8 +24,6 @@ import { PhonePeople, PhonePlaces } from './phone-top';
 import { PhoneBar, type ObjectCommands, type PhoneTray } from './phone-bar';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { areaRegion } from '../domain/board-area';
-import { historyMark } from '../domain/board-update';
-import { readBoardAnswer } from './board-answers';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
@@ -289,29 +288,28 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => { if (editor.hasUnsaved()) e.preventDefault(); };
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function sync() {
-      const held = editor.confirmed, signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]);
-      let reachable = false, online: string | null = null;
-      try {
-        const query = new URLSearchParams({ board: held.id, after: String(held.revision), history: historyMark(held) });
-        const response = await fetch(`/api/board?${query}`, { signal });
-        if (response.status === 200 || response.status === 204) {
-          announceAgents(response.headers.get('X-Frames-Agents'));
-          announcePast(response.headers.get('X-Frames-Past'));
-          online = response.headers.get('X-Frames-Online');
+    let timer: ReturnType<typeof setTimeout>, online: string | null = null;
+    const poll = boardPoll(editor, {
+      signal: controller.signal,
+      heard: (headers, answered) => {
+        if (answered) {
+          announceAgents(headers.get('X-Frames-Agents'));
+          announcePast(headers.get('X-Frames-Past'));
+          online = headers.get('X-Frames-Online');
         }
-        announceShared(response.headers.get('X-Frames-Shared'));
-        announceEffect(response.headers.get('X-Frames-Effect'));
-        announceDebates(response.headers.get('X-Frames-Debates'));
-        reachable = response.status === 204 || (response.status === 200 && editor.receive(await readBoardAnswer(response, held, signal)));
-      } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
-      if (!controller.signal.aborted) {
+        announceShared(headers.get('X-Frames-Shared'));
+        announceEffect(headers.get('X-Frames-Effect'));
+        announceDebates(headers.get('X-Frames-Debates'));
+      },
+      settle: reachable => {
         editor.setConnected(reachable);
         // Without the host, nobody knows who is here.
         announceOnline(reachable ? online : null);
-        timer = setTimeout(() => { void sync(); }, 750);
-      }
+      },
+    });
+    async function sync() {
+      await poll();
+      if (!controller.signal.aborted) timer = setTimeout(() => { void sync(); }, 750);
     }
     timer = setTimeout(() => { void sync(); }, 750);
     window.addEventListener('beforeunload', before);
