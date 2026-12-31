@@ -195,7 +195,7 @@ export class AgentSessions {
     const step = progress?.status === 'active' && (taskId === undefined || taskId === progress.taskId) ? { progress, ended: running!.ended } : undefined;
     let target: string | null | undefined;
     if (step) {
-      const board = this.store.read();
+      const board = this.store.peek();
       step.progress.activity = boardActivity(board, call);
       target = stepObject(board, call);
       if (!step.ended && target !== undefined) this.badges.move(step.progress.agentId, target);
@@ -211,7 +211,7 @@ export class AgentSessions {
       const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
       if (dispatch?.progress.status !== 'active' || dispatch.ended) return refused('Start a debate only while answering a person’s message. Send that message’s taskId.');
       if (dispatch.turn) return refused('An agent cannot start a debate from inside a debate turn.');
-      const board = this.store.read();
+      const board = this.store.peek();
       const message = board.discussions.find(item => item.id === dispatch.discussionId)?.messages.find(item => item.id === offered);
       if (!message || board.participants[message.authorId]?.kind !== 'human') return refused('Start a debate only for a person’s message, not for one from another agent.');
       let started;
