@@ -14,6 +14,7 @@ export default defineConfig({
       'tests/board-area.test.ts',
       'tests/board-commands.test.ts',
       'tests/board-file.test.ts',
+      'tests/board-update.test.ts',
       'tests/board-history.test.ts',
       'tests/diagram.test.ts',
       'tests/transparency.test.ts',

@@ -1,9 +1,11 @@
 import { editTable, readTable, writeTable, type TableEdit } from './table';
 import { nameProblem, withIcon, withName } from '../domain/participants';
-import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, parseBoard, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Area, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
+import { DEFAULT_FOLDER_NAME, OBJECT_SIZE_LIMITS, assetPath, PENDING_AUTHOR, pendingMessage, BOARD_DISCUSSION_ORIGIN, BoardError, canvasGeometry, clone, diff, DOCUMENT_CONFLICT, matchingAsset, overlay, setConnectionLocal, setLocal, subtree, containersBehind, versionOf, type Area, type Asset, type Board, type BoardObject, type ChangeRequest, type Command, type Connection, type ConnectionField, type Effect, type Field, type Geometry, type Handle, type NewAsset, type ReactionEmoji } from '../domain/board';
 import type { LinkPreview, LinkPreviewResult } from '../domain/link';
 import { iconProblem } from '../domain/participant-icons';
 import { bounds } from '../domain/board-region';
+import { historyMark } from '../domain/board-update';
+import { readBoardAnswer } from './board-answers';
 import { pasteClip, type Clip } from './clipboard';
 import { decide, type ReviewKey } from '../domain/agent-review';
 import { mentionsIn } from '../domain/participants';
@@ -32,7 +34,8 @@ export function newObject(board: Board, id: string, type: BoardObject['type'], i
 
 export type EditorState = { board: Board; status: 'saved' | 'unsaved' | 'saving' | 'error'; connected: boolean; error: string; conflict: boolean };
 type DocumentDraftStatus = 'editing' | 'unsaved' | 'saving' | 'error';
-export type Transport = (request: ChangeRequest) => Promise<Board>;
+/** Saves a request and answers with the whole board; `held` is the saved board this browser already has. */
+export type Transport = (request: ChangeRequest, held: Board) => Promise<Board>;
 const retryMessage = 'The board could not be saved. Retry to save your changes.';
 
 /** Objects a draft command needs to still exist: a connector's ends, or an object's new container. */
@@ -84,8 +87,9 @@ export class Editor {
   private documentDrafts = new Map<string, DocumentDraftStatus>();
   private savedDocumentVersions = new Map<string, number>();
   private transport: Transport;
-  constructor(board: Board, transport: Transport = async request => {
-    const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id }, body: JSON.stringify(request), signal: AbortSignal.timeout(10000) });
+  constructor(board: Board, transport: Transport = async (request, held) => {
+    const signal = AbortSignal.timeout(10000);
+    const response = await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frames-Board': board.id, 'X-Frames-History': encodeURIComponent(historyMark(held)) }, body: JSON.stringify(request), signal });
     if (!response.ok) {
       let message = rejectedStatuses.has(response.status) ? 'The host rejected this change. Correct it and save again.' : retryMessage;
       try {
@@ -95,7 +99,7 @@ export class Editor {
       throw new BoardError(message, response.status);
     }
     try {
-      return parseBoard(await response.text());
+      return await readBoardAnswer(response, held, signal);
     } catch (cause) {
       throw new Error('The host returned an invalid save confirmation. Retry to confirm your changes.', { cause });
     }
@@ -103,6 +107,8 @@ export class Editor {
     this.base = clone(board); this.state = { board: clone(board), status: 'saved', connected: true, error: '', conflict: false }; this.transport = transport;
   }
   getSnapshot = () => this.state;
+  /** The board as the host last confirmed it, without this browser's draft. */
+  get confirmed(): Board { return this.base; }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
   private dispatch(event: SyncEvent) { this.sync = transition(this.sync, event); }
   private get held() { return heldOf(this.sync); }
@@ -376,7 +382,7 @@ export class Editor {
     this.dispatch({ type: 'join-begin' });
     const work = async () => {
       let confirmed: Board;
-      try { confirmed = await this.transport(request); } catch (cause) { this.dispatch({ type: 'join-failed' }); throw cause; }
+      try { confirmed = await this.transport(request, this.base); } catch (cause) { this.dispatch({ type: 'join-failed' }); throw cause; }
       const draft = diff(base, this.state.board);
       this.undoRevisions = []; this.redoRevisions = [];
       this.base = clone(confirmed);
@@ -419,7 +425,7 @@ export class Editor {
     this.dispatch({ type: 'reverse-begin' });
     this.publish({ ...this.state, status: 'saving', error: '' });
     try {
-      const confirmed = await this.transport(pending.request);
+      const confirmed = await this.transport(pending.request, this.base);
       const later = diff(pending.sent, this.state.board);
       if (hasNewerChanges(later, confirmed, pending.previousRevision, pending.request.id)) {
         this.undoRevisions = []; this.redoRevisions = [];
@@ -451,7 +457,7 @@ export class Editor {
     this.dispatch({ type: 'decide-begin' });
     let end: SyncEvent = { type: 'decide-done' };
     try {
-      const confirmed = await this.transport(request);
+      const confirmed = await this.transport(request, this.base);
       const draft = diff(this.base, this.state.board);
       this.undoRevisions = []; this.redoRevisions = [];
       if (hasNewerChanges(draft, confirmed, this.base.revision)) {
@@ -507,7 +513,7 @@ export class Editor {
         this.dispatch({ type: 'save-send', held: batch });
         this.publish({ ...this.state, status: 'saving', error: '' });
         try {
-          const confirmed = await this.transport(batch.request);
+          const confirmed = await this.transport(batch.request, this.base);
           const later = diff(batch.sent, this.state.board);
           if (batch.request.commands.some(command => command.type === 'set' && command.field === 'assetId')) {
             const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);

@@ -114,8 +114,9 @@ function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, 
 /** Read an extensible saved document through the closed, known board interface.
  * Keep unfamiliar data on the original records so editing and saving do not discard newer fields.
  */
-export function parseBoard(source: string): Board {
-  const b: unknown = JSON.parse(source);
+export const parseBoard = (source: string): Board => checkBoard(JSON.parse(source));
+/** `b` as a board, once every part of it is found valid. */
+export function checkBoard(b: unknown): Board {
   if (!record(b) || b['format'] !== 'frames-board' || b['version'] !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
   if (!id(b['id']) || typeof b['title'] !== 'string' || !revision(b['revision']) || !revision(b['orderRevision']) || b['orderRevision'] > b['revision'] || !date(b['createdAt']) || !date(b['updatedAt']) || !id(b['ownerId']) || !record(b['participants']) || !record(b['assets']) || !record(b['extensions']) || !record(b['tombstones']) || !Array.isArray(b['connections']) || !Array.isArray(b['objects']) || !Array.isArray(b['order']) || !Array.isArray(b['history'])) throw new BoardError('The saved board has an invalid document structure.');
   // Boards saved before discussions existed have none.

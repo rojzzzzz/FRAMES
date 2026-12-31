@@ -20,6 +20,7 @@ import { AgentSessions, type AgentAdapter } from './agent-sessions.ts';
 import { RunRecords } from './run-records.ts';
 import { HostError, HostLog } from './host-log.ts';
 import { fetchLinkPreview, type LinkFetchOptions } from './link-preview.ts';
+import { updateSince } from '../domain/board-update.ts';
 import { isLinkAddress } from '../domain/link.ts';
 import { ICON_TOO_LARGE, iconAssetProblem } from '../domain/participant-icons.ts';
 import { EMBED_ORIGINS } from '../domain/link-embed.ts';
@@ -243,7 +244,7 @@ export function createBoardServer(
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
           }
-          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(store.peek()));
+          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(updateSince(store.peek(), url.searchParams.get('history') ?? '')));
         }
         case 'export': {
           const board = store.read();
@@ -265,7 +266,9 @@ export function createBoardServer(
           const saved = await store.change(change, participantId, undefined, tasks?.journalMentions);
           // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
           await tasks?.dispatchMentions(saved.createdMessages).catch((error: unknown) => { log.error('starting agents for the saved mentions', error, { opaque: true }); });
-          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(saved.board));
+          let mark = '';
+          try { mark = decodeURIComponent(String(request.headers['x-frames-history'] ?? '')); } catch { /* Answered with the whole board. */ }
+          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(updateSince(saved.board, mark)));
         }
         case 'assets-add': {
           const bytes = await readRequestBody(request, joined ? route.body! : route.unjoinedBody!);
