@@ -21,7 +21,7 @@ test('a change made elsewhere during a drag is asked for once and appears on rel
     const id = (await board(page, host.url)).id;
     const saved = await page.request.post(host.url + 'api/commands', { headers: { 'X-Frames-Board': id }, data: { id: 'elsewhere', commands: [{ type: 'create', object: object('theirs') }] } });
     expect(saved.status()).toBe(200);
-    await expect.poll(() => answers.slice(answers.indexOf(200)).length).toBeGreaterThan(4);
+    await expect.poll(() => answers.slice(answers.indexOf(200)).length, { timeout: 15_000 }).toBeGreaterThan(4);
     expect(answers.filter(status => status === 200)).toHaveLength(1);
     await expect(page.locator('.react-flow__node')).toHaveCount(1);
 

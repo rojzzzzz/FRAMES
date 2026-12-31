@@ -36,25 +36,28 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
     if (kept) offer(kept);
     const { id, revision } = editor.getSnapshot().board;
     // A board is only read in answer to the editor's own revision. Otherwise ask about the newest one, whose answer has no body.
-    const listening = arriving, after = listening || kept || !editor.takesBoards ? Math.max(named, revision) : revision;
+    const listening = arriving, reading = !listening && !kept && editor.takesBoards, after = reading ? revision : Math.max(named, revision);
     const quiet = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => { quiet.abort(); }, silence); };
+    // After a disconnect the arriving board comes first: reporting the host back now would save the draft on top of the old one.
+    const answer = (reachable: boolean) => { if (!listening || !reachable || editor.getSnapshot().connected) report(reachable); };
     alive();
     try {
       const query = new URLSearchParams({ board: id, after: String(after) });
       const response = await request(`/api/board?${query}`, { signal: AbortSignal.any([signal, quiet.signal]) });
       heard(response.headers, response.status === 200 || response.status === 204);
-      if (response.status !== 200 || !response.body) { report(response.status === 204); return; }
+      if (response.status !== 200 || !response.body) { answer(response.status === 204); return; }
       named = revisionIn(response.headers);
-      if (listening || kept || !editor.takesBoards) {
+      if (!reading || !editor.takesBoards) {
         kept = undefined;
         quiet.abort();
-        // The host sends a board it was just told about only when this address now serves another one.
-        report(named !== after);
+        // The host sends a board that is not newer than the one it was asked about only when this address now serves another one.
+        answer(named > after);
         return;
       }
       arriving = true;
+      alive();
       const body = response.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(piece, out) { alive(); out.enqueue(piece); } }));
       const arrival = new Response(body).text().then(text => offer(parseBoard(text)));
       void arrival.catch(() => false).then(reachable => { clearTimeout(timer); arriving = false; report(reachable); });

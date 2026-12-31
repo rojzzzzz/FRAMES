@@ -10,21 +10,22 @@ import { object } from './helpers';
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
 const add = (board: Board, id: string) => applyRequest(board, { id: `add-${id}`, commands: [{ type: 'create', object: object(id) }] }, actor.id);
 const whole = (response: ServerResponse, text: string) => { response.end(text); };
-/** Sends the board in pieces 50 ms apart, so all of it takes about 1.5 s. */
+/** Sends the board in pieces 100 ms apart, so all of it takes about 3 s. */
 const drip = async (response: ServerResponse, text: string) => {
-  for (let i = 0; i < 30; i++) { response.write(text.slice(Math.floor(i * text.length / 30), Math.floor((i + 1) * text.length / 30))); await wait(50); }
+  for (let i = 0; i < 30; i++) { response.write(text.slice(Math.floor(i * text.length / 30), Math.floor((i + 1) * text.length / 30))); await wait(100); }
   response.end();
 };
 
 const finish: (() => unknown)[] = [];
 afterEach(async () => { for (const step of finish.splice(0).reverse()) await step(); });
 
-/** An open board polling a host that answers like FRAMES does. `silence` is 700 ms here, not 3 s. */
+/** An open board polling a host that answers like FRAMES does. `silence` is 2 s here, not 3 s. */
 async function open() {
   const start = add(createBoard('Project', actor), 'note');
-  const host = { board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false, bodies: 0, answers: [] as number[] };
-  const server = createServer((request, response) => {
+  const host = { board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false, thinking: 0, bodies: 0, answers: [] as number[] };
+  const server = createServer(async (request, response) => {
     if (host.mute) return;
+    if (host.thinking) await wait(host.thinking);
     const asked = new URL(request.url!, 'http://host').searchParams;
     response.setHeader('X-Frames-Shared', `a1b2c3d4.0.${host.board.revision}`);
     const current = asked.get('board') === host.board.id && asked.get('after') === String(host.board.revision);
@@ -38,7 +39,7 @@ async function open() {
   const editor = new Editor(clone(start), async request => { host.board = applyRequest(host.board, request, actor.id); return clone(host.board); });
   const settled: boolean[] = [], heard: (string | null)[] = [], stop = new AbortController();
   const poll = boardPoll(editor, {
-    signal: stop.signal, silence: 700, heard: headers => { heard.push(headers.get('X-Frames-Shared')); },
+    signal: stop.signal, silence: 2000, heard: headers => { heard.push(headers.get('X-Frames-Shared')); },
     settle: reachable => { settled.push(reachable); editor.setConnected(reachable); },
     request: async (path, init) => {
       const response = await fetch(url + String(path), init);
@@ -65,7 +66,7 @@ it('is disconnected when the host does not answer', async () => {
   host.mute = true;
   const asked = performance.now(); await poll();
   expect(settled).toEqual([false]);
-  expect(performance.now() - asked).toBeGreaterThan(600);
+  expect(performance.now() - asked).toBeGreaterThan(1900);
 });
 
 it('is disconnected when a board stops arriving halfway, then takes the whole board', async () => {
@@ -166,10 +167,46 @@ it('asks again after a refused board changes on the host', async () => {
   expect(seen()).toEqual(['later']);
 });
 
-it('notices during a drag that the address now serves another board', async () => {
+it.each([0, 1, 2])('notices during a drag that the address now serves another board, at revision %i', async revision => {
   const { host, editor, poll, settled } = await open();
   editor.beginGesture();
-  host.board = add(createBoard('Another', actor), 'other');
+  let other = createBoard('Another', actor);
+  for (let i = 0; i < revision; i++) other = add(other, `other-${i}`);
+  host.board = other;
   await poll(); await poll();
   expect(settled.at(-1)).toBe(false);
+});
+
+it('allows a full silence after the headers, however late they came', async () => {
+  const { host, poll, settled, seen } = await open();
+  host.board = add(host.board, 'remote'); host.thinking = 1400;
+  host.send = async (response, text) => { await wait(1200); response.end(text); };
+  await poll();
+  await expect.poll(() => settled).toEqual([true]);
+  expect(seen()).toEqual(['note', 'remote']);
+});
+
+it('takes the newer board before it saves a draft made while disconnected', async () => {
+  const { host, editor, poll, settled, seen } = await open();
+  editor.setConnected(false);
+  editor.update('note', 'text', 'offline edit');
+  host.board = add(host.board, 'remote'); host.send = drip;
+  await poll(); await poll(); await poll();
+  expect(settled).toEqual([]);
+  await wait(1000);
+  expect(host.board.revision).toBe(2);
+  await expect.poll(() => settled).toEqual([true]);
+  expect(seen()).toEqual(['note', 'remote']);
+  await expect.poll(() => host.board.objects[0]?.content.text).toBe('offline edit');
+});
+
+it('does not read the answer to a question asked during a drag, even when the drag ends first', async () => {
+  const { host, editor, poll, seen } = await open();
+  editor.beginGesture();
+  host.board = add(host.board, 'remote'); await poll();
+  host.board = add(host.board, 'second'); host.thinking = 300;
+  const asked = poll(); editor.endGesture(); await asked;
+  expect(host.bodies).toBe(0);
+  await poll();
+  await expect.poll(seen).toEqual(['note', 'remote', 'second']);
 });
