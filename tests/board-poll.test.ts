@@ -207,7 +207,8 @@ it('does not read the answer to a question asked during a drag, even when the dr
   host.board = add(host.board, 'remote'); await poll();
   host.board = add(host.board, 'second'); host.thinking = 300;
   const asked = poll(); editor.endGesture(); await asked;
-  expect(host.bodies).toBe(0);
   await poll();
   await expect.poll(seen).toEqual(['note', 'remote', 'second']);
+  // The third question asks after the editor's own board, so its answer has one. Had the second been read, this would be a 204.
+  expect(host.answers).toEqual([200, 200, 200]);
 });
