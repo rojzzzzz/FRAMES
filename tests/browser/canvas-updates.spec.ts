@@ -168,18 +168,21 @@ test('a picture and a document that could not be read show once this browser add
     await ready(page, host.url);
     const unreadable = (asset: string) => page.route(`**/api/assets/${asset}`, route => route.fulfill({ status: 500 }));
     const image = await host.upload('lost.svg', 'image/svg+xml', LOST), source = await host.upload('lost.md', 'text/markdown', Buffer.from('# Found'));
+    const around = await host.upload('around.md', 'text/markdown', Buffer.from('![Lost](lost.svg)'));
     await unreadable(image.id); await unreadable(source.id);
-    await host.store.change({ id: 'lost', commands: [{ type: 'asset', asset: image }, { type: 'asset', asset: source },
+    await host.store.change({ id: 'lost', commands: [{ type: 'asset', asset: image }, { type: 'asset', asset: source }, { type: 'asset', asset: around },
+      item('around', 'document', { geometry: at(1200, 500), content: { text: 'around.md', assetId: around.id, images: { 'lost.svg': image.id } } }),
       item('lost-image', 'image', { geometry: at(0, 250), content: { text: 'lost.svg', assetId: image.id } }),
       item('lost-document', 'document', { geometry: at(1200, 250), content: { text: 'lost.md', assetId: source.id, images: {} } })] });
-    const width = () => node(page, 'lost-image').locator('img').first().evaluate(img => (img as HTMLImageElement).naturalWidth);
+    const width = (id: string) => node(page, id).locator('img').first().evaluate(img => (img as HTMLImageElement).naturalWidth);
     await expect(node(page, 'lost-document').getByText('This document could not be read from the host. Reload to try again.')).toBeVisible();
-    await expect.poll(width).toBe(0);
+    await expect(node(page, 'around').locator('img')).toHaveCount(1);
+    await expect.poll(() => width('lost-image')).toBe(0); await expect.poll(() => width('around')).toBe(0);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await (await chooser).setFiles([{ name: 'lost.svg', mimeType: 'image/svg+xml', buffer: LOST }, { name: 'lost.md', mimeType: 'text/markdown', buffer: Buffer.from('# Found') }]);
     await expect(node(page, 'lost-document').getByRole('heading', { name: 'Found' })).toBeVisible();
-    await expect.poll(width).toBeGreaterThan(0);
+    await expect.poll(() => width('lost-image')).toBeGreaterThan(0); await expect.poll(() => width('around')).toBeGreaterThan(0);
   } finally { await host.stop(); }
 });
 

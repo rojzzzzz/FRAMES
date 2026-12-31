@@ -157,6 +157,7 @@ type DocumentProps = {
 export function DocumentBody({ object, url, editing, editor, upload, onClose }: DocumentProps) {
   const assetId = String(object.content.assetId), images = (object.content.images ?? {}) as Record<string, string>;
   const [load, setLoad] = useState<{ id: string; source?: string }>();
+  // Only to redraw: the pictures in the text read their own addresses.
   useAssetUrls(Object.values(images));
   const source = sources.use(() => sources.get(assetId)) ?? (load?.id === assetId ? load.source : undefined);
   const [draft, setDraft] = useState<Draft>(), [uploading, setUploading] = useState(false);
