@@ -185,6 +185,8 @@ test('the open agent bar follows an object whose section someone else moves', as
     await node(page, 'inside').getByRole('button', { name: 'Ask an agent', exact: true }).click();
     const bar = page.getByRole('dialog', { name: 'What should an agent do?' });
     await expect(bar).toBeVisible();
+    // The bar grows as it opens, which shifts its measured edge.
+    await bar.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
     const gap = async () => Math.round((await node(page, 'inside').boundingBox())!.x - (await bar.boundingBox())!.x), before = await gap(), from = (await bar.boundingBox())!.x;
     await host.set('section', 'geometry', { x: 200 });
     await expect.poll(async () => Math.round((await bar.boundingBox())!.x)).toBeGreaterThan(from + 20);
