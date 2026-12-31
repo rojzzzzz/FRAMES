@@ -14,9 +14,11 @@ const PICTURE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="240"
 
 /** Counts each time React draws a board object, by reading what every commit did. */
 function countDraws() {
-  type Fiber = { type: unknown; flags: number; alternate: Fiber | null; child: Fiber | null; sibling: Fiber | null; memoizedProps: { data?: { object?: { id: string } }; positionAbsoluteX?: number } | null };
+  type Fiber = { type: unknown; flags: number; alternate: Fiber | null; child: Fiber | null; sibling: Fiber | null;
+    memoizedProps: { data?: { object?: { id: string } }; positionAbsoluteX?: number } | null };
   const drawn: string[] = [];
-  Object.assign(window, { framesDrawn: drawn, __REACT_DEVTOOLS_GLOBAL_HOOK__: { supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+  Object.assign(window, { framesDrawn: drawn, __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+    supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
     onCommitFiberRoot(_: unknown, root: { current: Fiber }) {
       const stack = [root.current];
       for (let fiber = stack.pop(); fiber; fiber = stack.pop()) {
