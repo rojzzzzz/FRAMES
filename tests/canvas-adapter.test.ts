@@ -110,8 +110,10 @@ describe('what a change redraws', () => {
 
   it('is the file whose name or type changed', () => {
     const board = everyKind(), draw = canvas(); draw(board);
-    const assets = { ...board.assets, [SOURCE]: { ...must(board.assets[SOURCE], 'source'), mediaType: 'text/html' } };
-    expect(draw({ ...board, assets })).toEqual(['document']);
+    const source = must(board.assets[SOURCE], 'source');
+    const renamed = { ...board, assets: { ...board.assets, [SOURCE]: { ...source, name: 'renamed.md' } } };
+    expect(draw(renamed)).toEqual(['document']);
+    expect(draw({ ...board, assets: { ...board.assets, [SOURCE]: { ...source, name: 'renamed.md', mediaType: 'text/html' } } })).toEqual(['document']);
   });
 
   it('is what a loaded or moved picture is under, and nothing far from it', () => {

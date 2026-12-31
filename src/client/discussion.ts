@@ -163,15 +163,17 @@ export function mentionExcerpt(message: Message, me: string, board: Pick<Board, 
   return [{ text: '…' + lead.slice(lead.indexOf(' ')) }, ...parts.slice(at)];
 }
 
+const shownMessages = (discussion: Discussion, hidden: ReadonlySet<string>) => discussion.messages.filter(m => !hidden.has(m.id)).length;
 /** How many messages each object with a discussion has, leaving out `hidden` ones. */
 export function messageCounts(board: Board, hidden = nothing): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const { origin: { objectId }, messages } of board.discussions) {
-    if (objectId !== null) counts.set(objectId, (counts.get(objectId) ?? 0) + messages.filter(m => !hidden.has(m.id)).length);
+  for (const discussion of board.discussions) {
+    const { objectId } = discussion.origin;
+    if (objectId !== null) counts.set(objectId, (counts.get(objectId) ?? 0) + shownMessages(discussion, hidden));
   }
   return counts;
 }
-export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + d.messages.filter(m => !hidden.has(m.id)).length, 0);
+export const messageCount = (board: Board, objectId: string | null, hidden = nothing) => discussionsOf(board, objectId).reduce((n, d) => n + shownMessages(d, hidden), 0);
 
 /** Who removed a discussion's origin, when, and the text it held, from the board history; undefined while it is on the board. */
 export function originRemoval(board: Board, discussion: Discussion | undefined): { by: string; at: string; text: string } | undefined {

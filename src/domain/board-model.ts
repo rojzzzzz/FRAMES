@@ -304,9 +304,8 @@ export function containersBehind(board: Board, order: string[]): string[] {
   }
   return result;
 }
-/** An object's geometry in canvas coordinates, adding the positions of the containers it sits in. */
 export const objectsById = (board: Board): Map<string, BoardObject> => new Map(board.objects.map(o => [o.id, o]));
-/** Canvas position of an object. Looking up many objects of one board, make `byId` once and pass it. */
+/** An object's geometry in canvas coordinates, adding the positions of the containers it sits in. For many objects of one board, make `byId` once and pass it. */
 export function canvasGeometry(board: Board, id: string, byId: ReadonlyMap<string, BoardObject> = objectsById(board)): Geometry {
   const object = byId.get(id)!;
   let { x, y } = object.geometry;
