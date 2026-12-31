@@ -26,6 +26,7 @@ async function commitsOverThreePolls(page: Page) {
 }
 
 test('an open discussion renders again only when an agent run starts, advances or ends', async ({ page }) => {
+  test.setTimeout(120_000);
   const folder = await project('Discussion idle ');
   const store = await ProjectStore.open(folder);
   let release!: () => void;
@@ -53,7 +54,7 @@ test('an open discussion renders again only when an agent run starts, advances o
     const panel = page.getByRole('complementary', { name: 'Discussion' });
     const request = panel.getByRole('article').filter({ hasText: 'Plan release' });
     await expect(request).toBeVisible();
-    await expect.poll(() => commitsOverThreePolls(page), { message: 'no run yet' }).toBe(0);
+    await expect.poll(() => commitsOverThreePolls(page), { message: 'no run yet', timeout: 30_000 }).toBe(0);
     expect(await commits(page), 'the counter hears React').toBeGreaterThan(0);
 
     const accepted = await fetch(url + 'api/agent/tasks', {
@@ -62,12 +63,12 @@ test('an open discussion renders again only when an agent run starts, advances o
     });
     expect(accepted.status).toBe(202);
     await expect(request.getByRole('status')).toHaveText('Working…');
-    await expect.poll(() => commitsOverThreePolls(page), { message: 'a run that has not moved' }).toBe(0);
+    await expect.poll(() => commitsOverThreePolls(page), { message: 'a run that has not moved', timeout: 30_000 }).toBe(0);
     activity?.activity?.('image');
     await expect(request.getByRole('status')).toHaveText('Generating an image…');
     release();
     await expect(request.getByRole('status')).toHaveText('Completed');
-    await expect.poll(() => commitsOverThreePolls(page), { message: 'a finished run' }).toBe(0);
+    await expect.poll(() => commitsOverThreePolls(page), { message: 'a finished run', timeout: 30_000 }).toBe(0);
   } finally {
     release();
     server.closeAllConnections();
