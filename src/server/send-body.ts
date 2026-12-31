@@ -32,6 +32,8 @@ export class Body {
         ? brotliAsync(this.bytes, { chunkSize: CHUNK, params: { [constants.BROTLI_PARAM_QUALITY]: this.lasting ? 5 : 1, [constants.BROTLI_PARAM_SIZE_HINT]: this.bytes.length } })
         : gzipAsync(this.bytes, { chunkSize: CHUNK, level: this.lasting ? 6 : 1 });
       this.encoded.set(encoding, bytes);
+      // The next client to ask tries again.
+      bytes.catch(() => { this.encoded.delete(encoding); });
     }
     return bytes;
   }

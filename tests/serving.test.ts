@@ -1,15 +1,19 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { brotliCompress, brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createBoardServer } from '../src/server/http';
-import { sharedJson } from '../src/server/send-body';
 import { ProjectStore } from '../src/server/store';
 import { cleanup, object, project } from './helpers';
+
+vi.mock('node:zlib', async original => {
+  const zlib = await original<typeof import('node:zlib')>();
+  return { ...zlib, brotliCompress: vi.fn(zlib.brotliCompress) };
+});
 
 const SCRIPT = 'console.log("FRAMES");\n'.repeat(200);
 let folder: string, client: string, origin: string;
@@ -136,14 +140,38 @@ it('sends the saved board compressed, and the new one after a save', async () =>
   expect(JSON.parse((await get('/api/board')).body.toString())).toEqual(JSON.parse(await readFile(store.file, 'utf8')));
 });
 
-it('compresses a board once for everyone polling it, and never sends a board that a caller changed in its own copy', async () => {
-  const body = sharedJson(store.peek());
-  expect(sharedJson(store.peek())).toBe(body);
-  expect(body.as('br')).toBe(body.as('br'));
+it.each(['/api/board', '/assets/board-3xQp_7aZ.js'])('makes %s ready once for everyone who asks at the same time or later', async path => {
+  await writeFile(join(client, 'assets', 'board-3xQp_7aZ.js'), SCRIPT + '// once');
+  await store.change({ id: `once-${path.length}`, commands: [{ type: 'create', object: object(`once-${path.length}`) }] });
+  const copies = vi.spyOn(globalThis, 'structuredClone');
+  vi.mocked(brotliCompress).mockClear();
+  const ask = () => get(path, { 'Accept-Encoding': 'br' });
 
+  const answers = [...await Promise.all([ask(), ask(), ask(), ask()]), await ask()];
+
+  expect(answers.map(answer => answer.headers['content-encoding'])).toEqual(['br', 'br', 'br', 'br', 'br']);
+  expect(brotliCompress).toHaveBeenCalledTimes(1);
+  expect(copies).not.toHaveBeenCalled();
+  copies.mockRestore();
+});
+
+it('sends a file as it is when compressing it fails, and tries again for the next browser', async () => {
+  await writeFile(join(client, 'assets', 'board-9kLm-2bC.js'), SCRIPT + '// retry');
+  vi.mocked(brotliCompress).mockImplementationOnce(((_bytes: Buffer, _options: object, done: (error: Error) => void) => { done(new Error('out of memory')); }) as never);
+  const ask = () => get('/assets/board-9kLm-2bC.js', { 'Accept-Encoding': 'br' });
+
+  const failed = await ask(), next = await ask();
+
+  expect(failed.headers['content-encoding']).toBeUndefined();
+  expect(failed.body.toString()).toBe(SCRIPT + '// retry');
+  expect(next.headers['content-encoding']).toBe('br');
+});
+
+it('never sends a board that a caller changed in its own copy', async () => {
+  const { title } = store.read();
   store.read().title = 'Only in this copy';
 
-  expect(JSON.parse((await get('/api/board')).body.toString()).title).toBe(store.peek().title);
+  expect(JSON.parse((await get('/api/board')).body.toString()).title).toBe(title);
 });
 
 it('keeps answering after clients leave in the middle of a large board', async () => {
