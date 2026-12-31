@@ -72,8 +72,7 @@ export function mentionPrompt(payload: MentionPayload, guides: Guide[] = [], rul
   const { request, board, origin } = payload;
   const introduction = [
     `${request.from} mentioned @${request.agent} on FRAMES board "${board.title}".`,
-    origin === null ? 'Board discussion: use the board as context.'
-      : 'origin is the discussed object.',
+    ...(origin === null ? [] : ['origin is the discussed object.']),
     ...(peers.length ? [`Other agents on this board: ${peers.map(peer => `@${peer.name}${peer.imageGeneration ? ' (can generate images)' : ''}`).join(', ')}.`] : []),
     // Only a request with an area says so, so every other prompt stays as it was.
     ...(payload.area ? [payload.area.message

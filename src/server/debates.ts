@@ -253,9 +253,12 @@ export class Debates {
 
   private async takeTurn(id: string, turn: Turn) {
     const debate = this.debates.get(id)!, board = this.store.read();
-    const agent = board.participants[debate.agents[turn.side]];
+    const participantId = debate.agents[turn.side];
+    const agent = board.participants[participantId];
     if (!agent) { await this.halt(id, turn, 'The agent is no longer on the board.'); return; }
-    const outcome = await this.runner.turn(agent.name, { id: `${debate.id}-t${turn.n}`, payload: this.payload(debate, turn, board, agent.name), objectId: debate.sectionId,
+    const name = this.runner.agents().find(candidate => agentId(board.id, candidate) === participantId);
+    if (!name) { await this.halt(id, turn, `${agent.name} is no longer enabled.`); return; }
+    const outcome = await this.runner.turn(name, { id: `${debate.id}-t${turn.n}`, payload: this.payload(debate, turn, board, agent.name), objectId: debate.sectionId,
       requester: debate.askerId === this.store.ownerId ? 'host' : 'guest' });
     await this.settle(id, turn, agent.name, outcome);
   }
