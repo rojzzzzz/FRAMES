@@ -1,4 +1,5 @@
 import { mkdir, readFile } from 'node:fs/promises';
+import { BoardBytes } from './board-bytes.ts';
 import { writeFileAtomic } from './replace-file.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { copyAppStorage } from './html-app.ts';
@@ -14,11 +15,14 @@ import { adoptBrowser } from '../domain/host-identity.ts';
 import { admit } from '../domain/participants.ts';
 import { freeIcon } from '../domain/participant-icons.ts';
 import { withIcons } from '../domain/participant-icons.ts';
-import { applyRequestWithResult, type ChangeResult, type CreatedMessage, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, serializeBoard, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
+import { applyRequestWithResult, type ChangeResult, type CreatedMessage, assetPath, ASSET_TYPES, ASSET_TYPES_MESSAGE, BoardError, clone, createBoard, freezeBoard, HTML_TYPE, isDocumentType, matchingAsset, MAX_ASSET_BYTES, parseBoard, portableName, type Actor, type AgentChange, type Board, type ChangeRequest, type NewAsset } from '../domain/board.ts';
 
-export async function writeAtomic(file: string, board: Board): Promise<void> {
-  await writeFileAtomic(file, serializeBoard(board));
+/** Replaces `file` with `board`. `bytes` keeps what one save can reuse from the one before. */
+export async function writeAtomic(file: string, board: Board, bytes = new BoardBytes()): Promise<void> {
+  await writeFileAtomic(file, bytes.of(board));
 }
+/** Writes one project's board, save after save. */
+const boardWriter = () => { const bytes = new BoardBytes(); return (file: string, board: Board) => writeAtomic(file, board, bytes); };
 /** Runs once a change is accepted and before it is saved, with the board it makes and the messages it adds. A replayed change adds nothing and runs nothing. */
 export type BeforeSave = (next: Board, messages: readonly CreatedMessage[]) => Promise<void>;
 /** Whether `bytes` is the file `asset` names. */
@@ -37,13 +41,13 @@ export class ProjectStore {
   private chain: Promise<void> = Promise.resolve();
   private writer: (file: string, board: Board) => Promise<void>;
   private readonly log: HostLog;
-  private constructor(project: string, board: Board, members: Members, writer = writeAtomic, log = new HostLog()) {
+  private constructor(project: string, board: Board, members: Members, writer: (file: string, board: Board) => Promise<void>, log: HostLog) {
     this.members = members;
-    this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = board; this.writer = writer; this.log = log;
+    this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = freezeBoard(board); this.writer = writer; this.log = log;
     this.shared = new SharedStates(project, board.id, Date.now, log);
     this.joinUploads = new JoinUploads(project);
   }
-  static async open(project: string, writer = writeAtomic, log = new HostLog()): Promise<ProjectStore> {
+  static async open(project: string, writer: (file: string, board: Board) => Promise<void> = boardWriter(), log = new HostLog()): Promise<ProjectStore> {
     const folder = join(project, '.frames'); await mkdir(folder, { recursive: true });
     const file = join(folder, 'board.json');
     let board: Board;
@@ -65,12 +69,9 @@ export class ProjectStore {
     await store.forgetRemovedCards();
     return store;
   }
+  /** A copy of the board to keep and edit. It costs as much as the board is large: `peek` when reading is enough. */
   read(): Board { return clone(this.current); }
-  /**
-   * The current board itself, without the copy `read` makes, for paths that only read it. Never mutate it or anything in it:
-   * it is the store's own state, and what you build from it shares its objects.
-   * A change replaces it, so a reader that keeps it across an await goes on seeing the board it started with.
-   */
+  /** The board as it is now, not copied. It is frozen, and a change makes another one, so this one never changes. */
   peek(): Readonly<Board> { return this.current; }
   get boardId(): string { return this.current.id; }
   get ownerId(): string { return this.current.ownerId; }
@@ -150,7 +151,7 @@ export class ProjectStore {
   adoptHostBrowser(browserId: string, canAdopt = () => true): Promise<void> {
     return this.serialize(async () => {
       if (!canAdopt()) return;
-      const next = adoptBrowser(this.current, browserId);
+      const next = freezeBoard(adoptBrowser(this.current, browserId));
       if (next === this.current) return;
       try { await copyAppStorage(this.project, browserId, next.ownerId); }
       catch (error) {
@@ -176,7 +177,7 @@ export class ProjectStore {
     return this.serialize(() => this.commit(request, participantId, { profile, beforeSave }));
   }
 
-  /** Prepare and save an agent write under the same lock as browser saves. */
+  /** Prepare and save an agent write under the same lock as browser saves. `prepare` gets the board to read, as `peek` gives it. */
   changeAgent<T>(participantId: string, prepare: (board: Board) => Promise<{
     result: T;
     request?: ChangeRequest;
@@ -185,7 +186,7 @@ export class ProjectStore {
     beforeSave?: BeforeSave;
   }>): Promise<T> {
     return this.serialize(async () => {
-      const { result, request, ...saving } = await prepare(this.read());
+      const { result, request, ...saving } = await prepare(this.current);
       if (request) await this.commit(request, participantId, saving);
       return result;
     });
@@ -214,6 +215,7 @@ export class ProjectStore {
     }
     const { board: next, createdMessages } = applyRequestWithResult(board, request, actorId, undefined, agentChange);
     if (next !== this.current) {
+      freezeBoard(next);
       await beforeSave?.(next, createdMessages);
       try {
         // Only an accepted save moves a waiting icon in with the board's files, so a refused one gets past no limit.

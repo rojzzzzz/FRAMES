@@ -29,7 +29,7 @@ export async function replaceFile(source: string, target: string): Promise<void>
 }
 
 /** Writes and flushes `data` to a unique temporary file beside `target`, then replaces `target` with it. */
-export async function writeFileAtomic(target: string, data: string | Buffer): Promise<void> {
+export async function writeFileAtomic(target: string, data: string | Buffer | Buffer[]): Promise<void> {
   const temporary = join(target, '..', `.${basename(target)}-${randomUUID()}.tmp`);
   let handle;
   try {

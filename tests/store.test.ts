@@ -2,12 +2,13 @@ import { it, expect } from 'vitest';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { HostError } from '../src/server/host-log';
 import { writeFileAtomic } from '../src/server/replace-file';
 import { ProjectStore, writeAtomic } from '../src/server/store';
-import { cleanup, object, project } from './helpers';
+import { serializeBoard, type Board, type Command } from '../src/domain/board';
+import { cleanup, must, object, project } from './helpers';
 
 it('acknowledges changes only after durable replacement, and retains the old state on write failure', async () => {
   const folder = await project('Store '); let fail = false;
@@ -76,5 +77,71 @@ it('reports created messages only after saving, and reports none for a replay', 
     expect(saved.createdMessages).toMatchObject([{ discussionId: 'thread', message: { id: 'question', authorId: store.ownerId } }]);
     expect((await store.change(request)).createdMessages).toEqual([]);
     expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(saved.board);
+  } finally { await cleanup(folder); }
+});
+
+it('hands out one read-only board until the next change, and leaves earlier ones as they were', async () => {
+  const folder = await project('Snapshots ');
+  try {
+    const store = await ProjectStore.open(folder);
+    const first = store.peek();
+    expect(store.peek()).toBe(first);
+    expect(() => { (first as Board).title = 'Mine'; }).toThrow(TypeError);
+    const copy = store.read(); copy.title = 'Mine';
+    expect(store.peek().title).not.toBe('Mine');
+    const made = await store.change({ id: 'a', commands: [{ type: 'create', object: object('a') }, { type: 'create', object: object('b') }] });
+    expect(made.board).toBe(store.peek());
+    expect(first.objects).toEqual([]);
+    const before = store.peek();
+    await store.changeAgent('agent', async board => {
+      expect(board).toBe(before);
+      return { result: undefined, profile: { name: 'Bot', kind: 'agent' }, request: { id: 'b', commands: [{ type: 'set', objectId: 'a', field: 'text', value: 'New', expected: 1, incarnation: 1 }] } };
+    });
+    const after = store.peek();
+    expect(after.objects.map(o => o.content.text)).toEqual(['New', 'Original · 日本語']);
+    expect(before.objects.map(o => o.content.text)).toEqual(['Original · 日本語', 'Original · 日本語']);
+    expect(after.objects[1]).toBe(before.objects[1]);
+    expect(() => { must(after.objects[0], 'a').content.text = 'Mine'; }).toThrow(TypeError);
+    expect(() => { after.history.push(must(after.history[0], 'entry')); }).toThrow(TypeError);
+    expect((await ProjectStore.open(folder)).peek()).toEqual(after);
+  } finally { await cleanup(folder); }
+});
+
+it('writes the whole board after every kind of save, also after a refused, a failed and an undone one', async () => {
+  const folder = await project('Whole file ');
+  try {
+    const file = join(folder, '.frames', 'board.json');
+    // A board from elsewhere: history is not last, fields FRAMES does not know, and text that looks like the file itself.
+    const tricky = '\n  "history": [],\u2028 "history": [] 🎉 日本語 \\';
+    const saved = (await ProjectStore.open(folder)).read(), { history, id, ...rest } = saved;
+    await writeFile(file, JSON.stringify({ id, history, future: { history: [] }, ...rest, title: 'Board' }));
+    const text = async (store: ProjectStore) => {
+      const now = await readFile(file, 'utf8');
+      expect(now).toBe(serializeBoard(store.read()));
+      expect(JSON.parse(now)).toEqual(store.read());
+      return JSON.parse(now) as Board & { future: unknown };
+    };
+    for (let round = 0; round < 2; round++) {
+      const store = await ProjectStore.open(folder), at = store.revision, save = (name: string, commands: Command[]) => store.change({ id: `${name}-${at}`, commands });
+      await save('create', [{ type: 'create', object: { ...object(`note-${at}`), content: { text: tricky } } }]);
+      expect((await text(store)).future).toEqual({ history: [] });
+      await save('empty', [{ type: 'set-title', title: `Title ${at}`, expected: store.read().history.findLast(e => e.effects.some(f => f.target === 'title'))?.revision ?? 0 }]);
+      await text(store);
+      await expect(save('refused', [{ type: 'delete', objectId: 'nothing', expected: 1, incarnation: 1 }])).rejects.toThrow('This object changed');
+      await store.change({ id: `undo-${at}`, commands: [], revert: store.revision, expectedRevision: store.revision });
+      expect((await text(store)).title).toBe('Board');
+      await save('talk', [{ type: 'discuss', discussion: { id: `talk-${at}`, objectId: `note-${at}`, message: { id: `hi-${at}`, text: tricky } } }]);
+      expect((await text(store)).history).toHaveLength(at + 4);
+    }
+    const store = await ProjectStore.open(folder), create = (id: string) => store.change({ id, commands: [{ type: 'create', object: object(id) }] });
+    await create('before');
+    // A folder where the file goes makes the write itself fail, after the new entry was made ready.
+    await rename(file, `${file}.aside`); await mkdir(file);
+    await expect(create('lost')).rejects.toThrow('Could not save');
+    await rmdir(file); await rename(`${file}.aside`, file);
+    await text(store);
+    await create('after');
+    const now = await text(store);
+    expect(now.objects.map(o => o.id).slice(-2)).toEqual(['before', 'after']);
   } finally { await cleanup(folder); }
 });

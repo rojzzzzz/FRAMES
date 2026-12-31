@@ -9,7 +9,7 @@ import {
   type Folder, type HistoryEntry, type Message, type NewMessage,
 } from './board-model.ts';
 import { aboutCommand, checkCommands, record } from './board-validation.ts';
-import { checkChangedBoard, parseBoard, portableName, serializeBoard } from './board-file.ts';
+import { checkAddedEntry, checkChangedBoard, checkRecords, portableName } from './board-file.ts';
 import { revertIfRequested } from './board-revert.ts';
 
 export type CreatedMessage = { discussionId: string; message: Message };
@@ -40,11 +40,15 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     return board;
   }
   const reverted = revertIfRequested(board, request, actorId, now);
-  if (reverted) return reverted;
+  // Undo only adds an entry: the earlier ones stay the records they were.
+  if (reverted) return { ...reverted, history: [...board.history, reverted.history.at(-1)!] };
   if (request.resolve !== undefined) checkResolution(board, request, actorId);
   checkCommands(board, request.commands, actorId);
 
-  const next = clone(board), revision = board.revision + 1;
+  // Only the lists are copied. Their records are shared with `board`, so a command replaces a record and never writes to one.
+  const next: Board = { ...board, participants: { ...board.participants }, objects: [...board.objects], connections: [...board.connections],
+    assets: { ...board.assets }, discussions: [...board.discussions], folders: [...board.folders], tombstones: { ...board.tombstones } };
+  const revision = board.revision + 1;
   const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...agentChange, ...(request.resolve ? { resolution: clone(request.resolve) } : {}), ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
   function order(order: string[]) {
     entry.effects.push({ target: 'order', before: { exists: true, value: clone(next.order) }, after: { exists: true, value: clone(order) }, beforeVersion: next.orderRevision });
@@ -58,19 +62,25 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     id: message.id, text: message.text, mentions: [...(message.mentions ?? [])], ...messageContext(message),
     ...(message.suggestions ? { suggestions: [...message.suggestions] } : {}), authorId: actorId, createdAt: now,
   });
+  /** Puts `changed` where the record `old` was. */
+  function replace<T>(records: T[], old: T, changed: T): T {
+    records[records.indexOf(old)] = changed;
+    return changed;
+  }
   /** Takes a conversation out of its folder and records the move. */
-  function leaveFolder(discussion: Discussion) {
-    const before = summary(discussion);
-    delete discussion.folderId;
+  function leaveFolder(old: Discussion) {
+    const before = summary(old), { folderId: _, ...rest } = old, discussion = replace(next.discussions, old, rest);
     entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: before }, after: { exists: true, value: summary(discussion) }, beforeVersion: 0 });
   }
-  let current: unknown;
+  let current: unknown, lastNumber: number | undefined;
   try {
     for (const command of request.commands) {
       current = command;
       if (command.type === 'create') {
         const fields = fieldsOf(command.object.type);
-        const object = { ...clone(command.object), nameNumber: nextObjectNumber(next), incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
+        // Reads the whole history once; the object just numbered holds the highest number for the next one.
+        lastNumber = lastNumber === undefined ? nextObjectNumber(next) : lastNumber + 1;
+        const object = { ...clone(command.object), nameNumber: lastNumber, incarnation: revision, revision, ...created(command.object, fields) } as BoardObject;
         entry.effects.push({ target: 'object', objectId: object.id, before: { exists: false }, after: { exists: true, value: clone(object) }, beforeVersion: 0 });
         next.objects.push(object); order([...next.order, object.id]);
       } else if (command.type === 'asset') {
@@ -106,13 +116,15 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
           continue;
         }
         entry.effects.push({ target: 'message', discussionId: discussion.id, messageId: message.id, before: { exists: false }, after: { exists: true, value: clone(message) }, beforeVersion: 0 });
-        discussion.messages.push(message);
+        replace(next.discussions, discussion, { ...discussion, messages: [...discussion.messages, message] });
       } else if (command.type === 'react') {
         const target = messageTarget(next, command.messageId);
         if (!target) throw new BoardError('This message is not on this board.');
         const before = hasReaction(target.message, command.emoji, actorId);
         if (before === command.active) continue;
-        setReaction(target.message, command);
+        const message = clone(target.message);
+        setReaction(message, command);
+        replace(next.discussions, target.discussion, { ...target.discussion, messages: target.discussion.messages.map(m => m === target.message ? message : m) });
         entry.effects.push({ target: 'reaction', discussionId: target.discussion.id, messageId: target.message.id,
           participantId: actorId, emoji: command.emoji, before: before ? { exists: true, value: true } : { exists: false },
           after: command.active ? { exists: true, value: true } : { exists: false }, beforeVersion: 0 });
@@ -139,20 +151,19 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
         // Validation requires this folder. The last name saved wins; a name has no clock, as no one edits it for long.
         const folder = next.folders.find(f => f.id === command.folderId)!;
         entry.effects.push({ target: 'folder', folderId: folder.id, before: { exists: true, value: clone(folder) }, after: { exists: true, value: { ...clone(folder), name: command.name } }, beforeVersion: 0 });
-        folder.name = command.name;
+        replace(next.folders, folder, { ...folder, name: command.name });
       } else if (command.type === 'delete-folder') {
         // The conversations come out of the folder first, so no one is left pointing at a folder that is gone.
-        for (const discussion of next.discussions) if (discussion.folderId === command.folderId) leaveFolder(discussion);
+        for (const discussion of [...next.discussions]) if (discussion.folderId === command.folderId) leaveFolder(discussion);
         const index = next.folders.findIndex(f => f.id === command.folderId), folder = next.folders[index]!;
         entry.effects.push({ target: 'folder', folderId: folder.id, before: { exists: true, value: clone(folder) }, after: { exists: false }, beforeVersion: 0 });
         next.folders.splice(index, 1); next.tombstones[folder.id] = revision;
       } else if (command.type === 'move-discussion') {
         // Validation requires an object conversation and, to go in, an existing folder.
-        const discussion = next.discussions.find(d => d.id === command.discussionId)!;
-        if ((discussion.folderId ?? null) === command.folderId) continue;
-        if (command.folderId === null) { leaveFolder(discussion); continue; }
-        const before = summary(discussion);
-        discussion.folderId = command.folderId;
+        const old = next.discussions.find(d => d.id === command.discussionId)!;
+        if ((old.folderId ?? null) === command.folderId) continue;
+        if (command.folderId === null) { leaveFolder(old); continue; }
+        const before = summary(old), discussion = replace(next.discussions, old, { ...old, folderId: command.folderId });
         entry.effects.push({ target: 'discussion', discussionId: discussion.id, before: { exists: true, value: before }, after: { exists: true, value: summary(discussion) }, beforeVersion: 0 });
       } else if (command.type === 'set-title') {
         entry.effects.push({ target: 'title', before: { exists: true, value: next.title }, after: { exists: true, value: command.title }, beforeVersion: titleVersion(board) });
@@ -200,8 +211,26 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
     }
   } catch (error) { throw aboutCommand(error, current); }
   checkChangedBoard(next);
-  next.revision = revision; next.updatedAt = now; next.history.push(entry);
-  return parseBoard(serializeBoard(next));
+  next.revision = revision; next.updatedAt = now;
+  return withSavedRecords(board, next, entry);
+}
+
+/**
+ * `next` as it would read back from its file, with `entry` added to the history. Only the records `board` does not have are
+ * read back and checked: the rest were checked when they were saved or opened, and nothing changes them after that.
+ */
+function withSavedRecords(board: Board, next: Board, entry: HistoryEntry): Board {
+  const checked = new Set<unknown>([...board.objects, ...board.connections, ...board.discussions, ...board.folders, ...Object.values(board.assets)]);
+  const saved = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  const kept = <T,>(record: T): T => checked.has(record) ? record : saved(record);
+  next.participants = saved(next.participants);
+  next.objects = next.objects.map(kept); next.connections = next.connections.map(kept);
+  next.discussions = next.discussions.map(kept); next.folders = next.folders.map(kept);
+  next.assets = Object.fromEntries(Object.entries(next.assets).map(([key, asset]) => [key, kept(asset)]));
+  next.history = [...board.history, saved(entry)];
+  checkRecords(next, checked);
+  checkAddedEntry(next);
+  return next;
 }
 
 /** A discussion without its messages, which history already holds one by one. */

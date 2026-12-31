@@ -17,7 +17,7 @@ export {
 } from './board-model.ts';
 export { isNewConnection, isNewObject, validSuggestions } from './board-validation.ts';
 export {
-  createBoard, MAX_DOCUMENT_IMAGES, parseBoard, portableName, serializeBoard, unregisteredFile,
+  createBoard, freezeBoard, MAX_DOCUMENT_IMAGES, parseBoard, portableName, serializeBoard, unregisteredFile,
 } from './board-file.ts';
 export { applyRequest, applyRequestWithResult, type ChangeResult, type CreatedMessage } from './board-changes.ts';
 export { diff, DIFF_EMITS, overlay, PENDING_AUTHOR, pendingMessage } from './board-draft.ts';
