@@ -39,8 +39,9 @@ afterAll(async () => {
   await cleanup(folder);
 });
 
+type Answer = { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer };
 /** One request as it is on the wire: `fetch` would ask for compression itself and hide the compressed bytes. */
-const get = (path: string, headers: Record<string, string> = {}, body?: string) => new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }>((resolve, reject) => {
+const get = (path: string, headers: Record<string, string> = {}, body?: string) => new Promise<Answer>((resolve, reject) => {
   const call = request(origin + path, { agent: false, headers, method: body === undefined ? 'GET' : 'POST' }, response => {
     const chunks: Buffer[] = [];
     response.on('data', (chunk: Buffer) => chunks.push(chunk));

@@ -381,7 +381,7 @@ export function createBoardServer(
       if (!(error instanceof BoardError) && !log.isLogged(error)) log.error(`answering ${request.method ?? 'GET'} ${routeId}`, error);
       // Whoever asked may be a guest, and the system's own words can hold a path on this PC. The host reads them in its log.
       if (error instanceof BoardError) return reply(error.status, { error: error.message });
-      reply(503, { error: error instanceof HostError ? error.message : 'The FRAMES host could not complete the request.' });
+      await reply(503, { error: error instanceof HostError ? error.message : 'The FRAMES host could not complete the request.' });
     }
   });
   return Object.assign(server, { idleAgentTasks: () => tasks?.idle(), agentsConnected: () => connected });
