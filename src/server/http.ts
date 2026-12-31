@@ -10,6 +10,8 @@ import { BoardError, HTML_TYPE, MARKDOWN_TYPE, objectName } from '../domain/boar
 import { authorizedAgent, decide, joinRefusal, whereFrom } from './access.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { sharedPayload } from './shared-state.ts';
+import { AppFiles } from './app-files.ts';
+import { Body, sendBody, sharedJson } from './send-body.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { dataAddress, htmlPreview, htmlPreviewPolicy, type InlineImages } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
@@ -41,6 +43,7 @@ function parseBody(body: Buffer, problem: string) {
   try { return JSON.parse(body.toString('utf8')); } catch { throw new BoardError(problem); }
 }
 export const clientDirectory = fileURLToPath(new URL('../../dist/client/', import.meta.url));
+const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 /** A download header naming the file as saved on the board, with a plain-ASCII fallback for old clients. */
 const attachment = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -66,6 +69,7 @@ export function createBoardServer(
     for (const [reference, { mediaType, file }] of await store.cardImages(objectId, assetId)) images.set(reference, dataAddress(mediaType, await readFile(file)));
     return images;
   };
+  const appFiles = new AppFiles();
   // Connected agents join the board as participants so collaborators can mention them.
   const connected = tasks?.connect() ?? Promise.resolve();
   // A failed agent connection must not stop the host from starting; it is logged instead.
@@ -73,9 +77,7 @@ export function createBoardServer(
   // Browsers still carry the old board-specific cookies, so accept far more than Node's default 16 KB of headers.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the handler catches its own errors and answers 500.
   const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, async (request, response) => {
-    const reply = (status: number, body: unknown) => {
-      response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(body));
-    };
+    const reply = (status: number, body: unknown) => sendBody(request, response, status, JSON_HEADERS, new Body(JSON.stringify(body)));
     let routeId = 'a request';
     try {
       const address = server.address();
@@ -241,7 +243,7 @@ export function createBoardServer(
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
           }
-          return reply(200, store.read());
+          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(store.peek()));
         }
         case 'export': {
           const board = store.read();
@@ -263,7 +265,7 @@ export function createBoardServer(
           const saved = await store.change(change, participantId, undefined, tasks?.journalMentions);
           // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
           await tasks?.dispatchMentions(saved.createdMessages).catch((error: unknown) => { log.error('starting agents for the saved mentions', error, { opaque: true }); });
-          return reply(200, saved.board);
+          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(saved.board));
         }
         case 'assets-add': {
           const bytes = await readRequestBody(request, joined ? route.body! : route.unjoinedBody!);
@@ -352,13 +354,18 @@ export function createBoardServer(
           if (within.startsWith('..') || !within || resolve(root, within) !== actual) return reply(404, { error: 'Not found.' });
           if (!(await stat(actual)).isFile()) return reply(404, { error: 'Not found.' });
           const data = await readFile(actual);
+          const { body, headers, isCurrent } = appFiles.of(pathname, actual, data);
           const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
           if (pathname === '/index.html' && !token) {
             response.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${randomUUID()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`);
           }
-          response.writeHead(200, { 'Content-Type': `${types[extname(actual)] ?? 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' ${EMBED_ORIGINS.join(' ')}; frame-ancestors 'none'` });
-          response.end(data);
-          return;
+          const kept = { ...headers, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' ${EMBED_ORIGINS.join(' ')}; frame-ancestors 'none'` };
+          if (isCurrent(request.headers['if-none-match'])) {
+            response.writeHead(304, kept);
+            return response.end();
+          }
+          const type = types[extname(actual)] ?? 'application/octet-stream';
+          return await sendBody(request, response, 200, { 'Content-Type': `${type}; charset=utf-8`, ...kept }, body, { compress: type !== 'image/png' });
         }
         default: route.id satisfies never;
       }
