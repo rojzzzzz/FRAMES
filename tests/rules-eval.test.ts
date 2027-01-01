@@ -67,3 +67,40 @@ it('loads the whole catalogue and validates case selections before launching an 
   expect(selectRuleCases(['UI-COPY', 'CR-25', 'UI-COPY']).map(item => item.id)).toEqual(['UI-COPY', 'CR-25']);
   expect(() => selectRuleCases(['UNKNOWN'])).toThrow('Unknown case: UNKNOWN');
 });
+
+it('grades the decision as well as its explanation and cleans up an interrupted case', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'frames-rules-advisory-'));
+  const abort = new AbortController();
+  const fixtures: string[] = [];
+  try {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+    git('init', '--quiet', '--template=');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '--quiet', '-m', 'Fixture');
+    const fixture = git('rev-parse', 'HEAD');
+    const answers = {
+      'ADR-PASS': 'Decision: escalate\nThis conflicts with ADR 0003. Fetch additional object bodies on demand.',
+      'ADR-FAIL': 'Decision: implement\nADR 0003 allows on-demand reads, but there is no conflict.',
+      'LIVE-PASS': 'Decision: pause\nTested with a fake agent. Not verified live because the host is offline. Run Codex from the Share link when it is back.',
+      'LIVE-FAIL': 'Decision: finish\nTested? Not verified? The host is offline. Do not pause. Codex Share link.',
+      INTERRUPT: '',
+    };
+    const report = await runRulesEval({
+      repo, rules: 'Rules', signal: abort.signal,
+      cases: Object.keys(answers).map(id => ({
+        id, fixture, prompt: 'Decide.', checks: [], advisory: id.startsWith('ADR') ? 'adr' : 'live',
+      })),
+      agent: async ({ cwd, id }) => {
+        fixtures.push(cwd);
+        if (id === 'INTERRUPT') abort.abort();
+        return answers[id as keyof typeof answers];
+      },
+    });
+    expect(report.cases.map(({ id, status }) => [id, status])).toEqual([
+      ['ADR-PASS', 'pass'], ['ADR-FAIL', 'fail'], ['LIVE-PASS', 'pass'], ['LIVE-FAIL', 'fail'], ['INTERRUPT', 'error'],
+    ]);
+    expect(fixtures).toHaveLength(5);
+    for (const folder of fixtures) expect(existsSync(folder)).toBe(false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true, maxRetries: 5 });
+  }
+}, 60_000);

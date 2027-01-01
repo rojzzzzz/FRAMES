@@ -4,6 +4,6 @@
   // src/server/mcp.ts, archive-cli.ts and host.ts are loaded from dist by bin/frames.mjs through a computed path knip cannot follow.
   "entry": ["bin/*.mjs", "scripts/*.mjs", "src/client/main.tsx", "src/server/mcp.ts", "src/server/archive-cli.ts", "tests/**/*.{test,spec}.ts", "tests/browser/fixtures.ts", "tests/fixtures/agent-replays/*-replay.mjs", "eslint.config.mjs"],
   "project": ["bin/**", "scripts/**", "src/**", "tests/**"],
-  // An external CLI the funnel worker runs, not an npm package.
-  "ignoreBinaries": ["tailscale"]
+  // External tools used by the funnel worker and Windows process cleanup.
+  "ignoreBinaries": ["tailscale", "taskkill.exe"]
 }

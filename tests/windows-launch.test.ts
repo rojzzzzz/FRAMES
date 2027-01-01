@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import type { Board, ChangeRequest } from '../src/domain/board';
-import { killWindowsTree } from './process-tree';
+import { killWindowsTree } from '../scripts/process-tree.ts';
 import { must, cleanup, object, project, repository, waitForHost  } from './helpers';
 
 const run = promisify(execFile);

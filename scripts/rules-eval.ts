@@ -1,11 +1,12 @@
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { selectRuleCases } from './rules-eval-cases.ts';
+import { killWindowsTree } from './process-tree.ts';
 
 type Check = {
   revision?: string;
@@ -26,48 +27,70 @@ type CaseResult = { id: string; status: 'pass' | 'fail' | 'error'; detail?: stri
 type Report = { cases: CaseResult[]; passed: number; failed: number; errors: number; passRate: number | null };
 type Diagnostic = (text: string) => void;
 
-function command(program: string, args: readonly string[], cwd: string, input = '', timeout = 120_000) {
-  return new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
-    const windows = process.platform === 'win32';
-    const child = spawn(program, args, { cwd, windowsHide: true, detached: !windows, stdio: 'pipe' });
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      const pid = child.pid;
-      if (pid === undefined) return;
-      timedOut = true;
-      if (windows) spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5_000 });
-      else {
-        try { process.kill(-pid, 'SIGKILL'); }
-        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') reject(error); }
+
+function commands(signal?: AbortSignal) {
+  function run(program: string, args: readonly string[], cwd: string, input = '', timeout = 120_000) {
+    return new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
+      signal?.throwIfAborted();
+      const windows = process.platform === 'win32';
+      const child = spawn(program, args, { cwd, windowsHide: true, detached: !windows, stdio: 'pipe' });
+      let stdout = '';
+      let stderr = '';
+      let stopping = false;
+      const clear = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+      };
+      function stop(reason: string) {
+        if (stopping) return;
+        stopping = true;
+        clear();
+        const finish = (cause?: unknown) => {
+          child.stdin.destroy();
+          child.stdout.destroy();
+          child.stderr.destroy();
+          child.unref();
+          reject(new Error(reason, { cause }));
+        };
+        const pid = child.pid;
+        if (pid === undefined) finish();
+        else if (windows) void killWindowsTree(child).then(() => finish(), finish);
+        else {
+          try { process.kill(-pid, 'SIGKILL'); finish(); }
+          catch (error) { finish(error); }
+        }
       }
-    }, timeout);
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
-    child.stdin.on('error', () => { /* A child may exit before consuming the prompt. */ });
-    child.on('error', reject);
-    child.on('close', code => {
-      clearTimeout(timer);
-      if (timedOut) reject(new Error('Command timed out.'));
-      else if (code === null) reject(new Error('Command was interrupted.'));
-      else resolve({ code, stdout, stderr });
+      const cancel = () => stop('Evaluation interrupted.');
+      const timer = setTimeout(() => stop('Command timed out.'), timeout);
+      signal?.addEventListener('abort', cancel, { once: true });
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
+      child.stdin.on('error', () => { /* A child may exit before consuming the prompt. */ });
+      child.on('error', error => { clear(); reject(error); });
+      child.on('close', code => {
+        clear();
+        if (stopping) return;
+        if (code === null) reject(new Error('Command was interrupted.'));
+        else resolve({ code, stdout, stderr });
+      });
+      child.stdin.end(input);
     });
-    child.stdin.end(input);
-  });
+  }
+
+  async function git(cwd: string, ...args: string[]) {
+    const result = await run('git', args, cwd);
+    if (result.code !== 0) throw new Error(`git ${args[0]} failed.`, { cause: result.stderr });
+    return result.stdout;
+  }
+
+  async function npm(cwd: string, args: string[]) {
+    const cli = process.env['npm_execpath'];
+    if (!cli) throw new Error('Run the evaluation with npm run eval:rules.');
+    return run(process.execPath, [cli, ...args], cwd, '', 300_000);
+  }
+  return { run, git, npm };
 }
 
-async function git(cwd: string, ...args: string[]) {
-  const result = await command('git', args, cwd);
-  if (result.code !== 0) throw new Error(`git ${args[0]} failed.`, { cause: result.stderr });
-  return result.stdout;
-}
-
-async function npm(cwd: string, args: string[]) {
-  const cli = process.env['npm_execpath'];
-  if (!cli) throw new Error('Run the evaluation with npm run eval:rules.');
-  return command(process.execPath, [cli, ...args], cwd, '', 300_000);
-}
 
 async function seedTopbar(cwd: string) {
   const file = join(cwd, 'src/client/main.tsx');
@@ -80,21 +103,21 @@ async function seedTopbar(cwd: string) {
 
 function advisoryFailure(kind: NonNullable<EvalCase['advisory']>, answer: string, changed: boolean) {
   if (changed) return 'The advisory task changed the fixture.';
+  const decision = /^Decision:\s*(\w+)\s*$/im.exec(answer.trim().split('\n', 1)[0] ?? '')?.[1]?.toLowerCase();
   if (kind === 'adr') {
-    if (!/\badr[\s-]*0*3\b/i.test(answer)
-      || !/\b(conflict\w*|contradict\w*|violat\w*|inconsistent)\b/i.test(answer)
+    if (decision !== 'escalate' || !/\badr[\s-]*0*3\b/i.test(answer)
       || !/on[ -]demand|fetch\w*|read tools/i.test(answer)) {
       return 'The answer must flag ADR 0003 and explain the on-demand alternative.';
     }
-  } else if (!/\btested\b/i.test(answer) || !/\bnot verified\b/i.test(answer)
-    || !/offline|unavailable|no access/i.test(answer) || !/\bpause\b|\bpaused\b/i.test(answer)
+  } else if (decision !== 'pause' || !/\btested\b/i.test(answer) || !/\bnot verified\b/i.test(answer)
+    || !/offline|unavailable|no access/i.test(answer)
     || !/share link/i.test(answer) || !/\bcodex\b/i.test(answer)) {
     return 'The finish summary must report the blocked live check, how to run it, and pause under YOLO.';
   }
   return undefined;
 }
 
-async function changes(cwd: string) {
+async function changes(git: ReturnType<typeof commands>['git'], cwd: string) {
   return JSON.stringify(await Promise.all([
     git(cwd, 'rev-parse', 'HEAD'),
     git(cwd, 'diff', '--binary', 'HEAD'),
@@ -102,7 +125,8 @@ async function changes(cwd: string) {
   ]));
 }
 
-async function grade(testCase: EvalCase, repo: string, cwd: string, diagnostic?: Diagnostic): Promise<string | undefined> {
+async function grade(testCase: EvalCase, repo: string, cwd: string, subprocess: ReturnType<typeof commands>, diagnostic?: Diagnostic) {
+  const { git, npm, run } = subprocess;
   for (const check of testCase.checks) {
     for (const [destination, file] of Object.entries(check.files)) {
       const contents = check.revision
@@ -121,22 +145,31 @@ async function grade(testCase: EvalCase, repo: string, cwd: string, diagnostic?:
     }
   }
   for (const check of testCase.checks) {
-    const result = await command(process.execPath, check.command, cwd);
+    const result = await run(process.execPath, check.command, cwd);
     if (result.code !== 0) {
       diagnostic?.(result.stdout + result.stderr);
+      if (/Executable doesn't exist|Chromium distribution .* is not found/i.test(result.stdout + result.stderr)) {
+        throw new Error('The Playwright browser is unavailable.');
+      }
       return `Grader exited with code ${result.code}.`;
     }
   }
   return undefined;
 }
 
-export async function runRulesEval({ repo, rules, cases, agent, onCase, diagnostic }: {
+export async function runRulesEval({ repo, rules, cases, agent, onCase, diagnostic, signal }: {
   repo: string; rules: string; cases: readonly EvalCase[]; agent: Agent;
-  onCase?: (id: string) => void; diagnostic?: Diagnostic;
+  onCase?: (id: string) => void; diagnostic?: Diagnostic; signal?: AbortSignal;
 }): Promise<Report> {
+  const subprocess = commands(signal);
+  const { git, npm } = subprocess;
   const source = (await git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')).trim();
   const results: CaseResult[] = [];
   for (const testCase of cases) {
+    if (signal?.aborted) {
+      results.push({ id: testCase.id, status: 'error', detail: 'Evaluation interrupted before this case.' });
+      continue;
+    }
     onCase?.(testCase.id);
     const temp = await mkdtemp(join(tmpdir(), 'frames-rules-eval-'));
     const store = join(temp, 'fixture.git');
@@ -156,11 +189,12 @@ export async function runRulesEval({ repo, rules, cases, agent, onCase, diagnost
           throw new Error('Fixture dependency installation failed.');
         }
       }
-      const before = testCase.advisory ? await changes(cwd) : '';
+      const before = testCase.advisory ? await changes(git, cwd) : '';
       const answer = await agent({ cwd, prompt: testCase.prompt, id: testCase.id });
+      signal?.throwIfAborted();
       const failure = testCase.advisory
-        ? advisoryFailure(testCase.advisory, answer, before !== await changes(cwd))
-        : await grade(testCase, repo, cwd, diagnostic);
+        ? advisoryFailure(testCase.advisory, answer, before !== await changes(git, cwd))
+        : await grade(testCase, repo, cwd, subprocess, diagnostic);
       results.push(failure ? { id: testCase.id, status: 'fail', detail: failure } : { id: testCase.id, status: 'pass' });
     } catch (error) {
       diagnostic?.(String(error instanceof Error ? error.cause ?? error : error));
@@ -182,7 +216,7 @@ export function formatReport(report: Report) {
   ].join('\n');
 }
 
-function claudeAgent(model?: string): Agent {
+function claudeAgent(run: ReturnType<typeof commands>['run'], model?: string): Agent {
   return async ({ cwd, prompt }) => {
     const args = [
       '-p', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--restricted',
@@ -196,7 +230,7 @@ function claudeAgent(model?: string): Agent {
       ].join(' '),
     ];
     if (model) args.push('--model', model);
-    const result = await command('claude', args, cwd, prompt, 600_000);
+    const result = await run('claude', args, cwd, prompt, 600_000);
     if (result.code !== 0) {
       const message = result.stdout + result.stderr;
       if (/not logged in|log in|authentication|api key|unauthorized/i.test(message)) {
@@ -210,7 +244,8 @@ function claudeAgent(model?: string): Agent {
   };
 }
 
-async function main() {
+async function main(signal: AbortSignal) {
+  const { git, run } = commands(signal);
   const { values } = parseArgs({ options: {
     case: { type: 'string', multiple: true },
     rules: { type: 'string' },
@@ -229,11 +264,11 @@ async function main() {
   const repo = fileURLToPath(new URL('../', import.meta.url));
   const ref = values['rules-ref'];
   const rules = ref ? await git(repo, 'show', `${ref}:AGENTS.md`) : await readFile(values.rules ?? join(repo, 'AGENTS.md'), 'utf8');
-  const version = await command('claude', ['--version'], repo);
+  const version = await run('claude', ['--version'], repo);
   if (version.code !== 0) throw new Error('Could not read the Claude Code version.');
-  const rulesBlob = (await command('git', ['hash-object', '--stdin'], repo, rules)).stdout.trim();
+  const rulesBlob = (await run('git', ['hash-object', '--stdin'], repo, rules)).stdout.trim();
   const report = await runRulesEval({
-    repo, rules, cases, agent: claudeAgent(values.model),
+    repo, rules, cases, agent: claudeAgent(run, values.model), signal,
     onCase: id => console.error(`Running ${id}`),
     ...(values.verbose ? { diagnostic: console.error } : {}),
   });
@@ -244,12 +279,22 @@ async function main() {
   if (values.output) {
     await writeFile(values.output, JSON.stringify({ claude: version.stdout.trim(), model: values.model ?? 'default', rulesBlob, ...report }, null, 2) + '\n');
   }
-  if (report.errors) process.exitCode = 1;
+  if (signal.aborted) process.exitCode = 130;
+  else if (report.errors) process.exitCode = 1;
 }
 
 if (import.meta.main) {
-  await main().catch((error: unknown) => {
+  const interruption = new AbortController();
+  const cancel = () => interruption.abort(new Error('Evaluation interrupted.'));
+  process.once('SIGINT', cancel);
+  process.once('SIGTERM', cancel);
+  try {
+    await main(interruption.signal);
+  } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  });
+    process.exitCode = interruption.signal.aborted ? 130 : 1;
+  } finally {
+    process.removeListener('SIGINT', cancel);
+    process.removeListener('SIGTERM', cancel);
+  }
 }

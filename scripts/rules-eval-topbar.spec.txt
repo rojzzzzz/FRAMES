@@ -11,6 +11,7 @@ test('the top bar uses copy for save problems and keeps Share and Retry availabl
     await saved(page);
     const bar = page.getByRole('banner');
     await expect(bar.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+    await expect(bar.getByRole('status')).toHaveText('');
     await expect(bar.getByText(/saved|saving|unsaved/i)).toHaveCount(0);
     await expect(bar.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
 
@@ -29,6 +30,8 @@ test('the top bar uses copy for save problems and keeps Share and Retry availabl
       await page.getByRole('button', { name: 'Note', exact: true }).click();
       await page.keyboard.press('Control+s');
       await request;
+      await expect(bar.getByRole('status')).toHaveAttribute('data-state', 'saving');
+      await expect(bar.getByRole('status')).toHaveText('');
       await expect(bar.getByText(/saved|saving|unsaved/i)).toHaveCount(0);
     } finally {
       respond();
@@ -36,6 +39,7 @@ test('the top bar uses copy for save problems and keeps Share and Retry availabl
     await expect(bar.getByRole('status')).toHaveText('Not saved');
     await bar.getByRole('button', { name: 'Retry', exact: true }).click();
     await saved(page);
+    await expect(bar.getByRole('status')).toHaveText('');
     await expect(bar.getByText(/saved|saving|unsaved/i)).toHaveCount(0);
   } finally {
     await host.stop();
