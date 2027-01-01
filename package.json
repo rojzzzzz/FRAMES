@@ -26,6 +26,7 @@
     "worktree:new": "node scripts/worktree-new.mjs",
     "worktree:clean": "node scripts/worktree-clean.mjs",
     "verify:board": "node scripts/verify-board.mjs",
+    "eval:rules": "node scripts/rules-eval.ts",
     "test:live": "node scripts/test-live.mjs",
     "test:isolation": "node scripts/verify-test-isolation.mjs",
     "test:browser": "npm run build && playwright test",

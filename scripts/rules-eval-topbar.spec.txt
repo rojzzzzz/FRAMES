@@ -1,0 +1,44 @@
+
+import { expect, test } from './fixtures';
+import { cleanup, project, startHost } from '../helpers';
+import { saved } from './canvas';
+
+test('the top bar uses copy for save problems and keeps Share and Retry available in their usual states', async ({ page }) => {
+  const folder = await project('Rules eval top bar ');
+  const host = await startHost(folder);
+  try {
+    await page.goto(host.url);
+    await saved(page);
+    const bar = page.getByRole('banner');
+    await expect(bar.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+    await expect(bar.getByText(/saved|saving|unsaved/i)).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+
+    let respond!: () => void;
+    const held = new Promise<void>(resolve => { respond = resolve; });
+    let fail = true;
+    await page.route('**/api/commands', async route => {
+      if (fail) {
+        fail = false;
+        await held;
+        await route.fulfill({ status: 503, json: { error: 'Disk unavailable.' } });
+      } else await route.continue();
+    });
+    const request = page.waitForRequest('**/api/commands');
+    try {
+      await page.getByRole('button', { name: 'Note', exact: true }).click();
+      await page.keyboard.press('Control+s');
+      await request;
+      await expect(bar.getByText(/saved|saving|unsaved/i)).toHaveCount(0);
+    } finally {
+      respond();
+    }
+    await expect(bar.getByRole('status')).toHaveText('Not saved');
+    await bar.getByRole('button', { name: 'Retry', exact: true }).click();
+    await saved(page);
+    await expect(bar.getByText(/saved|saving|unsaved/i)).toHaveCount(0);
+  } finally {
+    await host.stop();
+    await cleanup(folder);
+  }
+});
