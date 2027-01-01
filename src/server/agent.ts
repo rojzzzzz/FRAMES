@@ -88,7 +88,7 @@ async function startDebateTool(call: Record<string, unknown>, start: StartDebate
 
 /** Runs one tool call from the agent named `name`. */
 export async function callAgentTool(store: ProjectStore, name: string, call: unknown, offer?: OfferReplies, startDebate?: StartDebate): Promise<AgentReply> {
-  const board = store.read();
+  const board = store.peek();
   const identity = agentIdentity(board, name);
   if (identity.problem !== undefined) return failure(400, 'invalid_arguments', `X-Frames-Agent: ${identity.problem}`, { path: 'X-Frames-Agent' });
   const { participantId, profile } = identity;
@@ -138,7 +138,7 @@ export async function callAgentTool(store: ProjectStore, name: string, call: unk
     if (error instanceof WriteError) return failure(error.status, error.code, error.message, error.details);
     if (!(error instanceof BoardError)) throw error;
     if (error.status === 409) {
-      return failure(409, 'stale', error.message, { revision: store.read().revision, conflicts: error.id ? [{ id: error.id }] : [] });
+      return failure(409, 'stale', error.message, { revision: store.revision, conflicts: error.id ? [{ id: error.id }] : [] });
     }
     return failure(422, 'invalid_change', error.message, error.id ? { id: error.id } : undefined);
   }

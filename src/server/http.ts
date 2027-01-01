@@ -95,7 +95,7 @@ export function createBoardServer(
         await store.adoptHostBrowser(browserId, () => !tasks?.debates.keepsParticipant(browserId));
       }
       const participantId = host ? store.ownerId : browserId !== store.ownerId ? browserId : undefined;
-      const joined = !remote || (participantId !== undefined && Object.hasOwn(store.read().participants, participantId));
+      const joined = !remote || (participantId !== undefined && Object.hasOwn(store.participants, participantId));
       const boardHeader = request.headers['x-frames-board'];
       // Who may call this address, and from where, is decided in access.ts; below, a route only does its work.
       const decision = decide(
@@ -116,7 +116,7 @@ export function createBoardServer(
           try { body = JSON.parse(bytes.toString('utf8')); } catch { /* Refused below. */ }
           const kind = (body as { kind?: unknown } | null)?.kind;
           if (kind !== 'confetti' && kind !== 'rain') return reply(400, { error: 'Choose confetti or rain.' });
-          const board = store.read(), object = cardId ? board.objects.find(item => item.id === cardId) : undefined;
+          const board = store.peek(), object = cardId ? board.objects.find(item => item.id === cardId) : undefined;
           const card = object ? objectName(board, object).slice(0, 120) : undefined;
           return reply(200, store.effects.play(kind, store.participants[participantId!]!.name, card, cardId));
         }

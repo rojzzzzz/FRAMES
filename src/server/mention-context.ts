@@ -38,7 +38,7 @@ export type MentionPayload = {
 };
 
 export async function mentionPayload(store: ProjectStore, input: { discussionId: string; messageId: string; agentName: string }): Promise<MentionPayload> {
-  const board = store.read();
+  const board = store.peek();
   const discussion = board.discussions.find(item => item.id === input.discussionId);
   const message = discussion?.messages.find(item => item.id === input.messageId);
   if (!discussion || !message) throw new Error('The request is not on this board.');
