@@ -1,4 +1,6 @@
-import { parseBoard, type Board } from '../domain/board';
+import type { Board } from '../domain/board';
+import { historyMark } from '../domain/board-update';
+import { readBoardAnswer } from './board-answers';
 import type { Editor } from './editor';
 
 /** How long the host may stay silent, before an answer or halfway through one, before it counts as gone. */
@@ -32,38 +34,45 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
     return known;
   }
 
-  return async () => {
-    if (kept) offer(kept);
-    const { id, revision } = editor.getSnapshot().board;
-    // A board is only read in answer to the editor's own revision. Otherwise ask about the newest one, whose answer has no body.
-    const listening = arriving, reading = !listening && !kept && editor.takesBoards(), after = reading ? revision : Math.max(named, revision);
+  /** Asks the host for `path`, giving up after a silence before the answer, after its headers or anywhere in its body. */
+  async function ask(path: string): Promise<Response> {
     const quiet = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const alive = () => { clearTimeout(timer); timer = setTimeout(() => { quiet.abort(); }, silence); };
-    // After a disconnect the arriving board comes first: reporting the host back now would save the draft on top of the old one.
-    const answer = (reachable: boolean) => { if (!listening || !reachable || editor.getSnapshot().connected) report(reachable); };
+    const done = () => { clearTimeout(timer); }, alive = () => { done(); timer = setTimeout(() => { quiet.abort(); }, silence); };
     alive();
     try {
-      const query = new URLSearchParams({ board: id, after: String(after) });
-      const response = await request(`/api/board?${query}`, { signal: AbortSignal.any([signal, quiet.signal]) });
+      const response = await request(path, { signal: AbortSignal.any([signal, quiet.signal]) });
+      if (!response.body) { done(); return response; }
+      alive();
+      const body = response.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(piece, out) { alive(); out.enqueue(piece); }, flush: done }));
+      return new Response(body, response);
+    } catch (error) { done(); throw error; }
+  }
+
+  return async () => {
+    if (kept) offer(kept);
+    const held = editor.confirmed;
+    // A board is only read in answer to the editor's own revision. Otherwise ask about the newest one, whose answer has no body.
+    const listening = arriving, reading = !listening && !kept && editor.takesBoards(), after = reading ? held.revision : Math.max(named, held.revision);
+    // After a disconnect the arriving board comes first: reporting the host back now would save the draft on top of the old one.
+    const answer = (reachable: boolean) => { if (!listening || !reachable || editor.getSnapshot().connected) report(reachable); };
+    try {
+      const response = await ask(`/api/board?${new URLSearchParams({ board: held.id, after: String(after), history: historyMark(held) })}`);
       heard(response.headers, response.status === 200 || response.status === 204);
-      if (response.status !== 200 || !response.body) { answer(response.status === 204); return; }
+      if (response.status !== 200) { answer(response.status === 204); return; }
       named = revisionIn(response.headers);
       if (!reading || !editor.takesBoards()) {
         kept = undefined;
-        quiet.abort();
+        void response.body?.cancel().catch(() => { /* It had already ended. */ });
         // The host sends a board that is not newer than the one it was asked about only when this address now serves another one.
         answer(named > after);
         return;
       }
       arriving = true;
-      alive();
-      const body = response.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(piece, out) { alive(); out.enqueue(piece); } }));
-      const arrival = new Response(body).text().then(text => offer(parseBoard(text)));
-      void arrival.catch(() => false).then(reachable => { clearTimeout(timer); arriving = false; report(reachable); });
+      void readBoardAnswer(response, held, signal, ask).then(offer).catch(() => false).then(reachable => { arriving = false; report(reachable); });
     } catch {
       // While a board is arriving, its own silence says whether the host is gone: this question may only be waiting behind it.
       if (!listening) report(false);
-    } finally { if (!arriving || listening) clearTimeout(timer); }
+    }
   };
 }

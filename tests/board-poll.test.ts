@@ -4,7 +4,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, expect, it } from 'vitest';
 import { boardPoll } from '../src/client/board-poll';
 import { Editor } from '../src/client/editor';
-import { applyRequest, clone, createBoard, serializeBoard, type Board } from '../src/domain/board';
+import { applyRequest, clone, createBoard, type Board } from '../src/domain/board';
+import { updateSince } from '../src/domain/board-update';
 import { object } from './helpers';
 
 const actor = { id: 'host', name: 'Host', kind: 'human' as const };
@@ -20,24 +21,29 @@ const finish: (() => unknown)[] = [];
 afterEach(async () => { for (const step of finish.splice(0).reverse()) await step(); });
 
 /** An open board polling a host that answers like FRAMES does. `silence` is 2 s here, not 3 s. */
-async function open() {
+async function open(opened = (board: Board) => board) {
   const start = add(createBoard('Project', actor), 'note');
-  const host = { board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false, thinking: 0, bodies: 0, answers: [] as number[] };
+  const host = {
+    board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false, thinking: 0, bodies: 0, answers: [] as number[], entries: [] as number[], wholeMute: false,
+  };
   const server = createServer((request, response) => { void answer(request, response); });
   async function answer(request: IncomingMessage, response: ServerResponse) {
     if (host.mute) return;
     if (host.thinking) await wait(host.thinking);
     const asked = new URL(request.url!, 'http://host').searchParams;
+    if (!asked.size && host.wholeMute) return;
     response.setHeader('X-Frames-Shared', `a1b2c3d4.0.${host.board.revision}`);
     const current = asked.get('board') === host.board.id && asked.get('after') === String(host.board.revision);
     host.answers.push(current ? 204 : 200);
     if (current) { response.writeHead(204); response.end(); return; }
+    const sent = updateSince(host.board, asked.get('history') ?? '');
+    host.entries.push(sent.history.length);
     response.writeHead(200); response.flushHeaders();
-    void host.send(response, serializeBoard(host.board));
+    void host.send(response, JSON.stringify(sent));
   }
   await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const editor = new Editor(clone(start), async request => { host.board = applyRequest(host.board, request, actor.id); return clone(host.board); });
+  const editor = new Editor(opened(clone(start)), async request => { host.board = applyRequest(host.board, request, actor.id); return clone(host.board); });
   const settled: boolean[] = [], heard: (string | null)[] = [], stop = new AbortController();
   const poll = boardPoll(editor, {
     signal: stop.signal, silence: 2000, heard: headers => { heard.push(headers.get('X-Frames-Shared')); },
@@ -211,4 +217,40 @@ it('does not read the answer to a question asked during a drag, even when the dr
   await expect.poll(seen).toEqual(['note', 'remote', 'second']);
   // The third question asks after the editor's own board, so its answer has one. Had the second been read, this would be a 204.
   expect(host.answers).toEqual([200, 200, 200]);
+});
+
+it('is sent only the changes it does not have, also when it does not read them, and keeps the whole history', async () => {
+  const { host, editor, poll, settled } = await open();
+  host.board = add(host.board, 'remote'); await poll();
+  await expect.poll(() => settled).toEqual([true]);
+  editor.beginGesture(); host.board = add(host.board, 'second'); await poll(); editor.endGesture();
+  await poll();
+  await expect.poll(() => editor.getSnapshot().board).toEqual(host.board);
+  expect(host.entries).toEqual([1, 1, 1]);
+});
+
+/** Someone the host no longer knows, so its changes do not join the board held here and the whole board is asked for. */
+const withStranger = (board: Board): Board => ({ ...board, participants: { ...board.participants, gone: { id: 'gone', name: 'Gone', kind: 'human' } } });
+
+it('takes the whole board when the changes do not join the one it holds', async () => {
+  const { host, editor, poll, settled } = await open(withStranger);
+  host.board = add(host.board, 'remote'); await poll();
+  await expect.poll(() => settled).toEqual([true]);
+  expect(host.entries).toEqual([1, 2]);
+  expect(editor.getSnapshot().board).toEqual(host.board);
+});
+
+it('is disconnected when the host goes silent before the whole board it then asks for', async () => {
+  const { host, poll, settled } = await open(withStranger);
+  host.board = add(host.board, 'remote'); host.wholeMute = true;
+  await poll();
+  await expect.poll(() => settled).toEqual([false]);
+});
+
+it('stays connected while that whole board takes longer than the silence limit to arrive', async () => {
+  const { host, poll, settled, seen } = await open(withStranger);
+  host.board = add(host.board, 'remote'); host.send = (response, text) => text.includes('historyAfter') ? whole(response, text) : drip(response, text);
+  await poll();
+  await expect.poll(() => settled).toEqual([true]);
+  expect(seen()).toEqual(['note', 'remote']);
 });
