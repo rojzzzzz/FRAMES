@@ -42,7 +42,7 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
     alive();
     try {
       const response = await request(path, { signal: AbortSignal.any([signal, quiet.signal]) });
-      if (!response.body) { done(); return response; }
+      if (response.status !== 200 || !response.body) { done(); return response; }
       alive();
       const body = response.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(piece, out) { alive(); out.enqueue(piece); }, flush: done }));
       return new Response(body, response);

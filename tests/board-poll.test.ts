@@ -50,6 +50,8 @@ async function open(opened = (board: Board) => board) {
     settle: reachable => { settled.push(reachable); editor.setConnected(reachable); },
     request: async (path, init) => {
       const response = await fetch(url + String(path), init);
+      // Chromium gives even an answer without content a body, which Node does not.
+      if (response.status === 204) return Object.defineProperty(response, 'body', { value: new Blob([]).stream() });
       // Counts the boards read to their end, not those the browser was only offered.
       const body = response.body?.pipeThrough(new TransformStream({ flush() { host.bodies++; } }));
       return body ? new Response(body, response) : response;
