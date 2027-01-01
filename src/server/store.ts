@@ -168,7 +168,10 @@ export class ProjectStore {
     });
   }
 
-  /** Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N", holding the first free icon. */
+  /**
+   * Applies a change as `participantId`. A participant new to the board joins with `profile`, or as the next "Collaborator N", holding the first free icon.
+   * The board it returns is the one `peek` gives: read only.
+   */
   change(request: ChangeRequest, participantId?: string, profile?: Pick<Actor, 'name' | 'kind' | 'icon'>, beforeSave?: BeforeSave): Promise<ChangeResult> {
     return this.serialize(() => this.commit(request, participantId, { profile, beforeSave }));
   }
@@ -223,7 +226,7 @@ export class ProjectStore {
       for (const { asset } of waiting) await this.joinUploads.release(asset).catch((error: unknown) => { this.log.error('removing a waiting icon', error); });
       await this.forgetRemovedCards();
     }
-    return { board: this.read(), createdMessages };
+    return { board: this.current, createdMessages };
   }
 
   /** A card's shared data goes with the card, so a removal that is later undone brings the card back with none. */
