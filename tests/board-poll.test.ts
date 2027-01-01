@@ -256,3 +256,44 @@ it('stays connected while that whole board takes longer than the silence limit t
   await expect.poll(() => settled).toEqual([true]);
   expect(seen()).toEqual(['note', 'remote']);
 });
+
+it('is disconnected when that whole board stops arriving halfway', async () => {
+  const { host, poll, settled } = await open(withStranger);
+  host.board = add(host.board, 'remote'); host.send = (response, text) => text.includes('historyAfter') ? whole(response, text) : response.write(text.slice(0, 100));
+  await poll();
+  await expect.poll(() => settled).toEqual([false]);
+});
+
+it('joins an answer to the board it asked with when a save finishes first', async () => {
+  const { host, editor, poll, settled } = await open();
+  host.board = add(host.board, 'remote'); host.thinking = 300;
+  const asked = poll();
+  editor.update('note', 'text', 'mine'); await editor.save();
+  await asked;
+  await expect.poll(() => settled).toEqual([true]);
+  expect(host.entries).toEqual([2]);
+  expect(editor.getSnapshot().board).toEqual(host.board);
+});
+
+it.each([200, 204])('takes the newer board before the draft when a drag ends while the host, back again, answers %i', async status => {
+  const { host, editor, poll, settled, seen } = await open();
+  editor.beginGesture(); editor.update('note', 'text', 'offline edit');
+  host.board = add(host.board, 'remote');
+  if (status === 204) await poll();
+  editor.setConnected(false); settled.length = 0; host.thinking = 300;
+  const asked = poll(); editor.endGesture(); await asked;
+  expect(host.answers.at(-1)).toBe(status);
+  expect(settled).toEqual([]);
+  await poll();
+  await expect.poll(() => settled).toEqual([true]);
+  expect(seen()).toEqual(['note', 'remote']);
+});
+
+it('is connected again while the draft still conflicts with the board it was sent', async () => {
+  const { host, editor, poll, settled } = await open();
+  editor.documentDraft('note', 'editing');
+  host.board = applyRequest(host.board, { id: 'gone', commands: [{ type: 'delete', objectId: 'note', expected: 1, incarnation: 1 }] }, actor.id);
+  await poll(); await expect.poll(() => settled).toEqual([true]);
+  editor.setConnected(false); await poll();
+  expect(settled).toEqual([true, true]);
+});

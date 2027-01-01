@@ -50,15 +50,18 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
   }
 
   return async () => {
-    if (kept) offer(kept);
-    const held = editor.confirmed;
-    // A board is only read in answer to the editor's own revision. Otherwise ask about the newest one, whose answer has no body.
-    const listening = arriving, reading = !listening && !kept && editor.takesBoards(), after = reading ? held.revision : Math.max(named, held.revision);
-    // After a disconnect the arriving board comes first: reporting the host back now would save the draft on top of the old one.
-    const answer = (reachable: boolean) => { if (!listening || !reachable || editor.getSnapshot().connected) report(reachable); };
+    const listening = arriving;
     try {
+      if (kept) offer(kept);
+      const held = editor.confirmed;
+      // A board is only read in answer to the editor's own revision. Otherwise ask about the newest one, whose answer has no body.
+      const reading = !listening && !kept && editor.takesBoards(), after = reading ? held.revision : Math.max(named, held.revision);
+      // After a disconnect a board on its way comes first: reporting the host back now would save the draft on top of the old one.
+      const coming = () => listening || (!kept && editor.takesBoards() && named > editor.confirmed.revision);
+      const answer = (reachable: boolean) => { if (!reachable || editor.getSnapshot().connected || !coming()) report(reachable); };
       const response = await ask(`/api/board?${new URLSearchParams({ board: held.id, after: String(after), history: historyMark(held) })}`);
       heard(response.headers, response.status === 200 || response.status === 204);
+      if (response.status === 204) named = after;
       if (response.status !== 200) { answer(response.status === 204); return; }
       named = revisionIn(response.headers);
       if (!reading || !editor.takesBoards()) {
