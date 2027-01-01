@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Editor } from '../src/client/editor';
 import { applyRequest, clone, diff, overlay, type Board, type Command } from '../src/domain/board';
+import { historyMark, joinUpdate, updateSince } from '../src/domain/board-update';
 import { create, diagram, save } from './board-fixtures';
 import { must, object } from './helpers';
 
@@ -66,4 +67,32 @@ it('keeps the other objects while an edit is saved, and the draft while a board 
     await editor.save();
     expect(editor.getSnapshot().board).toEqual(authority);
   } finally { editor.dispose(); }
+});
+
+it('keeps what did not change, and shows what did, over updates that carry only the newest changes', () => {
+  const first = save(diagram(), [create(object('d'))]), editor = new Editor(first);
+  /** The board as the host's answer to the one held here: only the later changes, joined onto it. */
+  const update = (board: Board) => {
+    const sent = updateSince(board, historyMark(editor.confirmed));
+    expect(sent).toMatchObject({ historyAfter: editor.confirmed.revision, history: [board.history.at(-1)] });
+    return must(joinUpdate(JSON.stringify(sent), editor.confirmed), 'joined board');
+  };
+  const shown = () => editor.getSnapshot().board, before = shown();
+
+  const second = save(first, [set(first, 'b', 'From someone else')]);
+  editor.receive(update(second));
+  const middle = shown();
+  expect(middle).toEqual(second);
+  expect(['a', 'c', 'd'].map(id => find(middle, id) === find(before, id))).toEqual([true, true, true]);
+  expect(middle.connections.map((c, i) => c === before.connections[i])).toEqual([true, true]);
+  expect(find(middle, 'b').content.text).toBe('From someone else');
+
+  // With a draft on the board, the next update still joins the saved board, not the draft.
+  editor.update('c', 'text', 'Draft');
+  const third = save(second, [set(second, 'a', 'Changed too'), { type: 'delete', objectId: 'd', expected: find(second, 'd').revision, incarnation: find(second, 'd').incarnation }]);
+  editor.receive(update(third));
+  expect(editor.confirmed).toEqual(third);
+  expect(shown().objects.map(o => [o.id, o.content.text])).toEqual([['a', 'Changed too'], ['b', 'From someone else'], ['c', 'Draft']]);
+  expect(find(shown(), 'b')).toBe(find(middle, 'b'));
+  editor.dispose();
 });
