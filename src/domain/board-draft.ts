@@ -6,7 +6,8 @@ import {
 } from './board-model.ts';
 import type { Asset, Board, BoardObject, Command, CommandType, Connection, Discussion, Message, NewMessage, ReactionEmoji } from './board.ts';
 
-function equal(a: unknown, b: unknown): boolean {
+/** Whether two saved values hold the same data. */
+export function equal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
   const ak = Object.keys(a), bk = Object.keys(b);
@@ -42,8 +43,10 @@ export function diff(base: Board, local: Board): Command[] {
   for (const object of base.objects) {
     if (!ids.has(object.id)) commands.push({ type: 'delete', objectId: object.id, expected: object.revision, incarnation: object.incarnation });
   }
+  const savedObjects = new Map(base.objects.map(o => [o.id, o]));
   for (const object of local.objects) {
-    const previous = base.objects.find(o => o.id === object.id);
+    const previous = savedObjects.get(object.id);
+    if (previous === object) continue;
     if (!previous) commands.push({ type: 'create', object: clone(object) });
     else {
       for (const field of fieldsOf(object.type)) {
@@ -61,8 +64,10 @@ export function diff(base: Board, local: Board): Command[] {
       }
     }
   }
+  const savedConnections = new Map(base.connections.map(c => [c.id, c]));
   for (const connection of local.connections) {
-    const previous = base.connections.find(c => c.id === connection.id);
+    const previous = savedConnections.get(connection.id);
+    if (previous === connection) continue;
     if (!previous) { commands.push({ type: 'connect', connection: clone(connection) }); continue; }
     for (const field of CONNECTION_FIELDS) {
       if (equal(previous[field], connection[field])) continue;
@@ -71,16 +76,16 @@ export function diff(base: Board, local: Board): Command[] {
       commands.push({ type: 'set-connection', connectionId: connection.id, field, value, expected: previous.versions[field], incarnation: previous.incarnation });
     }
   }
-  const natural = base.order.filter(v => ids.has(v)).concat(local.objects.filter(o => !base.objects.some(p => p.id === o.id)).map(o => o.id));
+  const natural = base.order.filter(v => ids.has(v)).concat(local.objects.filter(o => !savedObjects.has(o.id)).map(o => o.id));
   if (!equal(natural, local.order)) commands.push({ type: 'order', order: clone(local.order), expected: base.orderRevision });
   // Start discussions while their objects still exist, before removal or after creation in the same draft.
   const draft = (m: Message): NewMessage => ({ id: m.id, text: m.text, mentions: clone(m.mentions), ...messageContext(m) });
-  const early: Command[] = [], reactions: Command[] = [], moves: Command[] = [], saved = new Set(base.objects.map(o => o.id));
+  const early: Command[] = [], reactions: Command[] = [], moves: Command[] = [];
   const folders = new Set(local.folders.map(f => f.id));
   for (const discussion of local.discussions) {
     const objectId = discussion.origin.objectId;
     const previous = base.discussions.find(d => objectId === null ? d.origin.objectId === null : d.id === discussion.id);
-    if (objectId !== null && !previous && !saved.has(objectId) && !ids.has(objectId)) continue;
+    if (objectId !== null && !previous && !savedObjects.has(objectId) && !ids.has(objectId)) continue;
     const known = new Map(previous?.messages.map(m => [m.id, m]));
     const added = discussion.messages.filter(m => !known.has(m.id));
     for (const message of discussion.messages) {
@@ -105,7 +110,7 @@ export function diff(base: Board, local: Board): Command[] {
       moves.push({ type: 'move-discussion', discussionId: discussion.id, folderId: discussion.folderId ?? null });
     }
     if (previous && !previous.archived !== !discussion.archived) reactions.push({ type: 'archive', discussionId: discussion.id, archived: !!discussion.archived });
-    const target = previous || saved.has(objectId) ? early : commands;
+    const target = previous || savedObjects.has(objectId) ? early : commands;
     if (!previous && added.length) target.push({ type: 'discuss', discussion: { id: discussion.id, objectId, message: draft(added.shift()!) } });
     for (const message of added) target.push({ type: 'reply', discussionId: discussion.id, message: draft(message) });
   }
@@ -127,8 +132,10 @@ export const pendingMessage = (message: NewMessage, now = new Date().toISOString
 
 const withoutFolder = ({ folderId: _, ...discussion }: Discussion): Discussion => discussion;
 
+/** The draft on top of the board. Objects, connectors and history entries it leaves alone are the board's own, so nobody may change them in place. */
 export function overlay(board: Board, commands: Command[]): Board {
-  const local = clone(board);
+  const { objects, connections, history, ...rest } = board;
+  const local: Board = { ...clone(rest), objects: [...objects], connections: [...connections], history };
   for (const c of commands) {
     if (c.type === 'create') { local.objects.push(clone(c.object) as BoardObject); local.order.push(c.object.id); }
     else if (c.type === 'delete') {

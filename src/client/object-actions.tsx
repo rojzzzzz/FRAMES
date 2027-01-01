@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useViewport } from '@xyflow/react';
+import { useInternalNode, useViewport } from '@xyflow/react';
 import type { Actor, Board, BoardObject, Geometry } from '../domain/board';
 import { sameName } from '../domain/participants';
 import { ACTION_LABELS, actionsFor, LANGUAGES, requestText, type ObjectAction } from '../domain/object-actions';
@@ -127,7 +127,7 @@ function ActionBar({ object, options, agents, button }: { object: BoardObject; o
   /** The option to return focus to when a step is left. */
   const from = useRef<ObjectAction | null>(null);
   const [language, setLanguage] = useState(() => corners.lastLanguage(LANGUAGES) ?? LANGUAGES[0]!);
-  const viewport = useViewport();
+  const viewport = useViewport(), { x, y } = useInternalNode(object.id)?.internals.positionAbsolute ?? object.geometry;
   const [resized, setResized] = useState(0);
   const close = useCallback((back?: boolean) => {
     if (back) button.current?.focus({ preventScroll: true });
@@ -144,7 +144,7 @@ function ActionBar({ object, options, agents, button }: { object: BoardObject; o
       top: shape.top - area.top, bottom: shape.bottom - area.top, buttonLeft: mark.left + mark.width / 2 - 13 - area.left, buttonTop: mark.top + mark.height / 2 - 13 - area.top });
     element.style.left = `${at.left}px`; element.style.top = `${at.top}px`;
     element.style.transformOrigin = `${Math.max(12, Math.min(element.offsetWidth - 12, mark.left + mark.width / 2 - area.left - at.left))}px ${at.below ? '0' : '100%'}`;
-  }, [viewport, step, object.geometry, button, resized]);
+  }, [viewport, step, object.geometry, x, y, button, resized]);
   useEffect(() => {
     const again = () => setResized(n => n + 1);
     globalThis.addEventListener('resize', again);

@@ -105,7 +105,7 @@ it('lays a live link out at the box it shows, so its frame and connectors match'
   let board = createBoard('Room', { id: 'host', kind: 'human', name: 'Host' }, '2026-01-01T00:00:00.000Z', 'room');
   const card = { ...object('video', 'link'), content: { url: YOUTUBE, text: 'Clip', preview: { status: 'unavailable', site: 'youtu.be' } }, geometry: geometry(240, 264) };
   board = applyRequest(board, { id: 's', commands: [{ type: 'create', object: card }] }, 'host');
-  const shown = (live: string[]) => nodesFor(board, [], null, 'host', new Set(), new Map(), new Set(live))[0]!;
+  const shown = (live: string[]) => nodesFor(board, { selected: [], editing: null, me: 'host', cleared: new Set(), live: new Set(live) })[0]!;
   expect(shown([])).toMatchObject({ position: { x: 100, y: 80 }, width: 240, height: 264 });
   expect(shown(['video'])).toMatchObject({ position: { x: 100, y: 80 }, width: 500, height: 348 });
   expect(shown(['video']).data.live).toBe(true);
@@ -115,7 +115,7 @@ it('lays a live link out at the box it shows, so its frame and connectors match'
 describe('the node a live link sits in', () => {
   const room = () => createBoard('Room', { id: 'host', kind: 'human', name: 'Host' }, '2026-01-01T00:00:00.000Z', 'room');
   const card = (id: string, parent?: string) => ({ ...object(id, 'link'), ...(parent ? { parent } : {}), content: { url: VIMEO, text: 'Film', preview: { status: 'unavailable', site: 'vimeo.com' } }, geometry: geometry(332, 254) });
-  const nodeOf = (board: ReturnType<typeof room>, id: string, live: boolean) => nodesFor(board, [], null, 'host', new Set(), new Map(), new Set(live ? [id] : [])).find(node => node.id === id)!;
+  const nodeOf = (board: ReturnType<typeof room>, id: string, live: boolean) => nodesFor(board, { selected: [], editing: null, me: 'host', cleared: new Set(), live: new Set(live ? [id] : []) }).find(node => node.id === id)!;
 
   it('is placed by its left and top, with no transform and no z-index of its own but its board order as the layer its card draws at (docs/validation/lk-18.md)', () => {
     const board = applyRequest(room(), { id: 's', commands: [{ type: 'create', object: card('film') }] }, 'host');

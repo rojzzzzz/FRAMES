@@ -158,6 +158,9 @@ function LiveView({ embed, title, favicon, still, onClose, youtube }: {
   </div>;
 }
 
+const previewOf = (object: BoardObject): LinkPreview | undefined => isLinkPreview(object.content.preview) ? object.content.preview : undefined;
+/** The pictures a link card shows, as asset IDs. */
+export const previewFiles = (object: BoardObject): string[] => { const { image, icon } = previewOf(object) ?? {}; return [image, icon].filter(id => id !== undefined); };
 /** A link card: the saved preview on a cloud. The host fetched it once; nobody's browser fetches the page. */
 export function LinkBody({ object, hasSavedAsset, onResize }: {
   object: BoardObject; hasSavedAsset: (id: string) => boolean; onResize: (geometry: Geometry) => void;
@@ -168,8 +171,8 @@ export function LinkBody({ object, hasSavedAsset, onResize }: {
   useEffect(() => () => setLinkLive(object.id, false), [object.id]);
   // Close puts focus back on the button that opened the live view.
   useEffect(() => { if (!live && closed.current) { closed.current = false; opener.current?.focus(); } }, [live]);
-  const address = typeof object.content.url === 'string' ? object.content.url : '', saved: unknown = object.content.preview;
-  const preview: LinkPreview = isLinkPreview(saved) ? saved : { status: 'unavailable', site: linkHost(address) };
+  const address = typeof object.content.url === 'string' ? object.content.url : '';
+  const preview: LinkPreview = previewOf(object) ?? { status: 'unavailable', site: linkHost(address) };
   const youtube = youtubeLink(address);
   const kind = linkKind(address), title = object.content.text || preview.site, embed = youtube?.embed ?? linkEmbedUrl(address), tab = linkOpenUrl(address);
   const still = preview.image && hasSavedAsset(preview.image) ? preview.image : undefined;

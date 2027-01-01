@@ -1,12 +1,12 @@
-import { createContext, useContext, useEffect, useCallback, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
-import { Handle as FlowHandle, Position, useReactFlow, useViewport, type Node, type NodeProps } from '@xyflow/react';
+import { createContext, memo, useContext, useEffect, useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
+import { Handle as FlowHandle, Position, useReactFlow, useUpdateNodeInternals, useViewport, type Node, type NodeProps } from '@xyflow/react';
 import { clone, CONTAINER_TYPES, HTML_TYPE, MARKDOWN_TYPE, objectTypeName, shapeKind, type BoardObject, type Geometry, type Handle } from '../domain/board';
 import type { Editor } from './editor';
 import { keyDrag, normalizeRotation, resizeGeometry, type ResizeRule } from './geometry';
 import { linkBox, resizeRule } from './link-box';
 import { ImageBody } from './image-crop';
 import { DocumentBody, HtmlDocumentBody } from './document';
-import { assetUrl, uploadAsset } from './board-assets';
+import { assetUrl, uploadAsset, useAssetUrls } from './board-assets';
 import { editTable, readTable, writeTable } from './table';
 import { ShapeSvg } from './shape-svg';
 import { Icon } from './icon';
@@ -14,7 +14,7 @@ import { LinkedText } from './text-links';
 import { findUrls } from './text-urls';
 import { held, pressed, SHORTCUTS } from './shortcuts';
 import { StrokeBody } from './pen';
-import { LinkBody } from './link-card';
+import { LinkBody, previewFiles } from './link-card';
 import { hasEditableText, textProperties } from './text-formatting';
 import { boardPaint, fillPaint } from './theme';
 import { usePreferences } from './preferences';
@@ -24,6 +24,11 @@ import { AgentBadges } from './agent-badge';
 export type ObjectNode = Node<{ object: BoardObject; overImage?: boolean; editing: boolean; messages: number; me: string; pulseKey?: number; mediaType?: string | undefined; review?: { objectId: string | null; requestId: string } | undefined; live?: boolean }, 'boardObject'>;
 export const EditorContext = createContext<Editor>(null!);
 export const TypingContext = createContext<Dispatch<SetStateAction<string | null>>>(() => {});
+/** Something an object draws from the editor rather than from its `data`: the object redraws when what `read` returns changes. */
+function useEditorValue<T>(read: (editor: Editor) => T): T {
+  const editor = useContext(EditorContext);
+  return useSyncExternalStore(editor.subscribe, () => read(editor));
+}
 export const DiscussionContext = createContext<(objectId: string | null, requestId?: string) => void>(() => {});
 const handles: [Handle, Position][] = [['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left]];
 /** While a handle is held, the page of a live link under it must not take the pointer from the gesture. */
@@ -78,12 +83,35 @@ const isContainer = (o: BoardObject) => CONTAINER_TYPES.includes(o.type);
 /** Notes, shapes and text type anywhere on their body; a section types only in its title. */
 export const canEditObjectTextAt = (o: BoardObject, target: EventTarget | null, mediaType?: string) => o.type === 'section' ? !!(target as HTMLElement | null)?.closest?.('.section-heading')
   : o.type === 'document' ? mediaType === MARKDOWN_TYPE && !(target as HTMLElement | null)?.closest?.('a, button, textarea') : hasEditableText(o);
-function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
-  const [cropping, setCropping] = useState(false);
+/** A picture, from this browser's copy as soon as it has one. */
+function ImageObject({ object, assetId, active, close }: { object: BoardObject; assetId: string; active: boolean; close: () => void }) {
+  return <ImageBody object={object} url={useAssetUrls([assetId])} editor={useContext(EditorContext)} active={active} close={close}/>;
+}
+/** An HTML card, which runs once the host holds its file. */
+function HtmlObject({ object, assetId, me }: { object: BoardObject; assetId: string; me: string }) {
+  const boardId = useEditorValue(editor => editor.getSnapshot().board.id), ready = useEditorValue(editor => editor.hasSavedDocumentAsset(object));
+  return <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId} boardId={boardId} me={me} ready={ready}/>;
+}
+/** A link card, which shows each of its pictures once the host holds it. */
+function LinkObject({ object }: { object: BoardObject }) {
+  const editor = useContext(EditorContext);
+  const saved = useEditorValue(({ hasSavedAsset }) => previewFiles(object).filter(hasSavedAsset).join());
+  return <LinkBody object={object} hasSavedAsset={id => saved.split(',').includes(id)} onResize={geometry => editor.update(object.id, 'geometry', geometry)}/>;
+}
+/** The badges of the agents working on an object, under the names and icons they have now. */
+function WorkingBadges({ agents, ...place }: { agents: readonly string[]; selected: boolean; live: boolean; size: number }) {
+  const participants = useEditorValue(editor => editor.getSnapshot().board.participants), actors = agents.flatMap(id => participants[id] ?? []);
+  return actors.length > 0 && <AgentBadges actors={actors} {...place}/>;
+}
+/** Draws again only for new `data`, a selection or something it subscribes to, so whatever else it shows must come in one of those ways (see `CanvasCache`). */
+const CanvasObject = memo(function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
+  const [cropping, setCropping] = useState(false), measureAgain = useUpdateNodeInternals();
   const closeCrop = useCallback(() => setCropping(false), []), { commentCounts } = usePreferences();
   const editor = useContext(EditorContext), startTyping = useContext(TypingContext), openDiscussion = useContext(DiscussionContext), { object, editing, messages, review } = data, field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const corner = useCorner(object.id), working = useAgentsOn(object.id);
   useEffect(() => { const f = field.current; if (editing && f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, [editing]);
+  // Cropping takes the connector handles away, so the canvas looks for them again when it ends.
+  useEffect(() => cropping ? () => measureAgain(object.id) : undefined, [cropping, object.id]);
   const name = objectTypeName(object.type), kind = object.type === 'shape' ? shapeKind(object) : undefined, assetId = typeof object.content.assetId === 'string' ? object.content.assetId : '';
   // Until typing starts the text ignores the pointer, so pressing anywhere on the object moves it.
   const text = { ref: field, value: object.content.text, readOnly: !editing, tabIndex: editing ? 0 : -1, onBlur: (e: React.FocusEvent) => { if ((e.relatedTarget as HTMLElement | null)?.closest('[data-text-formatting-for]')?.getAttribute('data-text-formatting-for') !== object.id) startTyping(id => id === object.id ? null : id); },
@@ -91,13 +119,11 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
     onChange: (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => editor.update(object.id, 'text', e.target.value) };
   const editable = editing ? 'is-editing nodrag nopan nowheel' : '';
   let body;
-  if (object.type === 'image') body = <ImageBody object={object} url={assetUrl(assetId)} editor={editor} active={cropping} close={closeCrop}/>;
+  if (object.type === 'image') body = <ImageObject object={object} assetId={assetId} active={cropping} close={closeCrop}/>;
   else if (object.type === 'document') body = data.mediaType === HTML_TYPE
-    ? <HtmlDocumentBody key={`${object.incarnation}:${assetId}`} object={object} assetId={assetId}
-        boardId={editor.getSnapshot().board.id} me={data.me} ready={editor.hasSavedDocumentAsset(object)}/>
+    ? <HtmlObject object={object} assetId={assetId} me={data.me}/>
     : <DocumentBody object={object} url={assetUrl} editing={editing} editor={editor} upload={uploadAsset} onClose={() => startTyping(id => id === object.id ? null : id)}/>;
-  else if (object.type === 'link') body = <LinkBody object={object} hasSavedAsset={editor.hasSavedAsset}
-    onResize={geometry => editor.update(object.id, 'geometry', geometry)}/>;
+  else if (object.type === 'link') body = <LinkObject object={object}/>;
   else if (object.type === 'stroke') body = <StrokeBody object={object} overImage={data.overImage}/>;
   else if (object.type === 'sticker') body = <span className="sticker-glyph" style={{ fontSize: Math.min(object.geometry.width, object.geometry.height) * 0.8 }}>{object.content.text}</span>;
   else if (object.type === 'section') body = <div className="section-heading"><input {...text} className={`section-title ${editable}`} aria-label="Section title"/></div>;
@@ -112,7 +138,6 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
   // A link shows one box, saved or live, for its frame, handles and connectors alike.
   const box = object.type === 'link' ? linkBox(object, !!data.live) : object.geometry, rule = object.type === 'link' ? resizeRule(object, !!data.live) : undefined;
   const hasBackground = !outlined && object.type !== 'stroke';
-  const badged = working.flatMap(id => editor.getSnapshot().board.participants[id] ?? []);
   return <>
     <div className={`canvas-object ${object.type} ${selected ? 'is-selected' : ''}${editing ? ' is-typed' : ''}`} data-shape={kind} data-run={corner.run?.state} onDoubleClick={e => { if (object.type === 'image') { e.stopPropagation(); setCropping(true); } }} style={{ ...!data.live || object.geometry.rotation ? { transform: `rotate(${object.geometry.rotation}deg)` } : {}, color: boardPaint(object.style.color, 'ink', data.overImage), ...textProperties(object.style, object.type === 'text' ? object.geometry.height : undefined), ...hasBackground ? { background: fillPaint(object.style, data.overImage), borderColor: boardPaint(object.style.stroke, 'outline', data.overImage) } : {} }}>
       {outlined && <ShapeSvg kind={kind} {...object.geometry} className="shape-outline" fill={fillPaint(object.style, data.overImage)} stroke={boardPaint(object.style.stroke, 'outline', data.overImage)} strokeWidth={1.5}/>}
@@ -125,11 +150,11 @@ function CanvasObject({ data, selected }: NodeProps<ObjectNode>) {
         aria-label={`Discussion, ${messages} ${messages === 1 ? 'message' : 'messages'}${review ? ', agent changes to review' : ''}`}
         onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (review) openDiscussion(review.objectId, review.requestId); else openDiscussion(object.id); }}>
         <Icon name="discussion"/>{messages > 0 && commentCounts && messages}{review && <i className="review-dot" aria-hidden="true"/>}</button>}
-      {badged.length > 0 && !cropping && <AgentBadges actors={badged} selected={selected} live={!!data.live} size={Math.min(box.width, box.height)}/>}
+      {working.length > 0 && !cropping && <WorkingBadges agents={working} selected={selected} live={!!data.live} size={Math.min(box.width, box.height)}/>}
     </div>
     {!cropping && handles.map(([id, position]) => <FlowHandle key={id} id={id} type="source" position={position} className="connector-handle"/>)}
   </>;
-}
+}, (before, after) => before.data === after.data && before.selected === after.selected);
 export const nodeTypes = { boardObject: CanvasObject };
 /** A table's cells: each takes text after a double-click on it, and Tab moves between them while typing. */
 function TableBody({ object, editing }: { object: BoardObject; editing: boolean }) {
