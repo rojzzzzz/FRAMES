@@ -52,7 +52,7 @@ export function isTextSize(value: unknown): value is number {
 export const COMMAND_TYPES = ['set-title', 'create', 'set', 'delete', 'order', 'asset', 'connect', 'set-connection', 'disconnect', 'discuss', 'reply', 'react', 'archive', 'delete-discussion', 'create-folder', 'rename-folder', 'delete-folder', 'move-discussion', 'rename', 'icon'] as const;
 export type CommandType = (typeof COMMAND_TYPES)[number];
 /** Every kind of thing a history effect can change. */
-export const EFFECT_TARGETS = ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'folder', 'participant'] as const;
+export const EFFECT_TARGETS = ['title', 'object', 'field', 'order', 'order-change', 'connection', 'connection-field', 'asset', 'discussion', 'message', 'reaction', 'folder', 'participant'] as const;
 export type EffectTarget = (typeof EFFECT_TARGETS)[number];
 export const GEOMETRY_KEYS = ['x', 'y', 'width', 'height', 'rotation'] as const;
 /** Assets are named by the SHA-256 of their bytes. */
@@ -209,7 +209,8 @@ type EffectValues = { before: Cell; after: Cell; beforeVersion: number };
 /** Each history target carries only its own identity and field vocabulary. */
 export type Effect = EffectValues & (
   | { target: 'title' }
-  | { target: 'order' }
+  | { target: 'order' } // the whole stack before and after, only in older boards
+  | { target: 'order-change' }
   | { target: 'object'; objectId: string; incarnation?: number }
   | { target: 'field'; objectId: string; field: Field; incarnation: number; reviewText?: true }
   | { target: 'connection'; connectionId: string; incarnation?: number }
@@ -241,7 +242,7 @@ export type HistoryEntry = Partial<AgentChange> & {
 };
 
 export type Board = {
-  format: 'frames-board'; version: 1; id: string; title: string;
+  format: 'frames-board'; version: 1 | 2; id: string; title: string;
   revision: number; orderRevision: number; createdAt: string; updatedAt: string; ownerId: string;
   participants: Record<string, Actor>; objects: BoardObject[]; order: string[];
   connections: Connection[]; assets: Record<string, Asset>; discussions: Discussion[]; folders: Folder[]; tombstones: Record<string, number>;

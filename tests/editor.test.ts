@@ -201,6 +201,29 @@ it('keeps an object in front of the section it sits in when it is sent back or a
     expect(editor.getSnapshot().board.order).toEqual(['below', 'section', 'inside', 'above']);
   } finally { editor.dispose(); }
 });
+it('undoes and redoes a layer change', async () => {
+  let authority = applyRequest(createBoard('Project', actor), { id: 'setup', commands: ['a', 'b', 'c'].map(id => ({ type: 'create' as const, object: object(id) })) }, actor.id);
+  const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, actor.id); return clone(authority); });
+  try {
+    editor.arrange(['a'], 'front'); await editor.save();
+    expect(authority.order).toEqual(['b', 'c', 'a']);
+    await editor.reverse('undo');
+    expect(editor.getSnapshot().board.order).toEqual(['a', 'b', 'c']);
+    await editor.reverse('redo');
+    expect(editor.getSnapshot().board.order).toEqual(['b', 'c', 'a']);
+  } finally { editor.dispose(); }
+});
+it('never saves a layer draft over a stack someone else changed', async () => {
+  let authority = applyRequest(createBoard('Project', actor), { id: 'setup', commands: ['a', 'b', 'c'].map(id => ({ type: 'create' as const, object: object(id) })) }, actor.id);
+  const editor = new Editor(authority, async request => { authority = applyRequest(authority, request, actor.id); return clone(authority); });
+  try {
+    editor.arrange(['a'], 'front');
+    authority = applyRequest(authority, { id: 'theirs', commands: [{ type: 'order', order: ['c', 'a', 'b'], expected: authority.orderRevision }] }, actor.id);
+    editor.receive(clone(authority)); await editor.save();
+    expect(authority.order).toEqual(['c', 'a', 'b']);
+    expect(editor.getSnapshot()).toMatchObject({ status: 'error', board: { order: ['b', 'c', 'a'] } });
+  } finally { editor.dispose(); }
+});
 it('keeps a guest out of the board until the host accepts their name, then lets them retry', async () => {
   let authority = initial(), taken = true;
   const editor = new Editor(authority, async request => {

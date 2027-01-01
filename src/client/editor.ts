@@ -49,7 +49,7 @@ function references(command: Command): unknown[] {
 }
 function conflictsWithEffect(command: Command, effect: Effect): boolean {
   if (command.type === 'set-title') return effect.target === 'title';
-  if (command.type === 'order') return effect.target === 'order';
+  if (command.type === 'order') return effect.target === 'order' || effect.target === 'order-change';
   // The host deduplicates identical bytes when both registrations use the same media type.
   if (command.type === 'asset') return effect.target === 'asset' && effect.assetId === command.asset.id &&
     (!effect.after.exists || (effect.after.value as Partial<Asset> | undefined)?.mediaType !== command.asset.mediaType);
@@ -544,7 +544,7 @@ export class Editor {
           }
           this.dispatch({ type: 'save-confirmed' });
           const receipt = confirmed.history.findLast(entry => entry.id === batch.request.id);
-          if (receipt && receipt.revision === confirmed.revision && receipt.effects.length && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
+          if (receipt && receipt.revision === confirmed.revision && receipt.effects.length && receipt.effects.every(effect => ['title', 'object', 'field', 'order', 'order-change', 'connection', 'connection-field', 'asset'].includes(effect.target))) this.undoRevisions.push(receipt.revision);
           else this.undoRevisions = [];
           this.redoRevisions = [];
           this.publish({ ...this.state, board: this.adopt(confirmed, later), status: later.length ? 'saving' : 'saved', error: '' });

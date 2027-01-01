@@ -1,6 +1,6 @@
-# FRAMES working document, version 1
+# FRAMES working document, versions 1 and 2
 
-The working file is `<project>/.frames/board.json`, UTF-8 JSON with `format: "frames-board"` and `version: 1`. This is the production semantic boundary; no React Flow nodes, measurements, selection flags or callbacks are persisted. The portable [`.frames` archive](archive-format.md) carries this model and its assets, not a second feature-specific document.
+The working file is `<project>/.frames/board.json`, UTF-8 JSON with `format: "frames-board"` and `version` 1 or 2. A board is version 2 once its history holds an [`order-change`](#order-changes) effect, and version 1 until then; this FRAMES opens both. This is the production semantic boundary; no React Flow nodes, measurements, selection flags or callbacks are persisted. The portable [`.frames` archive](archive-format.md) carries this model and its assets, not a second feature-specific document.
 
 ## Tracking assets in Git
 
@@ -233,7 +233,19 @@ Everyone running a card also shares one live store, `shared` in the app, with th
 
 The authority validates all preconditions before applying a batch. If any field is stale, the entire human save is rejected with HTTP 409 and local edits remain unconfirmed. A request ID already in committed history returns the current confirmed board to the same participant, allowing a lost acknowledgement to be retried safely. The browser retains its original request ID and payload for such retries. Edits made during an in-flight save can be reapplied over newer snapshots when their targets are unchanged by other commits.
 
-Each committed request records one history entry: request identity, revision, actor ID, timestamp, the agent's `taskId` when it gave one, and canonical `effects`. Agent writes also carry the request fingerprint and original tool result for retries. Effects identify object, field, order, connector, connector-field, asset, discussion, message, reaction, folder and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too. Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+Each committed request records one history entry: request identity, revision, actor ID, timestamp, the agent's `taskId` when it gave one, and canonical `effects`. Agent writes also carry the request fingerprint and original tool result for retries. Effects identify object, field, order, connector, connector-field, asset, discussion, message, reaction, folder and participant targets, before/after cells, prior revision and object incarnation where relevant. A cell distinguishes an absent value from an existing value. Automatic order changes from creation/deletion are effects too (see [Order changes](#order-changes)). Object provenance and field clocks are updated by the authority, not accepted as a client-supplied identity override.
+
+### Order changes
+
+An `order-change` effect holds only the objects that left their place in the stack: `before` lists where they were, `after` where they are, each as `[position, object ID]` pairs with rising positions, back to front from 0. Every other object keeps its place relative to the rest. Bringing the first of three objects to the front is:
+
+```json
+{ "target": "order-change", "before": { "exists": true, "value": [[0, "note-a"]] }, "after": { "exists": true, "value": [[2, "note-a"]] }, "beforeVersion": 1 }
+```
+
+A creation has an empty `before` and a deletion an empty `after`. To get the stack before an effect, take the `after` places out of the stack it left and put the `before` places in.
+
+Boards saved before `order-change` hold `order` effects, with the whole stack in `before` and again in `after`. Opening one rewrites them in memory as `order-change`, walking back from the current `order`; the file changes with its next save. That save can come with the opening itself: when the host gives participants from before icons their icon, or makes the Host's old browser identity part of the Host. Entry identities, authors, times, revisions and all other effects stay as they were, and the whole lists can be rebuilt from the result. Where an `order` effect does not lead to the stack after it, as in a file edited by hand, it and everything older stay as saved and can still be undone. An order never names an object twice; an old effect that does also stays as saved. FRAMES versions from before `order-change` refuse a version 2 board ("Unsupported board format or version. Use a compatible FRAMES version.") and leave the file alone; a browser tab still running such a version must be reloaded after the host is upgraded.
 
 New agent entries also record the read revision, `basedOn`. When a stale proposal is blocked, the entry records unresolved `conflicts` with the target ID and field, the revision that blocked the proposal, and the retained and proposed values. A removed target has a null retained value and `reason: "removed"`. When a proposal references a removed object, the conflict records the proposal’s own target and its retained value. A fully conflicted request has an empty `effects` array. Older history entries can omit these fields.
 

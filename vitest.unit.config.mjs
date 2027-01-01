@@ -16,6 +16,7 @@ export default defineConfig({
       'tests/board-file.test.ts',
       'tests/board-update.test.ts',
       'tests/board-history.test.ts',
+      'tests/stacking-history.test.ts',
       'tests/diagram.test.ts',
       'tests/transparency.test.ts',
       'tests/board-boundaries.test.ts',

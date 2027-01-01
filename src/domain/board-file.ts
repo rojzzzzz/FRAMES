@@ -7,6 +7,7 @@ import {
   MARKDOWN_TYPE, MAX_FOLDERS, OBJECT_FIELDS,
   type Actor, type Board, type BoardObject, type EffectTarget, type HistoryEntry,
 } from './board-model.ts';
+import { boardVersion, compactOrderHistory, isPlaces } from './stacking-history.ts';
 import {
   date, documentMessage, fullAsset, fullConnection, fullDiscussion, fullFolder, fullObject, parentMessage, reactionEmoji, record,
   revision,
@@ -83,7 +84,7 @@ export function checkChangedBoard(next: Board): void {
 
 /** The identities each kind of history effect must carry. */
 const EFFECT_IDS: Record<EffectTarget, readonly ('objectId' | 'connectionId' | 'discussionId' | 'folderId' | 'messageId' | 'participantId')[]> = {
-  title: [], order: [], asset: [], object: ['objectId'], field: ['objectId'], connection: ['connectionId'], 'connection-field': ['connectionId'],
+  title: [], order: [], 'order-change': [], asset: [], object: ['objectId'], field: ['objectId'], connection: ['connectionId'], 'connection-field': ['connectionId'],
   folder: ['folderId'], discussion: ['discussionId'], message: ['discussionId', 'messageId'], reaction: ['discussionId', 'messageId', 'participantId'], participant: ['participantId'],
 };
 function isEffectTarget(value: unknown): value is EffectTarget {
@@ -99,6 +100,7 @@ function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, 
       (effect['target'] === 'asset' && (typeof effect['assetId'] !== 'string' || !ASSET_ID_PATTERN.test(effect['assetId']))) ||
       !record(effect['before']) || typeof effect['before']['exists'] !== 'boolean' || (effect['before']['exists'] && !Object.hasOwn(effect['before'], 'value')) ||
       !record(effect['after']) || typeof effect['after']['exists'] !== 'boolean' || (effect['after']['exists'] && !Object.hasOwn(effect['after'], 'value')) ||
+      (effect['target'] === 'order-change' && !(isPlaces(effect['before']['value']) && isPlaces(effect['after']['value']))) ||
       !revision(effect['beforeVersion']) || effect['beforeVersion'] > entryRevision ||
       ((effect['target'] === 'field' || effect['target'] === 'connection-field') &&
         (!fields.includes(effect['field']) || !revision(effect['incarnation'])))) {
@@ -114,10 +116,16 @@ function checkSavedEffect(effect: unknown, board: Board, entryRevision: number, 
 /** Read an extensible saved document through the closed, known board interface.
  * Keep unfamiliar data on the original records so editing and saving do not discard newer fields.
  */
-export const parseBoard = (source: string): Board => checkBoard(JSON.parse(source));
+export function parseBoard(source: string): Board {
+  const board = checkBoard(JSON.parse(source));
+  // Only here, on records just read: elsewhere the earlier entries are shared with another board.
+  compactOrderHistory(board);
+  board.version = boardVersion(board);
+  return board;
+}
 /** `b` as a board, once every part of it is found valid. */
 export function checkBoard(b: unknown): Board {
-  if (!record(b) || b['format'] !== 'frames-board' || b['version'] !== 1) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
+  if (!record(b) || b['format'] !== 'frames-board' || (b['version'] !== 1 && b['version'] !== 2)) throw new BoardError('Unsupported board format or version. Use a compatible FRAMES version.');
   if (!id(b['id']) || typeof b['title'] !== 'string' || !revision(b['revision']) || !revision(b['orderRevision']) || b['orderRevision'] > b['revision'] || !date(b['createdAt']) || !date(b['updatedAt']) || !id(b['ownerId']) || !record(b['participants']) || !record(b['assets']) || !record(b['extensions']) || !record(b['tombstones']) || !Array.isArray(b['connections']) || !Array.isArray(b['objects']) || !Array.isArray(b['order']) || !Array.isArray(b['history'])) throw new BoardError('The saved board has an invalid document structure.');
   // Boards saved before discussions existed have none.
   if (b['discussions'] === undefined) b['discussions'] = [];

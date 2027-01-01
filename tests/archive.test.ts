@@ -305,7 +305,7 @@ describe('importing an archive that cannot be trusted', () => {
     await refused(await manifest({ format: 'something-else' }), 'This is not a FRAMES archive: its manifest.json does not say so.');
     await refused(await manifest({ boardId: 'another-board' }), 'The archive is inconsistent: its manifest describes a different board than board.json. Nothing was imported.');
     await refused(await rebuilt(valid, files => files.delete('manifest.json')), 'The archive is incomplete: manifest.json is missing. Nothing was imported.');
-    await refused(await rebuilt(valid, files => files.set('board.json', Buffer.from(must(files.get('board.json'), 'board').toString().replace('"version": 1', '"version": 2')))),
+    await refused(await rebuilt(valid, files => files.set('board.json', Buffer.from(must(files.get('board.json'), 'board').toString().replace('"version": 2', '"version": 3')))),
       "The archive's board.json cannot be opened: Unsupported board format or version. Use a compatible FRAMES version. Nothing was imported.");
   });
 

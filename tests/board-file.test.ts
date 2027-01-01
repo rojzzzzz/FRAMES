@@ -15,7 +15,7 @@ it('opens the original format without discussions and writes readable JSON with 
 
 it('rejects unsupported formats separately from damaged board structures', () => {
   const base = room();
-  for (const file of [null, { ...base, format: 'frames' }, { ...base, version: 2 }]) {
+  for (const file of [null, { ...base, format: 'frames' }, { ...base, version: 3 }]) {
     expect(() => read(file)).toThrow('Unsupported board format or version. Use a compatible FRAMES version.');
   }
   for (const patch of [

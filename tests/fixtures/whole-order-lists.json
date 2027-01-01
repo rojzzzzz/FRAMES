@@ -1,0 +1,1004 @@
+{
+ "orders": [
+  [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  [
+   "d",
+   "b",
+   "a",
+   "c"
+  ],
+  [
+   "d",
+   "a",
+   "c",
+   "e"
+  ],
+  [
+   "d",
+   "b",
+   "a",
+   "c"
+  ],
+  [
+   "d",
+   "a",
+   "c",
+   "e"
+  ],
+  [
+   "d",
+   "a",
+   "c",
+   "e"
+  ],
+  [
+   "e",
+   "c",
+   "d",
+   "a"
+  ]
+ ],
+ "board": {
+  "format": "frames-board",
+  "version": 1,
+  "id": "whole-lists",
+  "title": "Renamed",
+  "revision": 7,
+  "orderRevision": 7,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "ownerId": "host",
+  "participants": {
+   "host": {
+    "id": "host",
+    "name": "Host",
+    "kind": "human",
+    "icon": "stamps/star"
+   }
+  },
+  "objects": [
+   {
+    "id": "a",
+    "type": "note",
+    "content": {
+     "text": "a"
+    },
+    "geometry": {
+     "x": 0,
+     "y": 0,
+     "width": 240,
+     "height": 180,
+     "rotation": 0
+    },
+    "style": {
+     "fill": "#f6e8a6",
+     "stroke": "transparent",
+     "color": "#26382f"
+    },
+    "nameNumber": 1,
+    "incarnation": 1,
+    "revision": 1,
+    "versions": {
+     "name": 1,
+     "text": 1,
+     "geometry": 1,
+     "style": 1,
+     "parent": 1
+    },
+    "provenance": {
+     "createdBy": "host",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "updatedBy": "host",
+     "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+   },
+   {
+    "id": "c",
+    "type": "note",
+    "content": {
+     "text": "c"
+    },
+    "geometry": {
+     "x": 0,
+     "y": 0,
+     "width": 240,
+     "height": 180,
+     "rotation": 0
+    },
+    "style": {
+     "fill": "#f6e8a6",
+     "stroke": "transparent",
+     "color": "#26382f"
+    },
+    "nameNumber": 3,
+    "incarnation": 1,
+    "revision": 1,
+    "versions": {
+     "name": 1,
+     "text": 1,
+     "geometry": 1,
+     "style": 1,
+     "parent": 1
+    },
+    "provenance": {
+     "createdBy": "host",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "updatedBy": "host",
+     "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+   },
+   {
+    "id": "d",
+    "type": "note",
+    "content": {
+     "text": "d"
+    },
+    "geometry": {
+     "x": 0,
+     "y": 0,
+     "width": 240,
+     "height": 180,
+     "rotation": 0
+    },
+    "style": {
+     "fill": "#f6e8a6",
+     "stroke": "transparent",
+     "color": "#26382f"
+    },
+    "nameNumber": 4,
+    "incarnation": 1,
+    "revision": 1,
+    "versions": {
+     "name": 1,
+     "text": 1,
+     "geometry": 1,
+     "style": 1,
+     "parent": 1
+    },
+    "provenance": {
+     "createdBy": "host",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "updatedBy": "host",
+     "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+   },
+   {
+    "id": "e",
+    "type": "note",
+    "content": {
+     "text": "e"
+    },
+    "geometry": {
+     "x": 0,
+     "y": 0,
+     "width": 240,
+     "height": 180,
+     "rotation": 0
+    },
+    "style": {
+     "fill": "#f6e8a6",
+     "stroke": "transparent",
+     "color": "#26382f"
+    },
+    "nameNumber": 5,
+    "incarnation": 3,
+    "revision": 5,
+    "versions": {
+     "name": 5,
+     "text": 5,
+     "geometry": 5,
+     "style": 5,
+     "parent": 5
+    },
+    "provenance": {
+     "createdBy": "host",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "updatedBy": "host",
+     "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+   }
+  ],
+  "order": [
+   "e",
+   "c",
+   "d",
+   "a"
+  ],
+  "connections": [],
+  "assets": {},
+  "discussions": [],
+  "folders": [],
+  "tombstones": {
+   "b": 5
+  },
+  "history": [
+   {
+    "id": "save-1",
+    "revision": 1,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "object",
+      "objectId": "a",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "a",
+        "type": "note",
+        "content": {
+         "text": "a"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 1,
+        "incarnation": 1,
+        "revision": 1,
+        "versions": {
+         "name": 1,
+         "text": 1,
+         "geometry": 1,
+         "style": 1,
+         "parent": 1
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 0
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": []
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "a"
+       ]
+      },
+      "beforeVersion": 0
+     },
+     {
+      "target": "object",
+      "objectId": "b",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "b",
+        "type": "note",
+        "content": {
+         "text": "b"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 2,
+        "incarnation": 1,
+        "revision": 1,
+        "versions": {
+         "name": 1,
+         "text": 1,
+         "geometry": 1,
+         "style": 1,
+         "parent": 1
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 0
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "a"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "a",
+        "b"
+       ]
+      },
+      "beforeVersion": 1
+     },
+     {
+      "target": "object",
+      "objectId": "c",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "c",
+        "type": "note",
+        "content": {
+         "text": "c"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 3,
+        "incarnation": 1,
+        "revision": 1,
+        "versions": {
+         "name": 1,
+         "text": 1,
+         "geometry": 1,
+         "style": 1,
+         "parent": 1
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 0
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "a",
+        "b"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "a",
+        "b",
+        "c"
+       ]
+      },
+      "beforeVersion": 1
+     },
+     {
+      "target": "object",
+      "objectId": "d",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "d",
+        "type": "note",
+        "content": {
+         "text": "d"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 4,
+        "incarnation": 1,
+        "revision": 1,
+        "versions": {
+         "name": 1,
+         "text": 1,
+         "geometry": 1,
+         "style": 1,
+         "parent": 1
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 0
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "a",
+        "b",
+        "c"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "a",
+        "b",
+        "c",
+        "d"
+       ]
+      },
+      "beforeVersion": 1
+     }
+    ]
+   },
+   {
+    "id": "save-2",
+    "revision": 2,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "a",
+        "b",
+        "c",
+        "d"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "b",
+        "a",
+        "c"
+       ]
+      },
+      "beforeVersion": 1
+     }
+    ]
+   },
+   {
+    "id": "save-3",
+    "revision": 3,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "object",
+      "objectId": "b",
+      "before": {
+       "exists": true,
+       "value": {
+        "id": "b",
+        "type": "note",
+        "content": {
+         "text": "b"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 2,
+        "incarnation": 1,
+        "revision": 1,
+        "versions": {
+         "name": 1,
+         "text": 1,
+         "geometry": 1,
+         "style": 1,
+         "parent": 1
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "after": {
+       "exists": false
+      },
+      "beforeVersion": 1,
+      "incarnation": 1
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "b",
+        "a",
+        "c"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c"
+       ]
+      },
+      "beforeVersion": 2
+     },
+     {
+      "target": "object",
+      "objectId": "e",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "e",
+        "type": "note",
+        "content": {
+         "text": "e"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 5,
+        "incarnation": 3,
+        "revision": 3,
+        "versions": {
+         "name": 3,
+         "text": 3,
+         "geometry": 3,
+         "style": 3,
+         "parent": 3
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 0
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c",
+        "e"
+       ]
+      },
+      "beforeVersion": 3
+     }
+    ]
+   },
+   {
+    "id": "save-4",
+    "revision": 4,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c",
+        "e"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c"
+       ]
+      },
+      "beforeVersion": 3
+     },
+     {
+      "target": "object",
+      "objectId": "e",
+      "before": {
+       "exists": true,
+       "value": {
+        "id": "e",
+        "type": "note",
+        "content": {
+         "text": "e"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 5,
+        "incarnation": 3,
+        "revision": 3,
+        "versions": {
+         "name": 3,
+         "text": 3,
+         "geometry": 3,
+         "style": 3,
+         "parent": 3
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "after": {
+       "exists": false
+      },
+      "beforeVersion": 3
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "b",
+        "a",
+        "c"
+       ]
+      },
+      "beforeVersion": 4
+     },
+     {
+      "target": "object",
+      "objectId": "b",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "b",
+        "type": "note",
+        "content": {
+         "text": "b"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 2,
+        "incarnation": 1,
+        "revision": 4,
+        "versions": {
+         "name": 4,
+         "text": 4,
+         "geometry": 4,
+         "style": 4,
+         "parent": 4
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 3,
+      "incarnation": 1
+     }
+    ],
+    "reverts": 3
+   },
+   {
+    "id": "save-5",
+    "revision": 5,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "object",
+      "objectId": "b",
+      "before": {
+       "exists": true,
+       "value": {
+        "id": "b",
+        "type": "note",
+        "content": {
+         "text": "b"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 2,
+        "incarnation": 1,
+        "revision": 4,
+        "versions": {
+         "name": 4,
+         "text": 4,
+         "geometry": 4,
+         "style": 4,
+         "parent": 4
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "after": {
+       "exists": false
+      },
+      "beforeVersion": 4,
+      "incarnation": 1
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "b",
+        "a",
+        "c"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c"
+       ]
+      },
+      "beforeVersion": 4
+     },
+     {
+      "target": "object",
+      "objectId": "e",
+      "before": {
+       "exists": false
+      },
+      "after": {
+       "exists": true,
+       "value": {
+        "id": "e",
+        "type": "note",
+        "content": {
+         "text": "e"
+        },
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 180,
+         "rotation": 0
+        },
+        "style": {
+         "fill": "#f6e8a6",
+         "stroke": "transparent",
+         "color": "#26382f"
+        },
+        "nameNumber": 5,
+        "incarnation": 3,
+        "revision": 5,
+        "versions": {
+         "name": 5,
+         "text": 5,
+         "geometry": 5,
+         "style": 5,
+         "parent": 5
+        },
+        "provenance": {
+         "createdBy": "host",
+         "createdAt": "2026-01-01T00:00:00.000Z",
+         "updatedBy": "host",
+         "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+       }
+      },
+      "beforeVersion": 4
+     },
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c",
+        "e"
+       ]
+      },
+      "beforeVersion": 5
+     }
+    ],
+    "reverts": 4
+   },
+   {
+    "id": "save-6",
+    "revision": 6,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "title",
+      "before": {
+       "exists": true,
+       "value": "Whole lists"
+      },
+      "after": {
+       "exists": true,
+       "value": "Renamed"
+      },
+      "beforeVersion": 0
+     }
+    ]
+   },
+   {
+    "id": "save-7",
+    "revision": 7,
+    "actorId": "host",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "kind": "change",
+    "effects": [
+     {
+      "target": "order",
+      "before": {
+       "exists": true,
+       "value": [
+        "d",
+        "a",
+        "c",
+        "e"
+       ]
+      },
+      "after": {
+       "exists": true,
+       "value": [
+        "e",
+        "c",
+        "d",
+        "a"
+       ]
+      },
+      "beforeVersion": 5
+     }
+    ]
+   }
+  ],
+  "extensions": {}
+ }
+}
