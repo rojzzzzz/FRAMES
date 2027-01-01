@@ -159,3 +159,23 @@ it('writes the right board after an entry could not be turned into bytes', () =>
   const next = saveTo(board, [create(object('f'))]);
   expect(text(next)).toBe(serializeBoard(next));
 });
+
+it('opens a board saved with whole order lists, leaves its file alone until a save, then writes and undoes it in the short form', async () => {
+  const folder = await project('Older board ');
+  try {
+    const older = JSON.parse(await readFile(join(__dirname, 'fixtures', 'whole-order-lists.json'), 'utf8')) as { orders: string[][]; board: Board };
+    const file = join(folder, '.frames', 'board.json'), before = JSON.stringify(older.board, null, 2) + '\n';
+    await mkdir(join(folder, '.frames')); await writeFile(file, before);
+    const store = await ProjectStore.open(folder);
+    expect(await readFile(file, 'utf8')).toBe(before);
+
+    await store.change({ id: 'undo-7', commands: [], revert: 7, expectedRevision: 7 });
+    const saved = await readFile(file, 'utf8');
+    expect(saved).toBe(serializeBoard(store.read()));
+    expect(saved).not.toContain('"target": "order"');
+    expect(saved).toContain('"target": "order-change"');
+    const again = await ProjectStore.open(folder);
+    expect(again.read()).toEqual(store.read());
+    expect(again.read().order).toEqual(older.orders[5]);
+  } finally { await cleanup(folder); }
+});

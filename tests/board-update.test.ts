@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyRequest, createBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
+import { applyRequest, createBoard, freezeBoard, parseBoard, serializeBoard, type Board } from '../src/domain/board';
 import { historyMark, joinUpdate, updateSince } from '../src/domain/board-update';
 import { adoptBrowser } from '../src/domain/host-identity';
 import { object } from './helpers';
@@ -76,4 +76,34 @@ it('rejects an invalid board sent whole', () => {
   const held = create(createBoard('Plan', owner), 'one');
   expect(() => joinUpdate(wire({ ...create(held, 'two'), order: [] }), held)).toThrow('Object stacking order does not match the board.');
   expect(() => joinUpdate('null', held)).toThrow('Unsupported board format or version.');
+});
+
+it('sends layer changes that undo the same for the browser as for the host', () => {
+  const held = freezeBoard(create(create(create(createBoard('Plan', owner), 'one'), 'two'), 'three'));
+  const moved = applyRequest(held, { id: 'move', commands: [{ type: 'order', order: ['three', 'one', 'two'], expected: held.orderRevision }] }, 'owner');
+  const latest = applyRequest(moved, { id: 'remove', commands: [{ type: 'delete', objectId: 'one', expected: 1, incarnation: 1 }] }, 'owner');
+
+  const sent = wire(updateSince(latest, historyMark(held)));
+  expect((JSON.parse(sent) as Board).history.map(entry => entry.effects.at(-1))).toEqual([
+    { target: 'order-change', before: { exists: true, value: [[2, 'three']] }, after: { exists: true, value: [[0, 'three']] }, beforeVersion: 3 },
+    { target: 'order-change', before: { exists: true, value: [[1, 'one']] }, after: { exists: true, value: [] }, beforeVersion: 4 },
+  ]);
+  const joined = joinUpdate(sent, held)!;
+  expect(joined).toEqual(latest);
+
+  const back = applyRequest(joined, { id: 'undo-remove', commands: [], revert: 5, expectedRevision: 5 }, 'owner');
+  expect(back.order).toEqual(['three', 'one', 'two']);
+  expect(applyRequest(back, { id: 'undo-move', commands: [], revert: 4, expectedRevision: 6 }, 'owner').order).toEqual(['one', 'two', 'three']);
+});
+
+it('joins changes to a board that still holds whole lists without rewriting the ones held', () => {
+  const plain = create(create(createBoard('Plan', owner), 'one'), 'two');
+  const edited = JSON.parse(serializeBoard(plain));
+  edited.history[0].effects[1] = { target: 'order', before: { exists: true, value: ['elsewhere'] }, after: { exists: true, value: ['gone'] }, beforeVersion: 0 };
+  const held = freezeBoard(parseBoard(JSON.stringify(edited))), latest = create(held, 'three');
+  expect(held.history[0]?.effects[1]?.target).toBe('order');
+
+  const joined = joinUpdate(wire(updateSince(latest, historyMark(held))), held)!;
+  expect(joined).toEqual(latest);
+  expect(joined.history[0]).toBe(held.history[0]);
 });
