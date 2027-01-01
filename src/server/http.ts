@@ -11,7 +11,8 @@ import { authorizedAgent, decide, joinRefusal, whereFrom } from './access.ts';
 import { htmlApp, htmlAppHeaders, readAppStorage, writeAppStorage } from './html-app.ts';
 import { sharedPayload } from './shared-state.ts';
 import { AppFiles } from './app-files.ts';
-import { Body, sendBody, sharedJson } from './send-body.ts';
+import { boardAnswer } from './board-answer.ts';
+import { Body, sendBody } from './send-body.ts';
 import { addMarks, readMarks } from './message-marks.ts';
 import { dataAddress, htmlPreview, htmlPreviewPolicy, type InlineImages } from './html-preview.ts';
 import type { ProjectStore } from './store.ts';
@@ -243,7 +244,7 @@ export function createBoardServer(
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
           }
-          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(store.peek()));
+          return await sendBody(request, response, 200, JSON_HEADERS, boardAnswer(store.peek(), url.searchParams.get('history') ?? ''));
         }
         case 'export': {
           const board = store.read();
@@ -265,7 +266,9 @@ export function createBoardServer(
           const saved = await store.change(change, participantId, undefined, tasks?.journalMentions);
           // Anyone with the board link can address a connected agent. A dispatch problem never fails the save.
           await tasks?.dispatchMentions(saved.createdMessages).catch((error: unknown) => { log.error('starting agents for the saved mentions', error, { opaque: true }); });
-          return await sendBody(request, response, 200, JSON_HEADERS, sharedJson(saved.board));
+          let mark = '';
+          try { mark = decodeURIComponent(String(request.headers['x-frames-history'] ?? '')); } catch { /* Answered with the whole board. */ }
+          return await sendBody(request, response, 200, JSON_HEADERS, boardAnswer(saved.board, mark));
         }
         case 'assets-add': {
           const bytes = await readRequestBody(request, joined ? route.body! : route.unjoinedBody!);

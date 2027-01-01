@@ -23,6 +23,8 @@ import { PhonePeople, PhonePlaces } from './phone-top';
 import { PhoneBar, type ObjectCommands, type PhoneTray } from './phone-bar';
 import { bounds, drawnGeometry, regionOf } from '../domain/board-region';
 import { areaRegion } from '../domain/board-area';
+import { historyMark } from '../domain/board-update';
+import { readBoardAnswer } from './board-answers';
 import { CLIP_TYPE, copyObjects, readClip, writeClip, type Clip } from './clipboard';
 import { Choices, ContextMenu, MenuItem, ObjectMenu, QuickAction, Separator, Slider, Swatches } from './menu';
 import { readTable } from './table';
@@ -289,11 +291,11 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
-      const { id, revision } = editor.getSnapshot().board;
+      const held = editor.confirmed, signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]);
       let reachable = false, online: string | null = null;
       try {
-        const query = new URLSearchParams({ board: id, after: String(revision) });
-        const response = await fetch(`/api/board?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
+        const query = new URLSearchParams({ board: held.id, after: String(held.revision), history: historyMark(held) });
+        const response = await fetch(`/api/board?${query}`, { signal });
         if (response.status === 200 || response.status === 204) {
           announceAgents(response.headers.get('X-Frames-Agents'));
           announcePast(response.headers.get('X-Frames-Past'));
@@ -302,7 +304,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         announceShared(response.headers.get('X-Frames-Shared'));
         announceEffect(response.headers.get('X-Frames-Effect'));
         announceDebates(response.headers.get('X-Frames-Debates'));
-        reachable = response.status === 204 || (response.status === 200 && editor.receive(parseBoard(await response.text())));
+        reachable = response.status === 204 || (response.status === 200 && editor.receive(await readBoardAnswer(response, held, signal)));
       } catch { /* A timeout, invalid board or network failure leaves the draft disconnected. */ }
       if (!controller.signal.aborted) {
         editor.setConnected(reachable);
