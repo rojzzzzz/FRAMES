@@ -5,7 +5,7 @@ import { checkSavedResolution } from './agent-review.ts';
 import {
   ASSET_ID_PATTERN, BoardError, clone, CONNECTION_FIELDS, CONTAINER_TYPES, EFFECT_TARGETS, HTML_TYPE, isImageType,
   MARKDOWN_TYPE, MAX_FOLDERS, OBJECT_FIELDS,
-  type Actor, type Board, type BoardObject, type EffectTarget,
+  type Actor, type Board, type BoardObject, type EffectTarget, type HistoryEntry,
 } from './board-model.ts';
 import {
   date, documentMessage, fullAsset, fullConnection, fullDiscussion, fullFolder, fullObject, parentMessage, reactionEmoji, record,
@@ -17,6 +17,17 @@ export function createBoard(title: string, actor: Actor, now = new Date().toISOS
     ownerId: actor.id, participants: { [actor.id]: clone(actor) }, objects: [], order: [], connections: [], assets: {}, discussions: [], folders: [], tombstones: {}, history: [], extensions: {} };
 }
 export const serializeBoard = (b: Board) => JSON.stringify(b, null, 2) + '\n';
+
+/** Makes a board read only, down to every record, so boards can share them. What is already frozen is not walked again. */
+export function freezeBoard(board: Board): Board {
+  const freeze = (value: unknown) => {
+    if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
+    Object.freeze(value);
+    for (const key in value) freeze((value as Record<string, unknown>)[key]);
+  };
+  freeze(board);
+  return board;
+}
 
 /** A file name without any host folder, e.g. `folder/a.png` becomes `a.png`. */
 export const portableName = (name: string) => name.split(/[\\/]/).pop()!;
@@ -113,27 +124,40 @@ export function parseBoard(source: string): Board {
   if (b['folders'] === undefined) b['folders'] = [];
   if (!Array.isArray(b['discussions']) || !Array.isArray(b['folders'])) throw new BoardError('The saved board has an invalid document structure.');
   const board = b as Board;
+  checkRecords(board);
+  const receipts = new Set<string>();
+  for (const [index, entry] of board.history.entries()) checkSavedEntry(board, entry, index, receipts);
+  if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
+  return board;
+}
+
+/**
+ * Checks everything on a board but its history. A record in `checked` was already checked as it is and stays valid, since
+ * revisions only grow and participants are never removed: a change passes the records it left alone, after `checkChangedBoard`
+ * has checked how records refer to each other.
+ */
+export function checkRecords(board: Board, checked?: ReadonlySet<unknown>): void {
   for (const [actorId, actor] of Object.entries(board.participants)) {
     if (!id(actorId) || !record(actor) || actor.id !== actorId || typeof actor.name !== 'string' || !actor.name || !['human', 'agent'].includes(actor.kind) || (actor.icon !== undefined && typeof actor.icon !== 'string')) throw new BoardError('Invalid participant attribution.');
   }
   if (!Object.hasOwn(board.participants, board.ownerId)) throw new BoardError('The board owner is missing.');
   const ids = new Set<string>();
   for (const object of board.objects) {
-    if (!fullObject(object, board) || ids.has(object.id)) throw new BoardError('Invalid or duplicate board object.');
+    if ((!checked?.has(object) && !fullObject(object, board)) || ids.has(object.id)) throw new BoardError('Invalid or duplicate board object.');
     ids.add(object.id);
   }
   for (const connection of board.connections) {
-    if (!fullConnection(connection, board) || ids.has(connection.id)) throw new BoardError('Invalid or duplicate connector.');
+    if ((!checked?.has(connection) && !fullConnection(connection, board)) || ids.has(connection.id)) throw new BoardError('Invalid or duplicate connector.');
     ids.add(connection.id);
   }
-  if (danglingConnection(board)) throw new BoardError('A connector must join two objects on this board.');
+  if (!checked && danglingConnection(board)) throw new BoardError('A connector must join two objects on this board.');
   for (const folder of board.folders) {
-    if (!fullFolder(folder, board) || ids.has(folder.id) || board.folders.length > MAX_FOLDERS) throw new BoardError('Invalid or duplicate folder.');
+    if ((!checked?.has(folder) && !fullFolder(folder, board)) || ids.has(folder.id) || board.folders.length > MAX_FOLDERS) throw new BoardError('Invalid or duplicate folder.');
     ids.add(folder.id);
   }
   let hasBoardDiscussion = false;
   for (const discussion of board.discussions) {
-    if (!fullDiscussion(discussion, board) || ids.has(discussion.id) || (discussion.origin.objectId === null && hasBoardDiscussion)) {
+    if ((!checked?.has(discussion) && !fullDiscussion(discussion, board)) || ids.has(discussion.id) || (discussion.origin.objectId === null && hasBoardDiscussion)) {
       throw new BoardError('Invalid or duplicate discussion.');
     }
     if (discussion.origin.objectId === null) hasBoardDiscussion = true;
@@ -141,40 +165,45 @@ export function parseBoard(source: string): Board {
     ids.add(discussion.id);
     for (const message of discussion.messages) { if (ids.has(message.id)) throw new BoardError('Invalid or duplicate discussion.'); ids.add(message.id); }
   }
-  if (invalidParent(board)) throw new BoardError(parentMessage);
-  for (const [key, asset] of Object.entries(board.assets)) if (!fullAsset(key, asset, board)) throw new BoardError('Invalid file asset reference.');
+  if (!checked && invalidParent(board)) throw new BoardError(parentMessage);
+  for (const [key, asset] of Object.entries(board.assets)) if (!checked?.has(asset) && !fullAsset(key, asset, board)) throw new BoardError('Invalid file asset reference.');
   for (const actor of Object.values(board.participants)) {
     const assetId = iconAssetId(actor.icon);
     if (!assetId) continue;
     const problem = iconAssetProblem(board.assets[assetId]);
     if (problem) throw new BoardError(problem);
   }
-  const unregistered = unregisteredFiles(board);
+  const unregistered = checked ? undefined : unregisteredFiles(board);
   if (unregistered) throw new BoardError(unregistered);
   const objectIds = new Set(board.objects.map(o => o.id));
   if (board.order.length !== objectIds.size || new Set(board.order).size !== objectIds.size || board.order.some(v => !objectIds.has(v))) throw new BoardError('Object stacking order does not match the board.');
   for (const [objectId, removedAt] of Object.entries(board.tombstones)) {
     if (!id(objectId) || !revision(removedAt) || removedAt > board.revision || ids.has(objectId)) throw new BoardError('Invalid removed-object identity.');
   }
-  const receipts = new Set<string>();
-  for (const [index, entry] of board.history.entries()) {
-    const actor = record(entry) && id(entry.actorId) ? board.participants[entry.actorId] : undefined;
-    if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !actor || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
-    receipts.add(entry.id);
-    if (entry.basedOn !== undefined && (!revision(entry.basedOn) || entry.basedOn >= entry.revision ||
-        actor.kind !== 'agent' || !record(entry.agentReceipt) ||
-        typeof entry.agentReceipt.fingerprint !== 'string' || !record(entry.agentReceipt.result))) throw new BoardError('Invalid agent history receipt.');
-    if (entry.conflicts !== undefined && (!revision(entry.basedOn) || !Array.isArray(entry.conflicts) ||
-        !entry.conflicts.length || !entry.conflicts.every(conflict => record(conflict) && id(conflict.id) &&
-          typeof conflict.field === 'string' && conflict.basedOn === entry.basedOn &&
-          revision(conflict.changedAt) && conflict.changedAt < entry.revision &&
-          ['changed', 'removed', 'incarnation'].includes(conflict.reason) &&
-          Object.hasOwn(conflict, 'current') && Object.hasOwn(conflict, 'proposed') &&
-          (conflict.expected === undefined || revision(conflict.expected)) &&
-          (conflict.requiresBatch === undefined || conflict.requiresBatch === true)))) throw new BoardError('Invalid agent history conflict.');
-    checkSavedResolution(board, entry);
-    for (const effect of entry.effects) checkSavedEffect(effect, board, entry.revision, actor.kind);
-  }
+}
+
+/** Checks the entry a change just added. `applyRequest` has already looked for its receipt among the earlier ones. */
+export function checkAddedEntry(board: Board): void {
+  const index = board.history.length - 1;
+  checkSavedEntry(board, board.history[index]!, index, new Set());
   if (board.history.length !== board.revision) throw new BoardError('Board revision does not match its history.');
-  return board;
+}
+
+function checkSavedEntry(board: Board, entry: HistoryEntry, index: number, receipts: Set<string>): void {
+  const actor = record(entry) && id(entry.actorId) ? board.participants[entry.actorId] : undefined;
+  if (!record(entry) || !id(entry.id) || receipts.has(entry.id) || entry.revision !== index + 1 || entry.kind !== 'change' || !id(entry.actorId) || !actor || !date(entry.timestamp) || !Array.isArray(entry.effects)) throw new BoardError('Invalid attributed board history.');
+  receipts.add(entry.id);
+  if (entry.basedOn !== undefined && (!revision(entry.basedOn) || entry.basedOn >= entry.revision ||
+      actor.kind !== 'agent' || !record(entry.agentReceipt) ||
+      typeof entry.agentReceipt.fingerprint !== 'string' || !record(entry.agentReceipt.result))) throw new BoardError('Invalid agent history receipt.');
+  if (entry.conflicts !== undefined && (!revision(entry.basedOn) || !Array.isArray(entry.conflicts) ||
+      !entry.conflicts.length || !entry.conflicts.every(conflict => record(conflict) && id(conflict.id) &&
+        typeof conflict.field === 'string' && conflict.basedOn === entry.basedOn &&
+        revision(conflict.changedAt) && conflict.changedAt < entry.revision &&
+        ['changed', 'removed', 'incarnation'].includes(conflict.reason) &&
+        Object.hasOwn(conflict, 'current') && Object.hasOwn(conflict, 'proposed') &&
+        (conflict.expected === undefined || revision(conflict.expected)) &&
+        (conflict.requiresBatch === undefined || conflict.requiresBatch === true)))) throw new BoardError('Invalid agent history conflict.');
+  checkSavedResolution(board, entry);
+  for (const effect of entry.effects) checkSavedEffect(effect, board, entry.revision, actor.kind);
 }

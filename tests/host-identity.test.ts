@@ -26,6 +26,10 @@ function olderBoard(): Board {
 }
 
 describe('adopting the host browser into the Host participant', () => {
+  it('checks the whole merged board, not only what the merge changed', () => {
+    const board = olderBoard(), damaged = { ...board, objects: board.objects.map(o => o.id === 'by-host' ? { ...o, geometry: { ...o.geometry, width: -1 } } : o) };
+    expect(() => adoptBrowser(damaged, browserId)).toThrow('Invalid or duplicate board object.');
+  });
   it('keeps every action and shows it under the browser participant name and icon', () => {
     const board = adoptBrowser(olderBoard(), browserId);
     expect(JSON.stringify(board)).not.toContain(browserId);

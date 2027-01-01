@@ -208,7 +208,7 @@ export function createBoardServer(
           try { ids = JSON.parse(body.toString('utf8')); } catch { ids = undefined; }
           if (!Array.isArray(ids)) return reply(400, { error: marks.unreadable });
           // Only messages on the board are kept, so the file never grows past the discussions.
-          const messages = new Set(store.read().discussions.flatMap(d => d.messages.map(m => m.id)));
+          const messages = new Set(store.peek().discussions.flatMap(d => d.messages.map(m => m.id)));
           return reply(200, await addMarks({ project: store.project, boardId: store.boardId, participantId: participantId!, mark: marks.mark }, ids.filter(id => messages.has(id))));
         }
         case 'members': return reply(200, store.members.view(store.read()));
@@ -219,8 +219,8 @@ export function createBoardServer(
           try { body = JSON.parse(bytes.toString('utf8')); } catch { /* Refused below. */ }
           const ids = (body as { ids?: unknown } | null)?.ids;
           if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) return reply(400, { error: 'List the members to remove.' });
-          const outcome = await store.members.remove(ids, store.read());
-          return reply(200, { ...outcome, ...store.members.view(store.read()) });
+          const outcome = await store.members.remove(ids, store.peek());
+          return reply(200, { ...outcome, ...store.members.view(store.peek()) });
         }
         case 'board': {
           // The poll every open board already makes says who is connected. Whoever removed them, a guest whose board asks again is a member again.

@@ -182,7 +182,7 @@ export class Debates {
     }
   }
 
-  private nameOf(debate: Debate, side: Side) { return this.store.read().participants[debate.agents[side]]?.name ?? 'The agent'; }
+  private nameOf(debate: Debate, side: Side) { return this.store.peek().participants[debate.agents[side]]?.name ?? 'The agent'; }
 
   /** Debates whose turns this process is taking right now. */
   private readonly looping = new Set<string>();
@@ -192,7 +192,7 @@ export class Debates {
       const existing = this.debates.get(debate.id);
       if (existing) return { debate: existing, started: false };
       // An identity merge queued before this debate may already have reassigned the discussion.
-      const message = this.store.read().discussions.find(item => item.id === debate.discussionId)?.messages.find(item => item.id === debate.id);
+      const message = this.store.peek().discussions.find(item => item.id === debate.discussionId)?.messages.find(item => item.id === debate.id);
       if (!message) throw new Error('The debate request is no longer on the board.');
       const current = { ...debate, askerId: message.authorId };
       await this.save(current);
@@ -252,7 +252,7 @@ export class Debates {
   }
 
   private async takeTurn(id: string, turn: Turn) {
-    const debate = this.debates.get(id)!, board = this.store.read();
+    const debate = this.debates.get(id)!, board = this.store.peek();
     const participantId = debate.agents[turn.side];
     const agent = board.participants[participantId];
     if (!agent) { await this.halt(id, turn, 'The agent is no longer on the board.'); return; }
@@ -326,7 +326,7 @@ export class Debates {
     const answer = await this.decide(id, current => endVote(current, participantId), { 'not-asker': 'Only the person who asked can end the vote.', 'not-voting': 'The vote cannot end yet.', closed: 'This debate is over.' });
     const debate = this.debates.get(id);
     if (!('error' in answer) && debate?.tone === 'joke' && debate.result?.winner != null) {
-      this.store.effects.play('confetti', this.store.participants[debate.askerId]?.name ?? 'Someone', objectNameOf(this.store.read(), debate.sectionId, debate.title), undefined, `debate-${id}`);
+      this.store.effects.play('confetti', this.store.participants[debate.askerId]?.name ?? 'Someone', objectNameOf(this.store.peek(), debate.sectionId, debate.title), undefined, `debate-${id}`);
     }
     return answer;
   }

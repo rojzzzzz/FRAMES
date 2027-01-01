@@ -92,7 +92,8 @@ test('a host restarted during an agent task reports it interrupted, keeps what i
   expect(restarted.store.read().objects.filter(item => item.content['text'] === 'Draft')).toHaveLength(1);
   expect(await readFile(join(folder, '.frames', 'board.json'), 'utf8')).toBe(savedBoard);
   // Recovery records and the agent's own session data stay apart from the board people see, and none holds the host's secret.
-  for (const file of ['board.json', ...(await readdir(join(folder, '.frames', 'recovery', 'tasks'))).map(name => join('recovery', 'tasks', name))]) {
+  // The answers above can arrive while a record is still being replaced: its temporary file may be gone before it is read.
+  for (const file of ['board.json', ...(await readdir(join(folder, '.frames', 'recovery', 'tasks'))).filter(name => !name.endsWith('.tmp')).map(name => join('recovery', 'tasks', name))]) {
     expect(await readFile(join(folder, '.frames', file), 'utf8')).not.toContain(restarted.secret);
   }
 });

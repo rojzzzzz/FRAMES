@@ -1,4 +1,4 @@
-import { applyRequest, type Board, type ChangeRequest } from './board.ts';
+import { applyRequest, parseBoard, serializeBoard, type Board, type ChangeRequest } from './board.ts';
 
 /** The name the host's participant has until someone changes it. */
 const DEFAULT_HOST_NAME = 'Host';
@@ -29,5 +29,6 @@ export function adoptBrowser(board: Board, browserId: string): Board {
   const commands: ChangeRequest['commands'] = [];
   if (owner.name === DEFAULT_HOST_NAME && browser.name !== owner.name) commands.push({ type: 'rename', participantId: owner.id, name: browser.name });
   if (browser.icon !== undefined && browser.icon !== owner.icon) commands.push({ type: 'icon', participantId: owner.id, icon: browser.icon, ifFree: true });
-  return commands.length ? applyRequest(merged, { id: `host-adopts-${browserId.slice(-12)}`, commands }, owner.id) : merged;
+  // Merging rewrites every record, so all of them are checked again, as when a board is opened.
+  return parseBoard(serializeBoard(commands.length ? applyRequest(merged, { id: `host-adopts-${browserId.slice(-12)}`, commands }, owner.id) : merged));
 }
