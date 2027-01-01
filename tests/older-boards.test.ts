@@ -35,7 +35,7 @@ describe('opening an older board', () => {
       try {
         await ProjectStore.open(folder);
         const saved = JSON.parse(await readFile(file, 'utf8')), original = JSON.parse(input);
-        expect(without({ ...saved, history: [] })).toEqual(without({ ...original, history: [] }));
+        expect(without({ ...saved, history: [] })).toEqual(without({ ...original, version: 2, history: [] }));
         const effects = wholeLists(saved);
         expect(saved.history.map((entry: any, i: number) => ({ ...entry, effects: effects[i] }))).toEqual(original.history);
         expect(JSON.stringify(saved)).not.toContain('"target":"order"');

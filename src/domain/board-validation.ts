@@ -280,6 +280,7 @@ export function checkCommands(board: Board, commands: Command[], actorId: string
       }
       if (command.type === 'order') {
         if (!Array.isArray(command.order) || command.order.some(v => !id(v)) || command.expected !== board.orderRevision) throw new BoardError('The object order changed. Reload before changing layers.', 409);
+        if (new Set(command.order).size !== command.order.length) throw new BoardError('Object stacking order does not match the board.');
         once(touched, command.type, 'A change contains duplicate layer operations.'); continue;
       }
       if (command.type === 'set-connection' || command.type === 'disconnect') {

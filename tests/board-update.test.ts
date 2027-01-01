@@ -96,7 +96,22 @@ it('sends layer changes that undo the same for the browser as for the host', () 
   expect(applyRequest(back, { id: 'undo-move', commands: [], revert: 4, expectedRevision: 6 }, 'owner').order).toEqual(['one', 'two', 'three']);
 });
 
-it('joins changes to a board that still holds whole lists without rewriting the ones held', () => {
+it('never rewrites held whole lists while joining, even ones that opening a file would convert', () => {
+  const plain = create(create(createBoard('Plan', owner), 'one'), 'two');
+  const whole = (before: string[], after: string[], beforeVersion: number) => ({ target: 'order', before: { exists: true, value: before }, after: { exists: true, value: after }, beforeVersion });
+  const old = JSON.parse(serializeBoard(plain)) as Board;
+  Object.assign(old.history[0]!.effects, { 1: whole([], ['one'], 0) });
+  Object.assign(old.history[1]!.effects, { 1: whole(['one'], ['one', 'two'], 1) });
+  expect(parseBoard(JSON.stringify(old)).history[0]?.effects[1]?.target).toBe('order-change');
+
+  const held = freezeBoard(old), latest = create(held, 'three');
+  const joined = joinUpdate(wire(updateSince(latest, historyMark(held))), held)!;
+  expect(joined).toEqual(latest);
+  expect(joined.history[0]).toBe(held.history[0]);
+  expect(joined.history[0]?.effects[1]).toEqual(whole([], ['one'], 0));
+});
+
+it('joins changes to a board whose whole lists opening a file cannot convert', () => {
   const plain = create(create(createBoard('Plan', owner), 'one'), 'two');
   const edited = JSON.parse(serializeBoard(plain));
   edited.history[0].effects[1] = { target: 'order', before: { exists: true, value: ['elsewhere'] }, after: { exists: true, value: ['gone'] }, beforeVersion: 0 };

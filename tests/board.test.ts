@@ -96,7 +96,7 @@ describe('versioned semantic document', () => {
     board = applyRequest(board, { id: 'delete', commands: [{ type: 'delete', objectId: 'note', expected: 1, incarnation: 1 }] }, actor.id);
     expect(board.order).toEqual([]); expect(board.tombstones['note']).toBe(2);
     expect(() => applyRequest(board, { id: 'reuse', commands: [{ type: 'create', object: object('note') }] }, actor.id)).toThrow('identity');
-    for (const damage of [(b: any) => b.version = 2, (b: any) => b.order = ['missing'], (b: any) => b.revision = 500, (b: any) => b.history[0].effects[0].after = { exists: true }]) {
+    for (const damage of [(b: any) => b.version = 3, (b: any) => b.version = '2', (b: any) => b.version = 0, (b: any) => b.order = ['missing'], (b: any) => b.revision = 500, (b: any) => b.history[0].effects[0].after = { exists: true }]) {
       const broken = clone(board); damage(broken); expect(() => parseBoard(JSON.stringify(broken))).toThrow();
     }
   });

@@ -11,7 +11,7 @@ import {
 import { aboutCommand, checkCommands, record } from './board-validation.ts';
 import { checkAddedEntry, checkChangedBoard, checkRecords, portableName } from './board-file.ts';
 import { revertIfRequested } from './board-revert.ts';
-import { orderChange } from './stacking-history.ts';
+import { ORDER_CHANGE_VERSION, orderChange } from './stacking-history.ts';
 
 export type CreatedMessage = { discussionId: string; message: Message };
 export type ChangeResult = { board: Board; createdMessages: CreatedMessage[] };
@@ -53,7 +53,7 @@ export function applyRequest(board: Board, request: ChangeRequest, actorId: stri
   const entry: HistoryEntry = { id: request.id, revision, actorId, timestamp: now, kind: 'change', effects: [], ...agentChange, ...(request.resolve ? { resolution: clone(request.resolve) } : {}), ...(id(request.taskId) && board.participants[actorId].kind === 'agent' ? { taskId: request.taskId } : {}) };
   function order(order: string[]) {
     entry.effects.push(orderChange(next.order, order, next.orderRevision));
-    next.order = clone(order); next.orderRevision = revision;
+    next.order = clone(order); next.orderRevision = revision; next.version = ORDER_CHANGE_VERSION;
   }
   const created = (v: Record<string, unknown>, fields: readonly string[]) => ({
     versions: { ...(record(v['versions']) ? clone(v['versions']) : {}), ...Object.fromEntries(fields.map(f => [f, revision])) },

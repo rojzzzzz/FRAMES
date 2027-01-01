@@ -242,7 +242,7 @@ export type HistoryEntry = Partial<AgentChange> & {
 };
 
 export type Board = {
-  format: 'frames-board'; version: 1; id: string; title: string;
+  format: 'frames-board'; version: 1 | 2; id: string; title: string;
   revision: number; orderRevision: number; createdAt: string; updatedAt: string; ownerId: string;
   participants: Record<string, Actor>; objects: BoardObject[]; order: string[];
   connections: Connection[]; assets: Record<string, Asset>; discussions: Discussion[]; folders: Folder[]; tombstones: Record<string, number>;

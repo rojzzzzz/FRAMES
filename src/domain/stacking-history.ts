@@ -49,11 +49,17 @@ export function orderBefore(order: string[], effect: OrderChange): string[] | un
   return before.concat(stayed.slice(next));
 }
 
-/** Saved places: rising positions, each with an object ID. */
+/** Saved places: rising positions, each with a different object ID. */
 export const isPlaces = (value: unknown): value is Place[] => Array.isArray(value) && value.every((place: unknown, i) =>
-  Array.isArray(place) && place.length === 2 && revision(place[0]) && isId(place[1]) && (i === 0 || place[0] > (value[i - 1] as Place)[0]));
+  Array.isArray(place) && place.length === 2 && revision(place[0]) && isId(place[1]) && (i === 0 || place[0] > (value[i - 1] as Place)[0])) &&
+  new Set(value.map((place: Place) => place[1])).size === value.length;
 
-const isOrder = (value: unknown): value is string[] => Array.isArray(value) && value.every(isId);
+const isOrder = (value: unknown): value is string[] => Array.isArray(value) && value.every(isId) && new Set(value).size === value.length;
+
+/** Builds that cannot read `order-change` refuse a version 2 board and ask for a compatible FRAMES. */
+export const ORDER_CHANGE_VERSION = 2;
+export const boardVersion = (board: Board): Board['version'] =>
+  board.history.some(entry => entry.effects.some(effect => effect.target === 'order-change')) ? ORDER_CHANGE_VERSION : 1;
 
 /** Boards once saved the whole stack twice for each order change. Rewrites those effects as `order-change`,
  * walking back from the current stack. Stops at the first effect that does not lead to the stack after it, so

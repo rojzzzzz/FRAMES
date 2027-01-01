@@ -172,6 +172,7 @@ it('opens a board saved with whole order lists, leaves its file alone until a sa
     await store.change({ id: 'undo-7', commands: [], revert: 7, expectedRevision: 7 });
     const saved = await readFile(file, 'utf8');
     expect(saved).toBe(serializeBoard(store.read()));
+    expect(saved).toMatch(/^\{\n {2}"format": "frames-board",\n {2}"version": 2,/);
     expect(saved).not.toContain('"target": "order"');
     expect(saved).toContain('"target": "order-change"');
     const again = await ProjectStore.open(folder);

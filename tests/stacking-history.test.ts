@@ -46,7 +46,7 @@ it('opens a board saved with whole lists, keeping every fact its history held', 
   expect(older.board.history.flatMap((e: any) => e.effects).filter((e: any) => e.target === 'order')).toHaveLength(12);
   const board = parseBoard(JSON.stringify(older.board));
   expect(serializeBoard(board)).not.toContain('"target": "order"');
-  expect({ ...board, history: [] }).toEqual({ ...older.board, history: [] });
+  expect({ ...board, history: [] }).toEqual({ ...older.board, version: 2, history: [] });
   expect(board.history.map(({ effects: _, ...entry }) => entry)).toEqual(older.board.history.map(({ effects: _, ...entry }: any) => entry));
   expect(wholeLists(board)).toEqual(older.board.history.map((e: any) => e.effects));
   expect(parseBoard(serializeBoard(board))).toEqual(board);
@@ -92,7 +92,7 @@ it('refuses saved places that are not ascending positions of object IDs', () => 
     return () => parseBoard(JSON.stringify(copy));
   };
   expect(reopen([[0, 'a'], [1, 'b']])).not.toThrow();
-  for (const side of ['before', 'after']) for (const value of [null, 'b', ['a', 'b'], [[1]], [[-1, 'b']], [[0.5, 'b']], [['1', 'b']], [[1, 'not an id']], [[1, 'b', 2]], [[1, 'b'], [0, 'a']], [[1, 'b'], [1, 'a']]]) {
+  for (const side of ['before', 'after']) for (const value of [null, 'b', ['a', 'b'], [[1]], [[-1, 'b']], [[0.5, 'b']], [['1', 'b']], [[1, 'not an id']], [[1, 'b', 2]], [[1, 'b'], [0, 'a']], [[1, 'b'], [1, 'a']], [[1, 'b'], [2, 'b']]]) {
     expect(reopen(value, side)).toThrow('Invalid structured history change.');
   }
   const absent = structuredClone(saved);
@@ -140,11 +140,41 @@ it('undoing every change walks back through each earlier stack, and redoing walk
   }), { numRuns: 60 });
 });
 
-it('keeps a passing order that names an object twice, as long as the batch ends well', () => {
+it('refuses an order that names an object twice, even when a later command removes it', () => {
   const board = stack('a', 'b', 'c');
-  const saved = save(board, [layers(board, ['c', 'a', 'b', 'a']), remove(board, 'a')]);
-  expect(saved.order).toEqual(['c', 'b']);
-  expect(undo(saved).order).toEqual(['a', 'b', 'c']);
+  expect(() => save(board, [layers(board, ['c', 'a', 'b', 'a']), remove(board, 'a')]))
+    .toThrow(expect.objectContaining({ status: 400, message: 'Object stacking order does not match the board.' }));
+});
+
+it('keeps an old change whose whole list names an object twice, so the board still opens after a save', () => {
+  const board = save(stack('a', 'b', 'c'), [layers(stack('a', 'b', 'c'), ['c', 'a', 'b'])]), saved = JSON.parse(serializeBoard(save(board, [remove(board, 'a')])));
+  const whole = (before: string[], after: string[]) => ({ target: 'order', before: { exists: true, value: before }, after: { exists: true, value: after }, beforeVersion: 1 });
+  saved.history[1].effects = [whole(['a', 'b', 'c'], ['c', 'a', 'b', 'a'])];
+  saved.history[2].effects[1] = whole(['c', 'a', 'b', 'a'], ['c', 'b']);
+  const opened = parseBoard(JSON.stringify(saved));
+  expect(opened.history[2]?.effects[1]).toEqual(whole(['c', 'a', 'b', 'a'], ['c', 'b']));
+  expect(parseBoard(serializeBoard(opened))).toEqual(opened);
+});
+
+it('saves a board as version 2 once its history holds a short order change, and as version 1 until then', () => {
+  const version = (board: Board) => JSON.parse(serializeBoard(board)).version;
+  const titled = save(room(), [{ type: 'set-title', title: 'Plan', expected: 0 }]);
+  expect(version(room())).toBe(1);
+  expect(version(titled)).toBe(1);
+  expect(version(parseBoard(serializeBoard(titled)))).toBe(1);
+  const created = save(titled, [create(object('a'))]);
+  expect(version(created)).toBe(2);
+  expect(version(undo(created))).toBe(2);
+  expect(version(save(created, [{ type: 'set-title', title: 'Later', expected: 1 }]))).toBe(2);
+});
+
+it('opens both versions, and writes the one the history calls for', () => {
+  expect(older.board.version).toBe(1);
+  const opened = parseBoard(JSON.stringify(older.board));
+  expect(opened.version).toBe(2);
+  expect(parseBoard(serializeBoard(opened))).toEqual(opened);
+  // Saved by a build of this branch from before version 2.
+  expect(parseBoard(JSON.stringify({ ...opened, version: 1 }))).toEqual(opened);
 });
 
 it('stays small as the board grows', () => {
