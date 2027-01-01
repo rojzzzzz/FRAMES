@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { killProcessTree } from './process-tree';
+import { killProcessTree } from '../scripts/process-tree.ts';
 
 const refused = () => Object.assign(new Error('The operation attempted is not supported.'), { code: 1 });
 
