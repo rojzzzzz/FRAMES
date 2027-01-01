@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { DEFAULT_FOLDER_NAME, hasReaction, objectName, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
 import { agentResultText, areaLabel, discussionsOf, discussionThread, hasReply, messageParts, originOf, type MessagePart, type OriginName, type ThreadMessage } from './discussion';
@@ -35,27 +35,32 @@ const taskStatus: Record<AgentTaskStatus, string> = {
   queued: 'Queued', active: 'Active', completed: 'Completed', interrupted: 'Interrupted', failed: 'Failed',
 };
 
+const noProgress: AgentTaskProgress[] = [];
+/** The host's progress on agent runs. The same array and map are returned until the host says something else, so polls that change nothing draw nothing. */
 function useAgentProgress(boardId: string, objectId: string | null) {
-  const [progress, setProgress] = useState<AgentTaskProgress[]>([]);
+  const [progress, setProgress] = useState(noProgress);
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ board: boardId, ...(objectId === null ? { scope: 'board' } : { object: objectId }) });
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout>, answered = '';
     async function poll() {
       try {
         const response = await fetch(`/api/agent-task-progress?${params}`, { signal: controller.signal });
         if (response.status === 204 || response.status === 409) {
-          setProgress([]);
+          setProgress(noProgress);
           return;
         }
-        if (response.ok) setProgress(await response.json());
+        if (response.ok) {
+          const body = await response.text();
+          if (body !== answered) { setProgress(JSON.parse(body)); answered = body; }
+        }
       } catch { /* The next poll reconnects. */ }
       if (!controller.signal.aborted) timer = setTimeout(() => { void poll(); }, 500);
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [boardId, objectId]);
-  return new Map(progress.map(task => [task.requestId, task]));
+  return useMemo(() => new Map(progress.map(task => [task.requestId, task])), [progress]);
 }
 
 type DiscussionProps = {

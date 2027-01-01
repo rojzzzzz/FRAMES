@@ -54,13 +54,24 @@ export const withName = (participants: Record<string, Actor>, participantId: str
 /** `participants` with `participantId` holding `icon`, adding them if they have not saved anything yet. */
 export const withIcon = (participants: Record<string, Actor>, participantId: string, icon: string): Record<string, Actor> =>
   ({ ...participants, [participantId]: { ...(participants[participantId] ?? { id: participantId, name: '', kind: 'human' }), icon } });
-/** Every name a participant has had on this board, current first. */
-export function namesOf(board: Pick<Board, 'participants' | 'history'>, participantId: string): string[] {
-  const names = [board.participants[participantId]?.name ?? ''];
-  for (const entry of board.history) for (const e of entry.effects) {
-    if (e.target === 'participant' && e.field === undefined && e.participantId === participantId && typeof e.before.value === 'string' && !names.includes(e.before.value)) names.push(e.before.value);
+type NameHistory = Pick<Board, 'participants' | 'history'>;
+/** The names each participant has given up, oldest first, per history. A board only ever adds to its history, so the length says when to read it again. */
+const formerNames = new WeakMap<NameHistory['history'], { length: number; names: Map<string, string[]> }>();
+function formerNamesOf(history: NameHistory['history']): Map<string, string[]> {
+  const known = formerNames.get(history);
+  if (known?.length === history.length) return known.names;
+  const names = new Map<string, string[]>();
+  for (const entry of history) for (const e of entry.effects) {
+    if (e.target !== 'participant' || e.field !== undefined || typeof e.before.value !== 'string') continue;
+    const had = names.get(e.participantId);
+    if (had) had.push(e.before.value); else names.set(e.participantId, [e.before.value]);
   }
-  return names.filter(Boolean);
+  formerNames.set(history, { length: history.length, names });
+  return names;
+}
+/** Every name a participant has had on this board, current first. */
+export function namesOf(board: NameHistory, participantId: string): string[] {
+  return [...new Set([board.participants[participantId]?.name ?? '', ...formerNamesOf(board.history).get(participantId) ?? []])].filter(Boolean);
 }
 
 const nameContinues = /[\p{L}\p{N}_]/u;

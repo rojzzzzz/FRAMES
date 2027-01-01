@@ -94,6 +94,19 @@ describe('joining', () => {
     expect(namesOf(back, 'missing')).toEqual([]);
   });
 
+  it('reads the history once however many people are asked about, and again after it grows', () => {
+    const board = createBoard('Room', { id: 'me', name: 'Ana', kind: 'human' });
+    board.participants['other'] = { id: 'other', name: 'Bo', kind: 'human' };
+    let reads = 0;
+    const renamed = (participantId: string, from: string) => ({ id: from, actorId: participantId, revision: 1, timestamp: board.createdAt, kind: 'change' as const,
+      get effects() { reads++; return [{ target: 'participant' as const, participantId, before: { exists: true, value: from }, after: { exists: true, value: 'new' }, beforeVersion: 0 }]; } });
+    board.history.push(renamed('me', 'Annie'), renamed('other', 'Bobby'));
+    expect([namesOf(board, 'me'), namesOf(board, 'other'), namesOf(board, 'me')]).toEqual([['Ana', 'Annie'], ['Bo', 'Bobby'], ['Ana', 'Annie']]);
+    expect(reads).toBe(2);
+    board.history.push(renamed('me', 'Nan'));
+    expect(namesOf(board, 'me')).toEqual(['Ana', 'Annie', 'Nan']);
+  });
+
   it('ignores non-name history values and participant metadata on unrelated effects', () => {
     const board = createBoard('Room', { id: 'me', name: 'Ana', kind: 'human' });
     const values = { beforeVersion: 0, after: { exists: true, value: 'Ana' } };
