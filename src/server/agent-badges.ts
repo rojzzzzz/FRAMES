@@ -1,9 +1,9 @@
 /**
  * Where each working agent's badge is. The host paces it, so every browser is told the same thing on the poll it
- * already makes: a step on an object shows long enough for that poll to see it, however quickly the next one follows.
+ * already makes: a step on an object shows long enough to be seen, however quickly the next one follows.
  */
 
-/** A step on an object shows at least this long: a browser asks for the board again 750 ms after each reply. */
+/** A step on an object shows at least this long, so people can follow the badge however quickly the agent moves on. */
 const BADGE_DWELL_MS = 1_000;
 /** How many steps may wait their turn. Past this the newest replaces the last, so the badge never trails far behind the agent. */
 const MAX_WAITING = 3;
