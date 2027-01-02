@@ -1,5 +1,6 @@
 import { announceShared } from './shared-channel';
 import { announceAgents, useObjectActions } from './object-actions';
+import { heardAgents } from './agent-news';
 import { announceDebates, useDebates } from './debates';
 import { DebateFrame, debateNodes } from './debate-overlay';
 import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
@@ -295,6 +296,7 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       heard: (headers, answered) => {
         if (answered) {
           announceAgents(headers.get('X-Frames-Agents'));
+          heardAgents(headers.get('X-Frames-Agents'));
           announcePast(headers.get('X-Frames-Past'));
           announcePublic(headers.get('X-Frames-Public'));
           online = headers.get('X-Frames-Online');
@@ -312,7 +314,8 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
     });
     // A host that holds polls answers as soon as there is news, so the next one is asked at once; otherwise after a pause.
     async function sync() {
-      const held = await poll();
+      // A board on its way is read first: the poll after it is the one the host may hold.
+      const held = await poll() || await poll.afterArrival();
       if (!controller.signal.aborted) timer = setTimeout(() => { void sync(); }, held ? 0 : 750);
     }
     timer = setTimeout(() => { void sync(); }, 0);

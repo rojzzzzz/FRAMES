@@ -41,3 +41,13 @@ it('replays an agent effect request without changing its result or playing it ag
   expect(effects.current()).toBeUndefined();
   expect(first?.name).toBe('Claude Code');
 });
+it('says when the effect showing now ends, and nothing when none shows', () => {
+  let now = 1000;
+  const effects = new BoardEffects(() => now);
+  expect(effects.nextChange()).toBeUndefined();
+  effects.play('confetti', 'Grace');
+  now += 1500;
+  expect(effects.nextChange()).toBe(5000);
+  now = 5000;
+  expect(effects.nextChange()).toBeUndefined();
+});

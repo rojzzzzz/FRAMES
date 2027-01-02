@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { test as base, type Page, type Route } from '@playwright/test';
 export { expect } from '@playwright/test';
 
 /**
@@ -44,3 +44,22 @@ export const test = base.extend<object, { preJoinBrowser: void }>({
     Object.assign(browser, { newContext, newPage });
   }, { scope: 'worker', auto: true }],
 });
+
+/**
+ * The host's answer to a board poll asked without the news digest, and without the digest in its headers: the host never holds
+ * the poll, the page never hears news to send back, so it polls every 750 ms and a route a test adds later meets its next poll
+ * within that time.
+ */
+export async function unheldPoll(route: Route) {
+  const url = new URL(route.request().url());
+  url.searchParams.delete('news');
+  const response = await route.fetch({ url: url.href });
+  const headers = { ...response.headers() };
+  delete headers['x-frames-news'];
+  return { response, headers };
+}
+
+/** Keeps a page's board polls from being held, for tests that change its polls' answers while it is open. */
+export async function pollUnheld(page: Page) {
+  await page.route('**/api/board?*', async route => { await route.fulfill(await unheldPoll(route)); });
+}

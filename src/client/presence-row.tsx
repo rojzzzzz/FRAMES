@@ -46,7 +46,7 @@ export function PresenceRow({ board, me }: { board: Board; me: string }) {
     // The row is about to go. Focus on it, or in its list, moves to the next thing in the bar rather than to the board.
     const held = [popover.trigger.ref.current, popover.panel.ref.current].some(element => element?.contains(document.activeElement));
     popover.close();
-    // Not Share or Retry: Share turns itself off when the Host is gone, on a slower poll, and would drop the focus again.
+    // Not Share or Retry: Share turns itself off when the Host is gone, at the same moment, and would drop the focus again.
     if (held) place.current?.parentElement?.querySelector<HTMLElement>('.presence ~ button:not(.bar-share, .bar-retry, :disabled)')?.focus();
   }, [empty]);
   // The viewer first, then the others with the board open, then the agents at work.

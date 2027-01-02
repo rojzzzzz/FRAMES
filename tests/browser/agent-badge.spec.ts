@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { expect, test } from './fixtures';
+import { expect, pollUnheld, test, unheldPoll } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
@@ -143,6 +143,7 @@ test('on a live card the badge stays outside the card, so it hides no part of th
   const spare = [0, 1, 2, 3, 4].map(i => ({ type: 'create', object: { ...object('spare' + i), geometry: { x: 900, y: i * 140, width: 100, height: 100, rotation: 0 } } }));
   const board = await boardWithProviders(page, [...spare, link('film', 'https://vimeo.com/76979871', 100)]);
   try {
+    await pollUnheld(page);
     await open(page, 'film');
     // Deselected, the card's badge sits on its corner, half over the card's face.
     await page.locator('.react-flow__pane').click({ position: { x: 5, y: 500 } });
@@ -150,8 +151,8 @@ test('on a live card the badge stays outside the card, so it hides no part of th
     const me = (await (await page.request.get(board.host.url + 'api/me')).json() as { id: string }).id;
     // What the host's poll says while an agent works on the card.
     await page.route('**/api/board?*', async route => {
-      const response = await route.fetch();
-      await route.fulfill({ response, headers: { ...response.headers(), 'x-frames-agents': encodeURIComponent(JSON.stringify({ agents: [], badges: [{ agent: me, object: 'film' }] })) } });
+      const { response, headers } = await unheldPoll(route);
+      await route.fulfill({ response, headers: { ...headers, 'x-frames-agents': encodeURIComponent(JSON.stringify({ agents: [], badges: [{ agent: me, object: 'film' }] })) } });
     });
     const mark = node(page, 'film').locator('.agent-badges');
     await expect(mark).toBeVisible();

@@ -333,3 +333,30 @@ it('forgets the news it heard once the host cannot be reached', async () => {
   expect(host.news).toEqual([null, null]);
   expect(settled).toEqual([true, false, true]);
 });
+
+it('is not held while the editor cannot take a board, and asks again after a pause, so a board kept during a drag shows soon after', async () => {
+  const { host, editor, poll, seen } = await open();
+  host.holds = 3000;
+  expect(await poll()).toBe(true);
+  editor.beginGesture();
+  host.board = add(host.board, 'remote');
+  const asked = performance.now();
+  expect(await poll()).toBe(false);
+  expect(performance.now() - asked).toBeLessThan(1000);
+  expect(host.news.at(-1)).toBeNull();
+  editor.endGesture();
+  // As the board's own loop does: the board is read, and the poll after it may be asked at once.
+  expect(await poll() || await poll.afterArrival()).toBe(true);
+  expect(seen()).toEqual(['note', 'remote']);
+});
+
+it('does not ask again at once while a board is arriving, but as soon as it is in', async () => {
+  const { host, poll, seen } = await open();
+  host.holds = 3000;
+  expect(await poll()).toBe(true);
+  host.board = add(host.board, 'remote'); host.send = drip;
+  expect(await poll()).toBe(false);
+  expect(await poll.afterArrival()).toBe(true);
+  expect(seen()).toEqual(['note', 'remote']);
+  expect(await poll.afterArrival()).toBe(false);
+});

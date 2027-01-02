@@ -76,3 +76,20 @@ it('stops waiting for a browser that went away', async () => {
   expect(await waiting).toBe('aborted');
   await expect.poll(() => board.store.news.waiting).toBe(0);
 });
+
+it('holds at most four polls of one browser, so its other requests always find a connection', async () => {
+  const held = board.store.read(), news = (await poll(held)).headers.get('X-Frames-News')!;
+  const gone = new AbortController();
+  const waiting = Array.from({ length: 4 }, () => poll(held, news, gone.signal).catch(() => 'aborted'));
+  await expect.poll(() => board.store.news.waiting).toBe(4);
+  const { value: fifth, ms } = await timed(poll(held, news));
+  expect(fifth.status).toBe(204);
+  expect(ms).toBeLessThan(1000);
+  gone.abort();
+  await Promise.all(waiting);
+  await expect.poll(() => board.store.news.waiting).toBe(0);
+  const again = timed(poll(held, news));
+  await expect.poll(() => board.store.news.waiting).toBe(1);
+  await save('wake');
+  expect((await again).value.status).toBe(200);
+});

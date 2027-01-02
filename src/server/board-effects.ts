@@ -23,5 +23,7 @@ export class BoardEffects {
     this.changed();
     return result;
   }
+  /** When the effect showing now stops showing, or undefined when none shows. */
+  nextChange(): number | undefined { return this.current() ? this.latest!.started + 4000 : undefined; }
   current(): BoardEffect | undefined { return this.latest && this.now() - this.latest.started < 4000 ? { ...this.latest } : undefined; }
 }

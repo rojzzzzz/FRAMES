@@ -88,6 +88,12 @@ export class Members {
     return [...this.arrived].filter(([id]) => this.online(id)).sort(([, a], [, b]) => b - a).map(([id]) => id);
   }
 
+  /** When the first person online now goes offline unless their board asks again, or undefined when nobody is online. */
+  nextChange(): number | undefined {
+    const times = [...this.arrived.keys()].filter(id => this.online(id)).map(id => (id === this.host?.id ? this.host.polled : this.polls.get(id)!) + ONLINE_MS);
+    return times.length ? Math.min(...times) : undefined;
+  }
+
   /** The guests on the member list: those connected now, and the rest with when they were last here, most recent first. */
   view(board: Pick<Board, 'participants' | 'ownerId' | 'history'>): MemberView {
     const members = this.removableIds(board);

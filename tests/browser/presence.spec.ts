@@ -143,15 +143,12 @@ test('the top bar shows who has the board open, and follows them as they leave a
     const port = Number(new URL(host.url).port);
     await row(page).click();
     await expect(list(page)).toBeVisible();
-    // Share learns that the Host is gone on its own, slower poll: here it has not yet when the row goes.
-    await page.route('**/api/host', route => route.fulfill({ json: { publicUrl: host.publicUrl } }));
     await host.stop();
     await expect(page.locator('.board-status')).toHaveText('Disconnected');
     await expect(row(page)).toBeHidden();
     await expect(list(page)).toBeHidden();
     // Focus stays in the top bar, on the next thing that can be pressed.
     await expect(page.getByRole('banner').getByRole('button', { name: 'Notifications', exact: true })).toBeFocused();
-    await page.unroute('**/api/host');
     host = await startSharedHost(folder, undefined, port);
     await expect(row(page)).toHaveAccessibleName(/^Online now: (Ana|Bruno|Carla|Diego)(, (Ana|Bruno|Carla|Diego)){3}$/, { timeout: 25_000 });
 

@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, pollUnheld, test } from './fixtures';
 import { type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { must, cleanup, project, startHost  } from '../helpers';
@@ -133,6 +133,7 @@ test('overlapping Markdown edits retain the saved version and expose the stale d
   const folder = await project('Markdown conflicts '), host = await startHost(folder);
   const other = await (await browser.newContext()).newPage();
   try {
+    await pollUnheld(other);
     await Promise.all([page.goto(host.url), other.goto(host.url)]);
     await addMarkdown(page, '# Original\n');
     const { id } = must((await board(page, host.url)).objects[0], '(await board(page, host.url)).objects[0]');

@@ -14,7 +14,7 @@ const revisionIn = (headers: Headers) => Number(headers.get('X-Frames-Shared')?.
 /**
  * One question to the host per call: whether it has a newer board, with the news its headers carry. It resolves when the
  * host answers: at once when there is news this board has not heard, otherwise as soon as there is, or after `HOLD_MS`.
- * It resolves to whether the host holds polls that way, so the next one can be asked at once.
+ * It resolves to whether the next poll can be asked at once: the host holds polls that way and the editor can take a board.
  * A newer board may take as long as it needs to arrive, and later calls only listen to the headers meanwhile.
  * They also do that while the editor cannot take a board, such as during a drag, so no board is downloaded to be thrown away.
  */
@@ -26,9 +26,9 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
   settle: (reachable: boolean) => void;
   silence?: number;
   request?: typeof fetch;
-}): () => Promise<boolean> {
+}): (() => Promise<boolean>) & { afterArrival: () => Promise<boolean> } {
   /** The newest revision the host has named, and a board that arrived but that the editor has not taken. */
-  let named = 0, kept: Board | undefined, arriving = false;
+  let named = 0, kept: Board | undefined, arriving = false, arrival: Promise<unknown> = Promise.resolve();
   /** The `X-Frames-News` of the last answer: what this board has heard. */
   let news: string | undefined;
   const report = (reachable: boolean) => { if (!signal.aborted) settle(reachable); };
@@ -56,7 +56,10 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
     } catch (error) { done(); throw error; }
   }
 
-  return async () => {
+  /** Whether the next poll may be asked at once: the host holds polls, and the editor can take the board that poll would read. */
+  const again = () => news !== undefined && !arriving && !kept && editor.takesBoards();
+
+  return Object.assign(async () => {
     const listening = arriving;
     try {
       if (kept) offer(kept);
@@ -66,23 +69,24 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
       // After a disconnect a board on its way comes first: reporting the host back now would save the draft on top of the old one.
       const coming = () => listening || (!kept && editor.takesBoards() && named > editor.confirmed.revision);
       const answer = (reachable: boolean) => { if (!reachable || editor.getSnapshot().connected || !coming()) report(reachable); };
-      const asked = news;
+      // Only a poll that reads the board may be held: while the editor cannot take one, a board kept for later must not wait behind it.
+      const asked = reading ? news : undefined;
       const response = await ask(`/api/board?${new URLSearchParams({ board: held.id, after: String(after), history: historyMark(held), ...asked === undefined ? {} : { news: asked } })}`, asked !== undefined);
       heard(response.headers, response.status === 200 || response.status === 204);
       news = response.headers.get('X-Frames-News') ?? undefined;
       if (response.status === 204) named = after;
-      if (response.status !== 200) { answer(response.status === 204); return news !== undefined; }
+      if (response.status !== 200) { answer(response.status === 204); return again(); }
       named = revisionIn(response.headers);
       if (!reading || !editor.takesBoards()) {
         kept = undefined;
         void response.body?.cancel().catch(() => { /* It had already ended. */ });
         // The host sends a board that is not newer than the one it was asked about only when this address now serves another one.
         answer(named > after);
-        return news !== undefined;
+        return again();
       }
       arriving = true;
-      void readBoardAnswer(response, held, signal, path => ask(path)).then(offer).catch(() => false).then(reachable => { arriving = false; report(reachable); });
-      return news !== undefined;
+      arrival = readBoardAnswer(response, held, signal, path => ask(path)).then(offer).catch(() => false).then(reachable => { arriving = false; report(reachable); });
+      return again();
     } catch {
       // While a board is arriving, its own silence says whether the host is gone: this question may only be waiting behind it.
       if (!listening) report(false);
@@ -90,5 +94,8 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
       news = undefined;
       return false;
     }
-  };
+  }, {
+    /** Once no board is arriving, whether the next poll may be asked at once; false at once when none was. */
+    afterArrival: async () => { if (!arriving) return false; await arrival; return again(); },
+  });
 }

@@ -52,6 +52,11 @@ const BROWSER_COOKIE = 'frames_browser';
 const MAX_HEADER_BYTES = 256 * 1024;
 /** How long a board poll that has heard all the news may wait for more before the host answers that there is none. */
 const HOLD_MS = 5000;
+/**
+ * How many polls of one browser the host holds at a time. A browser opens six connections to one address, shared by all its
+ * tabs: the rest stay free for saves and files, and tabs past this are answered at once and ask again after a pause.
+ */
+const MAX_HELD_PER_BROWSER = 4;
 /** The messages each browser marks for itself: those it cleared from view and the mentions it read. */
 const MESSAGE_MARKS = {
   '/api/cleared': { mark: 'cleared-messages', tooMany: 'Too many messages to clear at once.', unreadable: 'List the messages to clear.' },
@@ -77,13 +82,22 @@ export function createBoardServer(
    * Keeps a request open while `same` says there is nothing new to tell, for at most `HOLD_MS`. It looks again each time the host
    * has news, and at `next`, when something changes by itself. False when the browser went away meanwhile.
    */
-  const hold = async (response: ServerResponse, same: () => boolean, next: () => number | undefined = () => undefined) => {
+  const held = new Map<string, number>();
+  const hold = async (response: ServerResponse, holder: string, same: () => boolean, next: () => number | undefined = () => undefined) => {
+    const count = held.get(holder) ?? 0;
+    if (count >= MAX_HELD_PER_BROWSER) return true;
+    held.set(holder, count + 1);
     const gone = new AbortController(), leave = () => { gone.abort(); };
     response.once('close', leave);
     const until = Date.now() + HOLD_MS;
-    do await store.news.next(Math.min(until, next() ?? Infinity) - Date.now(), gone.signal);
-    while (!gone.signal.aborted && Date.now() < until && same());
-    response.off('close', leave);
+    try {
+      do await store.news.next(Math.min(until, next() ?? Infinity) - Date.now(), gone.signal);
+      while (!gone.signal.aborted && Date.now() < until && same());
+    } finally {
+      response.off('close', leave);
+      const left = held.get(holder)! - 1;
+      if (left) held.set(holder, left); else held.delete(holder);
+    }
     return !gone.signal.aborted;
   };
   /** What every answer to the board poll tells a browser in its headers, and a short name for all of it with the board's revision. */
@@ -206,14 +220,7 @@ export function createBoardServer(
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
           }
-          const scope = url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? '';
-          const answer = () => { const text = JSON.stringify(tasks.progress(scope)); return { text, id: digest(text).slice(0, 16) }; };
-          let progress = answer();
-          // A panel that has seen the latest progress waits here until an agent run moves on.
-          const seen = url.searchParams.get('seen');
-          if (seen !== null && seen === progress.id && !await hold(response, () => { progress = answer(); return progress.id === seen; })) return;
-          response.setHeader('X-Frames-Progress', progress.id);
-          return sendBody(request, response, 200, JSON_HEADERS, new Body(progress.text));
+          return reply(200, tasks.progress(url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? ''));
         }
         case 'check': return reply(200, await (adapter?.settings?.check(url.searchParams.get('agent') ?? '') ?? {}));
         case 'check-other': return reply(405, { error: 'Agents are checked with GET.' });
@@ -230,6 +237,8 @@ export function createBoardServer(
           try { input = JSON.parse(body.toString('utf8')); } catch { input = undefined; }
           const saved = await settings.update(input);
           if ('problem' in saved) return reply(400, { error: saved.problem });
+          // An agent turned off or renamed leaves the names every open board offers to mention.
+          store.news.changed();
           // An agent enabled or renamed just now joins the board, so collaborators can mention it.
           await tasks?.connect();
           return reply(200, saved);
@@ -273,7 +282,7 @@ export function createBoardServer(
           // A board that has heard the latest news waits here until there is more, instead of asking again and again.
           const heard = url.searchParams.get('news');
           if (heard !== null && heard === news.id && current()) {
-            const stayed = await hold(response, () => { news = boardNews(); return news.id === heard && current(); }, () => tasks?.nextBadgeChange());
+            const stayed = await hold(response, browserId ?? request.socket.remoteAddress ?? '', () => { news = boardNews(); return news.id === heard && current(); }, () => Math.min(tasks?.nextBadgeChange() ?? Infinity, store.members.nextChange() ?? Infinity, store.effects.nextChange() ?? Infinity));
             if (!stayed) return;
           }
           for (const [name, value] of Object.entries(news.headers)) response.setHeader(name, value);
