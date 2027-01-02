@@ -28,6 +28,9 @@ export type BeforeSave = (next: Board, messages: readonly CreatedMessage[]) => P
 /** Whether `bytes` is the file `asset` names. */
 const matches = (bytes: Buffer | undefined, asset: NewAsset): bytes is Buffer =>
   bytes?.length === asset.size && createHash('sha256').update(bytes).digest('hex') === asset.id;
+/** Whether the change from `before` to `after` took an object off the board, as its history entry records. */
+const removesCard = (before: Board, after: Board) =>
+  after.revision > before.revision && after.history.at(-1)!.effects.some(effect => effect.target === 'object' && effect.before.exists);
 export class ProjectStore {
   readonly effects = new BoardEffects();
   readonly project: string;
@@ -39,6 +42,8 @@ export class ProjectStore {
   private current: Board;
   private readonly joinUploads: JoinUploads;
   private chain: Promise<void> = Promise.resolve();
+  /** A cleanup of removed cards' shared data failed, so the next save tries it again. */
+  private cleanupOwed = false;
   private writer: (file: string, board: Board) => Promise<void>;
   private readonly log: HostLog;
   private constructor(project: string, board: Board, members: Members, writer: (file: string, board: Board) => Promise<void>, log: HostLog) {
@@ -223,17 +228,18 @@ export class ProjectStore {
         await this.writer(this.file, next);
       }
       catch (error) { throw this.saveFailed(error); }
+      const before = this.current;
       this.current = next;
       // The save is made: a file that cannot be removed now is only logged.
       for (const { asset } of waiting) await this.joinUploads.release(asset).catch((error: unknown) => { this.log.error('removing a waiting icon', error); });
-      await this.forgetRemovedCards();
+      if (this.cleanupOwed || removesCard(before, next)) await this.forgetRemovedCards();
     }
     return { board: this.current, createdMessages };
   }
 
   /** A card's shared data goes with the card, so a removal that is later undone brings the card back with none. */
   private async forgetRemovedCards() {
-    try { await this.shared.keepOnly(this.current.objects.map(({ id, incarnation }) => ({ objectId: id, incarnation }))); }
-    catch (error) { this.log.error('removing the shared data of removed cards', error); }
+    try { await this.shared.keepOnly(this.current.objects.map(({ id, incarnation }) => ({ objectId: id, incarnation }))); this.cleanupOwed = false; }
+    catch (error) { this.cleanupOwed = true; this.log.error('removing the shared data of removed cards', error); }
   }
 }
