@@ -21,6 +21,8 @@ const SAVE_MS = 60_000;
  * changes nothing they made.
  */
 export class Members {
+  /** Called when someone arrives or the member list changes, so held board polls hear of it. */
+  changed: () => void = () => {};
   private readonly file: string;
   private readonly boardId: string;
   private readonly log: HostLog;
@@ -63,10 +65,11 @@ export class Members {
 
   /** A guest's open board asked for the board: it is connected, and someone who was removed is a member again. */
   polled(id: string): void {
-    const now = Date.now();
+    const now = Date.now(), arriving = !this.online(id);
     this.arrive(id, now);
     this.polls.set(id, now);
     const back = this.removed.delete(id);
+    if (arriving || back) this.changed();
     if (back || now - (this.saved.get(id) ?? -Infinity) >= SAVE_MS) {
       void this.save().catch((error: unknown) => { this.log.error('saving who was last on the board', error); });
     }
@@ -74,14 +77,21 @@ export class Members {
 
   /** The Host's open board asked for the board. */
   hostPolled(id: string): void {
-    const now = Date.now();
+    const now = Date.now(), arriving = !this.online(id);
     this.arrive(id, now);
     this.host = { id, polled: now };
+    if (arriving) this.changed();
   }
 
   /** Who has the board open now, the Host included, whoever arrived last first. */
   onlineIds(): string[] {
     return [...this.arrived].filter(([id]) => this.online(id)).sort(([, a], [, b]) => b - a).map(([id]) => id);
+  }
+
+  /** When the first person online now goes offline unless their board asks again, or undefined when nobody is online. */
+  nextChange(): number | undefined {
+    const times = [...this.arrived.keys()].filter(id => this.online(id)).map(id => (id === this.host?.id ? this.host.polled : this.polls.get(id)!) + ONLINE_MS);
+    return times.length ? Math.min(...times) : undefined;
   }
 
   /** The guests on the member list: those connected now, and the rest with when they were last here, most recent first. */
@@ -105,6 +115,7 @@ export class Members {
     const members = new Set(this.removableIds(board)), asked = [...new Set(ids)].filter(id => members.has(id));
     const kept = asked.filter(id => this.online(id)), removed = asked.filter(id => !this.online(id));
     for (const id of removed) this.removed.add(id);
+    if (removed.length) this.changed();
     if (removed.length) {
       try { await this.save(); }
       catch (error) {

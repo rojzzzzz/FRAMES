@@ -1,9 +1,9 @@
 /**
  * Where each working agent's badge is. The host paces it, so every browser is told the same thing on the poll it
- * already makes: a step on an object shows long enough for that poll to see it, however quickly the next one follows.
+ * already makes: a step on an object shows long enough to be seen, however quickly the next one follows.
  */
 
-/** A step on an object shows at least this long: a browser asks for the board again 750 ms after each reply. */
+/** A step on an object shows at least this long, so people can follow the badge however quickly the agent moves on. */
 const BADGE_DWELL_MS = 1_000;
 /** How many steps may wait their turn. Past this the newest replaces the last, so the badge never trails far behind the agent. */
 const MAX_WAITING = 3;
@@ -46,6 +46,12 @@ export class BadgeTracks {
     const last = !showing || newest === showing || newest.object === showing.object ? showing ?? newest : { object: newest.object, from: Math.max(now, seen(showing)) };
     track.stops = showing && showing !== last ? [showing, last] : [last];
     track.ends = Math.max(now, seen(last));
+  }
+
+  /** The first time after `now` at which `visible` gives something else without another step, or undefined when it never will. */
+  nextChange(now = Date.now()): number | undefined {
+    const times = [...this.tracks.values()].flatMap(({ stops, ends }) => [...stops.map(stop => stop.from), ...ends === undefined ? [] : [ends]]).filter(time => time > now);
+    return times.length ? Math.min(...times) : undefined;
   }
 
   /** The badges to show at `now`, one an agent at most. */

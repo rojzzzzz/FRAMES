@@ -6,6 +6,7 @@ import { copyAppStorage } from './html-app.ts';
 import { SharedStates } from './shared-state.ts';
 import { BoardEffects } from './board-effects.ts';
 import { Members } from './members.ts';
+import { News } from './news.ts';
 import { JoinUploads } from './join-uploads.ts';
 import { basename, join } from 'node:path';
 import { isRecord as record } from '../domain/validation.ts';
@@ -32,7 +33,9 @@ const matches = (bytes: Buffer | undefined, asset: NewAsset): bytes is Buffer =>
 const removesCard = (before: Board, after: Board) =>
   after.revision > before.revision && after.history.at(-1)!.effects.some(effect => effect.target === 'object' && effect.before.exists);
 export class ProjectStore {
-  readonly effects = new BoardEffects();
+  /** Wakes held board polls whenever what they would be told may have changed. */
+  readonly news = new News();
+  readonly effects = new BoardEffects(Date.now, this.news.changed);
   readonly project: string;
   readonly file: string;
   /** What each HTML card shares between the people running it. */
@@ -49,7 +52,8 @@ export class ProjectStore {
   private constructor(project: string, board: Board, members: Members, writer: (file: string, board: Board) => Promise<void>, log: HostLog) {
     this.members = members;
     this.project = project; this.file = join(project, '.frames', 'board.json'); this.current = freezeBoard(board); this.writer = writer; this.log = log;
-    this.shared = new SharedStates(project, board.id, Date.now, log);
+    this.shared = new SharedStates(project, board.id, Date.now, log, this.news.changed);
+    members.changed = this.news.changed;
     this.joinUploads = new JoinUploads(project);
   }
   static async open(project: string, writer: (file: string, board: Board) => Promise<void> = boardWriter(), log = new HostLog()): Promise<ProjectStore> {
@@ -171,6 +175,7 @@ export class ProjectStore {
       try { await this.writer(this.file, next); }
       catch (error) { throw this.saveFailed(error); }
       this.current = next;
+      this.news.changed();
     });
   }
 
@@ -230,6 +235,7 @@ export class ProjectStore {
       catch (error) { throw this.saveFailed(error); }
       const before = this.current;
       this.current = next;
+      this.news.changed();
       // The save is made: a file that cannot be removed now is only logged.
       for (const { asset } of waiting) await this.joinUploads.release(asset).catch((error: unknown) => { this.log.error('removing a waiting icon', error); });
       if (this.cleanupOwed || removesCard(before, next)) await this.forgetRemovedCards();

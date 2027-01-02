@@ -1,5 +1,6 @@
 import { announceShared } from './shared-channel';
 import { announceAgents, useObjectActions } from './object-actions';
+import { heardAgents } from './agent-news';
 import { announceDebates, useDebates } from './debates';
 import { DebateFrame, debateNodes } from './debate-overlay';
 import { BoardEffectOverlay, announceEffect, triggerEffect } from './board-effects';
@@ -34,7 +35,7 @@ import { spanLinks, unspanLinks } from './link-pan-layers';
 import { droppedLinkUrl, parseLinkUrl, pastedLinkUrl } from '../domain/link';
 
 import { Icon } from './icon';
-import { ShareButton } from './share-button';
+import { announcePublic, ShareButton } from './share-button';
 import { dialogOwnsInput, openShortcuts, pressed, SHORTCUTS } from './shortcuts';
 import { ShortcutsList } from './shortcuts-list';
 import { BOARD_TOOLS, BoardToolbar, type BoardTool, type BoardMode, type BoardPicker } from './board-toolbar';
@@ -295,7 +296,9 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
       heard: (headers, answered) => {
         if (answered) {
           announceAgents(headers.get('X-Frames-Agents'));
+          heardAgents(headers.get('X-Frames-Agents'));
           announcePast(headers.get('X-Frames-Past'));
+          announcePublic(headers.get('X-Frames-Public'));
           online = headers.get('X-Frames-Online');
         }
         announceShared(headers.get('X-Frames-Shared'));
@@ -306,13 +309,16 @@ function App({ editor, me, host, savedCleared, savedRead }: { editor: Editor; me
         editor.setConnected(reachable);
         // Without the host, nobody knows who is here.
         announceOnline(reachable ? online : null);
+        if (!reachable) announcePublic(null);
       },
     });
+    // A host that holds polls answers as soon as there is news, so the next one is asked at once; otherwise after a pause.
     async function sync() {
-      await poll();
-      if (!controller.signal.aborted) timer = setTimeout(() => { void sync(); }, 750);
+      // A board on its way is read first: the poll after it is the one the host may hold.
+      const held = await poll() || await poll.afterArrival();
+      if (!controller.signal.aborted) timer = setTimeout(() => { void sync(); }, held ? 0 : 750);
     }
-    timer = setTimeout(() => { void sync(); }, 750);
+    timer = setTimeout(() => { void sync(); }, 0);
     window.addEventListener('beforeunload', before);
     return () => {
       controller.abort();

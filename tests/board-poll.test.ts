@@ -24,7 +24,8 @@ afterEach(async () => { for (const step of finish.splice(0).reverse()) await ste
 async function open(opened = (board: Board) => board) {
   const start = add(createBoard('Project', actor), 'note');
   const host = {
-    board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false, thinking: 0, bodies: 0, answers: [] as number[], entries: [] as number[], wholeMute: false,
+    board: start, send: whole as (response: ServerResponse, text: string) => unknown, mute: false,
+    holds: 0, news: [] as (string | null)[], thinking: 0, bodies: 0, answers: [] as number[], entries: [] as number[], wholeMute: false,
   };
   const server = createServer((request, response) => { void answer(request, response); });
   async function answer(request: IncomingMessage, response: ServerResponse) {
@@ -32,8 +33,14 @@ async function open(opened = (board: Board) => board) {
     if (host.thinking) await wait(host.thinking);
     const asked = new URL(request.url!, 'http://host').searchParams;
     if (!asked.size && host.wholeMute) return;
-    response.setHeader('X-Frames-Shared', `a1b2c3d4.0.${host.board.revision}`);
     const current = asked.get('board') === host.board.id && asked.get('after') === String(host.board.revision);
+    // A host that holds polls, as FRAMES does: one that heard the latest news waits, here for `holds` ms.
+    if (host.holds) {
+      host.news.push(asked.get('news'));
+      if (current && asked.get('news') === `n${host.board.revision}`) await wait(host.holds);
+      response.setHeader('X-Frames-News', `n${host.board.revision}`);
+    }
+    response.setHeader('X-Frames-Shared', `a1b2c3d4.0.${host.board.revision}`);
     host.answers.push(current ? 204 : 200);
     if (current) { response.writeHead(204); response.end(); return; }
     const sent = updateSince(host.board, asked.get('history') ?? '');
@@ -296,4 +303,60 @@ it('is connected again while the draft still conflicts with the board it was sen
   await poll(); await expect.poll(() => settled).toEqual([true]);
   editor.setConnected(false); await poll();
   expect(settled).toEqual([true, true]);
+});
+
+it('sends back the news it heard, waits out a held poll without counting the host gone, and says the next may be asked at once', async () => {
+  const { host, poll, settled } = await open();
+  host.holds = 3000;
+  expect(await poll()).toBe(true);
+  const asked = performance.now();
+  expect(await poll()).toBe(true);
+  expect(performance.now() - asked).toBeGreaterThan(2900);
+  expect(host.news).toEqual([null, 'n1']);
+  expect(settled).toEqual([true, true]);
+});
+
+it('asks again only after a pause when the host does not hold polls', async () => {
+  const { poll } = await open();
+  expect(await poll()).toBe(false);
+});
+
+it('forgets the news it heard once the host cannot be reached', async () => {
+  const { host, poll, settled } = await open();
+  host.holds = 100;
+  await poll();
+  host.mute = true;
+  expect(await poll()).toBe(false);
+  host.mute = false;
+  await poll();
+  // The muted question is not recorded; the one after it carries no news.
+  expect(host.news).toEqual([null, null]);
+  expect(settled).toEqual([true, false, true]);
+});
+
+it('is not held while the editor cannot take a board, and asks again after a pause, so a board kept during a drag shows soon after', async () => {
+  const { host, editor, poll, seen } = await open();
+  host.holds = 3000;
+  expect(await poll()).toBe(true);
+  editor.beginGesture();
+  host.board = add(host.board, 'remote');
+  const asked = performance.now();
+  expect(await poll()).toBe(false);
+  expect(performance.now() - asked).toBeLessThan(1000);
+  expect(host.news.at(-1)).toBeNull();
+  editor.endGesture();
+  // As the board's own loop does: the board is read, and the poll after it may be asked at once.
+  expect(await poll() || await poll.afterArrival()).toBe(true);
+  expect(seen()).toEqual(['note', 'remote']);
+});
+
+it('does not ask again at once while a board is arriving, but as soon as it is in', async () => {
+  const { host, poll, seen } = await open();
+  host.holds = 3000;
+  expect(await poll()).toBe(true);
+  host.board = add(host.board, 'remote'); host.send = drip;
+  expect(await poll()).toBe(false);
+  expect(await poll.afterArrival()).toBe(true);
+  expect(seen()).toEqual(['note', 'remote']);
+  expect(await poll.afterArrival()).toBe(false);
 });

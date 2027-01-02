@@ -196,3 +196,16 @@ it('opens a board whose list of who was here is damaged, and lists past members 
   expect(await past()).toEqual([bruno.id]);
   expect((await board.remove([bruno.id])).status).toBe(200);
 });
+
+it('says when the next person online goes offline unless they ask again', async () => {
+  expect(board.store.members.nextChange()).toBeUndefined();
+  const ana = await guest('Ana');
+  at(5);
+  await guest('Bruno');
+  expect(board.store.members.nextChange()).toBe(start + 15_000);
+  at(10);
+  await ana.poll();
+  expect(board.store.members.nextChange()).toBe(start + 20_000);
+  at(30);
+  expect(board.store.members.nextChange()).toBeUndefined();
+});

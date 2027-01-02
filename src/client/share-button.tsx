@@ -1,29 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon } from './icon';
+
+let publicUrl: string | undefined;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); };
+/** Takes `X-Frames-Public` from a board answer, or null while the host cannot be reached: sharing stays disabled until it can. */
+export function announcePublic(value: string | null): void {
+  const next = value ?? undefined;
+  if (next === publicUrl) return;
+  publicUrl = next;
+  for (const listener of listeners) listener();
+}
 
 /** The board's public link while the Host shares it, and copying it. */
 export function useShareLink(onError: (message: string) => void) {
-  const [url, setUrl] = useState<string>();
+  const url = useSyncExternalStore(subscribe, () => publicUrl);
   const [feedback, setFeedback] = useState<'copied' | 'failed' | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      let next: string | undefined;
-      try {
-        const response = await fetch('/api/host', { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) });
-        if (response.ok) {
-          const host = await response.json();
-          if (typeof host.publicUrl === 'string') next = host.publicUrl;
-        }
-      } catch { /* Sharing stays disabled until the host is reachable again. */ }
-      if (controller.signal.aborted) return;
-      setUrl(next);
-      timer = setTimeout(() => { void refresh(); }, 1500);
-    }
-    void refresh();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, []);
   useEffect(() => {
     if (!feedback) return;
     const timer = setTimeout(() => setFeedback(null), 2000);

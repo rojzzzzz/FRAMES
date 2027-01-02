@@ -1,3 +1,4 @@
+import { onAgentsChange } from './agent-news';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { DEFAULT_FOLDER_NAME, hasReaction, objectName, PENDING_AUTHOR, REACTION_EMOJIS, type Actor, type Area, type Board, type Message, type ReactionEmoji } from '../domain/board';
 import type { AgentTaskProgress, AgentTaskStatus } from '../domain/agent-task';
@@ -42,23 +43,23 @@ function useAgentProgress(boardId: string, objectId: string | null) {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ board: boardId, ...(objectId === null ? { scope: 'board' } : { object: objectId }) });
-    let timer: ReturnType<typeof setTimeout>, answered = '';
-    async function poll() {
+    let answered = '', asked = 0;
+    // Asked when the panel opens, and again whenever the board answer says an agent run started, moved on or ended.
+    async function refresh() {
+      const question = ++asked;
       try {
         const response = await fetch(`/api/agent-task-progress?${params}`, { signal: controller.signal });
-        if (response.status === 204 || response.status === 409) {
-          setProgress(noProgress);
-          return;
-        }
+        if (question !== asked) return;
+        if (response.status === 204 || response.status === 409) { setProgress(noProgress); return; }
         if (response.ok) {
           const body = await response.text();
-          if (body !== answered) { setProgress(JSON.parse(body)); answered = body; }
+          if (question === asked && body !== answered) { setProgress(JSON.parse(body)); answered = body; }
         }
-      } catch { /* The next poll reconnects. */ }
-      if (!controller.signal.aborted) timer = setTimeout(() => { void poll(); }, 500);
+      } catch { /* The next change of agent runs asks again. */ }
     }
-    void poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+    void refresh();
+    const stop = onAgentsChange(() => { void refresh(); });
+    return () => { controller.abort(); stop(); };
   }, [boardId, objectId]);
   return useMemo(() => new Map(progress.map(task => [task.requestId, task])), [progress]);
 }

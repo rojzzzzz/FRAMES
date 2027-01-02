@@ -31,3 +31,36 @@ it('restores public sharing after the external Funnel process exits and reports 
     expect(reopened.publicUrl).toBe('https://board.example.ts.net/');
   } finally { vi.useRealTimers(); await host.stop(); await cleanup(folder); }
 });
+
+it('tells an open board the public link on its held poll as soon as sharing starts or stops', async () => {
+  const folder = await project();
+  let start!: (sharing: { publicOrigin?: string | undefined }) => void, ended: (() => void) | undefined;
+  let calls = 0;
+  // The host starts sharing again after it stops; this Funnel then stays unavailable.
+  const funnel = (_target: string, sharing: { publicOrigin?: string | undefined }) => calls++ ? Promise.reject(new Error('Funnel is off.')) : new Promise<{ publicUrl: string; closed: Promise<void>; stop: () => Promise<void> }>(resolve => {
+    start = () => {
+      sharing.publicOrigin = 'https://board.example.ts.net';
+      const closed = new Promise<void>(done => { ended = () => { sharing.publicOrigin = undefined; done(); }; });
+      resolve({ publicUrl: sharing.publicOrigin + '/', closed, stop: async () => { ended?.(); } });
+    };
+  });
+  const launching = launch(folder, { noOpen: true, share: true, funnel, warn: () => {} });
+  await vi.waitFor(() => { expect(start).toBeTypeOf('function'); });
+  const poll = async (news?: string) => {
+    const board = await (await fetch(folderUrl + 'api/board')).json() as { id: string; revision: number };
+    return fetch(folderUrl + `api/board?${new URLSearchParams({ board: board.id, after: String(board.revision), ...news ? { news } : {} })}`);
+  };
+  start({});
+  const host = await launching, folderUrl = host.url;
+  try {
+    const first = await poll();
+    expect(first.headers.get('X-Frames-Public')).toBe('https://board.example.ts.net/');
+    const waiting = poll(first.headers.get('X-Frames-News')!);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const asked = performance.now();
+    ended?.();
+    const answer = await waiting;
+    expect(performance.now() - asked).toBeLessThan(2000);
+    expect(answer.headers.get('X-Frames-Public')).toBeNull();
+  } finally { await host.stop(); await cleanup(folder); }
+});
