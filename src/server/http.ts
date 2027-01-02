@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
@@ -50,6 +50,8 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const attachment = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 const BROWSER_COOKIE = 'frames_browser';
 const MAX_HEADER_BYTES = 256 * 1024;
+/** How long a board poll that has heard all the news may wait for more before the host answers that there is none. */
+const HOLD_MS = 5000;
 /** The messages each browser marks for itself: those it cleared from view and the mentions it read. */
 const MESSAGE_MARKS = {
   '/api/cleared': { mark: 'cleared-messages', tooMany: 'Too many messages to clear at once.', unreadable: 'List the messages to clear.' },
@@ -71,6 +73,37 @@ export function createBoardServer(
     return images;
   };
   const appFiles = new AppFiles();
+  /**
+   * Keeps a request open while `same` says there is nothing new to tell, for at most `HOLD_MS`. It looks again each time the host
+   * has news, and at `next`, when something changes by itself. False when the browser went away meanwhile.
+   */
+  const hold = async (response: ServerResponse, same: () => boolean, next: () => number | undefined = () => undefined) => {
+    const gone = new AbortController(), leave = () => { gone.abort(); };
+    response.once('close', leave);
+    const until = Date.now() + HOLD_MS;
+    do await store.news.next(Math.min(until, next() ?? Infinity) - Date.now(), gone.signal);
+    while (!gone.signal.aborted && Date.now() < until && same());
+    response.off('close', leave);
+    return !gone.signal.aborted;
+  };
+  /** What every answer to the board poll tells a browser in its headers, and a short name for all of it with the board's revision. */
+  const boardNews = () => {
+    const headers: Record<string, string> = {};
+    const online = store.members.onlineIds();
+    if (online.length) headers['X-Frames-Online'] = encodeURIComponent(JSON.stringify(online));
+    const past = store.members.removedIds();
+    if (past.length) headers['X-Frames-Past'] = encodeURIComponent(JSON.stringify(past));
+    // The agents people can mention and the runs everyone may see, on the poll every browser already makes: an idle board adds no request.
+    const agents = tasks?.agentNames() ?? [], runs = tasks?.visibleRuns() ?? [], badges = tasks?.visibleBadges() ?? [];
+    if (agents.length || runs.length || badges.length) headers['X-Frames-Agents'] = encodeURIComponent(JSON.stringify({ agents, ...runs.length ? { runs } : {}, ...badges.length ? { badges } : {} }));
+    const effect = store.effects.current();
+    if (effect) headers['X-Frames-Effect'] = encodeURIComponent(JSON.stringify(effect));
+    // Any board change may rename or admit someone a running card shows, so the version moves with the board too.
+    headers['X-Frames-Shared'] = `${store.shared.version}.${store.revision}`;
+    headers['X-Frames-Debates'] = tasks?.debates.signature() ?? '0';
+    if (sharing.publicOrigin) headers['X-Frames-Public'] = sharing.publicOrigin + '/';
+    return { headers, id: digest(JSON.stringify([store.boardId, store.revision, headers])).slice(0, 16) };
+  };
   // Connected agents join the board as participants so collaborators can mention them.
   const connected = tasks?.connect() ?? Promise.resolve();
   // A failed agent connection must not stop the host from starting; it is logged instead.
@@ -173,7 +206,14 @@ export function createBoardServer(
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
           }
-          return reply(200, tasks.progress(url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? ''));
+          const scope = url.searchParams.get('scope') === 'board' ? null : url.searchParams.get('object') ?? '';
+          const answer = () => { const text = JSON.stringify(tasks.progress(scope)); return { text, id: digest(text).slice(0, 16) }; };
+          let progress = answer();
+          // A panel that has seen the latest progress waits here until an agent run moves on.
+          const seen = url.searchParams.get('seen');
+          if (seen !== null && seen === progress.id && !await hold(response, () => { progress = answer(); return progress.id === seen; })) return;
+          response.setHeader('X-Frames-Progress', progress.id);
+          return sendBody(request, response, 200, JSON_HEADERS, new Body(progress.text));
         }
         case 'check': return reply(200, await (adapter?.settings?.check(url.searchParams.get('agent') ?? '') ?? {}));
         case 'check-other': return reply(405, { error: 'Agents are checked with GET.' });
@@ -228,19 +268,17 @@ export function createBoardServer(
           if (remote && participantId && Object.hasOwn(store.participants, participantId)) store.members.polled(participantId);
           // Only an open board says which board and revision it has: a script reading the board is not the Host looking at it.
           else if (host && url.searchParams.get('board') === store.boardId && url.searchParams.has('after')) store.members.hostPolled(store.ownerId);
-          const online = store.members.onlineIds();
-          if (online.length) response.setHeader('X-Frames-Online', encodeURIComponent(JSON.stringify(online)));
-          const past = store.members.removedIds();
-          if (past.length) response.setHeader('X-Frames-Past', encodeURIComponent(JSON.stringify(past)));
-          // The agents people can mention and the runs everyone may see, on the poll every browser already makes: an idle board adds no request.
-          const agents = tasks?.agentNames() ?? [], runs = tasks?.visibleRuns() ?? [], badges = tasks?.visibleBadges() ?? [];
-          if (agents.length || runs.length || badges.length) response.setHeader('X-Frames-Agents', encodeURIComponent(JSON.stringify({ agents, ...runs.length ? { runs } : {}, ...badges.length ? { badges } : {} })));
-          const effect = store.effects.current();
-          if (effect) response.setHeader('X-Frames-Effect', encodeURIComponent(JSON.stringify(effect)));
-          // Any board change may rename or admit someone a running card shows, so the version moves with the board too.
-          response.setHeader('X-Frames-Shared', `${store.shared.version}.${store.revision}`);
-          response.setHeader('X-Frames-Debates', tasks?.debates.signature() ?? '0');
-          if (url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision)) {
+          const current = () => url.searchParams.get('board') === store.boardId && url.searchParams.get('after') === String(store.revision);
+          let news = boardNews();
+          // A board that has heard the latest news waits here until there is more, instead of asking again and again.
+          const heard = url.searchParams.get('news');
+          if (heard !== null && heard === news.id && current()) {
+            const stayed = await hold(response, () => { news = boardNews(); return news.id === heard && current(); }, () => tasks?.nextBadgeChange());
+            if (!stayed) return;
+          }
+          for (const [name, value] of Object.entries(news.headers)) response.setHeader(name, value);
+          response.setHeader('X-Frames-News', news.id);
+          if (current()) {
             response.writeHead(204, { 'Cache-Control': 'no-store' });
             return response.end();
           }

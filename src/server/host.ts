@@ -62,7 +62,12 @@ export async function launch(projectPath: string, options: {
     // FRAMES's own guides for agents, installed under .frames on every start; the project's own instruction files stay as they are.
     await installGuides(store.project);
     const guides = guideLocations(store.project);
-    const sharing: { publicOrigin?: string | undefined } = {};
+    // Open boards hear of the public link on their held poll as soon as it comes or goes.
+    let publicOrigin: string | undefined;
+    const sharing = {
+      get publicOrigin() { return publicOrigin; },
+      set publicOrigin(origin: string | undefined) { if (origin !== publicOrigin) { publicOrigin = origin; store.news.changed(); } },
+    };
     // Each enabled agent reaches the board through `frames mcp`, started by the agent for its own runs.
     const boardTools = { command: process.execPath, args: [fileURLToPath(new URL('../../bin/frames.mjs', import.meta.url)), 'mcp', '--project', store.project, '--host-instance', owned.instanceId] };
     // Codex lists its models itself; ask once it answers, and again while it does not.

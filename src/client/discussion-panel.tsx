@@ -42,10 +42,12 @@ function useAgentProgress(boardId: string, objectId: string | null) {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ board: boardId, ...(objectId === null ? { scope: 'board' } : { object: objectId }) });
-    let timer: ReturnType<typeof setTimeout>, answered = '';
+    let timer: ReturnType<typeof setTimeout>, answered = '', seen: string | null = null;
     async function poll() {
+      // The host holds a request that has seen the latest progress until a run moves on, so the next is asked at once.
+      let pause = 500;
       try {
-        const response = await fetch(`/api/agent-task-progress?${params}`, { signal: controller.signal });
+        const response = await fetch(`/api/agent-task-progress?${params}${seen === null ? '' : `&seen=${seen}`}`, { signal: controller.signal });
         if (response.status === 204 || response.status === 409) {
           setProgress(noProgress);
           return;
@@ -53,9 +55,11 @@ function useAgentProgress(boardId: string, objectId: string | null) {
         if (response.ok) {
           const body = await response.text();
           if (body !== answered) { setProgress(JSON.parse(body)); answered = body; }
+          seen = response.headers.get('X-Frames-Progress');
+          if (seen !== null) pause = 0;
         }
-      } catch { /* The next poll reconnects. */ }
-      if (!controller.signal.aborted) timer = setTimeout(() => { void poll(); }, 500);
+      } catch { seen = null; /* The next poll reconnects. */ }
+      if (!controller.signal.aborted) timer = setTimeout(() => { void poll(); }, pause);
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };

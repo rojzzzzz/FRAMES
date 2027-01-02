@@ -8,7 +8,7 @@ export class BoardEffects {
   private last = -Infinity;
   private card: { id: string; at: number } | undefined;
   private readonly receipts = new Map<string, { played: boolean; revision?: number }>();
-  constructor(private readonly now = Date.now) {}
+  constructor(private readonly now = Date.now, private readonly changed = () => {}) {}
   play(kind: BoardEffect['kind'], name: string, card?: string, cardId?: string, request?: string, revision?: number): { played: boolean; revision?: number } {
     const replay = request === undefined ? undefined : this.receipts.get(request);
     if (replay !== undefined) return { ...replay };
@@ -20,6 +20,7 @@ export class BoardEffects {
     this.last = now;
     if (cardId) this.card = { id: cardId, at: now };
     this.latest = { id: randomUUID(), kind, name, ...(card ? { card } : {}), started: now };
+    this.changed();
     return result;
   }
   current(): BoardEffect | undefined { return this.latest && this.now() - this.latest.started < 4000 ? { ...this.latest } : undefined; }

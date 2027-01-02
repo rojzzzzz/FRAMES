@@ -199,6 +199,7 @@ export class AgentSessions {
       step.progress.activity = boardActivity(board, call);
       target = stepObject(board, call);
       if (!step.ended && target !== undefined) this.badges.move(step.progress.agentId, target);
+      this.store.news.changed();
     }
     const offer: OfferReplies = (offered, options) => {
       const dispatch = current && offered === current.taskId ? this.requests.get(offered) : undefined;
@@ -234,7 +235,7 @@ export class AgentSessions {
     };
     const reply = await callAgentTool(this.store, name, call, offer, startDebate);
     // A new object takes the badge once it is on the board and the reply says which it is.
-    if (step && target === undefined && !running!.ended && reply.status === 200) this.badges.move(step.progress.agentId, addedObject(reply.body));
+    if (step && target === undefined && !running!.ended && reply.status === 200) { this.badges.move(step.progress.agentId, addedObject(reply.body)); this.store.news.changed(); }
     const run = current;
     // A write names its task: a late call from an earlier task's process is not this task's.
     if (run && (taskId === undefined || taskId === run.taskId)) {
@@ -381,12 +382,15 @@ export class AgentSessions {
 
   /** Where each working agent's badge is: the same for every browser on the board. */
   visibleBadges(now = Date.now()): Badge[] { return this.badges.visible(now); }
+  /** When the badges shown will next change by themselves, as the host paces them; undefined when none will. */
+  nextBadgeChange(now = Date.now()): number | undefined { return this.badges.nextChange(now); }
 
   /** A step the agent takes itself: it is working, but on no board object. */
   private native(progress: AgentTaskProgress, kind: 'project' | 'image') {
     if (progress.status !== 'active') return;
     progress.activity = kind === 'image' ? 'Generating an image…' : 'Working in the project…';
     this.badges.move(progress.agentId, null);
+    this.store.news.changed();
   }
 
   /** Starts a task from a request sent over HTTP. */
@@ -432,6 +436,7 @@ export class AgentSessions {
     if (saved) return fault(409, 'request_incomplete', 'This request already changed the board without saving a result.');
     const task: Dispatch = { ...accepted, record: this.runs.begin({ agent: profile.name, taskId: requestId }, kind => this.native(progress, kind)) };
     this.requests.set(requestId, task);
+    this.store.news.changed();
     void this.journal.save(this.recordOf(task));
     // Capture the saved board now, without waiting for its document reads.
     const context = loadPayload ? loadPayload().catch(error => {
@@ -463,6 +468,7 @@ export class AgentSessions {
     const task: Dispatch = { progress, discussionId: '', objectId, fingerprint: '', requester, acceptedAt: new Date().toISOString(), turn: true,
       record: this.runs.begin({ agent: profile.name, taskId: id }, kind => this.native(progress, kind)) };
     this.requests.set(id, task);
+    this.store.news.changed();
     const queue = this.sessions.get(participantId) ?? { tail: Promise.resolve() };
     this.sessions.set(participantId, queue);
     const outcome = new Promise<AgentOutcome>(resolve => {
@@ -474,6 +480,7 @@ export class AgentSessions {
         progress.status = result.status;
         delete progress.activity;
         this.requests.delete(id);
+        this.store.news.changed();
         this.writes = this.writes.then(() => task.record.finish(result));
         resolve(result);
       });
@@ -491,6 +498,7 @@ export class AgentSessions {
     const { progress } = task;
     progress.status = 'active';
     progress.activity = 'Working…';
+    this.store.news.changed();
     task.startedAt = new Date().toISOString();
     task.record.start();
     this.working.set(progress.agentId, task.record);
@@ -520,6 +528,7 @@ export class AgentSessions {
       running = false;
       task.ended = true;
       this.badges.end(progress.agentId);
+      this.store.news.changed();
     }
     return outcome;
   }
@@ -559,6 +568,7 @@ export class AgentSessions {
     progress.status = outcome.status;
     delete progress.activity;
     if (outcome.status === 'failed') progress.error = { code: outcome.code, message: outcome.explanation };
+    this.store.news.changed();
     const answer = fresh ? this.store.read().discussions.find(item => item.id === discussionId)?.messages.find(message => message.id === resultId) : undefined;
     if (answer?.mentions.length) {
       await this.dispatchMentions([{ discussionId, message: answer }]).catch((error: unknown) => {

@@ -5,13 +5,17 @@ import type { Editor } from './editor';
 
 /** How long the host may stay silent, before an answer or halfway through one, before it counts as gone. */
 const SILENCE_MS = 3000;
+/** How long the host may hold a poll that has heard all the news before it answers that there is none. */
+const HOLD_MS = 5000;
 
 /** The board's revision on the host: the last part of `X-Frames-Shared`. */
 const revisionIn = (headers: Headers) => Number(headers.get('X-Frames-Shared')?.split('.').at(-1));
 
 /**
  * One question to the host per call: whether it has a newer board, with the news its headers carry. It resolves when the
- * host answers. A newer board may take as long as it needs to arrive, and later calls only listen to the headers meanwhile.
+ * host answers: at once when there is news this board has not heard, otherwise as soon as there is, or after `HOLD_MS`.
+ * It resolves to whether the host holds polls that way, so the next one can be asked at once.
+ * A newer board may take as long as it needs to arrive, and later calls only listen to the headers meanwhile.
  * They also do that while the editor cannot take a board, such as during a drag, so no board is downloaded to be thrown away.
  */
 export function boardPoll(editor: Editor, { signal, heard, settle, silence = SILENCE_MS, request = fetch }: {
@@ -22,9 +26,11 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
   settle: (reachable: boolean) => void;
   silence?: number;
   request?: typeof fetch;
-}): () => Promise<void> {
+}): () => Promise<boolean> {
   /** The newest revision the host has named, and a board that arrived but that the editor has not taken. */
   let named = 0, kept: Board | undefined, arriving = false;
+  /** The `X-Frames-News` of the last answer: what this board has heard. */
+  let news: string | undefined;
   const report = (reachable: boolean) => { if (!signal.aborted) settle(reachable); };
 
   /** Hands the editor a board, keeping it to offer again while the editor cannot take it. */
@@ -35,11 +41,12 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
   }
 
   /** Asks the host for `path`, giving up after a silence before the answer, after its headers or anywhere in its body. */
-  async function ask(path: string): Promise<Response> {
+  async function ask(path: string, held = false): Promise<Response> {
     const quiet = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const done = () => { clearTimeout(timer); }, alive = () => { done(); timer = setTimeout(() => { quiet.abort(); }, silence); };
-    alive();
+    const done = () => { clearTimeout(timer); }, alive = (wait = silence) => { done(); timer = setTimeout(() => { quiet.abort(); }, wait); };
+    // A poll the host may hold is quiet for as long as it holds it.
+    alive(held ? silence + HOLD_MS : silence);
     try {
       const response = await request(path, { signal: AbortSignal.any([signal, quiet.signal]) });
       if (response.status !== 200 || !response.body) { done(); return response; }
@@ -59,23 +66,29 @@ export function boardPoll(editor: Editor, { signal, heard, settle, silence = SIL
       // After a disconnect a board on its way comes first: reporting the host back now would save the draft on top of the old one.
       const coming = () => listening || (!kept && editor.takesBoards() && named > editor.confirmed.revision);
       const answer = (reachable: boolean) => { if (!reachable || editor.getSnapshot().connected || !coming()) report(reachable); };
-      const response = await ask(`/api/board?${new URLSearchParams({ board: held.id, after: String(after), history: historyMark(held) })}`);
+      const asked = news;
+      const response = await ask(`/api/board?${new URLSearchParams({ board: held.id, after: String(after), history: historyMark(held), ...asked === undefined ? {} : { news: asked } })}`, asked !== undefined);
       heard(response.headers, response.status === 200 || response.status === 204);
+      news = response.headers.get('X-Frames-News') ?? undefined;
       if (response.status === 204) named = after;
-      if (response.status !== 200) { answer(response.status === 204); return; }
+      if (response.status !== 200) { answer(response.status === 204); return news !== undefined; }
       named = revisionIn(response.headers);
       if (!reading || !editor.takesBoards()) {
         kept = undefined;
         void response.body?.cancel().catch(() => { /* It had already ended. */ });
         // The host sends a board that is not newer than the one it was asked about only when this address now serves another one.
         answer(named > after);
-        return;
+        return news !== undefined;
       }
       arriving = true;
-      void readBoardAnswer(response, held, signal, ask).then(offer).catch(() => false).then(reachable => { arriving = false; report(reachable); });
+      void readBoardAnswer(response, held, signal, path => ask(path)).then(offer).catch(() => false).then(reachable => { arriving = false; report(reachable); });
+      return news !== undefined;
     } catch {
       // While a board is arriving, its own silence says whether the host is gone: this question may only be waiting behind it.
       if (!listening) report(false);
+      // Whatever it heard before, the host is asked again only after a pause.
+      news = undefined;
+      return false;
     }
   };
 }

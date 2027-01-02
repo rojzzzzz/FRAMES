@@ -48,6 +48,12 @@ export class BadgeTracks {
     track.ends = Math.max(now, seen(last));
   }
 
+  /** The first time after `now` at which `visible` gives something else without another step, or undefined when it never will. */
+  nextChange(now = Date.now()): number | undefined {
+    const times = [...this.tracks.values()].flatMap(({ stops, ends }) => [...stops.map(stop => stop.from), ...ends === undefined ? [] : [ends]]).filter(time => time > now);
+    return times.length ? Math.min(...times) : undefined;
+  }
+
   /** The badges to show at `now`, one an agent at most. */
   visible(now = Date.now()): Badge[] {
     return [...this.tracks].flatMap(([agent, { stops, ends }]) => {

@@ -21,6 +21,8 @@ const SAVE_MS = 60_000;
  * changes nothing they made.
  */
 export class Members {
+  /** Called when someone arrives or the member list changes, so held board polls hear of it. */
+  changed: () => void = () => {};
   private readonly file: string;
   private readonly boardId: string;
   private readonly log: HostLog;
@@ -63,10 +65,11 @@ export class Members {
 
   /** A guest's open board asked for the board: it is connected, and someone who was removed is a member again. */
   polled(id: string): void {
-    const now = Date.now();
+    const now = Date.now(), arriving = !this.online(id);
     this.arrive(id, now);
     this.polls.set(id, now);
     const back = this.removed.delete(id);
+    if (arriving || back) this.changed();
     if (back || now - (this.saved.get(id) ?? -Infinity) >= SAVE_MS) {
       void this.save().catch((error: unknown) => { this.log.error('saving who was last on the board', error); });
     }
@@ -74,9 +77,10 @@ export class Members {
 
   /** The Host's open board asked for the board. */
   hostPolled(id: string): void {
-    const now = Date.now();
+    const now = Date.now(), arriving = !this.online(id);
     this.arrive(id, now);
     this.host = { id, polled: now };
+    if (arriving) this.changed();
   }
 
   /** Who has the board open now, the Host included, whoever arrived last first. */
@@ -105,6 +109,7 @@ export class Members {
     const members = new Set(this.removableIds(board)), asked = [...new Set(ids)].filter(id => members.has(id));
     const kept = asked.filter(id => this.online(id)), removed = asked.filter(id => !this.online(id));
     for (const id of removed) this.removed.add(id);
+    if (removed.length) this.changed();
     if (removed.length) {
       try { await this.save(); }
       catch (error) {

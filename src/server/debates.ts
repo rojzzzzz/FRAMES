@@ -71,6 +71,7 @@ export class Debates {
   private publish(debate: Debate) {
     this.debates.set(debate.id, debate);
     this.version++;
+    this.store.news.changed();
   }
 
   private async save(debate: Debate) {

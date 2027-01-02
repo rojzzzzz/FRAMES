@@ -21,7 +21,7 @@ export class SharedStates {
   private readonly loaded = new Map<string, SharedState>();
   private readonly writes = new Map<string, number[]>();
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(project: string, private readonly boardId: string, private readonly now = Date.now, private readonly log = new HostLog()) {
+  constructor(project: string, private readonly boardId: string, private readonly now = Date.now, private readonly log = new HostLog(), private readonly changed = () => {}) {
     this.folder = join(project, '.frames', 'shared-state');
   }
 
@@ -71,6 +71,7 @@ export class SharedStates {
       await writeFileAtomic(join(this.folder, name + '.json'), JSON.stringify(saved));
       this.loaded.set(name, next);
       this.version = `${this.version.split('.')[0]}.${Number(this.version.split('.')[1]) + 1}`;
+      this.changed();
       return viewOf(next);
     });
   }
