@@ -28,6 +28,9 @@ export type BeforeSave = (next: Board, messages: readonly CreatedMessage[]) => P
 /** Whether `bytes` is the file `asset` names. */
 const matches = (bytes: Buffer | undefined, asset: NewAsset): bytes is Buffer =>
   bytes?.length === asset.size && createHash('sha256').update(bytes).digest('hex') === asset.id;
+/** Whether the change from `before` to `after` took an object off the board, as its history entry records. */
+const removesCard = (before: Board, after: Board) =>
+  after.revision > before.revision && after.history.at(-1)!.effects.some(effect => effect.target === 'object' && effect.before.exists);
 export class ProjectStore {
   readonly effects = new BoardEffects();
   readonly project: string;
@@ -223,10 +226,11 @@ export class ProjectStore {
         await this.writer(this.file, next);
       }
       catch (error) { throw this.saveFailed(error); }
+      const before = this.current;
       this.current = next;
       // The save is made: a file that cannot be removed now is only logged.
       for (const { asset } of waiting) await this.joinUploads.release(asset).catch((error: unknown) => { this.log.error('removing a waiting icon', error); });
-      await this.forgetRemovedCards();
+      if (removesCard(before, next)) await this.forgetRemovedCards();
     }
     return { board: this.current, createdMessages };
   }

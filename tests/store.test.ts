@@ -180,3 +180,35 @@ it('opens a board saved with whole order lists, leaves its file alone until a sa
     expect(again.read().order).toEqual(older.orders[5]);
   } finally { await cleanup(folder); }
 });
+
+it('looks for the shared data of removed cards only after a save that removes or replaces a card', async () => {
+  const folder = await project('Card cleanup ');
+  try {
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'two', commands: [{ type: 'create', object: object('keep') }, { type: 'create', object: object('gone') }] });
+    const cleanups: string[][] = [];
+    const keepOnly = store.shared.keepOnly.bind(store.shared);
+    store.shared.keepOnly = cards => { cleanups.push(cards.map(card => card.objectId)); return keepOnly(cards); };
+    const note = must(store.read().objects.find(o => o.id === 'keep'), 'keep');
+    await store.change({ id: 'move', commands: [{ type: 'set', objectId: 'keep', field: 'geometry', value: { ...note.geometry, x: 9 }, expected: note.versions.geometry, incarnation: note.incarnation }] });
+    await store.change({ id: 'add', commands: [{ type: 'create', object: object('new') }] });
+    expect(cleanups).toEqual([]);
+    const gone = must(store.read().objects.find(o => o.id === 'gone'), 'gone');
+    await store.change({ id: 'remove', commands: [{ type: 'delete', objectId: 'gone', expected: gone.revision, incarnation: gone.incarnation }] });
+    expect(cleanups).toEqual([['keep', 'new']]);
+  } finally { await cleanup(folder); }
+});
+
+it('forgets the shared data of a card whose creation is undone', async () => {
+  const folder = await project('Undo card ');
+  try {
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'make', commands: [{ type: 'create', object: object('card') }] });
+    const cleanups: string[][] = [];
+    const keepOnly = store.shared.keepOnly.bind(store.shared);
+    store.shared.keepOnly = cards => { cleanups.push(cards.map(card => card.objectId)); return keepOnly(cards); };
+    await store.change({ id: 'undo-make', commands: [], revert: store.read().revision, expectedRevision: store.read().revision });
+    expect(store.read().objects).toEqual([]);
+    expect(cleanups).toEqual([[]]);
+  } finally { await cleanup(folder); }
+});
