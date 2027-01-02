@@ -212,3 +212,22 @@ it('forgets the shared data of a card whose creation is undone', async () => {
     expect(cleanups).toEqual([[]]);
   } finally { await cleanup(folder); }
 });
+
+it('tries a failed cleanup of removed cards again on the next save', async () => {
+  const folder = await project('Cleanup retry ');
+  try {
+    const store = await ProjectStore.open(folder);
+    await store.change({ id: 'two', commands: [{ type: 'create', object: object('keep') }, { type: 'create', object: object('gone') }] });
+    const cleanups: string[][] = [];
+    const keepOnly = store.shared.keepOnly.bind(store.shared);
+    let fail = true;
+    store.shared.keepOnly = cards => { cleanups.push(cards.map(card => card.objectId)); if (fail) { fail = false; return Promise.reject(new Error('locked')); } return keepOnly(cards); };
+    const gone = must(store.read().objects.find(o => o.id === 'gone'), 'gone');
+    await store.change({ id: 'remove', commands: [{ type: 'delete', objectId: 'gone', expected: gone.revision, incarnation: gone.incarnation }] });
+    const note = must(store.read().objects.find(o => o.id === 'keep'), 'keep');
+    const move = (id: string, x: number) => store.change({ id, commands: [{ type: 'set', objectId: 'keep', field: 'geometry', value: { ...note.geometry, x }, expected: must(store.read().objects.find(o => o.id === 'keep'), 'keep').versions.geometry, incarnation: note.incarnation }] });
+    await move('move-1', 1);
+    await move('move-2', 2);
+    expect(cleanups).toEqual([['keep'], ['keep']]);
+  } finally { await cleanup(folder); }
+});

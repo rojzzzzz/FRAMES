@@ -42,6 +42,8 @@ export class ProjectStore {
   private current: Board;
   private readonly joinUploads: JoinUploads;
   private chain: Promise<void> = Promise.resolve();
+  /** A cleanup of removed cards' shared data failed, so the next save tries it again. */
+  private cleanupOwed = false;
   private writer: (file: string, board: Board) => Promise<void>;
   private readonly log: HostLog;
   private constructor(project: string, board: Board, members: Members, writer: (file: string, board: Board) => Promise<void>, log: HostLog) {
@@ -230,14 +232,14 @@ export class ProjectStore {
       this.current = next;
       // The save is made: a file that cannot be removed now is only logged.
       for (const { asset } of waiting) await this.joinUploads.release(asset).catch((error: unknown) => { this.log.error('removing a waiting icon', error); });
-      if (removesCard(before, next)) await this.forgetRemovedCards();
+      if (this.cleanupOwed || removesCard(before, next)) await this.forgetRemovedCards();
     }
     return { board: this.current, createdMessages };
   }
 
   /** A card's shared data goes with the card, so a removal that is later undone brings the card back with none. */
   private async forgetRemovedCards() {
-    try { await this.shared.keepOnly(this.current.objects.map(({ id, incarnation }) => ({ objectId: id, incarnation }))); }
-    catch (error) { this.log.error('removing the shared data of removed cards', error); }
+    try { await this.shared.keepOnly(this.current.objects.map(({ id, incarnation }) => ({ objectId: id, incarnation }))); this.cleanupOwed = false; }
+    catch (error) { this.cleanupOwed = true; this.log.error('removing the shared data of removed cards', error); }
   }
 }

@@ -42,7 +42,9 @@ export class BoardBytes {
         pieces.push(this.bytes.subarray(1, this.ends.at(-1)));
       } else {
         head.push(NEWLINE);
-        (board[key] as readonly unknown[]).forEach((record, index) => { if (index) head.push(BETWEEN); head.push(this.record(record)); });
+        const records = board[key] as readonly unknown[];
+        // By index, as JSON does: a hole is written as null.
+        for (let index = 0; index < records.length; index++) { if (index) head.push(BETWEEN); head.push(this.record(records[index])); }
       }
       head.push(CLOSING);
       from = at;
@@ -57,7 +59,7 @@ export class BoardBytes {
     const frozen = typeof record === 'object' && record !== null && Object.isFrozen(record);
     const known = frozen ? this.records.get(record) : undefined;
     if (known) return known;
-    const bytes = Buffer.from('    ' + JSON.stringify(record, null, 2).replaceAll('\n', '\n    '));
+    const bytes = Buffer.from('    ' + ((JSON.stringify(record, null, 2) as string | undefined) ?? 'null').replaceAll('\n', '\n    '));
     if (frozen) this.records.set(record, bytes);
     return bytes;
   }
