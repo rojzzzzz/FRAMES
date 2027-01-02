@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, pollUnheld, test } from './fixtures';
 import { createBoardServer } from '../../src/server/http';
 import { ProjectStore } from '../../src/server/store';
 import { deterministicAgent } from '../deterministic-agent';
@@ -15,9 +15,9 @@ function countCommits() {
   counter.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, inject: () => 1, onCommitFiberRoot: () => { counter.commits!++; }, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {} };
 }
 const commits = (page: Page) => page.evaluate(() => (window as { commits?: number }).commits!);
-/** Commits made while the panel asks the host for progress three more times. */
+/** Commits made while the page hears the host's board news, which carries agent runs, three more times. */
 async function commitsOverThreePolls(page: Page) {
-  const poll = () => page.waitForResponse(response => response.url().includes('/api/agent-task-progress'));
+  const poll = () => page.waitForResponse(response => response.url().includes('/api/board?'));
   // The answer already on its way may still change the panel.
   await poll(); await poll();
   const before = await commits(page);
@@ -49,6 +49,8 @@ test('an open discussion renders again only when an agent run starts, advances o
     if (!address || typeof address === 'string') throw new Error('No fixture host address');
     const url = `http://127.0.0.1:${address.port}/`;
     await page.addInitScript(countCommits);
+    // Unheld, the page hears the news every 750 ms instead of when it changes or after 5 s.
+    await pollUnheld(page);
     await page.goto(url);
     await node(page, 'origin').getByRole('button', { name: 'Discussion, 1 message' }).click();
     const panel = page.getByRole('complementary', { name: 'Discussion' });
